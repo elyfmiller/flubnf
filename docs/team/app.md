@@ -6,6 +6,9 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-28 (evening): #23 is merged into `dev` with a merge commit
+  (06001f5d), CI green. Both follow-ups below are now on `dev`, not yet
+  on `main`; they reach `main` with the next `dev` to `main` pull request.
 - 2026-11-28 (later): #22, `dev` to `main`, is merged (`main` d7d23448, the
   same tree as `dev` e3b4823e). FluBNF.command fast-forwards `main` on
   open, so the 2026-12-05 round is the first on this code.
@@ -21,8 +24,8 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
   - Rolling back: with the clone on branch `main`, a local reset is
     undone at the next open (the fast-forward). A rollback holds only as
     a revert on `origin/main`, a detached checkout, or FLUBNF_UPDATE=off.
-  - Two follow-ups, neither blocking, both in #23 (into `dev`, not
-    merged):
+  - Two follow-ups, neither blocking, both in #23 (merged into `dev`,
+    06001f5d):
     - `archive_record.held_reason` checks completeness before the names
       rule, so a complete -modified run keeps a later incomplete
       hub-named run of the same week out of the archive. #23: a
