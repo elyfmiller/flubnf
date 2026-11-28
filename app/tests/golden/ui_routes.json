@@ -13,8 +13,8 @@
   ["GET", "/methods", "methods_page", "APIRoute", "console"],
   ["GET", "/forecast", "forecast_page", "APIRoute", "console"],
   ["GET", "/data", "data_page", "APIRoute", "console"],
-  ["GET", "/runs", "runs_page", "APIRoute", "console"],
   ["GET", "/storage", "runs_page", "APIRoute", "console"],
+  ["GET", "/runs", "runs_alias", "APIRoute", "console"],
   ["POST", "/runs/clear", "runs_clear", "APIRoute", "console"],
   ["POST", "/storage/delete", "storage_delete", "APIRoute", "console"],
   ["POST", "/storage/clear-workroots", "storage_clear_workroots", "APIRoute", "console"],
@@ -77,6 +77,7 @@
   ["POST", "/retro/run", "retro_run", "APIRoute", "console"],
   ["POST", "/retro/import", "retro_import", "APIRoute", "console"],
   ["GET", "/retro/{season}", "retro_results", "APIRoute", "console"],
+  ["POST", "/retro/{season}/rescore", "retro_rescore", "APIRoute", "console"],
   ["GET", "/api/retro/{season}/playback/{asof}", "api_retro_playback", "APIRoute", "console"],
   ["GET", "/api/retro/{season}/mapswap/{asof}", "api_retro_mapswap", "APIRoute", "console"],
   ["GET", "/retro/{season}/report", "retro_season_report", "APIRoute", "console"],
@@ -108,6 +109,7 @@
   "engine_setup_hint": "callable _engine_setup_hint",
   "fan_zero_rules": "callable _fan_zero_rules",
   "hub_setup_hint": "callable _hub_setup_hint",
+  "glossary_href": "callable href",
   "harmonic_fig": "callable _harmonic_fig",
   "inline_static": "callable inline_static",
   "live_scores": "callable _live_scores",
@@ -122,6 +124,7 @@
   "relwis_convention_note": "value str",
   "restart_needed": "callable _restart_needed",
   "results_html": "callable results_html",
+  "run_name_for": "callable _run_name_for",
   "run_supersession": "callable run_supersession",
   "running_sha": "callable <lambda>",
   "sandbox_storage": "callable _sandbox_storage_line",
@@ -130,7 +133,8 @@
   "settings_html": "callable settings_html",
   "static_data_uri": "callable _data_uri",
   "validator_command": "callable validator_command",
-  "version_pending": "value str"
+  "version_pending": "value str",
+  "weeks_span": "callable _weeks_span"
  },
  "jinja_filters": {
   "hms": "callable fmt_hms"
@@ -145,6 +149,7 @@
    "app.core",
    "app.core.engines",
    "app.core.engines.pf",
+   "app.core.glossary",
    "app.core.horizons",
    "app.core.oracle_text",
    "app.core.relwis",

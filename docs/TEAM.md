@@ -83,6 +83,15 @@ Model lanes on Ely's Windows PC push their own notes with Ely's login.
   and pull requests alike. Set the name and email in every clone and
   cloud session before its first commit, merges included. Nobody outside
   Ely's lanes commits under Ely's name.
+- Pull request titles and descriptions, and commit messages, say what the
+  change does: what is added, changed, removed or fixed, why, and how it
+  was checked (tests, measurements, results). They do not say who asked
+  for it or decided it ("Ely asked", "as Ely chose"), do not speak as
+  "we", and do not tell how the work was split between lanes, sessions or
+  reviewers. Write "Status marks have no outline", not "Ely asked us to
+  remove the outlines". Who decided what goes in the lane notes
+  (Decided), not on GitHub. Comments on a pull request are not bound by
+  this.
 - Work lands through `dev`; pull requests go from `dev` to `main` and are
   opened only when Ely asks. Never rewrite history on a branch another lane
   owns.
@@ -112,7 +121,9 @@ Model lanes on Ely's Windows PC push their own notes with Ely's login.
   None of Ely's GitHub credentials goes on the students' Mac Studio, in
   any account: no `gh` login, token, SSH key or browser sign-in, and no
   login carried in by `ssh -A` or an editor's remote session. Its engine
-  is installed from an archive. The students' shared cloud account is
+  is the public one, the default, which downloads with no account. The
+  private engine, the fallback, goes on it only from the lab's archive
+  file, never through a login. The students' shared cloud account is
   never connected to Ely's GitHub. The lab runner is `flubnf runner` from
   `~/GitHub/flubnf` on main; students' clones go in `~/Students/<name>`,
   installed with `FLUBNF_DIR`.

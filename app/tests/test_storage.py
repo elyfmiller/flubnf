@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import app.core.runs as runs_mod                     # noqa: E402
+from app.core import run_label                       # noqa: E402
 from app.core.runs import Ledger, RunSpec            # noqa: E402
 from app.ui import server as srv                     # noqa: E402
 from app.ui.routes import storage as ui_storage      # noqa: E402
@@ -181,9 +182,12 @@ def test_workroot_rows_read_as_human_labels_with_the_id_secondary(state):
     html = client.get("/storage").text
     rid = state["rids"]["ok"]
     row = html.split(f'data-wid="{rid}"', 1)[1].split("</div>", 1)[0]
-    # a hub forecast reads by its round, as Output heads its cards
-    assert (f'<strong><a href="/runs/{rid}">Round 2098-01-10 (as of '
-            '2098-01-03)</a></strong>') in row
+    # a hub forecast reads by its name, as every page names a run, its
+    # round under it; its link carries the start in hidden words
+    assert (f'<strong><span class="uk-run"><a href="/runs/{rid}">'
+            f'{run_label.text("2098-01-03")}<span class="uk-sr"> · run '
+            f'{ui_shared._run_time(rid)}</span></a><span class="uk-run-sub">'
+            'Not a FluSight round (2098-01-10)</span></span></strong>') in row
     meta = row.split('class="uk-meta"', 1)[1]
     assert f"<span>run {rid[4:6]}-{rid[6:8]} " in meta   # the wall clock
     assert f"<code" in meta and rid in meta       # the id, small and mono
@@ -194,9 +198,28 @@ def test_workroot_rows_read_as_human_labels_with_the_id_secondary(state):
     ui_shared._invalidate_scans()
     html = client.get("/storage").text
     row = html.split(f'data-wid="{orphan}"', 1)[1].split("</div>", 1)[0]
-    assert (f'<strong><a href="/runs/{orphan}">Unrecorded run</a></strong>'
-            in row)
+    assert (f'<strong><a href="/runs/{orphan}">Unrecorded run<span '
+            'class="uk-sr"> · run 01-18 09:30:00</span></a></strong>' in row)
     assert "run 01-18 09:30:00" in row            # parsed from the id
+
+
+def test_a_stopped_run_says_so_in_quiet_words(state):
+    """A stop is the reader's own: the ledger's status column and the run
+    workroot row say "stopped" in quiet words; a failed run still says it
+    as an error."""
+    html = client.get("/runs").text
+    quiet = '<span class="uk-badge uk-badge--neutral" data-state="neutral">'
+    for status, look in (("stopped", quiet),
+                         ("error", '<span class="uk-badge uk-badge--error" '
+                                   'data-state="error">')):
+        rid = state["rids"][status]
+        led = html.split(f'<tr data-st="{status}"', 1)[1].split("</tr>", 1)[0]
+        assert f'href="/runs/{rid}"' in led
+        stat = led.split('<td class="st-stat">', 1)[1].split("</td>", 1)[0]
+        assert look in stat and f'<span class="uk-badge-t">{status}</span>' in stat
+        row = html.split(f'data-wid="{rid}"', 1)[1].split("</div>", 1)[0]
+        assert look in row and f'<span class="uk-badge-t">{status}</span>' in row
+        assert "uk-badge--warn" not in stat + row
 
 
 def test_protected_trees_render_no_delete_controls(state):
@@ -205,9 +228,11 @@ def test_protected_trees_render_no_delete_controls(state):
     assert ">Protected</h3>" in protected
     assert "<form" not in protected
     assert "data-del-storage" not in protected
-    # each tree says so with a badge (lock icon and word), not a button
-    assert protected.count('<span class="uk-badge-t">protected</span>') \
-        == protected.count('class="st-row"') == 2      # seal and hub
+    # the heading says protected for both trees: no row repeats it, and
+    # none has a button or an action slot
+    assert protected.count('class="st-row"') == 2      # seal and hub
+    assert '<span class="uk-badge-t">protected</span>' not in protected
+    assert 'class="st-act"' not in protected
     # the section's count is the kit's neutral badge, as on other tabs
     assert '<span class="uk-badge-t">2 entries</span>' in protected
 
@@ -229,7 +254,24 @@ def test_busy_rows_render_no_delete_controls(state):
                       1)[1].split("</div>", 1)[0]
     assert "data-del-storage" not in srow            # the replaying season
     assert " disabled " in srow
+    # a disabled Delete is drawn as any disabled control, not in red
+    assert "danger" not in row and "danger" not in srow
     assert f"{SEASON} is replaying (status: running); stop it first." in busy
+
+
+def test_each_delete_is_the_kits_quiet_danger_apart_from_the_links(state):
+    """A Delete sits in the row's action column, the entry's link in its
+    title: drawn in the kit's quiet danger (its word and outline in --bad),
+    it never reads as one of the page's links (G-U7)."""
+    import re
+    html = client.get("/storage").text
+    dels = re.findall(r'<button type="button" class="([^"]*)" '
+                      r'aria-label="Delete [^"]*" data-del-storage', html)
+    assert dels and set(dels) == {"quiet danger st-del"}
+    nau = (Path(__file__).resolve().parents[1] / "ui" / "static"
+           / "nau.css").read_text()
+    rule = nau.split("button.quiet.danger:not([disabled]){", 1)[1].split("}", 1)[0]
+    assert "color:var(--bad)" in rule and "background:transparent" in rule
 
 
 # ---------------------------------------------------------------- deletions
@@ -358,6 +400,9 @@ def test_clear_all_control_names_count_and_total_size(state):
     size_h = retro.human_bytes(sum(w["bytes"] for w in cw))
     assert f'data-size="{size_h}"' in html
     assert 'data-count="3"' in html
+    # the clear-all Delete, like each row's, is the kit's quiet danger
+    btn = html.split('id="clear-workroots-btn"', 1)[0].rsplit("<button", 1)[1]
+    assert 'class="quiet danger st-btn"' in btn
     # the confirmation goes through the shared shell and names both
     assert "totaling '+s+' on disk" in html
     assert "window.FluBNFConfirm" in html
@@ -632,7 +677,11 @@ def test_the_runner_computer_lists_student_experiments_by_folder(state,
     stu = _stu(fold)
     assert ">Student experiments</h3>" in stu
     assert '<span class="uk-badge-t">3 entries</span>' in stu
-    assert '<span class="uk-tag">not in the total</span>' in stu
+    # outside the total: the note under the heading says so, and no tag
+    # on the heading says it a second time
+    assert ("Not in the total: the folders belong to the students' "
+            "clones.</p>") in stu
+    assert '<span class="uk-tag">not in the total</span>' not in stu
     assert ('<ul class="uk-meta"><li>The runner: idle</li><li>412.0 GB free '
             '· FluBNF keeps 20.0 GB free</li></ul>') in stu
     assert 'id="st-stu-down"' not in stu

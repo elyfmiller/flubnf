@@ -42,6 +42,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+from markupsafe import Markup
 
 from app.core import html_page, usmap
 
@@ -620,17 +621,15 @@ _MAP_FOLD_JS = """<script>
 </script>"""
 
 
-def _ba_pair(key: str, shown: str, before: str, switch: bool = True) -> str:
+def _ba_pair(key: str, shown: str, before: str) -> str:
     """A detail part in both versions: the submitted one (as it opens) and
-    the model's own before the upper-tail cap, behind the location's
-    switch (`switch`: drawn here; the numbers follow the fan's); `shown`
-    alone when the file did not move it."""
+    the model's own before the upper-tail cap, shown by the report-wide
+    switch or the location's "cap applied" link (_BA_JS); `shown` alone
+    when the file did not move it."""
     if not before or not shown:
         return shown
-    from app.core.report_grid import ba_switch
     k = _esc(key)
-    sw = ba_switch(key) if switch else ""
-    return (f'<div class="rp-ba" data-ba-for="{k}">{sw}'
+    return (f'<div class="rp-ba" data-ba-for="{k}">'
             f'<div data-ba-v="s">{shown}</div>'
             f'<div data-ba-v="b" hidden>{before}</div></div>')
 
@@ -650,21 +649,24 @@ _DRAW_JS = """window.rpDraw = function(el) {
   }
 };"""
 
-#: every switch for one location moves together: its buttons, its detail
-#: parts and (the rp-ba event) its live panels; a chart shown from hidden
-#: takes its width again
+#: the report-wide switch (data-ba-all) shows every location submitted (as
+#: it opens) or before the cap; a location's "cap applied" link
+#: (data-cap-key) shows that location before the cap whatever the switch
+#: says, and opens its line. Each location moves everywhere at once: its
+#: links, lines, detail parts and (the rp-ba event) its live panels; a
+#: chart shown from hidden takes its width again
 _BA_JS = """<script>
 (function(){
-  function set(key, mode) {
-    var bs = document.querySelectorAll('button[data-ba-key]');
-    for (var i = 0; i < bs.length; i++)
-      if (bs[i].getAttribute('data-ba-key') === key)
-        bs[i].setAttribute('aria-pressed',
-                           String(bs[i].getAttribute('data-ba') === mode));
-    var ws = document.querySelectorAll('[data-ba-for]');
-    for (var j = 0; j < ws.length; j++) {
-      if (ws[j].getAttribute('data-ba-for') !== key) continue;
-      var vs = ws[j].querySelectorAll('[data-ba-v]');
+  var ALL = 's', OPEN = {};
+  function each(sel, fn) {
+    var ns = document.querySelectorAll(sel);
+    for (var i = 0; i < ns.length; i++) fn(ns[i]);
+  }
+  function show(key) {
+    var mode = ALL === 'b' || OPEN[key] ? 'b' : 's';
+    each('[data-ba-for]', function (w) {
+      if (w.getAttribute('data-ba-for') !== key) return;
+      var vs = w.querySelectorAll('[data-ba-v]');
       for (var k = 0; k < vs.length; k++) {
         var on = vs[k].getAttribute('data-ba-v') === mode;
         vs[k].hidden = !on;
@@ -674,16 +676,48 @@ _BA_JS = """<script>
             try { Plotly.Plots.resize(gs[n]); } catch (e) {}
         }
       }
-    }
+    });
+    each('button[data-cap-key]', function (b) {
+      if (b.getAttribute('data-cap-key') === key)
+        b.setAttribute('aria-expanded', String(!!OPEN[key]));
+    });
+    each('[data-cap-line]', function (p) {
+      if (p.getAttribute('data-cap-line') === key) p.hidden = !OPEN[key];
+    });
     try {
       dispatchEvent(new CustomEvent('rp-ba', {detail: {key: key, mode: mode}}));
     } catch (e) {}
   }
+  function keys() {
+    var seen = {}, out = [];
+    each('[data-ba-for]', function (n) {
+      var k = n.getAttribute('data-ba-for');
+      if (!seen[k]) { seen[k] = 1; out.push(k); }
+    });
+    each('button[data-cap-key]', function (n) {
+      var k = n.getAttribute('data-cap-key');
+      if (!seen[k]) { seen[k] = 1; out.push(k); }
+    });
+    return out;
+  }
+  function all(mode) {
+    ALL = mode === 'b' ? 'b' : 's';
+    each('button[data-ba-all]', function (b) {
+      b.setAttribute('aria-pressed',
+                     String(b.getAttribute('data-ba-all') === ALL));
+    });
+    var ks = keys();
+    for (var i = 0; i < ks.length; i++) show(ks[i]);
+  }
+  function cap(key) { OPEN[key] = !OPEN[key]; show(key); }
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('button[data-ba-key]');
-    if (b) set(b.getAttribute('data-ba-key'), b.getAttribute('data-ba'));
+    var t = e.target;
+    var b = t.closest && t.closest('button[data-ba-all]');
+    if (b) { all(b.getAttribute('data-ba-all')); return; }
+    var c = t.closest && t.closest('button[data-cap-key]');
+    if (c) cap(c.getAttribute('data-cap-key'));
   });
-  window.rpBA = set;
+  window.rpBA = {all: all, cap: cap};
 })();
 </script>"""
 
@@ -793,9 +827,8 @@ def _report_css() -> str:
  .rp-themesel select{font:inherit;font-weight:500;color:var(--ink);
    background:var(--card);border:1px solid var(--field-line);
    border-radius:6px;padding:.15rem .3rem}
- /* a location's switch in its detail: under the card heading */
- .rp-ba > .g-ba{margin:0 0 .4rem}
- .rp-ba > .g-ba > button{font-size:var(--fs-label)}
+ /* a location's "cap applied" line in its detail: under the heading */
+ .card > .g-capline{margin:0 0 .4rem}
  /* the map card's fold: the map and its keys; the US panel stays */
  .rp-mapfold{margin-left:auto}
  @media screen{.rp-mapcard.is-folded .rp-mapbody{display:none}}
@@ -867,9 +900,7 @@ def page_style() -> str:
  .brand .mark{{flex:none;display:block;width:1.45em;height:1.45em;
   background:var(--logo) center/contain no-repeat;
   -webkit-print-color-adjust:exact;print-color-adjust:exact}}
- .brandsub{{color:var(--mut);font-size:var(--fs-label);font-weight:600;
-  padding:.05em .6em;border:1px solid var(--line);
-  border-radius:var(--r-pill)}}
+ .brandsub{{color:var(--mut);font-size:var(--fs-label);font-weight:600}}
  .brandrow .spacer{{flex:1}}
  h1{{font-size:var(--fs-h1);font-weight:700;margin:0;text-wrap:balance}}
  h2{{font-size:1.15rem;font-weight:700;margin:.2rem 0 .6rem}}
@@ -885,6 +916,8 @@ def page_style() -> str:
   gap:.6rem 1rem;margin:0 0 var(--sp-2,.6rem)}}
  .rp-title{{display:flex;align-items:center;flex-wrap:wrap;
   gap:.35rem .75rem;min-width:0}}
+ .rp-weekname{{display:flex;flex-direction:column;min-width:0}}
+ .rp-weekname > .uk-run-sub{{margin:0 0 0 1.35em}}
  .rp-week{{display:inline-flex;align-items:center;gap:.35em;
   color:var(--mut);font-size:var(--fs-label);font-weight:650;
   font-variant-numeric:tabular-nums}}
@@ -1029,20 +1062,37 @@ def _md(iso: str) -> str:
     return f"{d.strftime('%b')} {d.day}"
 
 
-def report_dates(asof: str) -> dict:
+def report_dates(asof: str, data_through=None) -> dict:
     """The report's dates from its as-of: the reference date (as-of + 7,
-    submit.hub_reference_date's rule) and the four target weeks (horizons
-    0 to 3: the reference date and the three Saturdays after it)."""
+    submit.hub_reference_date's rule), the four target weeks (horizons 0
+    to 3: the reference date and the three Saturdays after it), and the
+    header's words, the run's name in the pages' words
+    (app/core/run_label): "line" ("Data through Nov 21 · forecasts for
+    weeks ending Nov 28 to Dec 19", from the week the run recorded reading
+    when given), "round" ("FluSight round 2026-11-28") and "title" (the
+    page title's: the line, then the round, which carries the year).
+
+    The line's year rule is taken against the as-of, not the day the page
+    is built: a stored or shared report reads the same whenever it is
+    rebuilt, its dates carrying their years only when they cross one. The
+    pages take it against today, so an earlier year's run reads there with
+    years this header leaves out."""
     from datetime import date as _date, timedelta as _td
+    from app.core import run_label
     try:
         a = _date.fromisoformat(str(asof)[:10])
     except ValueError:
         return {}
     ref = a + _td(days=7)
     targets = [ref + _td(days=7 * h) for h in range(4)]
+    line = run_label.text(a, data_through, today=a)
+    rnd = run_label.round_text(a)
+    # the title's round in brackets after the line; a week the hub takes no
+    # files for says so with its reference date, in one pair of brackets
+    note = (rnd if run_label.is_round(ref.isoformat())
+            else f"Not a {run_label.ROUND_WORDS}, {ref.isoformat()}")
     return {"asof": a, "ref": ref.isoformat(), "targets": targets,
-            "line": (f"Reference date {ref.isoformat()} · data through "
-                     f"{_md(a.isoformat())}")}
+            "line": line, "round": rnd, "title": f"{line} ({note})"}
 
 
 def _run_time(seconds) -> str:
@@ -1140,9 +1190,12 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                  national_map_cards: dict | None = None,
                  cards_model: str = "",
                  fitted_fips=None, national_in_run=None,
-                 gap_fips=None, no_forecast=None, grid=None) -> Path:
-    """asof: the run's as-of date (the page names it with the reference
-    date and the target weeks).
+                 gap_fips=None, no_forecast=None, grid=None,
+                 data_through: str = "", tail_cap=None) -> Path:
+    """asof: the run's as-of date (the page names the run by it, as every
+    page does: the data through it and the target weeks, then its round).
+    data_through: the newest week the run recorded reading, when the bundle
+    holds it (else the as-of).
     state_cards: abbr -> hover-card data (choropleth).
     state_details: abbr -> dict(name, fan=…, cat=…, acc=…, table_rows=[…],
     numbers={model: {time: {level: value}}}, times=[…]).
@@ -1163,7 +1216,10 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     a bare card is "no forecast". no_forecast: model -> {fips: reason} for
     in-scope states that have data but no forecast from that model.
     grid: the bundle's "grid" (report_grid), drawn as the "All locations"
-    pages under the detail sections; None (older bundles): no such pages."""
+    pages under the detail sections; None (older bundles): no such pages.
+    tail_cap: the run's own upper-tail cap (report_grid.cap_settings), which
+    every tail figure and the "cap applied" lines are read against; None:
+    no cap, the figures against report_grid.TAIL_X."""
     # build-time SVG map (usmap): plotly geo fetches its geometry from a CDN
     svg_map = usmap.svg_map
     cards_by_fips = {c["fips"]: c for c in state_cards.values() if "fips" in c}
@@ -1264,6 +1320,9 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                              'aria-hidden="true">Model</span>'
                              f'{model_toggle_html}</span>')
 
+    # each location's grid panel, for its detail's "cap applied" link
+    from app.core import report_grid
+    grid_panels = {p.get("key"): p for p in (grid or {}).get("panels") or []}
     sections = []
     back_btn = ('<button type="button" class="backbtn" '
                 'onclick="backToMap()">&larr; back to map</button>')
@@ -1282,8 +1341,12 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
         rows = "".join(f'<tr><td>{_md(r[0])}</td><td class="num">'
                        f'{float(r[1]):,.0f}</td></tr>'
                        for r in d.get("table_rows", []))
+        # the link only where this detail has a before-the-cap version
+        cap_link, cap_line = report_grid.cap_parts(
+            dict(grid_panels.get(a) or {}, data_key=a),
+            f"st-{a}", tail_cap) if d.get("fan_before") else ("", "")
         fan_head = str(kit.heading("Weekly admissions", id=f"fan-{a}",
-                                   level=3))
+                                   level=3, aside=Markup(cap_link))) + cap_line
         who = MODEL_SHORT.get(d.get("model") or "pf", "Oracle SIHRS")
         cat_head = str(kit.heading(f"Next week ({who})", id=f"cat-{a}",
                                    level=3))
@@ -1292,7 +1355,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                                  d.get("times") or []),
             _forecast_numbers(a + "-before", d.get("numbers_before") or {},
                               d.get("times") or [])
-            if d.get("numbers_before") else "", switch=False)
+            if d.get("numbers_before") else "")
         fan_html = _ba_pair(a, _html(d['fan'], lazy=True),
                             _html(d['fan_before'], lazy=True)
                             if d.get("fan_before") else "")
@@ -1311,8 +1374,11 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     # state whose "?" says when they come
     nat_cards = []
     if national.get("fan"):
+        cap_link, cap_line = report_grid.cap_parts(
+            dict(grid_panels.get("US") or {}, data_key="US"),
+            "st-US", tail_cap) if national.get("fan_before") else ("", "")
         nat_head = str(kit.heading("Weekly admissions", id="fan-US",
-                                   level=3))
+                                   level=3, aside=Markup(cap_link))) + cap_line
         nat_fan = _ba_pair("US", _html(national["fan"], lazy=True),
                            _html(national["fan_before"], lazy=True)
                            if national.get("fan_before") else "")
@@ -1323,7 +1389,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
             _forecast_numbers("US-before",
                               national.get("numbers_before") or {},
                               national.get("times") or [])
-            if national.get("numbers_before") else "", switch=False)
+            if national.get("numbers_before") else "")
         if nat_num:
             nat_cards.append(nat_num)
     nat_body = "\n  ".join(nat_cards) or str(kit.empty(
@@ -1394,21 +1460,23 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
 
     # every location at a glance (report_grid): a panel title opens the
     # location's detail section where there is one
-    from app.core import report_grid
     have_detail = {a for a in state_details if a != "US"}
     if national.get("fan"):
         have_detail.add("US")
     grid_section = report_grid.grid_html(grid, MEMBER_COLORS,
-                                         details=have_detail)
+                                         details=have_detail, cap=tail_cap)
     grid_style = (f"<style>{report_grid.grid_css()}</style>"
                   if grid_section else "")
     # the national forecast, larger, under the map (the first printed
     # page's spare height)
-    us_feature = report_grid.us_feature_html(grid, MEMBER_COLORS)
+    us_feature = report_grid.us_feature_html(grid, MEMBER_COLORS,
+                                             cap=tail_cap)
 
-    dates = report_dates(asof)
+    dates = report_dates(asof, data_through)
     week_line = dates.get("line") or f"week of {asof}"
-    ref = dates.get("ref") or asof
+    # the run's FluSight round, quieter, under its name
+    round_line = (f'<span class="uk-run-sub">{_esc(dates["round"])}</span>'
+                  if dates.get("round") else "")
 
     # the jump bar: the page's parts, then any location's panel
     jumps = [("#map-anchor", "Map")]
@@ -1437,12 +1505,19 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                 f'{loc_opts}</nav>')
 
     natbtn = '<button type="button" id="natbtn">US forecast detail</button>'
+    # one report-wide switch for every chart, where the cap changed a file
+    cap_html = ""
+    if report_grid.any_capped(grid):
+        cap_html = ('<span class="rp-ctl"><span class="rp-lbl" '
+                    'aria-hidden="true">Charts</span>'
+                    f'{report_grid.cap_switch()}</span>')
     controls = (f'{model_toggle_html}'
-                f'<span class="rp-ctlpair">{view_toggle}{natbtn}</span>')
+                f'<span class="rp-ctlpair">{view_toggle}{natbtn}</span>'
+                f'{cap_html}')
 
     html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FluBNF weekly report, reference date {ref}</title>
+<title>FluBNF weekly report: {_esc(dates.get("title") or week_line)}</title>
 {theme_boot_script()}
 {plotly_js}
 {page_style()}{grid_style}</head><body>
@@ -1450,7 +1525,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
 <main>
 <div class="rp-titlerow">
  <div class="rp-title"><h1>US influenza forecast</h1>
-  <span class="rp-week">{kit.icon("calendar")}{week_line}</span></div>
+  <span class="rp-weekname"><span class="rp-week">{kit.icon("calendar")}{week_line}</span>{round_line}</span></div>
  <div class="rp-controls">
   {controls}
  </div>
@@ -1637,6 +1712,13 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     # a location opens on the file and switches to the model's own
     submitted = report_grid.submitted_fans(Path(out_path).parent)
     grid = report_grid.attach_submitted(bundle.get("grid"), submitted)
+    # the run's own upper-tail cap (None for none): the tail figures go red
+    # above it. A bundle written since the cap was recorded in it says so
+    # itself ("tail_cap", null for none); an older one reads the run's
+    # knobs.json beside the report
+    tail_cap = (report_grid.cap_of_record(bundle.get("tail_cap"))
+                if "tail_cap" in bundle
+                else report_grid.cap_settings(Path(out_path).parent))
     by_key = {p.get("key"): p for p in (grid or {}).get("panels") or []}
     details = {}
     for key, d in (bundle.get("details") or {}).items():
@@ -1712,18 +1794,22 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
         gap_fips=bundle.get("gap_fips"),
         no_forecast=bundle.get("no_forecast"),
         # v8 field (absent: no "All locations" pages)
-        grid=grid)
+        grid=grid,
+        # the week the run recorded reading (absent: its as-of)
+        data_through=str(bundle.get("data_through") or ""),
+        tail_cap=tail_cap)
 
 
 # ---------------------------------------------------------- 6. serve time
 def builder_sources_mtime() -> float:
     """Newest mtime of the weekly report's builder sources (this module,
-    html_page, scoring, usmap, nau.css, charts.js, and the UI kit it
-    inlines: ui-kit.css, tips.js, _tips.html, the faces and the marks): a
-    stored report.html older than this is stale."""
+    html_page, scoring, usmap, run_label (the header's words), nau.css,
+    charts.js, and the UI kit it inlines: ui-kit.css, tips.js, _tips.html,
+    the faces and the marks): a stored report.html older than this is
+    stale."""
     srcs = [Path(__file__).with_name(m + ".py")
             for m in ("report_v2", "report_grid", "html_page", "scoring",
-                      "us_national", "usmap")]
+                      "us_national", "usmap", "run_label")]
     kit = [html_page.KIT_CSS, html_page.KIT_JS, html_page.TIPS_TPL,
            html_page.FONTS_CSS, html_page.LOGOS_CSS]
     return max([0.0] + [p.stat().st_mtime

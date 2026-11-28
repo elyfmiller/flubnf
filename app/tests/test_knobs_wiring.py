@@ -236,7 +236,7 @@ def test_a_number_the_browser_allows_is_refused_on_the_panel(
     assert (f"{key}: '{typed}' is not a valid int"
             == ui_state._last_form["ms_refused"])
     page = client.get("/forecast").text
-    assert '<details class="adv" open data-refused id="model-settings"' in page
+    assert '<details class="uk-fold ms-panel" open data-refused id="model-settings"' in page
     why = page.split('id="ms-refused">')[1].split("</div>")[0]
     assert (f"{K.BY_KEY[key].label}: &#39;{typed}&#39; is not a whole "
             "number." in why)
@@ -443,7 +443,9 @@ def test_a_modified_run_exports_under_the_non_hub_names(console):
         p = Path(p)
         assert p.parent.name == mid and p.name == f"2098-01-11-{mid}.csv"
     assert not list((w / "submission").glob("NAU_PyBNF-OracleSIHRS/*"))
-    assert out["archived"].startswith("skipped: modified model settings")
+    # archived as any run of both models is (the fixture stands in for the
+    # archive itself), its files keeping their -modified names
+    assert out["archived"] == "archived"
     rec = json.loads((w / "knobs.json").read_text())
     assert rec["values"] == {"oracle.w": 0.25} and rec["override"] is None
     assert rec["digest"] == K.digest({"oracle.w": 0.25})
@@ -453,12 +455,11 @@ def test_a_modified_run_exports_under_the_non_hub_names(console):
     prov = oracle_mod.read_provenance(w)
     assert prov["w"] == 0.25 and prov["specification"] == "modified"
     assert prov["knobs"] == {"oracle.w": 0.25}
-    # marked on the ledger surfaces, kept off the shipped ones
+    # marked on the ledger surfaces, and the run Home, Output and the model
+    # pages show (badged there)
     assert "modified settings" in ui_shared._outcome_chips(row["outcome"])
     assert ui_shared._pf_member_label(out) == "Oracle SIHRS (modified)"
-    assert ui_shared._latest_results() == (None, None)
-    # Output's report card asks for it by name and shows it badged
-    assert ui_shared._latest_results(include_modified=True)[0] == row["run_id"]
+    assert ui_shared._latest_results()[0] == row["run_id"]
     files = ui_output._submission_files(w)
     assert all(f["modified"] and not f["submittable"] for f in files)
     assert ui_shared._run_label(row["run_id"], row["spec"]).endswith(
@@ -573,10 +574,22 @@ def test_old_ledger_rows_are_never_marked_modified(tmp_path, monkeypatch):
     orow = html.split(f'href="/runs/{oid}"', 1)[1].split("</tr>", 1)[0]
     nrow = html.split(f'href="/runs/{nid}"', 1)[1].split("</tr>", 1)[0]
     assert "modified settings" not in orow
-    assert ('uk-badge--warn' in nrow
+    # quiet words in the ledger, which only lists the runs (the run's own
+    # page carries the warning)
+    assert ('<span class="uk-badge uk-badge--neutral" data-state="neutral">'
+            in nrow and 'uk-badge--warn' not in nrow
             and '<span class="uk-badge-t">modified settings</span>' in nrow)
     page = client.get(f"/runs/{nid}").text
-    assert 'id="modified-note"' in page and "non-hub name" in page
+    assert 'id="modified-note"' in page
+    # the title carries the one warning; the card's value names the files,
+    # with no "non-hub name" mark after it
+    head = page.split('<div class="fc-runhead">', 1)[1].split("</div>", 1)[0]
+    assert ('uk-badge--warn' in head
+            and '<span class="uk-badge-t">modified settings</span>' in head)
+    note = page.split('id="modified-note"', 1)[1].split("</dl>", 1)[0]
+    assert ('<span class="uk-stat-v" id="run-mod-name"><code>&lt;hub id&gt;'
+            '-modified</code></span>') in note
+    assert "non-hub name</span>" not in page
     assert 'id="modified-note"' not in client.get(f"/runs/{oid}").text
 
 

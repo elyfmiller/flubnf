@@ -35,7 +35,8 @@
   margin-left:auto;border-radius:var(--r-pill);overflow:hidden;
   background:var(--track)}
 .st-seg{flex:1 1 0;min-width:.35rem}
-.st-lcount{font-weight:650;color:var(--ink)}
+/* the ledger's count: quiet words, as every count beside a heading */
+.st-lcount{color:var(--mut);font-size:var(--fs-label);font-weight:500}
 .st-newest{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.3rem;
   color:var(--mut);font-size:var(--fs-hint);font-weight:400}
 
@@ -76,22 +77,30 @@
   .st-size{text-align:left}
 }
 
-/* ---- 5. run ledger: badges and fact chips instead of a sentence ---- */
+/* ---- 5. run ledger: marks and plain facts instead of a sentence ---- */
 /* the table scrolls sideways inside its own box when it must, never the
-   card; headers and the run's label wrap first (the date and the time
-   each hold together) */
+   card; headers and the run's name wrap first */
 .st-ledger{max-width:100%;overflow-x:auto}
 .st-ledger td{vertical-align:middle}
 /* a long badge or fact wraps inside its cell rather than widen the table */
 .st-ledger .uk-badge-pair,.st-ledger .uk-badge{white-space:normal}
-.st-nw{white-space:nowrap}
+/* a run's name (tips.runname) takes its own line, so its start and the
+   quiet facts after it (research, modified settings) share the line under
+   it on every row. The name wraps inside its column, so the summary
+   column keeps its room and the table needs no sideways scroll */
+.st-ledger td.st-run{min-width:12rem}
+.st-ledger td.st-run .uk-run > a{display:block}
+.st-ledger td.st-run .uk-run-sub{display:inline;margin-right:.6rem}
+/* a group's heading row: its FluSight round (or dataset), once, quiet */
+.st-ledger tr.st-ghead > th{padding:.75rem .5rem .2rem;text-align:left;
+  border-bottom:1px solid var(--line)}
+.st-ledger tbody[hidden]{display:none}
 /* a relWIS figure's verdict icon */
 .st-verdict{margin-left:.25em;vertical-align:-.1em}
-.st-facts{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .35rem}
+.st-facts{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem 1.1rem}
 /* one fact and its "?" never part */
 .st-fi{display:inline-flex;align-items:center;max-width:100%}
-.st-fact{display:inline-block;padding:.05em .5em;border-radius:var(--r-sm);
-  background:var(--bg);color:var(--ink);font-size:var(--fs-label)}
+.st-fact{color:var(--mut);font-size:var(--fs-label);font-weight:500}
 .st-foot{margin:.7rem 0 0}
 
 /* ---- 6. run ledger: the filter row and, on a phone, rows as cards ---- */
@@ -110,12 +119,17 @@
 @media (max-width:40rem){
   .st-ledger{overflow-x:visible}
   .st-ledger table,.st-ledger tbody{display:block;width:100%}
-  .st-ledger tr:first-child{display:none}
+  .st-ledger thead{display:none}
+  .st-ledger tbody[hidden]{display:none}
+  .st-ledger tr.st-ghead,.st-ledger tr.st-ghead > th{display:block;
+    padding-left:.1rem;padding-right:.1rem}
   .st-ledger tr[data-st]{display:grid;grid-template-columns:minmax(0,1fr) auto;
     gap:.3rem .8rem;padding:.6rem .1rem;border-top:1px solid var(--line)}
   .st-ledger tr[data-st][hidden]{display:none}
   .st-ledger tr[data-st] > td{display:block;padding:0;border:0;text-align:left}
-  .st-ledger td.st-run{grid-column:1}
+  /* the name shares its line with the status: no floor of its own, so a
+     wide status ("interrupted") keeps its room at 320px */
+  .st-ledger td.st-run{grid-column:1;min-width:0}
   .st-ledger td.st-stat{grid-column:2;grid-row:1;justify-self:end}
   .st-ledger td[data-l]::before,.st-ledger td.elapsed::before{
     content:attr(data-l) " ";color:var(--mut);

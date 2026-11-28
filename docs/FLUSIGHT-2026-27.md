@@ -136,11 +136,22 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    the panels worth a second look (a horizon-3 median below the latest
    count, or two models outside each other's 95% bands). Beside each name,
    each model's own horizon-3 97.5% quantile (before any upper-tail cap)
-   over the mean of the last three weeks, red above 15x, then the
-   submitted file's where the cap moved it (55x -> 15x). Such a location
-   opens on what was submitted; its Submitted / Before cap switch (the
-   panel and the detail move together) shows the model's own, to review
-   how much the output stage narrows the width. On screen each panel opens
+   as a multiple of a recent level, then the submitted file's where the
+   cap moved it (21x -> 10x). On a run with a cap the level is the one
+   that model's cap multiplies (Upper-tail level: the three-week mean,
+   the last week or the larger) and red is above the run's own cap (10x),
+   where the cap acts; the arrow and a "cap applied" link show where it
+   changed the file (rounding to whole admissions, or a median already
+   above the cap, can leave a red figure's file as it was). On a run with
+   no cap the level is the mean of the last three weeks and red is above
+   15x. One line under the
+   legend says which. The report opens on what was submitted. The
+   "Charts: Submitted / Before cap" switch at the top shows every
+   location's own forecast instead, to review how much the output stage
+   narrows the width; a location the cap changed carries a "cap applied"
+   link that shows that one before the cap, with its h3 97.5% before and
+   after (the panel, the US panel and the detail move together). On
+   screen each panel opens
    with the whole 95% band in view (drag to zoom); the header picks the
    theme, and Hide map folds the map. Print, Save as PDF gives
    four pages of 3 by 5 panels. A run's report saves as
@@ -148,7 +159,16 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    CSVs; the week's archived report (Output, Archived weeks) as
    `<reference_date>-NAU_PyBNF-weekly-report.html`.
    Then check the hub-check badge and the due / soon / closed badge.
-   Files land in `app/state/archive/<forecast_date>/`. For the authoritative
+   Files land in `app/state/archive/<forecast_date>/`. Home, its Weekly
+   report, Output's report card and the model pages show the newest
+   real-time run whatever its settings; a run with modified settings is
+   marked as modified there and in Archived weeks, and is archived
+   like any other, its files and report under their `-modified` names,
+   except that a week's archived hub-named files are never replaced by
+   `-modified` ones. Archived weeks also lists a past week with no
+   archive folder (the weeks run with modified settings before such runs
+   were archived) by the run the archive would hold for it.
+   For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).
 6. Upload: FluBNF only writes files. Copy each into

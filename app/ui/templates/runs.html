@@ -5,14 +5,17 @@
 
 {# a storage row: the title line (name and badges), the size, the action
    (Delete, or a disabled Delete whose "?" says why), and a meta row of
-   facts under the title. No <div> inside a row: tests find a row by its
-   data-wid and read it up to its closing </div>. #}
-{% macro del_form(action, kind, ident, what, size, hint, confirm="") -%}
+   facts under the title. A Delete is the kit's quiet danger (nau.css
+   button.quiet.danger), so it never reads as the row's links. No <div> inside a row: tests find a row by its
+   data-wid and read it up to its closing </div>. `label` is what the
+   button reads out when `what`, which its confirmation names, would read
+   the same on two rows. #}
+{% macro del_form(action, kind, ident, what, size, hint, confirm="", label="") -%}
 <form class="st-act" method="post" action="{{ action }}">
  {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
  <input type="hidden" name="ident" value="{{ ident }}">
  <input type="hidden" name="confirm" value="">
- <button type="button" class="quiet st-del" aria-label="Delete {{ what }}" data-del-storage{% if confirm %} data-confirm="{{ confirm }}"{% endif %}
+ <button type="button" class="quiet danger st-del" aria-label="Delete {{ label or what }}" data-del-storage{% if confirm %} data-confirm="{{ confirm }}"{% endif %}
    data-what="{{ what }}" data-size="{{ size }}"
    data-hint="{{ hint }}">Delete</button>
 </form>
@@ -29,9 +32,10 @@
 {%- endmacro %}
 
 {# a run status in a badge: the ledger's statuses by kind (shared by the
-   ledger table and the workroot rows) #}
+   ledger table and the workroot rows); a stop is the reader's own, said
+   in quiet words #}
 {% set ST = {"ok": "ok", "running": "pending", "interrupted": "warn",
-             "stopped": "warn", "partial": "warn"} %}
+             "stopped": "neutral", "partial": "warn"} %}
 
 <div class="card st-card">
 {% if ledger %}
@@ -54,7 +58,7 @@
  <span class="st-shown" id="st-shown" aria-live="polite"></span>
 </div>
 {% if (ledger_total | default(0)) > (ledger | length) %}
-{{ tips.alert("info", "Showing the newest " ~ (ledger | length) ~ " of " ~ ledger_total ~ " runs.", id="st-cap", live="", tiptext="The table holds the newest runs only; older rows stay in the ledger, and each run's page opens from its workroot under On disk.") }}
+{{ tips.alert("info", "Showing the newest " ~ (ledger | length) ~ " of " ~ ledger_total ~ " runs.", id="st-cap", live="", tiptext="The table holds the newest runs only; older rows stay in the ledger, and each run's page still opens from its row under On disk.") }}
 {% endif %}
 {# a row with no elapsed shows a dash (hms renders None): a run still
    going or cut short has none yet, and rows from before elapsed was
@@ -63,17 +67,28 @@
    labelled #}
 {% set NO_ELAPSED = {"running": "still running",
                      "interrupted": "the app closed mid-run"} %}
-<div class="tablewrap st-ledger"><table><tr><th>run</th><th>status</th><th>elapsed</th><th class="num">on disk</th><th>summary</th></tr>
-{% for r in ledger %}{% set ri = loop.index %}
+{# the runs grouped as Output groups them (routes/storage._ledger_groups):
+   hub runs under their FluSight round, said once in the group's heading
+   row, runs on your own data under their dataset's name; each run by its
+   name (tips.runname: the data it read and the weeks it forecasts, its
+   start under it). A group whose runs the filter hides goes with them #}
+{% set groups = ledger_groups if ledger_groups is defined else [{"heading": "", "rows": ledger}] %}
+<div class="tablewrap st-ledger"><table><thead><tr><th>run</th><th>status</th><th>elapsed</th><th class="num">on disk</th><th>summary</th></tr></thead>
+{% set rn = namespace(i=0) %}
+{% for g in groups %}<tbody class="st-group">
+{% if g.heading %}<tr class="st-ghead"><th colspan="5" scope="rowgroup"><span class="uk-run-sub">{{ g.heading }}</span></th></tr>{% endif %}
+{% for r in g.rows %}{% set rn.i = rn.i + 1 %}{% set ri = rn.i %}
 {# the modified-settings fact, read from the outcome: whether the files
    took the hub names by override, said once in the run label's badge #}
 {% set kf = (r.facts or []) | selectattr("text", "equalto", "modified settings") | first %}
 {% set hub_names = kf and "hub names by override" in kf.chip %}
- <tr data-st="{{ r.status }}"{% if r.research %} data-research{% endif %}{% if r.modified %} data-modified{% endif %} data-find="{{ r.asof }} {{ r.run_id[:8] }} {{ r.run_id[:4] }}-{{ r.run_id[4:6] }}-{{ r.run_id[6:8] }} {{ r.label }}"><td class="st-run"><a href="/runs/{{ r.run_id }}">{% for part in r.parts %}<span class="st-nw">{{ part }}{{ " ·" if not loop.last }}</span>{{ " " if not loop.last }}{% endfor %}</a>
+ <tr data-st="{{ r.status }}"{% if r.research %} data-research{% endif %}{% if r.modified %} data-modified{% endif %} data-find="{{ r.asof }} {{ (r.name or {}).reference }} {{ r.run_id[:8] }} {{ r.run_id[:4] }}-{{ r.run_id[4:6] }}-{{ r.run_id[6:8] }} {{ r.label }}"><td class="st-run">{% if r.name and r.name.text %}{{ tips.runname(r.name, href="/runs/" ~ r.run_id, round=not g.heading) }}{% else %}<a href="/runs/{{ r.run_id }}">{{ r.label }}</a>{% endif %}
  {# research badge (the spec asked for the third member) #}
  {%- if r.research %} {{ tips.badge("info", "research") }}{% endif %}
- {# model settings off the default ones (a knobs record in the spec) #}
- {%- if r.modified or kf %} {{ tips.badge("warn", "modified · hub names" if hub_names else "modified settings") }}{% endif %}</td>
+ {# model settings off the default ones (a knobs record in the spec),
+    in quiet words: the ledger lists the runs, and a run's own page
+    carries the warning #}
+ {%- if r.modified or kf %} {{ tips.badge("neutral", "modified · hub names" if hub_names else "modified settings") }}{% endif %}</td>
  <td class="st-stat">{% if r.status == "interrupted" %}{{ tips.badge("warn", r.status, "The app was closed mid-run.", id="st-int-" ~ ri) }}{% else %}{{ tips.badge(ST.get(r.status, "error"), r.status) }}{% endif %}</td>
  {% set elapsed = r.elapsed_s | hms %}
  <td class="elapsed">{% if elapsed == "--" %}<span title="{{ NO_ELAPSED.get(r.status, "recorded before timing existed") }}">--</span>{% else %}{{ elapsed }}{% endif %}</td>
@@ -88,6 +103,7 @@
   {%- elif f.tip %}<span class="st-fact">{{ f.chip | safe }}</span>
   {%- else %}<span class="st-fact">{{ f.text }}</span>{% endif %}</span>
  {%- endfor %}</span></td></tr>
+{% endfor %}</tbody>
 {% endfor %}
 </table></div>
 <p class="st-none" id="st-none" hidden>{{ tips.icon("info") }} No run matches.</p>
@@ -107,11 +123,14 @@
    if(kind==='research'&&!r.hasAttribute('data-research'))return false;
    if(kind==='modified'&&!r.hasAttribute('data-modified'))return false;
    var q=(find.value||'').replace(/^\s+|\s+$/g,'');
-   return !q||r.getAttribute('data-find').indexOf(q)>=0;
+   return !q||r.getAttribute('data-find').toLowerCase().indexOf(q.toLowerCase())>=0;
   }
+  var gs=document.querySelectorAll('.st-ledger tbody.st-group');
   function apply(){
    var n=0;
    for(var i=0;i<rows.length;i++){var on=fits(rows[i]);rows[i].hidden=!on;if(on)n++;}
+   // a group heading goes with the last of its runs
+   for(var g=0;g<gs.length;g++)gs[g].hidden=!gs[g].querySelector('tr[data-st]:not([hidden])');
    shown.textContent=n===rows.length?'':n+' of '+rows.length+' shown';
    none.hidden=n>0;
   }
@@ -282,7 +301,7 @@
   <input type="hidden" name="confirm" value="">
  </form>
  {% endif %}
- {% set wr_aside %}{% if clear_workroots.count %}<button type="button" class="quiet st-btn" id="clear-workroots-btn" form="clear-workroots"
+ {% set wr_aside %}{% if clear_workroots.count %}<button type="button" class="quiet danger st-btn" id="clear-workroots-btn" form="clear-workroots"
     data-count="{{ clear_workroots.count }}"
     data-size="{{ clear_workroots.size_h }}">Delete
     {{ "the" if clear_workroots.count == 1 else "all" }}
@@ -293,15 +312,19 @@
  {% for w in storage.workroots %}
  {# label from the run's ledger row, linked to its run page (the id is
     secondary); no row = an unrecorded run, time parsed from the id, whose
-    page still shows its report and files #}
+    page still shows its report and files. The link and the Delete carry
+    the run's start in hidden words, so one week's runs read apart when
+    read out or listed; the start seen in the meta line is then kept from
+    screen readers, read once. #}
+ {% set wr_start = (w.name.when if w.name else w.when) %}
  <div class="st-row" data-wid="{{ w.id }}">
-  <span class="st-title"><strong><a href="/runs/{{ w.id }}">{{ w.label }}</a></strong>
+  <span class="st-title"><strong>{% if w.name %}{{ tips.runname(w.name, href="/runs/" ~ w.id, when="hidden") }}{% else %}<a href="/runs/{{ w.id }}">{{ w.label }}{% if wr_start %}<span class="uk-sr"> · run {{ wr_start }}</span>{% endif %}</a>{% endif %}</strong>
    {%- if w.research %} {{ tips.badge("info", "research") }}{% endif %}
-   {%- if w.modified %} {{ tips.badge("warn", "modified settings") }}{% endif %}
+   {%- if w.modified %} {{ tips.badge("neutral", "modified settings") }}{% endif %}
    {%- if w.busy %} {{ tips.badge("pending", "running now") }}
    {%- elif w.status and w.status != "ok" %} {{ tips.badge(ST.get(w.status, "error"), w.status) }}{% endif %}</span>
   {% set items = [] %}
-  {% if w.when %}{% set _ = items.append(("clock", "run " ~ w.when, "")) %}{% endif %}
+  {% if w.when %}{% set _ = items.append(("clock", "run " ~ w.when, "", wr_start)) %}{% endif %}
   {% if w.dataset_name %}{% set ds_link %}on <a href="/data?source={{ w.dataset }}#browser">{{ w.dataset_name }}</a>{% endset %}{% set _ = items.append(("folder", ds_link, "")) %}{% endif %}
   {% if w.scope %}{% set _ = items.append(w.scope) %}{% endif %}
   {% set wid %}<code>{{ w.id }}</code>{% endset %}{% set _ = items.append(wid) %}
@@ -312,7 +335,8 @@
   {# the hint names only what the folder holds (a stopped run may have
      written no report), and a ledger row only for a recorded run #}
   {% else %}{% set wr_hint = "Its folder " ~ w.id ~ " goes" ~ ((", with the run's " ~ w.files ~ " in it") if w.files else "") ~ "." ~ (" The ledger row stays and shows a dash for disk use." if w.recorded else "") %}
-  {{ del_form("/storage/delete", "workroot", w.id, ("the run " ~ w.label) if w.recorded else ("the unrecorded run " ~ w.id), w.size_h, wr_hint) }}{% endif %}
+  {% set wr_what = ("the run " ~ w.label) if w.recorded else ("the unrecorded run " ~ w.id) %}
+  {{ del_form("/storage/delete", "workroot", w.id, wr_what, w.size_h, wr_hint, label=(wr_what ~ " · run " ~ w.when) if w.recorded and w.when else "") }}{% endif %}
  </div>
  {% else %}{{ tips.empty("No workroots on disk", compact=True) }}{% endfor %}
  </section>
@@ -361,9 +385,11 @@
  {{ tips.heading("Report archives", "st-rp", level=3, after=rp_after, cls="st-h") }}
  {% for f in storage.report_archives %}
  <div class="st-row">
-  <span class="st-title"><strong>Weekly report and submissions · {{ f.label }}</strong></span>
-  {% if f.report %}{% set rlink %}<a href="/output/report?date={{ f.id }}" target="_blank">Open the report {{ tips.icon("external") }}</a>{% endset %}
-  {{ tips.meta([rlink]) }}{% endif %}
+  <span class="st-title"><strong>Weekly report and submissions · {{ f.label }}</strong>
+   {%- if f.modified %} {{ tips.badge("neutral", "modified settings") }}{% endif %}</span>
+  {% set fitems = [f.round] if f.round else [] %}
+  {% if f.report %}{% set rlink %}<a href="/output/report?date={{ f.id }}" target="_blank">Open the report {{ tips.icon("external") }}</a>{% endset %}{% set fitems = fitems + [rlink] %}{% endif %}
+  {% if fitems %}{{ tips.meta(fitems) }}{% endif %}
   <span class="st-size">{{ f.size_h }}</span>
   {% if f.protected %}<span class="st-act">{{ tips.badge("neutral", "protected", icon_name="lock") }}</span>
   {% elif f.busy %}{{ busy_act("st-rp-" ~ loop.index, f.why, "archived " ~ f.id ~ " report and submissions") }}
@@ -397,11 +423,11 @@
  {# listed, never counted in the total: the tag says so where it applies #}
  {{ tips.heading("Protected", "st-protected", level=3, after=count(storage.protected | length) ~ " " ~ tips.tag("not in the total"), cls="st-h", tip_label="protected trees") }}
  {% for p in storage.protected %}
- {# never deletable here; the server refuses crafted requests too #}
+ {# never deletable here; the server refuses crafted requests too. The
+    heading says protected, so no row says it again #}
  <div class="st-row">
   <span class="st-title"><strong>{{ p.label }}</strong></span>
   <span class="st-size">{{ p.size_h }}</span>
-  <span class="st-act">{{ tips.badge("neutral", "protected", icon_name="lock") }}</span>
  </div>
  {% endfor %}
  </section>
@@ -426,7 +452,7 @@
   {{ tips.meta(ec_meta) }}
   <span class="st-size">{{ ec.size_h }}</span>
   {% if ec.protected %}<span class="st-act">{{ tips.badge("neutral", "protected", icon_name="lock") }}</span>
-  {% elif ec.linked %}<span class="st-act">{{ tips.badge("neutral", "linked", icon_name="external") }}</span>
+  {% elif ec.linked %}{# no Delete, and no word here: the fact line above says it is a link #}
   {% elif ec.busy %}{{ busy_act("st-ec-1", ec.why, "the engine cache") }}
   {% else %}{{ del_form("/storage/delete", "engine-cache", ec.id, "the engine cache", ec.size_h, "The engine compiles each model again on its next fit, which takes a little longer once. No forecast, score or report changes.") }}{% endif %}
  </div>
@@ -451,8 +477,9 @@
     total; Delete is Ely's way to take a queued one out of the queue.
     Elsewhere this block writes not a byte #}
  <section class="st-sec" aria-labelledby="h-st-stu">
- {{ tips.heading("Student experiments", "st-stu", level=3, after=count(su.rows | length) ~ " " ~ tips.tag("not in the total"), cls="st-h") }}
- {# the section's note in plain sight, not a "?" #}
+ {{ tips.heading("Student experiments", "st-stu", level=3, after=count(su.rows | length), cls="st-h") }}
+ {# the section's note in plain sight, not a "?"; it ends with what the
+    other sections' tag says, not in the total #}
  <p class="hint" id="st-stu-hint">Each student's experiments, by folder (~/Students/&lt;name&gt;/sandbox); the runner replays them one at a time. A week's forecasting samples are dropped once its quantiles are checked. Delete removes an experiment's folder and takes it out of the queue; its model stays in the student's library. Not in the total: the folders belong to the students' clones.</p>
  {% if su.down %}{{ tips.alert("warn", su.why, title="The runner is not running.", id="st-stu-down") }}{% else %}{{ tips.meta(su.runner) }}{% endif %}
  {% for e in su.rows %}

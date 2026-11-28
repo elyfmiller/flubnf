@@ -19,6 +19,7 @@ One line per module, with the role tag its docstring opens with and its main cal
 | `retro_settings.py` | PRODUCTION | engine presets, floor record values, the resume-mismatch rules and the settings summary (re-exported by `retro`) | `retro`, server Retrospective tab |
 | `retro_archive.py` | PRODUCTION | archived runs: stamps, archive folders, sizes, delete (re-exported by `retro`) | `retro`, server Retrospective and Storage tabs |
 | `runs.py` | PRODUCTION | run ledger, workroot leasing, seeds, run-display helpers | server, engines, `retro` |
+| `run_label.py` | PRODUCTION | one name for a run on every page, and in the weekly report with the year rule taken against the run's as-of: "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19", and for a hub run its round ("FluSight round 2026-11-28"); the data-through week from the run's record, else its stored series, else its as-of | `report_v2`, server (`app/ui/shared._run_name`) |
 | `engine_build.py` | PRODUCTION | which PyBNF build the engine is: the public engine's from pip's record of its wheel, compared with the lock; the private engine's from its folder (git or an archive's `VERSION`), compared with `PRODUCTION_ENGINE_COMMIT`, the fallback's pin; the warning and its fix text | `app/ui/versions.py`, `flubnf/doctor.py`, runs, `retro` |
 | `engine_update.py` | PRODUCTION | keeps the private engine's checkout, the fallback, at its pin: a clean checkout on its branch is fast-forwarded to it, else leaves it and keeps the reason (`app/state/engine_update.json`) | `flubnf engine-update` (both launchers, every open), `app/ui/versions.py`, `flubnf/doctor.py` |
 | `knobs.py` | REGISTRY | every model tunable: shipped value read from its constant, bounds, members affected, card phrase; parse, digest, label (not read at run time yet) | `flubnf knobs` |
@@ -54,7 +55,7 @@ One line per module, with the role tag its docstring opens with and its main cal
 | `oracle_backfill.py` | VERIFICATION CLI ONLY | backfill a stored season into a new root, reproduce the screen | `flubnf oracle backfill` / `reproduce` |
 | `submit.py` | PRODUCTION | hub submission CSVs and their validation; an invalid location is dropped, a file-level defect refuses the file | server `pipeline._run_all`, `oracle` |
 | `coverage.py` | PRODUCTION | which locations a submission file covers and why the others are missing, from the run record | server Output and run pages |
-| `archive_record.py` | PRODUCTION | which run a forecast date's files come from: the archive's record and the never-a-downgrade rule (newest complete run, else newest; runs started in one second by the ledger's order) | server `pipeline._archive_run`, Output page |
+| `archive_record.py` | PRODUCTION | which run a forecast date's files come from: the archive's record and the never-a-downgrade rule (newest complete run, else newest; runs started in one second by the ledger's order), whatever the run's model settings (a modified run's record says so, `modified_of`), though a week's hub-named files are never replaced by `-modified` ones (`hub_named_of`); `held_after` gives a week with no archive folder its run | server `pipeline._archive_run`, Output page, Storage |
 
 ## Reports
 

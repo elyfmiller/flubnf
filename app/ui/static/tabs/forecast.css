@@ -9,8 +9,8 @@
    margins, columns and text size, never its colors).
 
    CONTENTS
-     1. settings card: the dataset's truth, the anchor line, the
-        locations count, a badge under a field, labelled values
+     1. settings card: the dataset's truth, the mode switch, the anchor
+        line, the locations count, a badge under a field, labelled values
      2. results column: running, latest run, actions, pagers, the data
         panel's view switch
      3. the Data issues box (_data_issues.html)
@@ -21,8 +21,15 @@
         marks */
 
 /* ---- 1. settings card ---- */
-/* the dataset's truth badge under its picker */
-.fc-truth{margin:.1rem 0 .55rem}
+/* what a past week of a dataset sees: hidden in Real-time only, so it
+   shows in Vintage and without script (the server runs the typed week) */
+.fc-pastnote{margin:.3rem 0 .1rem;color:var(--mut);font-size:.9rem}
+#fcform.mode-realtime .fc-pastnote{display:none}
+/* why Run is off on a dataset week no model can forecast */
+.fc-runwhy{margin:.35rem 0 0;color:var(--mut);font-size:.9rem;flex-basis:100%}
+.fc-runwhy:empty{margin:0}
+/* Real-time / Vintage (the kit's uk-seg) at the head of the form */
+.fc-modes{margin:.1rem 0 .5rem}
 /* the anchor week under the date: an icon, the label, the week, the
    "not archived" badge; or one warn line when no week is on or before */
 .fc-anchor{margin:.35rem 0 .15rem;font-size:var(--fs-label);line-height:1.5}
@@ -35,14 +42,6 @@
 .fc-anchor-ok b{color:var(--ink);font-weight:700;
   font-variant-numeric:tabular-nums}
 .fc-anchor-none{color:var(--warn);font-weight:600}
-/* the pick's live count ("12 of 53"): a small chip inside the Locations
-   label, written by the page script */
-.fc-count{display:inline-block;margin-left:.3rem;padding:0 .5em;
-  border:1px solid var(--line);border-radius:var(--r-pill);
-  background:var(--bg);color:var(--ink);font-size:var(--fs-micro);
-  font-weight:650;font-variant-numeric:tabular-nums;line-height:1.5;
-  vertical-align:.05em}
-.fc-count:empty{display:none}
 /* a badge on its own line under a field (the particle filter off, the
    engine build); a long one wraps inside the column instead of running
    past the card's edge */
@@ -58,7 +57,7 @@
 /* running: the label under the heading, the counts as tiles */
 .fc-running .runlabel{margin:.1rem 0 .35rem}
 /* running: the split's right column holds the place of the results, the
-   location tiles (or the results skeleton) and the quip */
+   location tiles (or the results skeleton) */
 .fc-runsplit{margin-top:.3rem}
 .fc-wait{display:flex;flex-direction:column;gap:.55rem;min-height:100%}
 .fc-wait > section[hidden]{display:none}
@@ -107,16 +106,14 @@
   background:linear-gradient(90deg,var(--track) 30%,var(--line) 50%,var(--track) 70%)
     0 0/300% 100%;animation:fc-shimmer 2.4s linear infinite}
 @keyframes fc-shimmer{from{background-position:100% 0}to{background-position:0 0}}
-/* the quip sits under the tiles, lower in the column's space */
-.fc-wait .fc-quip{margin:auto 0 .1rem;padding-top:.6rem;min-height:2.8em;
-  font-size:1.02rem}
 @media (prefers-reduced-motion:reduce){
   .fc-loc{transition:none}
   .fc-loc[data-state=live],.fc-skel-row i{animation:none}
   .fc-loc-bar i{transition:none}
 }
-/* latest run: the run's link and its status badge on one line */
-.fc-runline{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .6rem;
+/* latest run: the run's name and its status badge on one line, the badge
+   on the name's first line (the round and start sit under the name) */
+.fc-runline{display:flex;align-items:baseline;flex-wrap:wrap;gap:.3rem .6rem;
   margin:.1rem 0 .5rem}
 .fc-runline a{font-size:var(--fs-lead);font-weight:700}
 /* a card's actions: link buttons and the re-run form in one row */
@@ -138,11 +135,15 @@
 .fc-pos{color:var(--mut);font-size:var(--fs-label);
   font-variant-numeric:tabular-nums}
 
-/* the data panel's view switch (the kit's uk-seg) and the points toggle
-   beside it */
+/* the Forecasts card's models switch (the kit's uk-seg) beside the
+   FluSight switch */
+.fanbar .uk-seg{margin:.45rem 0}
+
+/* the data panel's view switch (the kit's uk-seg) and the points
+   checkbox beside it */
 .fc-dview{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;
   margin:.45rem 0}
-.fc-dview > button{margin:0;padding:.3rem .85rem;font-size:var(--fs-label)}
+.fc-dview > .ck{margin:0}
 
 /* ---- 3. the Data issues box ---- */
 /* the Model settings look; one row per state: the check and the name,
@@ -172,16 +173,23 @@
 .fc-di[hidden]{display:none}
 
 /* ---- 4. the Model settings panel ---- */
-/* the summary's badge (default / modified) beside its title; brought to
-   the window's top when opened near its foot (model_settings.js) */
-.fc-ms-state{margin-left:.45rem}
+/* the panel is a disclosure row (the kit's fold: a chevron and the
+   words), never a button: only Run models is filled. Its count of
+   changed settings ("3 changed") follows the title in quiet words, and
+   says nothing while every setting is at its default. The summary is
+   brought to the window's top when opened near its foot
+   (model_settings.js) */
+details.ms-panel{margin:.7rem 0 .4rem}
+details.ms-panel > summary{min-height:24px}
+.fc-ms-state{color:var(--mut);font-size:var(--fs-label);font-weight:500}
+.fc-ms-state:empty{display:none}
 details[data-scope] > summary{scroll-margin-top:.75rem}
 /* a refusal's reason under the head */
 .fc-ms-refused{margin:.4rem 0 .2rem}
-/* a group's count of changed rows, worded as a changed row's mark */
-.ms-n{margin-left:auto;padding:0 .4em;border:1px solid var(--warn);
-  border-radius:var(--r-pill);color:var(--warn);font-size:var(--fs-micro);
-  font-weight:650;white-space:nowrap}
+/* a group's count of changed rows: plain words at the summary's right,
+   worded and inked as a changed row's note (the rows wear the bar) */
+.ms-n{margin-left:auto;color:var(--ink);font-size:var(--fs-label);
+  font-weight:500;white-space:nowrap}
 .ms-n[hidden]{display:none}
 /* a changed group's other rows, folded under its changed ones */
 .ms-more{margin-top:.55rem}
@@ -197,13 +205,16 @@ details[data-scope] > summary{scroll-margin-top:.75rem}
 /* ---- 5. the run page ---- */
 /* the title and its badges, the re-run at the right */
 .fc-runhead{margin-bottom:.3rem}
+/* the run page's quieter line under its name: its round and start */
+.fc-runhead > .uk-run-sub{margin:-.3rem 0 .7rem}
 /* a card that is its heading alone (the weekly report and its actions) */
 .fc-flush{margin-bottom:0}
 /* results and settings side by side where the window allows */
 .fc-rungrid{display:grid;gap:0 var(--gap);align-items:start;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))}
 .fc-rungrid > .card{min-width:0}
-/* the partial run's failures: an error icon, the cell, the reason */
+/* the partial run's failures: the cell and the reason, under a heading
+   that says they failed */
 .fc-sub{margin:.8rem 0 .3rem}
 .fc-faillist{list-style:none;margin:0;padding:0}
 .fc-faillist li{display:flex;align-items:baseline;flex-wrap:wrap;
@@ -224,28 +235,20 @@ details[data-scope] > summary{scroll-margin-top:.75rem}
 .fc-medians td:first-child{white-space:nowrap}
 
 /* ---- 6. the form's aids ---- */
-/* the round row under the date: the reference date, the window badge.
-   The badge wraps inside the card rather than running past it, and the
-   labels stay on one line */
-.fc-datestats{margin:.15rem 0 .35rem;font-size:var(--fs-label)}
-.fc-datestats .uk-stat{flex-wrap:wrap;min-width:0;max-width:100%}
-.fc-datestats .uk-stat dt{white-space:nowrap}
-.fc-datestats .uk-stat dd,.fc-datestats .uk-stat-v{min-width:0;max-width:100%}
+/* what the date gives, under it: the run's name (the data it reads, the
+   weeks it forecasts) and, for the hub, the round's quieter line with the
+   window badge. The badge wraps inside the card rather than running past
+   it */
+.fc-datestats{margin:.2rem 0 .35rem;font-size:var(--fs-label)}
+p.fc-gives{margin:0;overflow-wrap:anywhere}
+p.fc-round{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .5rem;
+  margin:.1rem 0 0}
 .fc-datestats .uk-badge{white-space:normal}
-#fc-datestats[hidden],.fc-anchor-kv[hidden]{display:none}
+#fc-datestats[hidden],.fc-anchor-kv[hidden],#fc-win-slot[hidden]{display:none}
 .fc-anchor-kv{display:inline-flex;align-items:center;gap:.2rem .4rem}
-/* the location presets: small toggle chips over the list */
-.fc-presets{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0 .35rem}
-.fc-presets .fc-chip{margin:0;padding:.12rem .6rem;font-size:var(--fs-micro);
-  border-radius:var(--r-pill)}
-.fc-presets .fc-chip[aria-pressed="true"]{border-color:var(--accent-ink);
-  color:var(--accent-ink);font-weight:700}
-.fc-chip-n{margin-left:.2rem;padding:0 .35em;border-radius:var(--r-pill);
-  background:var(--bg);font-variant-numeric:tabular-nums}
-/* the filter over the list, as wide as it */
-.fc-locfilter{width:100%;margin:0 0 .3rem}
-.checklist .ck[hidden]{display:none}
-.fc-nomatch{margin:.2rem 0;color:var(--mut);font-size:var(--fs-label)}
+/* the location presets: one select over the list (the filter and the
+   list's count are nau.css's, shared with the Retrospective's groups) */
+.fc-presets{margin:.2rem 0 .35rem}
 /* more boxes below the fold: the list's foot fades */
 .checklist.fc-more{-webkit-mask-image:linear-gradient(to bottom,black 78%,transparent);
   mask-image:linear-gradient(to bottom,black 78%,transparent)}
@@ -267,13 +270,20 @@ details[data-scope] > summary{scroll-margin-top:.75rem}
   background:var(--card);border-top:1px solid var(--line);
   border-radius:0 0 10px 10px}
 /* a field off its default: a bar at its row's edge (in the group's
-   padding, so the field keeps its place and width) and a word by its
-   label naming the default (--ms-mark, set on the row) */
+   padding, so the field keeps its place and width) and plain words by
+   its label naming the default (--ms-mark, set on the row), in the ink
+   so they stand apart from the muted label. The bar carries the warning
+   color; the words say it, so it is never color alone */
 .ms-row.ms-changed{box-shadow:inset 3px 0 0 var(--warn);padding-left:.5rem;
   margin-left:-.5rem}
 .ms-row.ms-changed > .lblrow > label::after{content:var(--ms-mark,"changed");
-  display:inline-block;margin-left:.4rem;padding:0 .4em;border:1px solid var(--warn);
-  border-radius:var(--r-pill);color:var(--warn);font-size:var(--fs-micro);
-  font-weight:650;white-space:nowrap}
+  display:inline-block;margin-left:.5rem;color:var(--ink);
+  font-size:var(--fs-label);font-weight:500;white-space:nowrap}
+/* forced colors drop the bar (a box-shadow): an edge in the system's text
+   color takes its place, the field kept where it stands */
+@media (forced-colors:active){
+  .ms-row.ms-changed{border-left:3px solid CanvasText;
+    margin-left:calc(-.5rem - 3px)}
+}
 /* the fan chart takes focus for its arrow keys */
 #fanplot:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}

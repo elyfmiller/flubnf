@@ -240,34 +240,93 @@ def _console_elapsed(now: float | None = None) -> float | None:
 
 
 # === Run labels, outcome chips, latest results ===
-def _run_label(run_id: str, spec_json: str = "", tag: bool = True) -> str:
-    """'2026-07-04 · 08-18 09:31:05' (forecast date · run time, to the
-    second: two runs in one minute read apart). Research runs get
-    ' · research' unless tag=False (pages with a styled badge)."""
-    import json as _json
-    from app.core.runs import is_research
-    when = (f"{run_id[4:6]}-{run_id[6:8]} "
+def _run_time(run_id: str) -> str:
+    """A run's start as every label reads it, from its id: '11-25
+    22:12:51' (to the second: two runs in one minute read apart)."""
+    run_id = str(run_id or "")
+    return (f"{run_id[4:6]}-{run_id[6:8]} "
             f"{run_id[9:11]}:{run_id[11:13]}:{run_id[13:15]}")
+
+
+def _spec_dict(spec) -> dict:
+    """A ledger spec (JSON text or dict) as a dict; {} when unreadable."""
+    import json as _json
+    if isinstance(spec, dict):
+        return spec
+    try:
+        d = _json.loads(spec or "")
+    except (ValueError, TypeError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _run_name(run_id: str, spec_json="", outcome=None, asof: str = "",
+              today=None, hub: bool | None = None) -> dict:
+    """A run's name as every page shows it (app/core/run_label): {"text":
+    'Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19',
+    "round": 'FluSight round 2026-11-28' for a hub run ('' for a run on
+    your own data), "when": its start ('11-25 22:12:51', _run_time; ''
+    for an id that is not a run's), "asof", "data_through", "reference",
+    "hub"}. The data-through week is the one the run recorded (`outcome`,
+    its ledger row's when not given), else the newest week of its stored
+    series, else its as-of (the spec's forecast date, or `asof` for an
+    archived week with no spec). `hub` overrides what the spec says (a run
+    a page knows is on your own data). "text" is '' when no date is
+    known."""
+    from app.core import run_label as _rl
+    d = _spec_dict(spec_json)
+    extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
+    if hub is None:
+        hub = not extra.get("dataset")
+    date = str(d.get("forecast_date") or asof or "").strip()
+    is_run = _runs.is_run_id(run_id)
+    if outcome is None and is_run and date:
+        try:
+            outcome = (_runs.Ledger().row(run_id) or {}).get("outcome")
+        except Exception:
+            outcome = None
+    wr = (Path(_runs.APP_STATE) / "workroots" / run_id) if is_run else None
+    through = _rl.data_through(date, outcome, wr) if date else ""
+    n = _rl.name(date, through, hub=hub, today=today)
+    n.update({"when": _run_time(run_id) if is_run else "", "hub": hub})
+    return n
+
+
+def _run_label(run_id: str, spec_json: str = "", tag: bool = True,
+               outcome=None) -> str:
+    """A run's name in one line, where a page has room for text only:
+    'Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19 ·
+    run 11-25 22:12:51' (_run_name's text and time; the time alone when the
+    spec names no date). Research runs get ' · research' and modified ones
+    ' · modified settings' unless tag=False (pages with a styled badge).
+    A hub run's round is a line of its own, never in here."""
+    from app.core.runs import is_research
+    when = _run_time(run_id)
     suffix = " · research" if (tag and is_research(spec_json)) else ""
     if tag and _runs.is_modified(spec_json):
         suffix += " · modified settings"
-    try:
-        s = _json.loads(spec_json)
-        return f"{s.get('forecast_date','run')} · {when}{suffix}"
-    except Exception:
-        return when + suffix
+    n = _run_name(run_id, spec_json, outcome) if _spec_dict(spec_json) \
+        else {}
+    if n.get("text"):
+        return f"{n['text']} · run {when}{suffix}"
+    return when + suffix
 
 
-def relwis_chip(value, cells=None, member: str = "PF") -> str:
-    """The one relWIS rendering outside a scores table, e.g. 'PF relWIS
-    <span class="relwis bad">4.067</span> vs FluSight baseline, ratio of
-    sums (2 cells)'. Always names convention and baseline (the CDC's
+def relwis_chip(value, cells=None, member: str = "") -> str:
+    """The one relWIS rendering outside a scores table, e.g. '<member>
+    relWIS <span class="relwis bad">4.067</span> vs FluSight baseline, ratio
+    of sums (2 cells)'. Always names convention and baseline (the CDC's
     dashboard reports a pairwise quantity, within about 0.02 of this one on
-    the same cells). Markup from fixed phrases and numbers only."""
+    the same cells). `member` is the model's display name, the mechanistic
+    member's (site_build.PF_LABEL_ORACLE) when none is given. Markup from
+    fixed phrases and numbers only."""
     try:
         v = float(value)
     except (TypeError, ValueError):
         return ""
+    if not member:
+        from app.core.site_build import PF_LABEL_ORACLE
+        member = PF_LABEL_ORACLE
     cov = ""
     if cells:
         n = int(cells)
@@ -277,18 +336,19 @@ def relwis_chip(value, cells=None, member: str = "PF") -> str:
             f' vs FluSight baseline, ratio of sums{cov}')
 
 
-def _pf_member_label(o: dict) -> str:
-    """The mechanistic member's name on one ledger row: "Oracle SIHRS",
-    "plain filter" (oracle = none), or "PF" (rows from before the step)."""
-    ox = (o or {}).get("oracle")
-    if ox == "none":
-        return "plain filter"
+def _pf_member_label(o: dict, run_id: str = "") -> str:
+    """The mechanistic member's name on one ledger row, as the run page
+    names it (runs.pf_member_name: by whether the run applied the Oracle
+    step), one name for every fact of the row: its fits, its skip and its
+    relWIS."""
+    from app.core.runs import pf_member_name
     # a modified run never claims the shipped member's name
     tail = " (modified)" if (o or {}).get("knobs") else ""
-    return ("Oracle SIHRS" if ox else "PF") + tail
+    return pf_member_name(o or {}, run_id) + tail
 
 
-def _outcome_items(outcome_json, deleted: bool = False) -> list:
+def _outcome_items(outcome_json, deleted: bool = False,
+                   run_id: str = "") -> list:
     """One run's outcome as facts, for pages that draw each one with the UI
     kit (the Storage ledger): [{"chip", "text", "state", "tip"}]. "chip" is
     the fact as _outcome_chips writes it; "text" the short word or figure
@@ -297,7 +357,8 @@ def _outcome_items(outcome_json, deleted: bool = False) -> list:
     figure's text carries its verdict icon after the number. Fixed phrases
     and numbers only: raw error strings stay on the run page. deleted:
     Storage deleted the run's files, said once in place of its files and
-    report."""
+    report. run_id: the row's, which dates it for the member's name
+    (runs.pf_member_name)."""
     import json as _json
 
     from markupsafe import Markup
@@ -319,9 +380,10 @@ def _outcome_items(outcome_json, deleted: bool = False) -> list:
         from app.core.runs import _verdict
         return Markup(chip.replace("</span>", "</span>"
                                    + _verdict(float(v), "st-verdict"), 1))
+    pf_name = _pf_member_label(o, run_id)
     if "pf_cells" in o:
         n = o["pf_cells"]
-        add(f"{n} Oracle SIHRS fit{'s' if n != 1 else ''}")
+        add(f"{pf_name}: {n} fit{'s' if n != 1 else ''}")
     if o.get("pf_failures"):
         nf = len(o["pf_failures"])
         word = f"{nf} failure{'s' if nf != 1 else ''}"
@@ -332,7 +394,7 @@ def _outcome_items(outcome_json, deleted: bool = False) -> list:
         if "analogue" in str(o["pf_skipped"]):
             add("Groundhog only")
         else:
-            add("PF skipped (no engine)", "PF skipped", "",
+            add(f"{pf_name} skipped (no engine)", f"{pf_name} skipped", "",
                 "No engine: a configuration, not a fault.")
     # no engine is a configuration; a broken install is a fault
     if o.get("pf_engine_broken"):
@@ -372,7 +434,7 @@ def _outcome_items(outcome_json, deleted: bool = False) -> list:
         # scored-cell count; older rows only carry the fit-cell count
         chip = relwis_chip(o["pf_relwis"],
                            cells=o.get("pf_relwis_cells", o.get("pf_cells")),
-                           member=_pf_member_label(o))
+                           member=pf_name)
         if chip:
             add(chip, judged(chip, o["pf_relwis"]))
     # every scored member (older rows' retired-blend keys are not shown)
@@ -428,24 +490,22 @@ def _wrote_forecasts(res: dict) -> bool:
             or not any(models.get(m) for m in models))
 
 
-def _latest_results(include_modified: bool = False, newest: bool = False):
+def _latest_results(newest: bool = False):
     """(run_id, results) of the run a page shows, or (None, None). A
     corrupt results.json falls through to the next run; the file is read
     fresh (only the scan is cached). Research runs are always skipped
     (audit rr-1).
 
-    By default (Home, Output, the model pages: shipped-product surfaces)
-    the newest real-time run, so a vintage backtest never replaces the
-    current forecast (the newest vintage run only when no real-time run
-    exists), and never a run with modified settings exported under the
-    non-hub name (an override puts one back, badged), and never a run whose
-    model produced nothing (an Oracle-only run whose fits all failed). The
-    Output page's report card passes include_modified: it shows such a run
-    badged, linking that run's own report. The Forecast tab passes
-    include_modified and newest: the newest run that wrote forecasts,
-    whatever its settings or week."""
+    By default (Home, its Weekly report, Output's report card, the model
+    pages) the newest real-time run that wrote forecasts, whatever its
+    model settings: a run with modified settings is shown, and each page
+    marks it "modified settings" (runs.is_modified). A vintage backtest
+    never replaces the current forecast (the newest vintage run only when
+    no real-time run exists), nor does a run whose model produced nothing
+    (an Oracle-only run whose fits all failed). The Forecast tab passes
+    newest: the newest run, whatever its week or what it wrote."""
     import json as _json
-    from app.core.runs import _spec_dict, is_contained, is_research
+    from app.core.runs import _spec_dict, is_research
     first = None
     for f in _workroot_results():
         try:
@@ -454,9 +514,6 @@ def _latest_results(include_modified: bool = False, newest: bool = False):
             continue
         spec = res.get("spec", "")
         if res.get("research") or is_research(spec):
-            continue
-        # modified model settings exported under the non-hub name
-        if not include_modified and is_contained(spec):
             continue
         if newest:
             return f.parent.name, res

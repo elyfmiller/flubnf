@@ -7,8 +7,8 @@ newest first (app/ui/routes/output.forecast_dates, output.html).
     and Show in folder;
   * a modified-settings run's <model>-modified file sits under its date
     with a "modified settings" tag, never as the hub-named file; when it
-    is the newest run, the weekly report card shows it, badged (Home,
-    Forecast and Models keep the shipped rule and skip it);
+    is the newest real-time run, the weekly report card shows it, badged,
+    as Home, its Weekly report and the model pages do;
   * own-data runs are listed apart ("Your data") with their exports;
   * nothing on the page reads as a submission workflow (no marks).
 """
@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import app.core.runs as runs_mod                               # noqa: E402
+from app.core import run_label                                 # noqa: E402
 from app.core.runs import Ledger, RunSpec                      # noqa: E402
 from app.ui import server as srv                               # noqa: E402
 from app.ui import shared as ui_shared                         # noqa: E402
@@ -86,7 +87,12 @@ def test_dates_are_listed_newest_first_one_card_each(root):
     html = client.get("/output").text
     assert html.index('id="fc-2098-01-17"') < html.index('id="fc-2098-01-10"') \
         < html.index('id="fc-2098-01-03"')
-    assert "Forecast 2098-01-24" in html and "as of 2098-01-17" in html
+    # each date by its runs' name (the data, the weeks), its round once
+    # under it; no "as of", no bare reference date as a heading
+    assert f">{run_label.text('2098-01-17')}</h2>" in html
+    assert ('<p class="uk-run-sub out-round">Not a FluSight round '
+            '(2098-01-24)</p>') in html
+    assert "as of 2098-01-17" not in html and "Forecast 2098-01-24" not in html
     import re
     from urllib.parse import unquote
     offered = {unquote(m) for m in
@@ -203,8 +209,52 @@ def test_own_data_runs_are_listed_apart_with_their_exports(root):
     block = html.split('id="own-data"', 1)[1]
     assert "Your data" in html.split('id="own-data"', 1)[0][-200:] + block[:200]
     # one group per run: the dataset's name over its as-of
-    assert ">Clinic admissions</h3>" in block and "as of 2098-01-10" in block
+    # the run by its name, with no round (your own data)
+    assert ">Clinic admissions</h3>" in block
+    assert (f'<p class="out-set-run"><span class="uk-run"><a href="/runs/'
+            f'{w.name}">{run_label.text("2098-01-10")}<span class="uk-sr"> · '
+            f'run {ui_shared._run_time(w.name)}</span></a>') in block
+    assert "FluSight round" not in block and "as of" not in block
     assert "2098-01-17-FluBNF-Groundhog.csv" in block
+    # with runs to list, no empty state
+    assert 'id="out-own-empty"' not in html
+
+
+def _own_block(html: str) -> str:
+    """The Your data card, from its id to the page script after it."""
+    return html.split('id="own-data"', 1)[1].split('<script', 1)[0]
+
+
+def test_your_data_shows_before_any_dataset_run(root, monkeypatch):
+    """Your data is always on the page: before a dataset run, an empty
+    state says what goes there, and its one way on is where a dataset is
+    added (Data's Your datasets), or, once one is stored, the dataset's
+    Forecast form."""
+    from app.ui import datasets_ui
+    _run(root, "2098-01-03", [GH])            # a hub run only
+    monkeypatch.setattr(datasets_ui, "choices", lambda: [])
+    html = client.get("/output").text
+    block = _own_block(html)
+    assert "Your data" in html.split('id="own-data"', 1)[0][-200:] + block[:300]
+    assert 'id="out-own-empty"' in block
+    assert "No forecasts on your datasets yet" in block
+    assert 'href="/data#datasets">Add a dataset</a>' in block
+    assert "/forecast?tab=own" not in block
+    # a dataset stored, none run yet: the way on is its Forecast form
+    monkeypatch.setattr(datasets_ui, "choices",
+                        lambda: [("clinics-1", "Clinic admissions")])
+    block = _own_block(client.get("/output").text)
+    assert "No forecasts on your datasets yet" in block
+    assert 'href="/forecast?tab=own">Forecast a dataset</a>' in block
+    assert "Add a dataset" not in block
+    # the page with nothing at all: the hub's empty state, then Your data's
+    monkeypatch.setattr(datasets_ui, "choices", lambda: [])
+    for w in (root / "workroots").iterdir():
+        (w / "results.json").unlink()
+    ui_shared._invalidate_scans()
+    html = client.get("/output").text
+    assert 'id="out-empty"' in html and 'id="out-own-empty"' in html
+    assert html.index('id="out-empty"') < html.index('id="own-data"')
 
 
 def test_a_file_that_fails_the_hub_checks_says_so(root):
@@ -255,8 +305,11 @@ def test_each_date_card_names_its_hub_window_in_a_badge(root):
                                                      "Not a FluSight round")
     _run(root, "2098-01-03", [GH])
     card = client.get("/output").text.split('id="fc-2098-01-03"', 1)[1]
-    assert ('<span class="uk-badge-t">Not a FluSight round · record only'
-            '</span>') in card
+    # its round line says it is not a round; the badge says only what
+    # that makes its files
+    assert ('<p class="uk-run-sub out-round">Not a FluSight round '
+            '(2098-01-10)</p>') in card
+    assert '<span class="uk-badge-t">record only</span>' in card
     assert 'id="tip-out-win-1"' not in card
 
 
@@ -273,7 +326,7 @@ def test_a_closed_round_names_its_close_and_an_open_one_the_readers_clock(
         "2026-10-10", today=dt.date(2026, 10, 8)))
     card = client.get("/output").text.split('id="fc-2098-01-03"', 1)[1]
     assert '<span class="uk-badge-t">Closed Wed 2026-10-07</span>' in card
-    assert "data-out-local" not in card.split("</ul>", 1)[0]
+    assert "data-out-local" not in card.split(GH, 1)[0]
     monkeypatch.setattr(O, "_date_status", lambda ref, **k: real(
         "2026-10-10", today=dt.date(2026, 10, 6)))
     page = client.get("/output").text
@@ -301,8 +354,8 @@ def test_a_seasons_older_dates_sit_behind_one_fold(root):
     assert head.count('class="card out-day"') == 1
     assert head.count('class="out-line"') == 3
     assert 'id="fc-2098-01-03"' in fold and 'id="fc-2098-01-03"' not in head
-    assert "1 earlier forecast date<" in fold
-    assert "2098-01-10 to 2098-01-10" in fold
+    assert "1 earlier forecast<" in fold
+    assert "data through Jan 3 to Jan 3, 2098" in fold
     assert html.count("/output/download?path=") == 5
 
 
@@ -347,25 +400,26 @@ def test_refusals_and_missing_reports_are_console_pages(root):
 
 
 def test_the_report_card_shows_the_newest_run_even_when_modified(root):
-    """A modified run exported under the non-hub name is the run the
-    person just made: the Output page's report card names it, badges it
-    once it has a report, and its buttons serve that run's own report.
-    The shipped surfaces keep their rule: shared._latest_results with its
-    default skips it, and /output/report (Home's button and map link)
-    still serves the shipped run's report. The archived week stays in the
-    picker while the card shows a modified run, since such a run is never
-    archived and the archive's report is the shipped run's."""
+    """A modified run exported under the non-hub name is the newest
+    real-time run: the Output page's report card names it, badges it once
+    it has a report, and its buttons serve that run's own report, and
+    /output/report (Home's button and map link) serves that report too
+    (shared._latest_results, whatever the run's settings). The archived
+    week stays in the picker while the card shows another run than the
+    archive holds, and leaves it once the archive holds the card's run."""
     from app.core import archive_record, knobs as K
     hub = _run(root, "2098-01-03", [GH])
     (hub / "report.html").write_text("<p>the hub run's report</p>")
+    # a run on the shipped settings carries no badge
+    c = client.get("/output").text.split('id="weekly-report"', 1)[1]
+    assert f'href="/runs/{hub.name}"' in c and 'id="out-rep-mod"' not in c
     arch = root / "archive" / "2098-01-03"
     arch.mkdir(parents=True)
     (arch / "report.html").write_text("<p>the hub run's report</p>")
     archive_record.write_record(arch, hub.name, True)
     mod = _run(root, "2098-01-03", [GH + "-modified"],
                spec=json.dumps({"extra": K.write_extra({"oracle.w": 0.25}, {})}))
-    assert ui_shared._latest_results()[0] == hub.name
-    assert ui_shared._latest_results(include_modified=True)[0] == mod.name
+    assert ui_shared._latest_results()[0] == mod.name
 
     def card():
         html = client.get("/output").text
@@ -383,9 +437,14 @@ def test_the_report_card_shows_the_newest_run_even_when_modified(root):
     assert 'id="tip-out-rep-mod"' not in c
     assert f'href="/runs/{mod.name}/report"' in c
     assert "the modified run's report" in client.get(f"/runs/{mod.name}/report").text
-    assert "the hub run's report" in client.get("/output/report").text
-    assert '<option value="2098-01-03"' in html        # the picker keeps the week
-    # with the override the run is back on every surface, unbadged here;
+    # Home's Weekly report is the same run's
+    assert "the modified run's report" in client.get("/output/report").text
+    # the picker keeps the week: its archive holds the hub run's report
+    assert '<option value="2098-01-03"' in html
+    assert "the hub run's report" in client.get(
+        "/output/report?date=2098-01-03").text
+    # a newer run with the override is shown, badged "modified settings"
+    # as Home and the model pages mark it (its files take the hub names);
     # the week stays in the picker while the archive holds another run's
     # report (G06, OU-01), and leaves it once the archive holds this run
     over = _run(root, "2098-01-03", [GH], spec=json.dumps(
@@ -395,6 +454,9 @@ def test_the_report_card_shows_the_newest_run_even_when_modified(root):
     html, c = card()
     assert f'href="/runs/{over.name}"' in c
     assert "non-hub names</span>" not in c
+    assert ('<span class="uk-badge uk-badge--warn" id="out-rep-mod" '
+            'data-state="warn">') in c
+    assert '<span class="uk-badge-t">modified settings</span>' in c
     assert '<option value="2098-01-03"' in html
     archive_record.write_record(arch, over.name, True)
     html, c = card()

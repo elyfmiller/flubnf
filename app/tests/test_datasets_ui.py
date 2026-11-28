@@ -164,9 +164,10 @@ def test_browse_view_plots_a_group_with_group_wording():
     assert f'<h2 id="h-ds-browse">{ds.name}</h2>' in page
     assert '<label for="dv-loc">Group</label>' in page
     assert 'name="source" value="' + ds.id in page
-    # final data: a badge beside the name, the reason in its "?"
-    assert ('<span class="uk-badge uk-badge--warn" id="ds-kind" '
-            'data-state="warn">') in page
+    # final data: said beside the name in quiet words (nothing is forecast
+    # or scored on this page), the reason in the heading's "?"
+    assert ('<span class="uk-badge uk-badge--neutral" id="ds-kind" '
+            'data-state="neutral">') in page
     assert page.split('id="ds-kind"')[1].split("</span></span>")[0] \
         .endswith('<span class="uk-badge-t">final data')
     assert "forecasts and replays on it are not vintage-true" in page
@@ -225,9 +226,10 @@ def test_the_source_is_two_tabs_and_your_data_opens_a_dataset():
     page = client.get("/forecast").text
     assert '<a href="/forecast" aria-current="page">FluSight hub</a>' in page
     assert '<a href="/forecast?tab=own">Your data</a>' in page
-    # no dataset yet: the Your data tab is the upload box alone
+    # no dataset yet: the Your data tab points to the Data tab's upload box
     own = client.get("/forecast?tab=own").text
-    assert 'id="dsup-forecast"' in own and 'id="fcform"' not in own
+    assert 'href="/data?then=forecast#datasets"' in own
+    assert 'id="fcform"' not in own and "data-dsup" not in own
     assert '<a href="/forecast?tab=own" aria-current="page">Your data</a>' in own
     ds = stored()
     page = client.get("/forecast").text
@@ -393,7 +395,7 @@ def test_a_real_run_shows_fans_and_exports_and_stays_off_the_hub(monkeypatch):
     # the stored convention the fan script expects (as on the hub view):
     # stored "4" is four weeks ahead, never the canonical "0".."3"
     assert sorted(fanq["analogue"]["Adult"]) == ["1", "2", "3", "4"]
-    # the Output tab and Home read shipped runs only
+    # the Output tab and Home never show a dataset run (a research run)
     assert ui_shared._latest_results() == (None, None)
 
 
@@ -404,9 +406,10 @@ def test_retro_has_its_own_tab_for_datasets():
     assert '<a href="/retro" aria-current="page">FluSight hub</a>' in page
     assert '<a href="/retro?tab=own">Your data</a>' in page
     assert 'id="dataset-replay"' not in page and 'action="/retro/run"' in page
-    # no dataset yet: the Your data tab is the upload box alone
+    # no dataset yet: the Your data tab points to the Data tab's upload box
     own = client.get("/retro?tab=own").text
-    assert 'id="dataset-replay"' in own and 'id="dsup-replay"' in own
+    assert 'id="dataset-replay"' in own
+    assert 'href="/data?then=replay#datasets"' in own and "data-dsup" not in own
     assert 'id="dsr-form"' not in own and 'action="/retro/run"' not in own
     assert '<a href="/retro?tab=own" aria-current="page">Your data</a>' in own
     ds = stored()

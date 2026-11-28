@@ -28,16 +28,20 @@
    the browser loads the file once). #}
 {% import "_tips.html" as tips %}
 {% import "_dataset_check.html" as dscheck %}
-{% macro box(where, upload=none) -%}
+{% macro box(where, upload=none, then="") -%}
 {% set fid = "dsup-" ~ where %}
+{# then: the form the Data tab was opened from (forecast, replay), whose
+   button is the primary one; a refused store keeps it #}
+{% set then = then or (upload.then if upload and upload.then else "") %}
 {% set accept = ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" %}
 <link rel="stylesheet" href="/static/tabs/data.css">
-<form method="post" action="/data/datasets#datasets" enctype="multipart/form-data"
-  class="dsup{% if upload %} has-file{% endif %}" id="{{ fid }}" data-dsup data-where="{{ where }}">
+<form method="post" action="/data/datasets{% if then %}?then={{ then }}{% endif %}#datasets" enctype="multipart/form-data"
+  class="dsup{% if upload %} has-file{% endif %}" id="{{ fid }}" data-dsup data-where="{{ where }}"{% if then %} data-then="{{ then }}"{% endif %}>
+ {% if then %}<input type="hidden" name="then" value="{{ then }}">{% endif %}
  <div class="dsboxes">
   <div class="dsbox dt-zone">
    <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>
-    {% call tips.tip(fid ~ "-about", "the file") %}<span class="ncline">Weekly rows of date, group and value, population optional; a file with no group column is one series. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
+    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">Weekly rows of date, group and value, population optional; a file with no group column is one series. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
 {% endcall %}</div>
    <label class="dsdrop" for="{{ fid }}-file" data-drop="one">
     <input type="file" name="file" id="{{ fid }}-file" data-one accept="{{ accept }}">
@@ -79,9 +83,9 @@
    </select></div>
  </div>
  <p class="dsup-status" data-dsup-status role="status"></p>
- <div class="dsup-result" data-result>{% if upload and upload.chk %}{{ dscheck.result(upload.chk, where) }}{% endif %}</div>
+ <div class="dsup-result" data-result>{% if upload and upload.chk %}{{ dscheck.result(upload.chk, where, then) }}{% endif %}</div>
  <div class="dsup-go"><button class="gold" name="next"
-   value="{{ where }}">Upload and check</button></div>
+   value="{{ then or where }}">Upload and check</button></div>
 </form>
 <script src="/static/dataset_upload.js" defer></script>
 {%- endmacro %}

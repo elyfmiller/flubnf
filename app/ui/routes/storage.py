@@ -1,5 +1,5 @@
-"""Storage (GET /storage, alias GET /runs): the disk inventory, the run
-ledger, and delete, clear and reclaim.
+"""Storage (GET /storage; GET /runs, an old address, redirects to it): the
+disk inventory, the run ledger, and delete, clear and reclaim.
 
 An APIRouter server.py includes before the forecast routes, so POST
 /runs/clear stays ahead of GET /runs/{run_id}: the first route a path
@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.core import runs as _runs
 from app.core import ttlcache
@@ -22,14 +22,15 @@ from app.ui.retro_prep import _results_jobs
 from app.ui.retro_seasons import (_RETRO_ACTIVE, _sealed_roots,
                                   _season_status, _valid_season)
 from app.ui.shared import (_back, _flash, _invalidate_scans, _outcome_items,
-                           _run_label, _scan_archive_dates)
+                           _run_label, _run_name, _run_time,
+                           _scan_archive_dates)
 from app.ui.state import _status
 from app.ui.templating import templates
 
 router = APIRouter()
 
 
-# === Storage (/storage, /runs): inventory, delete, clear, reclaim -> runs.html ===
+# === Storage (/storage; /runs redirects): inventory, delete, clear, reclaim -> runs.html ===
 # The sealed records and the hub clone are never deletable (no control, and
 # refused again on POST); running/paused trees are refused server-side.
 # Every destructive POST requires a confirmation naming exactly what the
@@ -99,11 +100,11 @@ def _live_workroot_ids() -> set:
 def _may_archive() -> bool:
     """Whether the console run in progress can write a report archive, by
     the pipeline's own archive step (pipeline.py, step 7): it skips a
-    one-model run, a research run and a modified run whose files carry the
-    non-hub name; every other run reaches _archive_run, a vintage run and a
-    modified run exported under the hub names included. A dataset run or
-    replay never reaches it. A run still starting may."""
-    from app.core.knobs import hub_names
+    one-model run and a research run; every other run reaches
+    _archive_run, a vintage run and a run with modified model settings
+    included, whatever its files are named (a run whose files carry the
+    -modified names holds no archive of hub-named files: _archiving_date).
+    A dataset run or replay never reaches it. A run still starting may."""
     from app.core.runs import is_research
     running = _status.get("running") or ""
     if not running:
@@ -118,27 +119,37 @@ def _may_archive() -> bool:
     except Exception:
         return True
     spec = row.get("spec") or ""
-    # the step's own three skips, in its order; a vintage run is not one
+    # the step's own two skips, in its order; a vintage run is not one
     # (_archive_run writes it when the date holds no real-time run)
-    return (not is_research(spec) and hub_names(spec)
+    return (not is_research(spec)
             and str(_spec_of(spec).get("engine") or "all")
             not in ("analogue", "pf"))
 
 
 def _archiving_date() -> str | None:
     """The forecast date whose report archive the run in progress may be
-    writing: None when it can write none (_may_archive), "" when it may
-    but its date is unknown (every archive is then held)."""
+    writing: None when it can write none (_may_archive, or the files it has
+    written carry the -modified names and that date's archive holds
+    hub-named files, which the archive step keeps: archive_record.
+    keep_reason, read from the run's files as the step reads them; a run
+    that has written none yet holds it), "" when it may but its date is
+    unknown (every archive is then held)."""
     if not _may_archive():
         return None
     import json
+    from app.core.archive_record import files_hub_named, hub_named_of
+    from app.core.runs import APP_STATE
     for w in _live_workroot_ids():
         try:
-            spec = Ledger().row(w)["spec"]
-            spec = json.loads(spec) if isinstance(spec, str) else spec
-            return str(spec.get("forecast_date") or "")
+            raw = Ledger().row(w)["spec"]
+            spec = json.loads(raw) if isinstance(raw, str) else raw
+            date = str(spec.get("forecast_date") or "")
         except Exception:                # no row yet, or an odd one
             continue
+        if date and files_hub_named(APP_STATE / "workroots" / w) is False \
+                and hub_named_of(APP_STATE / "archive" / date):
+            return None
+        return date
     return ""
 
 
@@ -278,29 +289,54 @@ def _spec_of(spec) -> dict:
 
 
 def _round_label(spec, fallback: str) -> str:
-    """A hub forecast run's row label by its round, as Output heads its
-    cards: "Round 2026-10-10 (as of 2026-10-03)"; `fallback` (run_display's
-    words) for a retrospective fit, a run on your own data or an
-    unrecorded run."""
-    from app.ui.routes.output import _reference_date
+    """A run's row label as every page names it (shared._run_name): "Data
+    through Oct 3 · forecasts for weeks ending Oct 10 to Oct 31";
+    `fallback` (run_display's words) for a retrospective fit or a run
+    whose spec names no date."""
     d = _spec_of(spec)
-    extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
-    asof = str(d.get("forecast_date") or "").strip()
-    if not asof or str(d.get("engine")) == "retro" or extra.get("dataset"):
+    if str(d.get("engine")) == "retro":
         return fallback
-    ref = _reference_date(asof)
-    return f"Round {ref} (as of {asof})" if ref else fallback
+    return _run_name("", d).get("text") or fallback
 
 
-def _ledger_parts(run_id: str, spec) -> list:
-    """A ledger row's label in its parts, each kept whole on a narrow
-    screen: ["as of 2026-10-03", "run 10-05 14:31:07"] (the run's local
-    start, from its id, as every run label reads it); just the run's time
-    when the spec names no date."""
-    asof = str(_spec_of(spec).get("forecast_date") or "").strip()
-    when = (f"run {_run_label(run_id, '', tag=False)}"
+def _ledger_parts(run_id: str, spec, outcome=None, name=None) -> list:
+    """A ledger row's label in its parts: [the run's name (shared._run_name:
+    "Data through Oct 3 · forecasts for weeks ending Oct 10 to Oct 31"),
+    "run 10-05 14:31:07" (the run's local start, from its id, as every
+    run label reads it)]; just the run's time when the spec names no
+    date. `name`: the run's name when the caller has it already."""
+    text = (name or _run_name(run_id, spec, outcome)).get("text", "")
+    when = (f"run {_run_time(run_id)}"
             if _runs.is_run_id(run_id) else run_id)
-    return ([f"as of {asof}"] if asof else []) + [when]
+    return ([text] if text else []) + [when]
+
+
+def _ledger_groups(rows: list) -> list:
+    """The ledger's rows grouped as Output groups them: hub runs under
+    their FluSight round, runs on your own data under their dataset's
+    name, a run with no date alone at the end. [{"heading", "rows"}],
+    the groups newest data first (the newest data-through week of each),
+    each group's runs newest first as the ledger holds them. Every row
+    carries its "name" (shared._run_name)."""
+    groups: dict = {}
+    for r in rows:
+        n = r.get("name") or {}
+        x = _spec_of(r.get("spec", "")).get("extra") or {}
+        ds = x.get("dataset") if isinstance(x, dict) else None
+        if not n.get("text"):
+            key, head = ("none", r["run_id"]), ""
+        elif isinstance(ds, dict) and ds:
+            key = ("dataset", str(ds.get("id") or ds.get("name") or ""))
+            head = str(ds.get("name") or ds.get("id") or "your data")
+        else:
+            key, head = ("round", n.get("reference", "")), n.get("round", "")
+        g = groups.setdefault(key, {"heading": head, "rows": [],
+                                    "newest": ""})
+        g["rows"].append(r)
+        g["newest"] = max(g["newest"], n.get("data_through", ""))
+    return sorted(groups.values(), key=lambda g: (g["newest"] != "",
+                                                  g["newest"]),
+                  reverse=True)
 
 
 def _storage_inventory() -> dict:
@@ -346,9 +382,15 @@ def _storage_inventory() -> dict:
             st = str(row.get("status") or "")
             if st == "running" and p.name not in live_ids:
                 st = "interrupted"
+            name = (_run_name(p.name, row.get("spec"), row.get("outcome"))
+                    if row and str(_spec_of(row.get("spec")).get("engine"))
+                    != "retro" else {})
             inv["workroots"].append({
                 "id": p.name, "size_h": retro.human_bytes(size),
-                "label": _round_label(row.get("spec"), disp["what"]),
+                # the run's name (shared._run_name), its words alone
+                # where it names the run in a sentence (the delete's)
+                "label": name.get("text") or disp["what"],
+                "name": name if name.get("text") else None,
                 # the run's time as the ledger row and every label read it
                 "status": st,
                 "when": (_run_label(p.name, "", tag=False)
@@ -400,16 +442,22 @@ def _storage_inventory() -> dict:
     # held only while the run in progress can write a report archive, and
     # then only its own date's
     run_fd = _archiving_date()
+    from app.core.archive_record import modified_of
     arch = APP_STATE / "archive"
     for d in reversed(_scan_archive_dates(arch)):
         size = _tree_size(str(arch / d))
         inv["total_bytes"] += size
         inv["report_archives"].append({
             "id": d, "size_h": retro.human_bytes(size), "bytes": size,
-            # its round, as the workroot rows above name it
+            # the weeks it is for, as the workroot rows above name
+            # their runs, and its round
             "label": _round_label({"forecast_date": d}, d),
+            "round": _run_name("", {"forecast_date": d}).get("round", ""),
             # the Output tab serves an archived report by its date
             "report": (arch / d / "report.html").is_file(),
+            # the run it holds was made with modified model settings, as
+            # the workroot rows above say of theirs
+            "modified": modified_of(arch / d),
             "busy": run_fd is not None and run_fd in ("", d),
             "protected": _storage_protected(arch / d),
             "why": _busy_why("report-archive", d)})
@@ -475,10 +523,9 @@ LEDGER_ROWS = 50
 
 
 @router.get("/storage", response_class=HTMLResponse)
-@router.get("/runs", response_class=HTMLResponse)
 def runs_page(request: Request):
-    """Storage tab: storage panel, then the run ledger. /runs is a kept
-    alias (old reports and bookmarks link it)."""
+    """Storage tab: storage panel, then the run ledger, at the tab's one
+    address (the nav's link and every "Open Storage")."""
     from app.core.runs import APP_STATE, is_research
     from app.core import retro
     from app.ui.routes.output import _files_deleted
@@ -486,8 +533,12 @@ def runs_page(request: Request):
     rows = ledger.rows(LEDGER_ROWS)
     for r in rows:
         # the research badge carries the tag, so the label stays untagged;
-        # its parts each hold together on a narrow screen
-        r["parts"] = _ledger_parts(r["run_id"], r.get("spec", ""))
+        # the row shows the run's name (tips.runname), the summary and the
+        # filter its words in one line
+        r["name"] = _run_name(r["run_id"], r.get("spec", ""),
+                              r.get("outcome"))
+        r["parts"] = _ledger_parts(r["run_id"], r.get("spec", ""),
+                                   name=r["name"])
         r["label"] = " · ".join(r["parts"])
         r["asof"] = str(_spec_of(r.get("spec", "")).get("forecast_date")
                         or "")
@@ -495,7 +546,8 @@ def runs_page(request: Request):
         r["modified"] = _runs.is_modified(r.get("spec", ""))
         # the outcome as facts the page draws as chips and badges
         r["facts"] = _outcome_items(r.get("outcome", ""),
-                                    deleted=_files_deleted(r["run_id"]))
+                                    deleted=_files_deleted(r["run_id"]),
+                                    run_id=r["run_id"])
         # a 'running' row with no live worker = the app was closed mid-run
         if r["status"] == "running" and not (_status.get("running") or "").endswith(r["run_id"]):
             r["status"] = "interrupted"
@@ -506,6 +558,8 @@ def runs_page(request: Request):
     cw = _clearable_workroots()
     return templates.TemplateResponse(request, "runs.html", {
         "active": "Storage", "ledger": rows,
+        # the same rows by FluSight round (or dataset), as Output has them
+        "ledger_groups": _ledger_groups(rows),
         # how many runs the ledger holds: the table shows the newest
         # LEDGER_ROWS and says when it leaves older ones out
         "ledger_total": max(len(ledger.rows(1_000_000)), len(rows)),
@@ -515,6 +569,14 @@ def runs_page(request: Request):
         "clear_workroots": {"count": len(cw),
                             "size_h": retro.human_bytes(
                                 sum(w["bytes"] for w in cw))}})
+
+
+@router.get("/runs")
+def runs_alias():
+    """The ledger's old address (older pages, reports and bookmarks link
+    it): redirected to /storage, so the address bar and the nav agree. A
+    fragment (#ledgerfold) is kept by the browser."""
+    return RedirectResponse("/storage", status_code=307)
 
 
 @router.post("/runs/clear")

@@ -227,9 +227,9 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     # a refusal over the model settings opens the panel on this page only;
     # a later visit shows it as the user left it
     _last_form.pop("ms_refused", None)
-    # the fans draw the newest run that wrote forecasts, its settings
-    # modified or not (badged); Home and Output keep to the shipped ones
-    rid, res = shared._latest_results(include_modified=True, newest=True)
+    # the fans draw the newest run, its settings modified or not (badged)
+    # and whatever its week; Home and Output keep to the newest real-time one
+    rid, res = shared._latest_results(newest=True)
     # data panel: latest-vintage series for the selected locations (visible
     # before any run); seeded with US national, the panel's default
     import json as _json
@@ -262,6 +262,12 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         # the shipped models only: a legacy run's retired blend is not drawn
         from app.core.report_v2 import toggle_models
         fanq = {m: fanq[m] for m in toggle_models(fanq)}
+        # the 95% ranges from the run's own files (results.json keeps
+        # 10% to 90%): the chart's overlay draws them
+        from app.core.runs import APP_STATE as _state
+        fanq = _fa.widen_fans(
+            fanq, _fa.wide_levels(_state / "workroots" / rid if rid else ""),
+            res.get("forecast_date", ""))
     # the FluSight hub's own forecasts for the same week (a vintage run's
     # comparison; none recorded = no toggle)
     official = _official_overlay(
@@ -272,9 +278,14 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     ledger_rows = Ledger().rows(5, hub_only=True)
     from app.core.runs import APP_STATE
     for r in ledger_rows:
-        r["label"] = _run_label(r["run_id"], r.get("spec", ""))
+        r["label"] = _run_label(r["run_id"], r.get("spec", ""),
+                                outcome=r.get("outcome"))
+        # the run's name as the card shows it (tips.runname)
+        r["name"] = shared._run_name(r["run_id"], r.get("spec", ""),
+                                     r.get("outcome"))
         r["modified"] = _runs.is_modified(r.get("spec", ""))
-        r["settings"] = spec_settings(r.get("spec", ""), r.get("outcome", ""))
+        r["settings"] = spec_settings(r.get("spec", ""), r.get("outcome", ""),
+                                      run_id=r["run_id"])
         r["files_deleted"] = output_routes._files_deleted(r["run_id"])
         # the latest-run card links the weekly report while its file is on
         # disk (Storage may have deleted the workroot), and a run that died
@@ -353,6 +364,10 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         "run_est": run_est,
         "elapsed0": _console_elapsed(),
         "series_json": _script_json(series), "fanq_json": _script_json(fanq),
+        # the chart's axis words, value kind, first location and drawing
+        # order (forecast_aids.fan_chart)
+        "fan_chart_json": _script_json(_fa.fan_chart(
+            fanq, label=_fa.HUB_VALUE_LABEL, first_label=US_CHOICE)),
         "model_names_json": _script_json(templating._model_names()),
         "member_colors_json": _script_json(_member_colors()),
         "season_colors_json": _script_json(_season_colors()),
@@ -701,7 +716,8 @@ def run_page(request: Request, run_id: str):
         # a page of the console (under Storage, which lists the runs)
         return output_routes._notice(
             request, 404, "empty", f"No run {run_id} is recorded here",
-            tip="Storage lists the runs.", action=("/runs", "Open Storage"),
+            tip="Storage lists the runs.",
+            action=("/storage#ledgerfold", "Open Storage"),
             active="Storage", heading="Run")
     # its files: the workroot, or the archive that holds the run once
     # Storage deleted the workroot
@@ -781,11 +797,18 @@ def run_page(request: Request, run_id: str):
         "files_deleted": not w.is_dir(),
         "results_unreadable": unreadable,
         "results": results_html(o, spec_json, heading=False,
-                                deleted=not w.is_dir()),
+                                deleted=not w.is_dir(), run_id=run_id),
+        # the mechanistic member as the results table and Storage name it
+        # (its failed fits' heading)
+        "pf_name": _runs.pf_member_name(o, run_id),
         # the relWIS convention only beside a relWIS
         "results_tip": results_tip(spec_json, o),
-        # the page shows a research badge, so the label stays untagged
-        "label": _run_label(run_id, spec_json, tag=False),
+        # the page shows a research badge, so the label stays untagged;
+        # the heading names the run by its parts (shared._run_name)
+        "label": _run_label(run_id, spec_json or res.get("spec", ""),
+                            tag=False, outcome=o),
+        "name": shared._run_name(run_id, spec_json or res.get("spec", ""),
+                                 o),
         "research": is_research(spec_json),
         "modified": _runs.is_modified(spec_json),
         "override": _knobs.override_reason(spec_json),
@@ -799,7 +822,8 @@ def run_page(request: Request, run_id: str):
                    if v and m not in _report_v2_retired()},
         # the Modified model settings card says how its files were named:
         # the settings block does not say it again
-        "settings": [(k, v) for k, v in spec_settings(spec_json, o)
+        "settings": [(k, v) for k, v in spec_settings(spec_json, o,
+                                                      run_id=run_id)
                      if not (k == "files" and _runs.is_modified(spec_json))],
         "versions": version_pairs(row_sha, row_engine_versions),
         "can_rerun": (bool(spec_json) and status in RERUN_STATUSES
@@ -852,7 +876,7 @@ def _no_run_report(request: Request, run_id: str):
     Output's notices, under Storage as the run page is (to Storage when
     the id is not a run id's shape)."""
     back = ((f"/runs/{run_id}", "Back to the run") if _runs.is_run_id(run_id)
-            else ("/runs", "Open Storage"))
+            else ("/storage#ledgerfold", "Open Storage"))
     return output_routes._notice(
         request, 404, "empty", "No report for this run", action=back,
         active="Storage", heading="Run report")

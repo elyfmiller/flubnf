@@ -6,6 +6,118 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-28: #20 and #21 are merged into `dev` in order, each with a
+  merge commit (#20 2375292e, #21 0b7db42f). CI passed on both, and #21
+  still merged cleanly after #20.
+- 2026-11-27 (night): two pull requests into `dev`: #20 (the
+  weekly report's red tail figures follow the run's own cap; the cap is
+  read as the run recorded it, and new runs record it in the report
+  bundle) and #21 (the newest real-time run on Home, the default report,
+  the model pages and Output's card whatever its settings, marked when
+  modified; such weeks archived; Output's Archived weeks reach the weeks
+  2026-10-31 to 11-14 that were never archived). They merge together
+  without conflicts. Both pass the full suite on macOS under
+  JavaScriptCore and node apart from the 23 known failures.
+  - Found from the owner's console (on `main`): Output's archived-week
+    "Open" and Home's Weekly report opened the 2026-10-31 round's report,
+    because every run since was made with modified settings.
+  - To archive the four unarchived weeks for good (optional once #21 is
+    in: the picker reaches them), run `pipeline._archive_run` on
+    20261104T115729-e5c9d5 (2026-10-31), 20261112T081320-cf3385
+    (11-07), 20261118T122436-8089f5 (11-14) and 20261125T221251-f9f105
+    (11-21) with the console idle.
+
+- 2026-11-27 (later): #16 to #19 are merged into `dev` in order, each
+  with a merge commit (#16 5862d429, #17 9d7537bf, #18 41149bb7, #19
+  445aba63). The merged tree is the one tested below; the model-name
+  ceilings stay at 89 files and 840 lines.
+- 2026-11-27 (evening): the second batch of the review's "Now" items is
+  in four pull requests into `dev`, merged in this order, each with a
+  merge commit.
+  - **#16 (ui/run-label):** one name for a run on every page, "Data
+    through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19", with
+    its FluSight round (or "Not a FluSight round") on a quieter line
+    (app/core/run_label.py, kit macro tips.runname). Storage's ledger is
+    grouped by round; the weekly report's header and title use the label,
+    with the year rule taken against the run's as-of.
+  - **#17 (ui/glossary-and-help):** the Glossary as its own open card on
+    Methods (app/core/glossary.py keys, anchors g-<key>), linked from
+    each "?" or "i" about a glossary word (the kit's gloss= key,
+    tips.term). Help popups are opaque, close on Escape and a click
+    outside, and are placed off the field they explain
+    (FluBNFUI.place). #16 is merged into it (Forecast's Settings "i" and
+    Output's "i" resolved by hand).
+  - **#18 (ui/plain-outcome-lines):** Check for new data ends in one
+    plain line ("No new flu data since Nov 21: you are up to date" unless
+    a file FluBNF reads changed); the clone's commits, Home's component
+    versions and the run page's software versions sit in closed folds
+    that remember each reader's choice (tips.fold remember=True).
+  - **#19 (ui/report-tail-legend):** the weekly report has one legend
+    line for the h3 97.5% figures, one Submitted / Before cap switch, and
+    a "cap applied" link only on cards the cap changed; rounding alone no
+    longer reads as a cap.
+  - All four merged pass the full suite on macOS under JavaScriptCore
+    and under node (6,307 passed) apart from the 23 tests that fail on
+    `dev` on this Mac too. The model-name count is unchanged (89 files,
+    840 lines).
+  - Each branch had a review of the merged tree, and its findings were
+    fixed and checked twice before the pull requests opened.
+  - Left of the review's "Now" items: named presets and the form's
+    opening state, the "Mark as submitted" record, the submitted rounds
+    scored, the influenza filter's label and assumptions line, the
+    Sandbox loader and Check, and the newcomers' guide; the first three
+    and the filter's wording still wait on Ely's answers (2026-11-27).
+  - Not yet under the one run name: Run settings' "forecast date" and
+    "live target-data through", the Data card's "Data through", the
+    chart's "observed (as of ...)" and saved figure's "Data as of ...",
+    the running card, Models' Quick run date, the Retrospective pages
+    and the "Next round ... needs data through" alert.
+
+- 2026-11-27 (later): #11 to #15 are merged into `dev` in order, each
+  with a merge commit (#11 f053ce6d, #12 00e9ccca, #13 ffeb9bc4, #14
+  f0a64a87, #15 a3404ead), and the model-name ceilings are at 89 files
+  and 840 lines.
+  - CI found two things this Mac's run could not: three upload tests
+    read the check's outcome, which depends on the engine being
+    installed (they now set it), and the served-page test harness failed
+    on node's native events (it now sets their target itself). Run the
+    served-page tests under node too (CI's engine) where JavaScriptCore
+    is installed.
+  - #13 carried #12 and #14 carried #13 (merged in before CI), so each
+    merged without a conflict; the old `.seg` pill styles went with #14.
+- 2026-11-27: the first batch of the 2026-11-27 user review's "Now"
+  items is in five pull requests into `dev`, merged in this order, each
+  with a merge commit: #11 (a test that the two models' hard-wired names
+  cannot spread: 91 files, 845 lines), #12 (one upload place on the Data
+  tab, a check that says what can forecast, Run off when nothing can,
+  the Use button kept with Run waiting for it, one group picker), #13
+  (no pill-shaped controls left; Model settings as a disclosure row; the
+  chosen segment's focus ring), #14 (the Forecast chart: models together,
+  50/80/95 ranges, labelled axis, US first, Save figure) and #15 (Output's
+  Your data always shown, Delete apart in a quiet danger style, plain
+  progress steps, rescore by POST with a Rescore button, one Storage
+  address, one name for the mechanistic member).
+  - Merging: #13 conflicts with #12 in `app/ui/static/tabs/forecast.css`
+    and `app/tests/test_ui_kit.py`, and #14 with both in
+    `forecast.css`; each resolution keeps both sides (the shared picker
+    rules live in `nau.css`). After the five, one commit deletes the old
+    `.seg` pill styles and their allowance in `test_no_pills.py` and
+    lowers the ratchet to 89 files and 840 lines. All five merged with
+    that commit pass the full suite on macOS apart from the 23 tests that
+    fail on `dev` on this Mac too.
+  - Each branch had a review of the merged tree, its findings fixed and
+    checked again before the pull requests opened.
+  - Left of the review's "Now" items: named presets and the form's
+    opening state, a "Mark as submitted" record with Home's status, the
+    season's submitted rounds scored, one run label, the influenza
+    filter's label and assumptions line, plain outcome lines and the
+    glossary, the Sandbox loader and Check (its filter change is the
+    Engine lane's), and a one-page guide for newcomers. Presets, the
+    submitted record and the filter's wording wait on Ely's answers:
+    which settings and which files were submitted each round (a draft
+    table from these notes and the Submission lane's branch is with Ely),
+    and the sentence on what the filter assumes for sample counts.
+
 - 2026-11-12: the 2026-11-14 round's files are in
   (cdcepi/FluSight-forecast-hub#4060, both members; the hub's validation
   passed). Both members ran with the tail cap at 10x on the `larger`
@@ -39,6 +151,19 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
       from the file on its own.
     - The round window comes from the hub clone's tasks.json, so a moved
       deadline like this round's shows as it is.
+  - Later on 2026-11-12: Ely merged the dev-to-main pull request #7
+    (main 2a540a34, the same tree as dev cab42c88). Then two pull requests
+    went into `dev` (68dd5dcc):
+    - #8, from another session: app/tests/conftest.py sets perflog.SLOW_MS
+      to infinity for every test.
+    - #9: tests that a slow Windows runner failed now and then, found by a
+      search of CI's failures since 2026-10-22 (the slow-request log in
+      test_window_comfort and test_reclaim, the warm's week in
+      test_retro_delete_warm, node's cold start), and the Windows
+      takeover's reused-pid bug: cli._ancestor_pids took a dead parent's
+      recycled pid for an ancestor, so the takeover refused to stop a
+      console that held it. The walk now stops at a parent that has
+      exited, cannot be opened, or was created after its child.
 
 - 2026-11-11 (early): two more things are known, from pass 8's check of
   the import, recorded as they are (the reviewer's ruling, eighth pass).
@@ -1081,6 +1206,30 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Decided
 
+- 2026-11-27, later (Ely):
+  - **Red tail figures in the weekly report follow the run's own cap**
+    (#20): a capped run's figures are over the level its cap multiplies
+    and red above its n; a run with no cap keeps 15x over the three-week
+    mean.
+  - **Home, the default report, the model pages and the archive show the
+    newest real-time run whatever its settings** (#21), marked "modified
+    settings"; a week's archive of hub-named files is never replaced by
+    -modified ones.
+- 2026-11-27 (Ely):
+  - **Saved figures** from the Forecast chart are always light, whatever
+    the console's theme.
+  - **The chart's Both view** scales its y axis to the observed values,
+    the medians and the 50% ranges (1.1 times their largest); a model's
+    wider 95% band is cut at the top and the legend says so.
+  - **A Rescore button** on the Retrospective season page; opening the
+    page never rescores.
+  - **"Particle filter alone"** names the mechanistic member of runs from
+    before the Oracle step (no longer "PF"); a current run that fails
+    keeps "Oracle SIHRS".
+  - **The joke progress lines stay deleted.**
+  - **Left as they are:** the 2024-25 US card's "ORACLE SIHRS" title and
+    the confirmation before a large (1.4 GB) delete.
+
 - 2026-11-11 (Ely):
   - **Tail cap for the 2026-11-14 round:** 10x, at the `larger` level
     for both members, mode shrink. The default level stays `mean`.
@@ -1188,6 +1337,15 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
   Edit below them only.
 
 ## For other lanes
+
+- Model (2026-11-27): on the 2026-11-21 run the Groundhog's US 75th
+  percentile reaches about 93k by Dec 19 while the observed series tops
+  out near 13.7k; the Forecast chart's Both view shows it plainly now.
+  Worth a look at the US width.
+- Submission (2026-11-27): `dev`'s submission notes stop at 2026-11-11;
+  rounds 11-14 to 11-28 are on `assited_dev/bold-sagan-kfw8gg` only, and
+  round 11-28's merge (#4237) is not recorded. The presets the console
+  will open on need each round's submitted settings and files.
 
 - All lanes (2026-10-29): `main` refuses a merge pushed by hand; merge a
   `dev` to `main` pull request with `gh pr merge <n> --merge --repo
@@ -1508,6 +1666,23 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
   engine.md and submission.md too; the en dash is out under the text rule.
 
 ## Open
+
+- For Ely (2026-11-27), from #16 to #19; each shipped as described:
+  - **A tooltip holds a link** (the glossary's), an exception to the
+    kit's rule; the alternative is to make every glossary-linked "?" a
+    toggletip.
+  - **The Glossary's place:** the last card on Methods; it could follow
+    Purpose instead.
+  - **Above can cover too:** a popup moved above its "?" to keep off a
+    field may cover other controls (the Data upload "?" covers the
+    FluSight hub card's buttons while it shows).
+  - **Replicates and the Upper-tail cap** have glossary entries but no
+    "?" leads to them (Model settings shows them as field hints).
+  - **The report's Charts switch** sits in its top controls; it could sit
+    by the All locations legend instead.
+  - The report's "FluSight round" vs "Not a FluSight round" comes from
+    the vendored tasks.json, which is not one of the report's builder
+    sources, so a change to it does not rebuild stored reports.
 
 - For Ely (2026-11-11), not built yet, a nice-to-have: a "Check forecast
   plausibility" button on the download tab, shown when a model's output

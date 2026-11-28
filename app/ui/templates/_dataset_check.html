@@ -1,7 +1,8 @@
 {# The upload box's result (datasets_ui.check_view; rendered in the page on
    a refused store, and returned as HTML by POST /data/datasets/check):
    every problem grouped by kind under one alert line, or a column mapping
-   when that is what is missing (the roles still to choose marked), the
+   when that is what is missing (a role still to choose reads "choose…"
+   in its select, an optional one says so beside its label), the
    target picker for a file with several, the notes on how the file was
    read (a closed fold), and a preview of a valid file: labelled values,
    a sparkline per group, the first rows, and its "Forecast this" /
@@ -16,13 +17,13 @@
    columns): a closed fold whose summary counts them #}
 {% macro notes(chk, fid) -%}
 {% if chk.notices %}{% set n = chk.notices | length %}
-{% call tips.fold(n ~ " note" ~ ("" if n == 1 else "s") ~ " on how it was read", id=fid ~ "-notes", cls="dt-notes", after=tips.icon("info", cls="uk-c-info")) %}
+{% call tips.fold(n ~ " note" ~ ("" if n == 1 else "s") ~ " on how it was read", id=fid ~ "-notes", cls="dt-notes") %}
 <ul class="dsnotes">{% for n in chk.notices %}<li>{{ n }}</li>{% endfor %}</ul>
 {% endcall %}
 {% endif %}
 {%- endmacro %}
 
-{% macro result(chk, where) -%}
+{% macro result(chk, where, then="") -%}
 {% set fid = "dsup-" ~ where %}
 {% if chk.problems %}
 <div class="dsproblems"{% if chk.refused %} role="alert"{% endif %}>
@@ -40,7 +41,7 @@
  {% call tips.tip(fid ~ "-map", "choosing the columns") %}{% for w in chk.mapping.why %}<span class="ncline">{{ w }}</span>{% endfor %}{% endcall %}{% endif %}</legend>
  <div class="dsmap-roles">
  {% for r in chk.mapping.roles %}
- <span><span class="dt-maplbl"><label for="{{ fid }}-col-{{ r.role }}">{{ r.label }}</label>{% if not r.required %} {{ tips.badge("neutral", "optional") }}{% elif not r.value %} {{ tips.badge("warn", "choose") }}{% endif %}</span>
+ <span><span class="dt-maplbl"><label for="{{ fid }}-col-{{ r.role }}">{{ r.label }}</label>{% if not r.required %} {{ tips.badge("neutral", "optional") }}{% endif %}</span>
   <select name="col_{{ r.role }}" id="{{ fid }}-col-{{ r.role }}" data-recheck>
    <option value="">{{ "choose…" if r.required else "none" }}</option>
    {% for v, h in chk.mapping.headers %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ h }}</option>{% endfor %}
@@ -50,9 +51,9 @@
 </fieldset>
 {% endif %}
 {% if chk.targets %}
-{# the label, its tip and (while unset) the "choose" badge the column
-   selects wear #}
-<div class="dstarget"><div class="lblrow"><label for="{{ fid }}-target">Target</label>{{ tips.tip(fid ~ "-target", "target", "This file holds several targets; a dataset holds one." ~ ("" if chk.target else " Choose the target to check and store.")) }}{% if not chk.target %} {{ tips.badge("warn", "choose") }}{% endif %}</div>
+{# the label and its tip; while unset the select reads "choose…", as a
+   column select does #}
+<div class="dstarget"><div class="lblrow"><label for="{{ fid }}-target">Target</label>{{ tips.tip(fid ~ "-target", "target", "This file holds several targets; a dataset holds one." ~ ("" if chk.target else " Choose the target to check and store.")) }}</div>
  <select name="target" id="{{ fid }}-target" data-recheck>
   <option value=""{% if not chk.target %} selected{% endif %}>choose…</option>{% for t in chk.targets %}
   <option{% if t == chk.target %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
@@ -60,11 +61,15 @@
 {% if not chk.preview %}{{ notes(chk, fid) }}{% endif %}
 {% if chk.preview %}{% set pv = chk.preview %}
 <div class="dspreview dt-panel">
- {{ tips.heading("Preview", fid ~ "-pv", level=3, cls="dt-subhead", after=tips.badge("ok", "Ready to use")) }}
- {# the data are too short for the Groundhog to forecast every horizon,
-    and what would fix it, both by the newest week's scarcest horizon
-    (datasets_ui.model_view: shown, never stored) #}
- {% if chk.groundhog %}{{ tips.alert("warn", chk.groundhog ~ (" " ~ chk.groundhog_fix if chk.groundhog_fix else ""), id=fid ~ "-gh", live="") }}{% endif %}
+ {{ tips.heading("Preview", fid ~ "-pv", level=3, cls="dt-subhead") }}
+ {# what storing it leads to, first: which models can forecast it, or
+    that none can yet and what would fix it (datasets_ui.outcome_line);
+    the donor model's count under it when it is short (by the newest
+    week's scarcest horizon; shown, never stored) #}
+ {% if chk.outcome %}{{ tips.alert(chk.outcome[0], chk.outcome[1], id=fid ~ "-outcome", live="") }}{% endif %}
+ {# the donor model's fix goes with its count when another model can
+    forecast already (the outcome line then has no fix of its own) #}
+ {% if chk.groundhog %}<p class="dt-ghnote" id="{{ fid }}-gh">{{ chk.groundhog }}{% if chk.outcome and chk.outcome[0] == "ok" and chk.groundhog_fix %} {{ chk.groundhog_fix }}{% endif %}</p>{% endif %}
  {# what the file holds, one labelled value each #}
  {% call tips.stats("uk-stats--row dt-facts", label="What the file holds") %}
   {# the national group is badged on its sparkline; named here when it
@@ -101,10 +106,13 @@
   <tbody>{% for r in pv.first_rows %}<tr><td class="num">{{ r.row }}</td><td class="wk">{{ r.week }}{% if pv.dates_differ %}<span class="dsasw">{{ r.date }}</span>{% endif %}</td><td>{{ r.group }}</td><td class="num">{{ r.value }}</td>{% if pv.population %}<td class="num">{{ r.population }}</td>{% endif %}</tr>{% endfor %}</tbody>
  </table></div>
  <div class="row dsup-actions">
-  <button class="{{ 'quiet' if where == 'replay' else 'gold' }}" name="next" value="forecast">Forecast this</button>
-  <button class="{{ 'gold' if where == 'replay' else 'quiet' }}" name="next" value="replay">Replay this</button>
+  {# the primary button goes back to the form the upload is for: the one
+     the Data tab was opened from (then), else the page's own #}
+  {% set first = then or ("replay" if where == "replay" else "forecast") %}
+  <button class="{{ 'gold' if first == 'forecast' else 'quiet' }}" name="next" value="forecast">Save and set up forecast</button>
+  <button class="{{ 'gold' if first == 'replay' else 'quiet' }}" name="next" value="replay">Save and set up replay</button>
   {% if where == "data" %}<button class="quiet" name="next" value="data">Save only</button>{% endif %}
-  {{ tips.tip(fid ~ "-go", "these buttons", "Forecast this and Replay this store the dataset, then open the Forecast tab (its newest week, every group) or the Retrospective tab's Your data (its newest flu season, October to June)" ~ ("; Save only stores it and stays here" if where == "data" else "") ~ ". Nothing runs until you start it there.") }}
+  {{ tips.tip(fid ~ "-go", "these buttons", "Each stores the dataset. Set up forecast then opens the Forecast tab on it (its newest week, every group); set up replay opens the Retrospective tab's Your data on it (its newest flu season, October to June)" ~ ("; Save only stays here" if where == "data" else "") ~ ". Nothing runs until you start it there.") }}
  </div>
 </div>
 {% endif %}

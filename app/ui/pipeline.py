@@ -162,6 +162,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
 
     from app.core import ensemble as _ens
     from app.core import report_v2
+    from app.core import run_label as _run_label_mod
     from app.core.report import (categorical_probs,
                                  categorical_probs_from_quantiles)
     from app.core.report_v2 import CATS
@@ -410,6 +411,9 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               "asof": spec.forecast_date,
               "reference_date": str(
                   hub_reference_date(spec.forecast_date).date()),
+              # the newest week the run read (outcome data_source), which
+              # names the run in the header (app/core/run_label)
+              "data_through": _run_label_mod.recorded_through(outcome),
               # v2: which model computed the map cards
               "cards_model": cards_model,
               "cards": cards, "details": details,
@@ -429,6 +433,11 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               "national_map_card": nat_card,
               # v8: the "All locations" pages (report_grid)
               "grid": grid,
+              # the upper-tail cap the run applied (n, level, mode; null
+              # for none), so the report's red line stays the run's own
+              "tail_cap": ({k: (outcome.get("tail_cap") or {}).get(k)
+                            for k in ("n", "level", "mode")}
+                           if outcome.get("tail_cap") else None),
               "elapsed_s": elapsed_s,
               # run settings, app build and engine versions: the run's
               # recorded ones (the run page's, and an override's reason),
@@ -719,6 +728,12 @@ def _run_all(spec: RunSpec) -> None:
             pf_engine.prepare(spec, workroot)
             _phase(f"filtering {len(spec.locations)} location(s) × "
                    f"{spec.replicates} replicate(s)")
+            # what the run asks of the Oracle step, recorded before the
+            # fits: a run that ends between them and the step (an error)
+            # is still named for the member it was running
+            # (runs.pf_member_name), never taken for one from before the step
+            from app.core import oracle as oracle_mod
+            outcome["oracle_wanted"] = oracle_mod.wanted(spec.extra)
             status = pf_engine.execute(workroot)
             fails = {k: v for k, v in status.items() if v != "ok"}
             outcome["pf_cells"] = len(status)
@@ -745,8 +760,7 @@ def _run_all(spec: RunSpec) -> None:
             # the Oracle step (app/core/oracle.py), before anything downstream
             # and before the floor. oracle = none is research: file withheld
             # in step 4, oracle.json records the step did not run.
-            from app.core import oracle as oracle_mod
-            if oracle_mod.wanted(spec.extra):
+            if outcome["oracle_wanted"]:
                 _phase("the Oracle step: the donor bank from the vintage")
                 pf_raw = pf_samples
                 pf_samples, oprov = oracle_mod.apply_week(
@@ -1104,13 +1118,13 @@ def _run_all(spec: RunSpec) -> None:
                    if pf2s_samples else {}),
             })}), encoding="utf-8")
         _os.replace(_tmp, workroot / "results.json")   # readers never see a half-write
-        # 7. forecast archive: one folder per date, latest run wins; only the
-        # shipped product's full run archives (audit rr-1)
+        # 7. forecast archive: one folder per date, latest run wins; a full
+        # run of both models archives whatever its model settings (a
+        # modified run's files keep their -modified names, and never
+        # replace a week's hub-named files); a research run never does
+        # (audit rr-1)
         if _research:
             outcome["archived"] = "skipped: research run"
-        elif _suffix:
-            outcome["archived"] = ("skipped: modified model settings (files "
-                                   "carry the non-hub name)")
         elif spec.engine in ("analogue", "pf"):
             outcome["archived"] = (f"skipped: {'analogue' if spec.engine == 'analogue' else 'Oracle SIHRS'}"
                                    "-only run is not the date's forecast")
@@ -1122,7 +1136,7 @@ def _run_all(spec: RunSpec) -> None:
                          and not outcome.get("submission_withheld")
                          and not outcome.get("submission_dropped")
                          and {hub_model_id("pf"), hub_model_id("analogue")}
-                         <= set(subs))
+                         <= _members_written(subs))
             from app.core.archive_record import full_scope as _full_scope
             _full = _full_scope(spec.locations)
             # a backtest of a past week (vintage) never replaces the run
@@ -1195,6 +1209,29 @@ def _run_all(spec: RunSpec) -> None:
 
 
 # === Forecast archive ===
+def _members_written(subs) -> set:
+    """The hub model ids a run wrote a file for, under either name: its
+    hub name or, for a run with modified model settings, the -modified one
+    (knobs.MODIFIED_SUFFIX), so the archive counts both runs' files alike."""
+    suffix = _knobs.MODIFIED_SUFFIX
+    return {str(m)[:-len(suffix)] if str(m).endswith(suffix) else str(m)
+            for m in (subs or {})}
+
+
+def _archived_modified(folder: Path) -> bool:
+    """Whether the run whose files `folder` holds was made with modified
+    model settings: its results.json spec says so, else the knobs.json
+    such a run writes beside its files (archive_record.modified_of)."""
+    from app.core import archive_record as _ar
+    try:
+        spec = (_ar._read(Path(folder) / "results.json") or {}).get("spec")
+        if _knobs.modified(spec or ""):
+            return True
+    except Exception:
+        pass
+    return (Path(folder) / "knobs.json").is_file()
+
+
 def _archive_run(workroot: Path, forecast_date: str,
                  complete: bool = True, full: bool = True,
                  realtime: bool = True) -> str:
@@ -1204,10 +1241,14 @@ def _archive_run(workroot: Path, forecast_date: str,
 
     Never a downgrade (app/core/archive_record.py): an incomplete run
     (`complete` False) does not replace an archive that holds a complete
-    one, nor a backtest (`realtime` False) one that holds a real-time run.
-    Then nothing is copied, the run's files stay in its own folder, and the
-    answer is "kept: <why>". The archive records which run it holds
-    (archive.json)."""
+    one, nor a backtest (`realtime` False) one that holds a real-time run,
+    nor a run whose files carry the -modified names one whose files carry
+    the hub names (read from the run's own folder). Then nothing is
+    copied, the run's files stay in its own folder, and the answer is
+    "kept: <why>". The archive records which run it holds, whether that
+    run was made with modified model settings and whether its files carry
+    the hub names (archive.json); it keeps -modified files under their
+    -modified names."""
     import os
     import shutil
     from app.core import archive_record as _ar
@@ -1224,19 +1265,24 @@ def _archive_run(workroot: Path, forecast_date: str,
             shutil.rmtree(old)
         else:                   # crashed between the two renames below:
             os.replace(old, arch)   # the parked previous archive comes back
-    keep = _ar.keep_reason(arch, complete, full, realtime)
+    # a run that wrote no file is not held to the files' names
+    keep = _ar.keep_reason(arch, complete, full, realtime,
+                           hub_names=_ar.files_hub_named(workroot)
+                           is not False)
     if keep:
         return f"kept: {keep}"
     build.mkdir(parents=True)
     try:
-        # the report travels with its inputs bundle (rebuildable)
-        # knobs.json exists only for a modified run (by override)
+        # the report travels with its inputs bundle (rebuildable);
+        # knobs.json exists only for a run with modified model settings
         for name in ("results.json", "report.html", BUNDLE_NAME, "knobs.json"):
             if (workroot / name).is_file():
                 shutil.copy2(workroot / name, build / name)
         if (workroot / "submission").is_dir():
             shutil.copytree(workroot / "submission", build / "submission")
-        _ar.write_record(build, Path(workroot).name, complete, full)
+        _ar.write_record(build, Path(workroot).name, complete, full,
+                         modified=_archived_modified(build),
+                         hub_names=bool(_ar.files_hub_named(build)))
     except BaseException:
         shutil.rmtree(build, ignore_errors=True)
         raise

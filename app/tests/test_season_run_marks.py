@@ -5,7 +5,9 @@ the marks that explain something and no more (docs/UI-KIT.md).
     one "i", beside the title, holds how to read the scores, the coverage
     colors, what the pooled and US figures are and the player's keys;
     badges, tags and labelled values say the rest, the run settings every
-    value in plain sight.
+    value in plain sight. On the console's page the Rescore button beside
+    the scores has its one "?" (what it does, or why it is off); the
+    report has no button and no "?".
   * A run's page: no mark at all; the medians' weeks are under their
     heading, a refused file says why beside its badge.
 
@@ -87,6 +89,13 @@ def _page_i(html):
         .split('<span class="uk-badge', 1)[0]
 
 
+#: the season page's "i" ends with relWIS's glossary link on the console
+#: only (the exported report cannot reach Methods): the facts compared
+#: are the rest
+_GLOSS_LINE = re.compile(r' <span class="uk-gloss uk-tt-line"><a class="uk-term" '
+                         r'href="/methods#g-relwis">More in the glossary</a></span>')
+
+
 def _words(markup):
     return len(re.sub(r"<[^>]+>", " ", markup).split())
 
@@ -158,6 +167,15 @@ def test_the_badges_and_lines_say_what_their_tips_did():
     assert '<span class="uk-badge-t">stopped before the last week</span>' in stopped
     gone = _page(prog=_prog(status="interrupted", done=12))
     assert '<span class="uk-badge-t">interrupted: the app closed</span>' in gone
+    # the app closed mid-replay: a warning (it can be resumed), as on every
+    # page, here and in the report; the user's own Stop is a fact in quiet
+    # words
+    for html in (gone, _page(export=True,
+                             prog=_prog(status="interrupted", done=12))):
+        assert ('<span class="uk-badge uk-badge--warn" id="rs-state" '
+                'data-state="warn">') in html
+    assert ('<span class="uk-badge uk-badge--neutral" id="rs-state" '
+            'data-state="neutral">') in stopped
     two = _page(prog=_prog(added=["2098-12-05", "2098-12-12"], added_n=2))
     assert ('<span class="uk-badge-t">2 weeks added: 2098-12-05, '
             '2098-12-12</span>') in two
@@ -189,6 +207,15 @@ def test_the_badges_and_lines_say_what_their_tips_did():
                             weeks_measured=3))
     assert ('<span class="rbasis uk-sr">estimate from 3 completed weeks'
             '</span>') in live
+    # the live card's heading says the state, in progress or paused, and
+    # no badge beside it says the word again
+    held = _page(prog=_prog(status="paused", active=True, done=3))
+    for html, title in ((live, "Replay in progress"),
+                        (held, "Replay paused")):
+        head = html.split('<h2 id="h-rs-live">', 1)[1] \
+            .split('<div class="runbar">', 1)[0]
+        assert head.startswith(title + "</h2>")
+        assert "uk-badge" not in head
     # the banners say it in their line
     arch = _page(archive="20981201T090000", archive_when="2098-12-01 09:00")
     assert "Set aside when a fresh replay started; read only." in arch
@@ -268,10 +295,14 @@ def test_the_tiles_carry_their_cells_and_the_us_era_in_plain_sight():
 
 def test_the_season_page_and_its_report_keep_one_mark(built):
     app_html, report_html = built
-    assert marks(app_html) == ["tt-rs-page"]
+    # the console's page: the "i" and the Rescore button's "?"
+    assert marks(app_html) == ["tt-rs-page", "tip-rs-rescore"]
     assert marks(report_html) == ["tt-rs-page"]
-    # the report's "i" is the page's: the reader of the file keeps the facts
-    assert _page_i(app_html) == _page_i(report_html)
+    # the report's "i" is the page's: the reader of the file keeps the
+    # facts; the page alone links the glossary
+    assert _GLOSS_LINE.search(_page_i(app_html))
+    assert not _GLOSS_LINE.search(_page_i(report_html))
+    assert _GLOSS_LINE.sub("", _page_i(app_html)) == _page_i(report_html)
 
 
 def test_a_modified_replay_names_its_settings_and_digest(tmp_path,
@@ -284,7 +315,7 @@ def test_a_modified_replay_names_its_settings_and_digest(tmp_path,
     retro.write_meta(root, meta)
     _warm(root)
     html = _app_page(tmp_path, monkeypatch)
-    assert marks(html) == ["tt-rs-page"]
+    assert marks(html) == ["tt-rs-page", "tip-rs-rescore"]
     assert 'id="rs-knobs"' in html and 'id="tip-rs-knobs"' not in html
     row = html.split('<div class="rs-settings rt-settings">', 1)[1] \
         .split("</div>", 1)[0]

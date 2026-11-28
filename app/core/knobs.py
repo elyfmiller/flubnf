@@ -354,12 +354,12 @@ REGISTRY: tuple = (
          lo=0.0, hi=5.0),
     Knob("output.tail_cap", "Upper-tail cap", BOTH, "output", "method", "float",
          TC.CAP_PRODUCTION, "flubnf.tailcap:CAP_PRODUCTION",
-         "Quantiles above the median clipped at this many times the recent level; 0 is no cap.",
+         "The upper tail's limit: this many times the location's recent level; 0 is no cap.",
          lo=0.0, hi=100.0,
-         note=("Research, off at 0: in each location and horizon the levels "
-               "above the median are clipped at n times the mean of the last "
-               "three reported weeks, never below the median, and a run "
-               "records n and the cells it touched.")),
+         note=("Research, off at 0: Upper-tail level picks the recent level "
+               "and Upper-tail form how the upper tail is pulled in to the "
+               "limit, never below the median; a run records n and the "
+               "cells it touched.")),
     Knob("output.tail_mode", "Upper-tail form", BOTH, "output", "method",
          "choice", TC.MODE_PRODUCTION, "flubnf.tailcap:MODE_PRODUCTION",
          "clip: levels above the median clipped at the limit; shrink: the location-wide exponent form.",
@@ -1093,6 +1093,33 @@ def write_record(path, spec) -> bool:
     tmp.write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
     os.replace(tmp, p)
     return True
+
+
+def read_record(folder) -> dict:
+    """The knob values a run folder's knobs.json records, as the run used
+    them: every knob of its "effective" table (the value at run time,
+    defaults included), overlaid by its "values" (write_record; an
+    archived week carries the file with its report). A knob that did not
+    exist when the run ran is absent, never filled from today's default.
+    {} for a shipped run (no file) and for a file that does not read:
+    never raises."""
+    from pathlib import Path
+    try:
+        body = json.loads((Path(folder) / "knobs.json").read_text(
+            encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    if not isinstance(body, Mapping):
+        return {}
+    out = {}
+    rows = body.get("effective")
+    for r in rows if isinstance(rows, list) else ():
+        if isinstance(r, Mapping) and isinstance(r.get("key"), str):
+            out[r["key"]] = r.get("value")
+    vals = body.get("values")
+    if isinstance(vals, Mapping):
+        out.update(vals)
+    return out
 
 
 def legacy_settings_knobs(settings: Mapping) -> dict:

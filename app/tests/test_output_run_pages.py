@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import app.core.runs as runs_mod                               # noqa: E402
+from app.core import run_label                                 # noqa: E402
 from app.core.runs import Ledger, RunSpec                      # noqa: E402
 from app.ui import server as srv                               # noqa: E402
 from app.ui import shared as ui_shared                         # noqa: E402
@@ -159,10 +160,15 @@ def test_past_dates_are_lines_and_the_picker_reads_by_round(root):
     line = html.split('<div class="out-line" id="fc-2098-01-03">', 1)[1] \
         .split("</div>", 1)[0]
     assert 'aria-label="Download 2098-01-10-NAU_PyBNF-GroundHogCGR.csv"' in line
-    # the picker: earlier weeks only, each by its reference date
+    # the line names its runs as every page does, its round under that
+    assert (f'<strong class="out-line-ref">{run_label.text("2098-01-03")}'
+            '</strong><span class="uk-run-sub">Not a FluSight round '
+            '(2098-01-10)</span>') in line
+    assert "as of" not in line
+    # the picker: earlier weeks only, each by its run's name
     picker = html.split('id="archreport"', 1)[1].split("</select>", 1)[0]
-    assert '<option value="2098-01-03">2098-01-10 (as of 2098-01-03)</option>' \
-        in picker
+    assert (f'<option value="2098-01-03">{run_label.text("2098-01-03")}'
+            '</option>') in picker
     assert 'value="2098-01-10"' not in picker
     assert rid
 
@@ -215,6 +221,11 @@ def test_show_in_folder_goes_back_and_warns_when_nothing_opened(root,
 
 # -------------------------------------------------------------- run page
 
+def _title(page):
+    """The run page's title row: the heading, its marks and its action."""
+    return page.split('<div class="fc-runhead">', 1)[1].split("</div>", 1)[0]
+
+
 def test_a_failed_run_names_the_run_output_shows(root):
     failed = _run(root, "2098-01-03", [], status="failed",
                   outcome={"error": "boom"})
@@ -223,7 +234,7 @@ def test_a_failed_run_names_the_run_output_shows(root):
     sup = page.split('id="run-supersession"', 1)[1].split("</div>", 1)[0]
     assert "Superseded." in sup and f'href="/runs/{ok}"' in sup
     good = client.get(f"/runs/{ok}").text
-    assert "Output shows this run&#39;s files for 2098-01-10." in good
+    assert "Output shows this run&#39;s files." in good
 
 
 def test_a_running_run_shows_one_progress_card(root):
@@ -234,6 +245,39 @@ def test_a_running_run_shows_one_progress_card(root):
     assert 'id="run-progress"' in page and "fitting 3 of 53" in page
     assert 'href="/forecast"' in page.split('id="run-progress"', 1)[1]
     assert "Submission files" not in page and 'id="run-noresults"' not in page
+    # the card headed "In progress" says it is running: the title does not
+    assert ">In progress</h2>" in page
+    assert "uk-badge" not in _title(page) and "running" not in _title(page)
+
+
+def test_the_title_carries_the_status_only_where_nothing_under_it_does(root):
+    """A recorded error is said by the "Run failed." alert under the
+    title, so the title draws no status; every other ended state, and an
+    error with no recorded message, is drawn at the title as the ledger
+    draws it (a stop in quiet words)."""
+    failed = _run(root, "2098-01-03", [], status="error",
+                  outcome={"error": "boom"})
+    page = client.get(f"/runs/{failed}").text
+    assert 'id="run-error-msg"' in page and "Run failed." in page
+    assert "uk-badge" not in _title(page) and "error" not in _title(page)
+    # no recorded message, no alert: the title says it failed
+    bare = client.get(f"/runs/{_run(root, '2098-01-03', [], status='error')}").text
+    assert 'id="run-error-msg"' not in bare
+    assert ('<span class="uk-badge uk-badge--error" data-state="error">'
+            in _title(bare)
+            and '<span class="uk-badge-t">error</span>' in _title(bare))
+    for status, state in (("stopped", "neutral"), ("partial", "warn"),
+                          ("ok", "ok")):
+        head = _title(client.get(
+            f"/runs/{_run(root, '2098-01-03', [], status=status)}").text)
+        assert (f'<span class="uk-badge uk-badge--{state}" '
+                f'data-state="{state}">') in head, status
+        assert f'<span class="uk-badge-t">{status}</span>' in head, status
+    # a "running" row with no live worker: the app closed mid-run, a warning
+    gone = _run(root, "2098-01-03", [], status="running")
+    head = _title(client.get(f"/runs/{gone}").text)
+    assert ('<span class="uk-badge uk-badge--warn" data-state="warn">'
+            in head and '<span class="uk-badge-t">interrupted</span>' in head)
 
 
 def test_the_run_page_lists_files_as_output_does(root):
@@ -244,6 +288,46 @@ def test_the_run_page_lists_files_as_output_does(root):
     assert subs.count("Show in folder") == 2
     assert "hub check" in subs                         # its checks badge
     assert 'href="/static/tabs/output.css"' in page
+
+
+def test_a_modified_run_is_marked_once_on_its_page_and_quietly_in_storage(
+        root):
+    from app.core import knobs as K
+    rid = _run(root, "2098-01-03", [GH + "-modified"],
+               extra=K.write_extra({"pf.particles": 2000}, {}))
+    page = client.get(f"/runs/{rid}").text
+    head, subs = page.split('class="card fc-subs"', 1)
+    # the title carries the warning; the file under it is named -modified
+    # and says it no second time
+    assert head.count('<span class="uk-badge-t">modified settings</span>') == 1
+    assert f"<b>{GH}-modified</b>" in subs
+    assert "modified settings</span>" not in subs
+    # Storage's row for the run says it in quiet words
+    row = client.get("/storage").text.split(f'data-wid="{rid}"', 1)[1] \
+        .split("</div>", 1)[0]
+    assert '<span class="uk-badge-t">modified settings</span>' in row
+    assert "uk-badge--warn" not in row
+
+
+def test_a_modified_file_says_so_where_the_title_cannot(root):
+    """A run with no ledger row (Storage cleared its rows and kept its
+    files) has no settings record, so its title carries no "modified
+    settings": the -modified file's own row says it."""
+    rid = "20980103T120000-0aacd0"
+    w = root / "workroots" / rid
+    d = w / "submission" / (GH + "-modified")
+    d.mkdir(parents=True)
+    (d / f"{O._reference_date('2098-01-03')}-{GH}-modified.csv").write_text("x")
+    (w / "results.json").write_text(json.dumps(
+        {"forecast_date": "2098-01-03", "spec": "", "models": {}}))
+    ui_shared._invalidate_scans()
+    page = client.get(f"/runs/{rid}").text
+    head, subs = page.split('class="card fc-subs"', 1)
+    assert "modified settings" not in head and 'id="modified-note"' not in head
+    assert f"<b>{GH}-modified</b>" in subs
+    assert ('<span class="out-bt"><span class="uk-badge uk-badge--warn" '
+            'id="run-sub-mod-1" data-state="warn">') in subs
+    assert subs.count('<span class="uk-badge-t">modified settings</span>') == 1
 
 
 def test_the_medians_are_one_table_by_hub_horizon(root):
@@ -274,11 +358,21 @@ def test_storage_rows_read_by_round_and_status(root):
                   outcome={"error": "boom"})
     html = client.get("/storage").text
     row = html.split(f'data-wid="{failed}"', 1)[1].split("</div>", 1)[0]
-    assert "Round 2098-01-10 (as of 2098-01-03)" in row
+    words = run_label.text("2098-01-03")
+    assert (f'">{words}<span class="uk-sr"> · run '
+            f'{ui_shared._run_time(failed)}</span></a><span class="uk-run-sub">'
+            'Not a FluSight round (2098-01-10)</span>') in row
     assert '<span class="uk-badge-t">failed</span>' in row
     led = html.split('id="ledgerfold"', 1)[1].split("</details>", 1)[0]
-    assert ('<span class="st-nw">as of 2098-01-03 ·</span> '
-            '<span class="st-nw">run ') in led
+    # the ledger groups runs by round, said once; each run by its name and
+    # its time
+    assert led.count('<span class="uk-run-sub">Not a FluSight round '
+                     '(2098-01-10)</span></th></tr>') == 1
+    when = (f"{failed[4:6]}-{failed[6:8]} "
+            f"{failed[9:11]}:{failed[11:13]}:{failed[13:15]}")
+    assert (f'<a href="/runs/{failed}">{words}<span class="uk-sr"> · run '
+            f'{when}</span></a><span class="uk-run-sub"><span '
+            f'aria-hidden="true">run {when}</span></span>') in led
     assert 'id="st-filter"' in led and 'data-lf="research"' in led
     assert 'data-st="failed"' in led
     assert 'id="st-cap"' not in led
