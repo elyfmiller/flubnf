@@ -6,6 +6,15 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-11-28 (20:01 UTC): THE WEIGHT SCREEN: NO RECORDS YET. On
+  origin/dev the screen's folder still holds only the frozen text and the
+  scripts (73365300, 2026-11-27 17:58 UTC), and model.md has no entry
+  since 11-27 18:00 UTC; the replays were due to end about the afternoon
+  UTC of 11-28 at below-normal priority, and the App lane ran merges and
+  release checks on the PC today. Not overdue against the decision
+  (a result by Tuesday 12-01 still reaches round 12-05). Next look
+  2026-11-29 16:00 UTC.
+
 - 2026-11-27 (21:17 UTC): WHERE THE ORACLE LOSES IN PAST SEASONS: THE
   PEAK WEEKS. From the width screen's C0 week sums (the 10-24 live form:
   stage-rule seed, w 0.25, k 0.7, no cap; 84 weeks of 2023-24 to
