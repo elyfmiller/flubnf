@@ -6,6 +6,32 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-28 (later): #22, `dev` to `main`, is merged (`main` d7d23448, the
+  same tree as `dev` e3b4823e). FluBNF.command fast-forwards `main` on
+  open, so the 2026-12-05 round is the first on this code.
+  - Checked before the merge: CI green; the full suite on `dev`'s tip on
+    macOS under JavaScriptCore and node, 6,361 passed with the 23 known
+    laptop-only failures; a gated console on a fresh copy of the stored
+    state answered every page and GET route (all 67 runs, all 16 archived
+    weeks, every season) with no 5xx or traceback and the right run
+    shown; the first open changes no stored run, archive, ledger or
+    setting; launchers, dependencies, the engine, submission files,
+    their names and the hub check are unchanged; `main` 2a540a34 still
+    reads state written by this code.
+  - Rolling back: with the clone on branch `main`, a local reset is
+    undone at the next open (the fast-forward). A rollback holds only as
+    a revert on `origin/main`, a detached checkout, or FLUBNF_UPDATE=off.
+  - Two follow-ups, neither blocking:
+    - `archive_record.held_reason` checks completeness before the names
+      rule, so a complete -modified run keeps a later incomplete
+      hub-named run of the same week out of the archive. The fix: a
+      hub-named run replaces a held -modified archive whatever its
+      completeness (and the pinned assertion in
+      test_modified_run_archive.py).
+    - test_model_name_ratchet.py counts the untracked `app/state`, so it
+      fails in a clone that has run the console (89/840 ceilings with no
+      headroom); it passes in CI and clean checkouts. The fix: skip
+      `app/state` or count only tracked files.
 - 2026-11-28: #20 and #21 are merged into `dev` in order, each with a
   merge commit (#20 2375292e, #21 0b7db42f). CI passed on both, and #21
   still merged cleanly after #20.
