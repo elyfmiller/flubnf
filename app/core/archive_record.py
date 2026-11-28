@@ -10,7 +10,8 @@ is that date's forecast. Beside its files:
                   submission file written and no submission errors,
                   whether it covered the whole hub set, whether it was
                   made with modified model settings, and whether its files
-                  carry the hub names (written by _archive_run; absent in
+                  carry the hub names (null when it wrote none; written
+                  by _archive_run; absent in
                   folders from before this record existed, which count as
                   complete; "modified" and "hub_names" absent in records
                   from before modified runs were archived: modified_of and
@@ -18,9 +19,10 @@ is that date's forecast. Beside its files:
 
 The rule (never a downgrade): a newer run's files replace an earlier
 run's for the same date only when the newer run is complete, or when the
-earlier one is not. A run made in the round's own week (real-time) is the
-date's forecast: a later backtest of that week (a vintage run) replaces
-it only when no real-time run wrote one. choose() applies it to the runs
+earlier one is not (unless the files' names decide, below). A run made
+in the round's own week (real-time) is the date's forecast: a later
+backtest of that week (a vintage run) replaces it only when no real-time
+run wrote one. choose() applies it to the runs
 that wrote a file for a date (the Output page shows the chosen run's file
 per model); keep_reason() applies it to the archive folder, and
 held_after() to a date's runs in the order they ran (the run a week with
@@ -29,7 +31,11 @@ settings play no part: a run made with modified settings is archived by
 the same rule, its files under their own -modified names, and its record
 says so (modified_of). Its files' names do: an archive whose files carry
 the hub names (the files that went to the hub) is never replaced by a
-run whose files carry the -modified names (hub_named_of).
+run whose files carry the -modified names (hub_named_of), and a run whose
+files carry the hub names replaces an archive of -modified files, complete
+or not, unless it is a backtest of a real-time run's week, or covers part
+of the hub set where the archive holds a complete run on all of it
+(held_reason).
 """
 from __future__ import annotations
 
@@ -62,12 +68,14 @@ def _write_json(p: Path, data: dict) -> None:
 
 def write_record(d: Path, run_id: str, complete: bool,
                  full: bool = True, modified: bool = False,
-                 hub_names: bool = True) -> None:
+                 hub_names: bool | None = True) -> None:
     _write_json(Path(d) / RECORD, {"run_id": str(run_id),
                                    "complete": bool(complete),
                                    "full": bool(full),
                                    "modified": bool(modified),
-                                   "hub_names": bool(hub_names),
+                                   # None: the run wrote no file
+                                   "hub_names": (None if hub_names is None
+                                                 else bool(hub_names)),
                                    "archived_utc": time.time()})
 
 
@@ -83,14 +91,15 @@ def files_hub_named(d: Path):
     return any(not n.endswith(MODIFIED_SUFFIX) for n in dirs)
 
 
-def hub_named_of(d: Path) -> bool:
+def hub_named_of(d: Path) -> bool | None:
     """Whether the run an archive folder holds wrote its files under the
     hub names: its record says so, and a record from before it did is read
-    from the folder's own files (files_hub_named)."""
+    from the folder's own files (files_hub_named). None when it wrote no
+    file: held to neither name (held_reason)."""
     rec = read_record(d) or {}
     if "hub_names" in rec:
-        return bool(rec["hub_names"])
-    return bool(files_hub_named(d))
+        return None if rec["hub_names"] is None else bool(rec["hub_names"])
+    return files_hub_named(d)
 
 
 def modified_of(d: Path) -> bool:
@@ -166,14 +175,17 @@ def held_after(candidates):
     """The candidate an archive folder would hold had each run been
     archived as it ran, oldest first (_newest_last): keep_reason's rule
     applied run by run, so the hub-named files a week sent are never
-    replaced by -modified ones. Each candidate is a dict as choose()
-    takes, with "hub_names" too, files_hub_named of its folder (None, for
-    a run that wrote no file, is held to neither name). None for none."""
+    replaced by -modified ones and replace them as held_reason says
+    (complete or not, though not as a backtest of a real-time week, nor on
+    part of the hub set over a complete whole-set run). Each candidate is
+    a dict as choose() takes, with "hub_names" too, files_hub_named of its
+    folder (None, for a run that wrote no file, is held to neither name).
+    None for none."""
     held = None
     for c in sorted(candidates or [], key=_newest_last):
         if not held_reason(held, c.get("complete", True),
                            c.get("full", True), c.get("realtime", True),
-                           c.get("hub_names", True) is not False):
+                           c.get("hub_names", True)):
             held = c
     return held
 
@@ -194,14 +206,14 @@ def held_of(d: Path) -> dict | None:
 
 
 def keep_reason(d: Path, complete: bool, full: bool = True,
-                realtime: bool = True, hub_names: bool = True) -> str:
+                realtime: bool = True, hub_names: bool | None = True) -> str:
     """Why a new run must NOT replace the archive in `d` ("" when it may):
     held_reason for the run the folder holds (held_of)."""
     return held_reason(held_of(d), complete, full, realtime, hub_names)
 
 
 def held_reason(held: dict | None, complete: bool, full: bool = True,
-                realtime: bool = True, hub_names: bool = True) -> str:
+                realtime: bool = True, hub_names: bool | None = True) -> str:
     """Why a new run must NOT replace the `held` one (a held_after
     candidate; None for none, which any run replaces): the new run is a
     backtest (vintage) and the held run is real-time, or the new run is
@@ -209,7 +221,13 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     and the held one is a whole-set complete run (the rule of choose()),
     or its files carry the -modified names (`hub_names` False) and the
     held run's carry the hub names: the files that went to the hub stay.
-    "" when it may."""
+    The names come before completeness: a run whose files carry the hub
+    names (`hub_names` True) replaces a held run whose files carry the
+    -modified names (held "hub_names" False), complete or not, unless it
+    is a backtest of a real-time run's week or covers part of the hub set
+    where the held run is a whole-set complete one. A run that wrote no
+    file (`hub_names` None, on either side) is held to neither name. ""
+    when it may."""
     if not held:
         return ""
     rid = held.get("run_id") or ""
@@ -218,13 +236,17 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     if not realtime and held.get("realtime", True):
         return ("this run is a vintage run of a past week, so the archive "
                 "kept the run made in that week" + tail)
+    whole_kept = not full and held_done and held.get("full", True)
+    if (hub_names is True and held.get("hub_names", True) is False
+            and not whole_kept):
+        return ""
     if not complete and held_done:
         return ("this run is not complete, so the archive kept the "
                 "earlier complete run" + tail)
-    if not full and held_done and held.get("full", True):
+    if whole_kept:
         return ("this run covers part of the 53 locations, so the "
                 "archive kept the earlier run on all 53" + tail)
-    if not hub_names and held.get("hub_names", True):
+    if hub_names is False and held.get("hub_names", True):
         return ("this run's files carry the -modified names, so the "
                 "archive kept the earlier run whose files carry the hub "
                 "names" + tail)
