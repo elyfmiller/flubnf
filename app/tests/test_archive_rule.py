@@ -4,8 +4,9 @@ page).
 
   * a later run replaces the archive only when it is complete (finished
     ok, every requested file written whole, no submission error), or the
-    archive holds an incomplete run; otherwise its files stay in its own
-    folder;
+    archive holds an incomplete run (or, test_modified_run_archive.py, its
+    files carry the hub names and the archive's the -modified names);
+    otherwise its files stay in its own folder;
   * the Output page applies the same rule per model (archive_record.choose):
     each model's file for a date comes from the newest complete run, else
     from the newest run that wrote one.

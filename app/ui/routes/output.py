@@ -688,7 +688,8 @@ def _week_runs() -> dict:
     models, not research, that wrote a weekly report), the one the
     archive would hold had each been archived as it ran
     (archive_record.held_after: complete, on the whole hub set, the hub
-    names over the -modified ones, then the newest). A vintage backtest
+    names over the -modified ones whatever their completeness, then the
+    newest). A vintage backtest
     never stands for a week. Weeks run with modified settings before such
     runs were archived (2026-11-27) have no folder; Output's Archived
     weeks reaches their reports through this."""

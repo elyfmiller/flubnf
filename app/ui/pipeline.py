@@ -1130,7 +1130,8 @@ def _run_all(spec: RunSpec) -> None:
                                    "-only run is not the date's forecast")
         else:
             # no downgrade: only a complete run (finished ok, both files
-            # written whole, no submission error) replaces an archived one
+            # written whole, no submission error) replaces an archived one,
+            # but hub-named files replace -modified ones (_archive_run)
             _complete = (not fails
                          and not outcome.get("submission_errors")
                          and not outcome.get("submission_withheld")
@@ -1243,7 +1244,11 @@ def _archive_run(workroot: Path, forecast_date: str,
     (`complete` False) does not replace an archive that holds a complete
     one, nor a backtest (`realtime` False) one that holds a real-time run,
     nor a run whose files carry the -modified names one whose files carry
-    the hub names (read from the run's own folder). Then nothing is
+    the hub names (read from the run's own folder); a run whose files
+    carry the hub names replaces one whose files carry the -modified
+    names, complete or not, unless it is a backtest of a real-time run's
+    week, or covers part of the hub set where the archive holds a complete
+    run on all of it. Otherwise nothing is
     copied, the run's files stay in its own folder, and the answer is
     "kept: <why>". The archive records which run it holds, whether that
     run was made with modified model settings and whether its files carry
@@ -1265,10 +1270,9 @@ def _archive_run(workroot: Path, forecast_date: str,
             shutil.rmtree(old)
         else:                   # crashed between the two renames below:
             os.replace(old, arch)   # the parked previous archive comes back
-    # a run that wrote no file is not held to the files' names
+    # None: a run that wrote no file is held to neither name
     keep = _ar.keep_reason(arch, complete, full, realtime,
-                           hub_names=_ar.files_hub_named(workroot)
-                           is not False)
+                           hub_names=_ar.files_hub_named(workroot))
     if keep:
         return f"kept: {keep}"
     build.mkdir(parents=True)
@@ -1282,7 +1286,7 @@ def _archive_run(workroot: Path, forecast_date: str,
             shutil.copytree(workroot / "submission", build / "submission")
         _ar.write_record(build, Path(workroot).name, complete, full,
                          modified=_archived_modified(build),
-                         hub_names=bool(_ar.files_hub_named(build)))
+                         hub_names=_ar.files_hub_named(build))
     except BaseException:
         shutil.rmtree(build, ignore_errors=True)
         raise

@@ -16,7 +16,8 @@ such a run: test_newest_run_shown.py).
   * a week's archived files under the hub names (the files that went to
     the hub) are never replaced by a run whose files carry the -modified
     names; such a run still fills a week with no archive or one of
-    -modified files, and a hub-named run still replaces -modified files;
+    -modified files, and a hub-named run still replaces -modified files,
+    complete or not;
   * a past week with no archive folder (the weeks run with modified
     settings before such runs were archived) is in the picker too, by the
     run the archive's rule picks among its real-time runs with a report,
@@ -194,6 +195,48 @@ def test_a_modified_named_run_replaces_modified_files_and_yields_to_hub(root):
     assert AR.read_record(arch)["hub_names"] is True
 
 
+def test_an_incomplete_hub_named_run_replaces_complete_modified_files(root):
+    """The files that went to the hub stay, whichever order the runs came
+    in: a hub-named run that ended incomplete (a cell failed, a location
+    was dropped) replaces the week's complete -modified files, and a later
+    complete -modified run does not replace it."""
+    arch = root / "archive" / DATE
+    mod = _run(root, "modified", knobs=MOD)
+    P._archive_run(root / "workroots" / mod, DATE)
+    assert AR.read_record(arch)["complete"] is True
+    hub = _run(root, "shipped, one cell failed")
+    assert P._archive_run(root / "workroots" / hub, DATE,
+                          complete=False) == str(arch)
+    rec = AR.read_record(arch)
+    assert rec["run_id"] == hub and rec["complete"] is False
+    assert rec["hub_names"] is True and _names(arch) == [GH]
+    mod2 = _run(root, "modified again", knobs=MOD)
+    assert P._archive_run(root / "workroots" / mod2, DATE).startswith(
+        "kept: this run's files carry the -modified names")
+    assert AR.read_record(arch)["run_id"] == hub
+
+
+def test_a_folder_with_no_file_is_held_to_neither_name(tmp_path):
+    """An archive that holds no submission file (a record from before the
+    flag, or a run that wrote none) is neither hub-named nor -modified, so
+    an incomplete hub-named run does not replace a complete one there."""
+    d = tmp_path / DATE
+    d.mkdir()
+    (d / "results.json").write_text("{}")
+    assert AR.hub_named_of(d) is None                 # no record, no file
+    assert AR.keep_reason(d, complete=False, hub_names=True).startswith(
+        "this run is not complete")
+    AR.write_record(d, "x", True, hub_names=None)
+    assert AR.read_record(d)["hub_names"] is None
+    assert AR.hub_named_of(d) is None
+    assert AR.keep_reason(d, complete=False, hub_names=True).startswith(
+        "this run is not complete")
+    # the same as Output's rule for a week with no folder
+    held = {"run_id": "x", "complete": True, "hub_names": None}
+    assert AR.held_after([held, {"run_id": "y", "complete": False,
+                                 "hub_names": True}]) is held
+
+
 def test_an_older_record_is_hub_named_by_its_folders_files(root):
     """A record from before "hub_names": the folder's own file names say
     (any CSV under a hub model's name, a retired one included)."""
@@ -319,10 +362,24 @@ def test_held_after_applies_the_keep_rule_run_by_run():
     assert AR.held_after([mod, hub]) is hub      # in the order they ran
     assert AR.held_after([c(1, hub_names=False), c(2, hub_names=True)])[
         "run_id"].startswith("20980102")         # hub replaces -modified
-    # the complete rule comes first: an incomplete hub-named run does not
-    # replace a complete -modified one
+    # the names come before the complete rule: a hub-named run replaces a
+    # complete -modified one even when it is incomplete, but not when it
+    # covers part of the hub set and the -modified one all of it
     done_mod = c(1, hub_names=False)
-    assert AR.held_after([done_mod, c(2, complete=False)]) is done_mod
+    part = c(2, hub_names=True, complete=False)
+    assert AR.held_after([done_mod, part]) is part
+    some = c(2, hub_names=True, full=False)
+    assert AR.held_after([done_mod, some]) is done_mod
+    # in the other order the -modified one never replaces it
+    assert AR.held_after([part, c(3, hub_names=False)])["run_id"] \
+        .startswith("20980102")
+    # a run that wrote no file is held to neither name, so the complete
+    # rule keeps the complete -modified run; a backtest never replaces a
+    # real-time run, whatever its names
+    assert AR.held_after([done_mod, c(2, hub_names=None,
+                                      complete=False)]) is done_mod
+    assert AR.held_after([done_mod, c(2, hub_names=True,
+                                      realtime=False)]) is done_mod
     # a run that wrote no file is held to neither name
     empty = c(1, hub_names=None, complete=False)
     later = c(2, hub_names=False, complete=False)
