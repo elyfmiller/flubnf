@@ -21,17 +21,19 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
   - Rolling back: with the clone on branch `main`, a local reset is
     undone at the next open (the fast-forward). A rollback holds only as
     a revert on `origin/main`, a detached checkout, or FLUBNF_UPDATE=off.
-  - Two follow-ups, neither blocking:
+  - Two follow-ups, neither blocking, both in #23 (into `dev`, not
+    merged):
     - `archive_record.held_reason` checks completeness before the names
       rule, so a complete -modified run keeps a later incomplete
-      hub-named run of the same week out of the archive. The fix: a
+      hub-named run of the same week out of the archive. #23: a
       hub-named run replaces a held -modified archive whatever its
-      completeness (and the pinned assertion in
-      test_modified_run_archive.py).
+      completeness (not as a backtest of a real-time week, nor on part of
+      the hub set over a complete whole-set run), and an archive with no
+      file is held to neither name.
     - test_model_name_ratchet.py counts the untracked `app/state`, so it
       fails in a clone that has run the console (89/840 ceilings with no
-      headroom); it passes in CI and clean checkouts. The fix: skip
-      `app/state` or count only tracked files.
+      headroom); it passes in CI and clean checkouts. #23 skips
+      `app/state`.
 - 2026-11-28: #20 and #21 are merged into `dev` in order, each with a
   merge commit (#20 2375292e, #21 0b7db42f). CI passed on both, and #21
   still merged cleanly after #20.
