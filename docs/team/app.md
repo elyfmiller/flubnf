@@ -6,7 +6,10 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
-- 2026-11-27 (night): two pull requests into `dev`, not merged: #20 (the
+- 2026-11-28: #20 and #21 are merged into `dev` in order, each with a
+  merge commit (#20 2375292e, #21 0b7db42f). CI passed on both, and #21
+  still merged cleanly after #20.
+- 2026-11-27 (night): two pull requests into `dev`: #20 (the
   weekly report's red tail figures follow the run's own cap; the cap is
   read as the run recorded it, and new runs record it in the report
   bundle) and #21 (the newest real-time run on Home, the default report,
