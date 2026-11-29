@@ -50,6 +50,18 @@ defect in the file.
 The rules come from app/core/assets/flusight-tasks.json, a byte copy of the
 hub's hub-config/tasks.json (the suite compares it with a hub clone
 whenever one is present), so the check needs no clone at run time.
+
+One more of the hub's checks is a flag, not a defect: the share of the
+population (hub-config/validations.yml, max_hosp_popn_frac: a
+'wk inc flu hosp' quantile above popn_frac times the location's population
+fails the pull request's validation; equal passes). share_flags reports it
+per location and summary carries it as "flags"; check_frame and failures
+leave it out, so submit's writer keeps a flagged location in the file
+(decided 2026-11-11: FluBNF flags a location and keeps it). The share is
+read from the hub clone's hub-config/validations.yml when the clone has
+one (the hub has changed it four times this season), else from
+app/core/assets/flusight-validations.yml, a byte copy the suite compares
+with a hub clone.
 """
 from __future__ import annotations
 
@@ -63,6 +75,14 @@ import pandas as pd
 
 #: byte copy of cdcepi/FluSight-forecast-hub hub-config/tasks.json
 VENDORED_TASKS = Path(__file__).parent / "assets" / "flusight-tasks.json"
+#: byte copy of cdcepi/FluSight-forecast-hub hub-config/validations.yml
+VENDORED_VALIDATIONS = (Path(__file__).parent / "assets"
+                        / "flusight-validations.yml")
+#: the hub's commit VENDORED_VALIDATIONS was copied from
+VENDORED_VALIDATIONS_FROM = "cdcepi 2e59ad41 of 2026-11-12"
+#: the hub's check of a value against a share of the location's population
+#: (src/validations/R/cstm_check_tbl_value_max.R)
+POPN_FRAC_FN = "cstm_check_tbl_value_max_popn_frac"
 
 COLUMNS = ("reference_date", "target", "horizon", "target_end_date",
            "location", "output_type", "output_type_id", "value")
@@ -439,6 +459,256 @@ def _safe_populations() -> dict:
         return {}
 
 
+# --- the hub's population share: a flag, never a defect
+
+#: lines share_flags writes before it counts the rest
+SHARE_LINES = 12
+_ARG = re.compile(r"^([A-Za-z0-9_]+):(?:\s+(.*))?$")
+_KEYLINE = re.compile(r"^(\s*)([A-Za-z0-9_]+):\s*(#.*)?$")
+_QUOTED = re.compile(r"""['"]([^'"]+)['"]""")
+_TARGET = re.compile(r"""target\s*=\s*['"]([^'"]+)['"]""")
+
+
+def popn_share_rules(text: str) -> list:
+    """The hub's population-share checks in one validations.yml text, as
+    [{"check", "targets", "output_types", "popn_frac"}]: every check whose
+    fn is POPN_FRAC_FN, with its args. targets are the `target = '...'`
+    names (None when the check names none: every target, as in the R
+    function); output_types the quoted names in its `c(...)`, ["quantile"]
+    when absent (the R default). A check whose share is not a number from
+    0 to 1 is left out. The file is read line by line: its `!expr` values
+    are R, which a YAML reader would refuse. Every section is read alike:
+    hubValidations merges a round's own section over `default` for that
+    round only, which this reader does not follow (FluSight's file has
+    `default` alone)."""
+    lines = text.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not s.startswith("fn:") or \
+                s[3:].split("#")[0].strip().strip("'\"") != POPN_FRAC_FN:
+            continue
+        ind = len(line) - len(line.lstrip(" "))
+        # the check's name: the nearest key line above, less indented
+        at, name, nind = -1, "", -1
+        for j in range(i - 1, -1, -1):
+            m = _KEYLINE.match(lines[j])
+            if m and len(m.group(1)) < ind:
+                at, name, nind = j, m.group(2), len(m.group(1))
+                break
+        if at < 0:
+            continue
+        # its args: every key under the name (nested ones by their own
+        # name), a value running on over the lines that are not keys
+        args, key, buf = {}, None, []
+        for b in lines[at + 1:]:
+            st = b.strip()
+            if not st or st.startswith("#"):
+                continue
+            if len(b) - len(b.lstrip(" ")) <= nind:
+                break
+            m = _ARG.match(st)
+            if m:
+                if key:
+                    args[key] = " ".join(buf).strip()
+                key, buf = m.group(1), [m.group(2) or ""]
+            elif key:
+                buf.append(st)
+        if key:
+            args[key] = " ".join(buf).strip()
+        try:
+            frac = float(args.get("popn_frac", "").split("#")[0].strip())
+        except ValueError:
+            continue
+        if not (0 <= frac <= 1):
+            continue
+        targets = _TARGET.findall(args.get("targets", "")) or None
+        ot = args.get("output_types")
+        types = _QUOTED.findall(ot) if ot else ["quantile"]
+        if not types:
+            continue            # output types in a form this reader misses
+        out.append({"check": name, "targets": targets,
+                    "output_types": types, "popn_frac": frac})
+    return out
+
+
+_SHARE_CACHE: dict = {}
+
+
+def hub_validations() -> Path | None:
+    """The hub clone's hub-config/validations.yml; None when the clone has
+    none (setup's sparse clone leaves hub-config out)."""
+    try:
+        from flubnf.settings import HUB
+        p = Path(HUB) / "hub-config" / "validations.yml"
+        return p if p.is_file() else None
+    except Exception:
+        return None
+
+
+def _share_rules_of(p: Path):
+    """(popn_share_rules of one file, whether a line outside a comment
+    names POPN_FRAC_FN), parsed once per version of the file; None when it
+    cannot be read or holds nothing (a file a hub pull is rewriting)."""
+    try:
+        st = p.stat()
+        key = (st.st_mtime_ns, st.st_size)
+        hit = _SHARE_CACHE.get(str(p))
+        if hit and hit[0] == key:
+            return hit[1]
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not text.strip():
+        return None
+    named = any(POPN_FRAC_FN in line.split("#", 1)[0]
+                for line in text.splitlines())
+    val = (popn_share_rules(text), named)
+    _SHARE_CACHE[str(p)] = (key, val)
+    return val
+
+
+def share_rules() -> dict:
+    """The population-share checks the hub runs now: {"rules", "source"
+    ("hub clone" or "FluBNF's copy"), "path"}. The hub clone's
+    validations.yml when it has one; a clone file that no longer names
+    the check means the hub dropped it (no rules). FluBNF's copy when the
+    clone has no such file, or names the check in a form this reader does
+    not follow."""
+    clone = hub_validations()
+    if clone is not None:
+        got = _share_rules_of(clone)
+        if got is not None and (got[0] or not got[1]):
+            return {"rules": got[0], "source": "hub clone", "path": str(clone)}
+    got = _share_rules_of(VENDORED_VALIDATIONS)
+    return {"rules": got[0] if got else [], "source": "FluBNF's copy",
+            "path": str(VENDORED_VALIDATIONS)}
+
+
+def share_basis(rules: dict | None = None) -> list:
+    """What a file's flags were judged against: [source, [[share, targets,
+    output types], ...]]. A kept check result holds only while this is
+    the same (app/ui/routes/output.py)."""
+    r = rules if rules is not None else share_rules()
+    return [r.get("source", ""),
+            [[x["popn_frac"], x["targets"], list(x["output_types"])]
+             for x in r.get("rules") or []]]
+
+
+def _num(v: float) -> str:
+    """A count for a message: 2,894 or 2,893.8."""
+    return f"{v:,.0f}" if float(v).is_integer() else f"{v:,.1f}"
+
+
+def _limit(v: float) -> str:
+    """A limit for a message, rounded down: a value above it never reads
+    as the limit itself (20,476.965 is 20,476.9, not 20,477.0)."""
+    import math
+    return _num(math.floor(v * 10) / 10)
+
+
+def _pct(frac: float) -> str:
+    return f"{frac * 100:g}%"
+
+
+def _location_names() -> dict:
+    try:
+        from flubnf.settings import load_locations
+        locs = load_locations()
+        return {str(l): str(n) for l, n in zip(locs.location,
+                                               locs.location_name)}
+    except Exception:
+        return {}
+
+
+def share_flags(df: pd.DataFrame, populations: dict | None = None,
+                rules: dict | None = None, names: dict | None = None) -> list:
+    """The hub's population-share check (share_rules) on one file's cells,
+    read as check_frame reads them: one line per location with a value
+    above popn_frac times its population (equal passes, as on the hub),
+    the location with the largest value over its limit first; past
+    SHARE_LINES locations, one line counts the rest. [] when every value
+    is within its limit, or when the rule or the populations cannot be
+    read. A location with no population (a dataset's own groups) is not
+    checked. Nothing here changes the file."""
+    r = rules if rules is not None else share_rules()
+    need = {"location", "target", "output_type", "value"}
+    if not r.get("rules") or not need <= set(df.columns) or df.empty:
+        return []
+    pops = populations if populations is not None else _safe_populations()
+    if not pops:
+        return []
+    names = names if names is not None else _location_names()
+    txt = {c: df[c].astype(str).str.strip() for c in
+           ("location", "target", "output_type", "value")}
+    hz = (df["horizon"].astype(str).str.strip() if "horizon" in df.columns
+          else pd.Series([""] * len(df), index=df.index))
+    oid = (df["output_type_id"].astype(str).str.strip()
+           if "output_type_id" in df.columns
+           else pd.Series([""] * len(df), index=df.index))
+    val = pd.to_numeric(txt["value"].where(~txt["value"].isin(_NA)),
+                        errors="coerce")
+    pop = pd.to_numeric(txt["location"].map(pops), errors="coerce")
+    worst: dict = {}
+    for rule in r["rules"]:
+        m = txt["output_type"].isin(rule["output_types"]) \
+            & pop.notna() & val.notna()
+        if rule["targets"] is not None:
+            m &= txt["target"].isin(rule["targets"])
+        lim = rule["popn_frac"] * pop
+        over = m & (val > lim)
+        if not over.any():
+            continue
+        checked = m.groupby(txt["location"]).sum()
+        for loc, idx in over[over].groupby(txt["location"][over]).groups.items():
+            # a limit of 0 (a share of 0) makes every positive value's
+            # ratio infinite, which still sorts first
+            with np.errstate(divide="ignore"):
+                ratio = val[idx] / lim[idx]
+            top = ratio.idxmax()
+            w = (float(ratio[top]), len(idx),
+                 int(checked.get(loc, 0)), float(val[top]), float(lim[top]),
+                 float(pop[top]), hz[top], oid[top], rule["popn_frac"])
+            if loc not in worst or w[0] > worst[loc][0]:
+                worst[loc] = w
+    lines = []
+    for loc, (_, k, n, v, lim, p, h, q, frac) in sorted(
+            worst.items(), key=lambda kv: -kv[1][0]):
+        name = names.get(loc, "")
+        label = f"{name} ({loc})" if name and name != loc else loc
+        where = (f"horizon {h}, quantile {q}" if h not in _NA
+                 else f"quantile {q}")
+        lines.append(f"{label}, {k} of {n} values above {_limit(lim)} "
+                     f"({_pct(frac)} of its population of {_num(p)}); the "
+                     f"largest is {_num(v)} ({where})")
+    if len(lines) > SHARE_LINES:
+        rest = len(lines) - SHARE_LINES
+        lines = lines[:SHARE_LINES] + [
+            f"and {rest} more location{'s' if rest != 1 else ''}"]
+    return lines
+
+
+def share_rule_text(rules: dict | None = None) -> str:
+    """The hub's limit in one sentence, with where FluBNF read it."""
+    r = rules if rules is not None else share_rules()
+    if not r.get("rules"):
+        return ""
+    parts = []
+    for rule in r["rules"]:
+        what = ("a " + " or ".join(f"'{t}'" for t in rule["targets"])
+                if rule["targets"] else "any target's")
+        parts.append(f"{what} {' or '.join(rule['output_types'])} above "
+                     f"{_pct(rule['popn_frac'])} of the location's population")
+    where = ("the hub clone's hub-config/validations.yml"
+             if r.get("source") == "hub clone"
+             else "FluBNF's copy of the hub's hub-config/validations.yml, "
+                  f"{VENDORED_VALIDATIONS_FROM}")
+    return (f"The hub's pull-request validation reports an error for "
+            f"{'; or for '.join(parts)} (read from {where}). FluBNF keeps "
+            "these values in the file; the FluSight team may still accept "
+            "the file after review.")
+
+
 def read_text_frame(path) -> pd.DataFrame:
     """A submission CSV with every cell as written (no NA or number
     guessing), the way the checks want it."""
@@ -462,16 +732,34 @@ def failures(result: dict, allow_round: bool = True) -> list:
 
 def summary(path) -> dict:
     """One file's status for a page: {"ok": no defect, "round": is a hub
-    round, "problems": [...], "due": (first, last) or None}. Never raises."""
+    round, "problems": [...], "due": (first, last) or None, "flags": the
+    hub's population-share lines (share_flags; they leave "ok" as it is;
+    none for a file whose date is not a round, which the hub never
+    validates), "flag_rule": that limit in a sentence, "" with no flag,
+    "share_basis": what the flags were judged against (share_basis)}.
+    Never raises."""
+    p = Path(path)
     try:
-        res = check_file(path)
+        frame = read_text_frame(p)
+        res = check_frame(frame, p.name, p.parent.name)
     except Exception as e:
         return {"ok": False, "round": False, "due": None,
-                "problems": [f"unreadable: {type(e).__name__}"]}
+                "problems": [f"unreadable: {type(e).__name__}"],
+                "flags": [], "flag_rule": "", "share_basis": None}
     probs = failures(res)
-    m = _FILE.match(Path(path).name)
+    m = _FILE.match(p.name)
     ref = m.group(1) if m else ""
     is_round = not res[ROUND_CHECK] and bool(ref)
+    flags, rule, basis = [], "", None
+    try:
+        rules = share_rules()
+        basis = share_basis(rules)
+        if is_round:
+            flags = share_flags(frame, rules=rules)
+            rule = share_rule_text(rules) if flags else ""
+    except Exception:
+        flags, rule = [], ""
     return {"ok": not probs, "round": is_round, "problems": probs,
             "reference_date": ref,
-            "due": submission_window(ref) if is_round else None}
+            "due": submission_window(ref) if is_round else None,
+            "flags": flags, "flag_rule": rule, "share_basis": basis}

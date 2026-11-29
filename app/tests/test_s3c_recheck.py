@@ -32,9 +32,11 @@ from app.ui.routes import output as O                          # noqa: E402
 
 
 def _ok(path):
-    """hubcheck.summary's shape for a file that passes."""
+    """hubcheck.summary's shape for a file that passes, judged against the
+    population share in force (a kept result holds only for that share)."""
     return {"ok": True, "round": False, "problems": [],
-            "reference_date": "", "due": None}
+            "reference_date": "", "due": None, "flags": [], "flag_rule": "",
+            "share_basis": hubcheck.share_basis()}
 
 
 def _kept(state: Path) -> list:
