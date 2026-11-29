@@ -137,6 +137,8 @@ def _submission_files(d: Path) -> list:
                 entry["check_head"] = _check_head(s)
                 entry["problems"] = list(s["problems"])
                 entry["check_ok"] = bool(s["ok"])
+                entry["flags"] = _flag_lines(s)
+                entry["flag_state"] = _flag_state(p.name[:10])
             except Exception:
                 pass
         out.append(entry)
@@ -380,11 +382,17 @@ _KEEP_LOCK = threading.Lock()
 
 
 def _rules_digest() -> str:
-    """The checks' own version: hubcheck's code and its vendored tasks.json.
-    A result kept on disk holds only while both are the ones that made it."""
+    """The checks' own version: hubcheck's code, its vendored tasks.json
+    and validations.yml, and the hub clone's validations.yml (the
+    population share's source when the clone has one). A result kept on
+    disk holds only while all of them are the ones that made it."""
     from app.core import hubcheck
     h = hashlib.sha256()
-    for p in (Path(hubcheck.__file__), Path(hubcheck.VENDORED_TASKS)):
+    for p in (Path(hubcheck.__file__), Path(hubcheck.VENDORED_TASKS),
+              Path(hubcheck.VENDORED_VALIDATIONS), hubcheck.hub_validations()):
+        if p is None:
+            h.update(b"\0")
+            continue
         try:
             h.update(p.read_bytes())
         except OSError:
@@ -484,7 +492,11 @@ def _keep_checks() -> None:
 
 
 def _check_summary(path: str) -> dict:
-    """hubcheck.summary of one file, cached per file version (on disk too)."""
+    """hubcheck.summary of one file, cached per file version (on disk too)
+    and per population share: a result judged against another share than
+    the one in force now (the hub clone's validations.yml moved with a hub
+    update, while the console ran or since the result was kept) is checked
+    again."""
     from app.core import hubcheck
     _read_checks()
     try:
@@ -495,7 +507,11 @@ def _check_summary(path: str) -> dict:
     if key:
         with _CHECKED_LOCK:
             e = _CHECKED.get(key[0])
-        if e is not None and e[:2] == key[1:]:
+        # only a round's file carries flags: an unreadable file or a
+        # record never depends on the share
+        if e is not None and e[:2] == key[1:] and (
+                not e[2].get("round")
+                or e[2].get("share_basis") == _share_basis()):
             return e[2]
     s = hubcheck.summary(path)
     if key:
@@ -508,21 +524,75 @@ def _check_summary(path: str) -> dict:
     return s
 
 
+def _share_basis():
+    """hubcheck.share_basis, as JSON keeps it (lists, not tuples), so a
+    result read back from disk compares equal; None when it cannot be
+    read."""
+    import json
+    from app.core import hubcheck
+    try:
+        return json.loads(json.dumps(hubcheck.share_basis()))
+    except Exception:
+        return None
+
+
 def _check_head(s: dict) -> str:
     """A check summary in a few words (the Output page's badge)."""
     if s["ok"]:
+        n = _flag_count(s)
+        if n:
+            return (f"Above the hub's population limit in {n} "
+                    f"location{'s' if n != 1 else ''}")
         return "Passes the hub's checks"
     n = len(s["problems"])
     return f"Fails {n} hub check{'s' if n != 1 else ''}"
 
 
+def _flag_count(s: dict) -> int:
+    """How many locations the hub's population share flags (summary's
+    "flags": one line per location, the last perhaps "and N more ...")."""
+    flags = s.get("flags") or []
+    if flags and str(flags[-1]).startswith("and "):
+        try:
+            return len(flags) - 1 + int(str(flags[-1]).split()[1])
+        except (IndexError, ValueError):
+            pass
+    return len(flags)
+
+
+def _flag_lines(s: dict) -> list:
+    """A file's population-share flags for a tip, with the limit's
+    sentence last; [] with no flag."""
+    flags = list(s.get("flags") or [])
+    return flags + [s["flag_rule"]] if flags and s.get("flag_rule") else flags
+
+
+def _flag_state(ref: str) -> str:
+    """The kit state of a file's population-share mark: "warn" while its
+    round is open or coming (the file can still be sent), "neutral" once
+    the round has closed (the hub judged what was sent then, by the share
+    in force then)."""
+    return ("warn" if _date_status(ref).get("state") in ("due", "soon")
+            else "neutral")
+
+
 def _check_line(path: str) -> dict:
-    """One file's hub checks in a few words: {"ok", "text"} ("Passes the
-    hub's checks" or "Fails N hub checks: <first>")."""
+    """One file's hub checks in a few words: {"ok", "warn", "text"}
+    ("Passes the hub's checks", "Above the hub's population limit in N
+    locations: <first>" (warn: the file passes, the hub's validation will
+    not) or "Fails N hub checks: <first>")."""
     s = _check_summary(path)
+    flags = s.get("flags") or []
+    if s["ok"] and flags:
+        n = _flag_count(s)
+        # under its date line's "Above the hub's population limit"
+        return {"ok": True, "warn": True,
+                "text": (f"{n} location{'s' if n != 1 else ''}, the "
+                         f"furthest over {flags[0]}")}
     if s["ok"]:
-        return {"ok": True, "text": _check_head(s)}
-    return {"ok": False, "text": f"{_check_head(s)}: {s['problems'][0]}"}
+        return {"ok": True, "warn": False, "text": _check_head(s)}
+    return {"ok": False, "warn": bool(flags),
+            "text": f"{_check_head(s)}: {s['problems'][0]}"}
 
 
 def _reference_date(asof: str) -> str:
@@ -767,6 +837,8 @@ def _file_entry(c: dict) -> dict:
         # text holds only the first)
         s = _check_summary(c["path"])
         e["check_head"], e["problems"] = _check_head(s), list(s["problems"])
+        e["flags"] = _flag_lines(s)
+        e["flag_state"] = _flag_state(Path(c["path"]).name[:10])
     try:
         o = _json.loads((c.get("row") or {}).get("outcome") or "{}")
     except (ValueError, TypeError):

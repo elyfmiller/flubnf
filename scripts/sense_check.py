@@ -13,6 +13,12 @@ Run it on every file before the submission commit. The hub check
 (app.core.hubcheck, scripts/validate_submission.R) says whether the hub
 accepts the file; this says whether the file should be sent.
 
+Each file's report also names the locations above the hub's population
+share (hubcheck.share_flags: hub-config/validations.yml's
+max_hosp_popn_frac, from the hub clone when it has the file, else
+FluBNF's copy). That line is a flag: the file stays as written, and it
+does not change the exit status, which is the tail gate's alone.
+
 Usage:
     python scripts/sense_check.py <target-hospital-admissions.csv> <file.csv> [<file.csv> ...] [--threshold 30]
 
@@ -23,6 +29,9 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+
+# this checkout's app package, not another clone's installed one
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 import pandas as pd
@@ -108,7 +117,36 @@ def report(path: Path, truth: pd.DataFrame, threshold: float = THRESHOLD, out=sy
                  f"recent {recent.get(loc, float('nan')):.1f}, last {last.get(loc, float('nan')):.0f})"
                  for loc, row in over.iterrows()]
         print(f"   FAIL ({len(items)} at horizon {GATE_HORIZON}): " + "; ".join(items), file=out)
+    hub_share(path, out)
     return passed
+
+
+def hub_share(path: Path, out=sys.stdout) -> list:
+    """Print the hub's population-share flags for one file (a flag only:
+    nothing is removed and the exit status is unchanged); returns them."""
+    try:
+        from app.core import hubcheck
+        if path.name[:10] not in hubcheck.vendored_rules()["rounds"]:
+            print("   hub population limit: not checked (not a FluSight round, "
+                  "so the hub never validates it)", file=out)
+            return []
+        rules = hubcheck.share_rules()
+        flags = hubcheck.share_flags(hubcheck.read_text_frame(path), rules=rules)
+    except Exception as e:
+        print(f"   hub population limit: not checked ({type(e).__name__}: {e})", file=out)
+        return []
+    if not rules.get("rules"):
+        print("   hub population limit: no such check in the hub's validations.yml", file=out)
+        return []
+    limit = "; ".join(f"{r['popn_frac'] * 100:g}%" for r in rules["rules"])
+    if not flags:
+        print(f"   hub population limit ({limit} of the population, {rules['source']}): within it", file=out)
+        return []
+    print(f"   FLAG hub population limit ({limit} of the population, {rules['source']}): "
+          f"the hub's validation reports an error for these values; the file keeps them", file=out)
+    for f in flags:
+        print(f"     {f}", file=out)
+    return flags
 
 
 def main(argv: list[str]) -> int:

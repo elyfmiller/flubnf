@@ -99,15 +99,63 @@ def test_the_script_reports_and_exits_1_on_a_failing_file(tmp_path: Path):
     good = tmp_path / "2026-10-24-NAU_PyBNF-GroundHogCGR.csv"
     submission(upper_h3_ohio=620.0).to_csv(bad, index=False)
     submission(upper_h3_ohio=100.0).to_csv(good, index=False)
-    r = subprocess.run([sys.executable, "-I", str(SCRIPT), str(truth), str(bad), str(good)],
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(bad), str(good)],
                        capture_output=True, text=True, cwd=str(REPO))
     assert r.returncode == 1, r.stderr
     assert "FAIL (1 at horizon 3): Ohio 31x (97.5% 620, median 40, recent 20.0, last 30)" in r.stdout
     assert r.stdout.count("PASS") == 1 and "GroundHogCGR" in r.stdout
     assert "recent level = mean of 2026-10-03..2026-10-17; threshold 30x" in r.stdout
-    r = subprocess.run([sys.executable, "-I", str(SCRIPT), str(truth), str(good), "--threshold", "2"],
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(good), "--threshold", "2"],
                        capture_output=True, text=True, cwd=str(REPO))
     assert r.returncode == 1 and "over 2x" in r.stdout
-    r = subprocess.run([sys.executable, "-I", str(SCRIPT), str(truth), str(tmp_path / "missing.csv")],
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(tmp_path / "missing.csv")],
                        capture_output=True, text=True, cwd=str(REPO))
     assert r.returncode == 2 and "not found" in r.stderr
+
+
+def test_the_report_flags_the_hubs_population_share_and_keeps_the_exit_status(tmp_path: Path):
+    """The hub's share (FluBNF's copy of validations.yml here: the hub path
+    has no hub-config) is a flag: named per location, the exit status the
+    tail gate's alone."""
+    import os
+    truth = tmp_path / "target-hospital-admissions.csv"
+    truth_frame().to_csv(truth, index=False)
+    high = tmp_path / "2026-10-24-NAU_PyBNF-GroundHogCGR.csv"
+    low = tmp_path / "2026-10-24-NAU_PyBNF-OracleSIHRS.csv"
+    # Wyoming's 0.975 and 0.99 at horizon 3: 3,000, above 0.5% of 587,618
+    submission(upper_h3_ohio=100.0, upper_h3_wy=3000.0).to_csv(high, index=False)
+    submission(upper_h3_ohio=100.0).to_csv(low, index=False)
+    before = high.read_bytes()
+    env = {**os.environ, "FLUBNF_HUB": str(tmp_path / "no-hub")}
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(high), str(low)],
+                       capture_output=True, text=True, cwd=str(REPO), env=env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("PASS") == 2
+    assert ("FLAG hub population limit (0.5% of the population, FluBNF's copy): "
+            "the hub's validation reports an error for these values; the file keeps them") in r.stdout
+    assert ("Wyoming (56), 2 of 92 values above 2,938 (0.5% of its population of "
+            "587,618); the largest is 3,000 (horizon 3, quantile 0.975)") in r.stdout
+    assert r.stdout.count("FLAG") == 1
+    assert "hub population limit (0.5% of the population, FluBNF's copy): within it" in r.stdout
+    assert high.read_bytes() == before
+    # a hub clone with its own hub-config: its share is the one in force
+    hub = tmp_path / "hub"
+    (hub / "hub-config").mkdir(parents=True)
+    shipped = (REPO / "app/core/assets/flusight-validations.yml").read_text()
+    (hub / "hub-config" / "validations.yml").write_text(
+        shipped.replace("popn_frac: 0.005", "popn_frac: 0.001"))
+    env["FLUBNF_HUB"] = str(hub)
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(high)],
+                       capture_output=True, text=True, cwd=str(REPO), env=env)
+    assert r.returncode == 0, r.stderr
+    assert "FLAG hub population limit (0.1% of the population, hub clone)" in r.stdout
+    assert "Wyoming (56), 2 of 92 values above 587.6 (0.1% of its population" in r.stdout
+    # a week that is not a FluSight round: the hub never validates it
+    record = tmp_path / "2026-07-11-NAU_PyBNF-GroundHogCGR.csv"
+    submission(upper_h3_ohio=100.0, upper_h3_wy=3000.0).assign(
+        reference_date="2026-07-11").to_csv(record, index=False)
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(record)],
+                       capture_output=True, text=True, cwd=str(REPO), env=env)
+    assert r.returncode == 0, r.stderr
+    assert "hub population limit: not checked (not a FluSight round" in r.stdout
+    assert "FLAG" not in r.stdout

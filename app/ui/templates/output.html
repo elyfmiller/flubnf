@@ -42,7 +42,7 @@
  {% if facts.items %}{{ tips.meta(facts.items) }}{% endif %}
  {% for f in d.files %}{% set fi = di ~ "-" ~ loop.index %}
  {% set run %}{% if f.run_id %}{{ fr.runref(f.run_id, f.run_when, not f.complete, id="out-inc-" ~ fi) }}{% endif %}{% endset %}
- {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi) }}{% endif %}
+ {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
  {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}{% endset %}
  {{ fr.filerow(f.model, f.name, f.path, run=run, status=status, primary=(d.status.state == "due"), validate=f.validate) }}
  {% endfor %}
@@ -63,6 +63,7 @@
    in folder). #}
 {% macro dayline(d, di) -%}
 {% set bad = d.files | selectattr("check") | rejectattr("check.ok") | list %}
+{% set high = d.files | selectattr("check") | selectattr("check.ok") | selectattr("check.warn") | list %}
 <div class="out-line" id="fc-{{ d.asof }}">
  <span class="out-line-id"><span class="out-line-name"><strong class="out-line-ref">{{ d.name.text or ("Forecast " ~ d.ref) }}</strong>{% if d.name.round %}<span class="uk-run-sub">{{ d.name.round }}</span>{% endif %}</span>{{ winbadge(d, di) }}</span>
  <span class="out-line-dl">
@@ -71,6 +72,8 @@
  {%- endfor %}
  {#- failing checks as the cards say them: the badge and an "i" listing each problem (_filerow) #}
  {%- if bad %} <span class="out-bt uk-badge-pair">{{ tips.badge("error", "fails hub checks", id="out-lchk-" ~ di) }}{% call tips.toggletip("out-lchk-" ~ di, "the hub check problems", title="Fails hub checks") %}{% for f in bad %}<span class="uk-tt-line">{{ f.name }}: {{ f.check.text }}.</span>{% endfor %}{% endcall %}</span>{% endif %}
+ {#- a file the hub's population share flags (hubcheck.share_flags), kept as written: warn while the round is open or coming, neutral once it has closed #}
+ {%- if high %} <span class="out-bt uk-badge-pair">{{ tips.badge("warn" if d.status.state in ("due", "soon") else "neutral", "above the hub's population limit", id="out-lpop-" ~ di) }}{% call tips.toggletip("out-lpop-" ~ di, "the hub's population limit for " ~ d.ref, title="Above the hub's population limit") %}{% for f in high %}<span class="uk-tt-line">{{ f.name }}: {{ f.check.text }}.</span>{% endfor %}{% endcall %}</span>{% endif %}
  </span>
 </div>
 {%- endmacro %}
