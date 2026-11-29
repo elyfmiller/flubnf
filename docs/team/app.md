@@ -25,15 +25,17 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
     hub-named files, and the weeks 2026-10-31 to 11-21 (no folder) have
     only -modified runs. The new rule applies from the next run archived.
   - Follow-ups, none blocking:
-    - docs/FLUSIGHT-2026-27.md says the names-first replacement does not
-      apply to "a backtest of a past week". The code's exception is a
-      backtest over a held real-time run; a hub-named backtest does
-      replace a -modified backtest.
-    - The keep rule decides run by run, so the order runs finish in
-      matters. New with #23: complete -modified, then incomplete
-      hub-named, then a run that wrote no file leaves the week's archive
-      with no submission file (on `main` the complete -modified run
-      stays). On `main` too: a hub-named backtest archived first keeps a
+    - In #25 (into `dev`, not merged):
+      - docs/FLUSIGHT-2026-27.md says the names-first replacement does not
+        apply to "a backtest of a past week". The code's exception is a
+        backtest over a held real-time run; a hub-named backtest does
+        replace a -modified backtest. #25 rewords it.
+      - New with #23: complete -modified, then incomplete hub-named, then
+        a run that wrote no file leaves the week's archive with no
+        submission file (on `main` the complete -modified run stays).
+        #25: a run that wrote no file never replaces one that did.
+    - Open, on `main` too: the keep rule decides run by run, so the order
+      runs finish in matters. A hub-named backtest archived first keeps a
       later real-time -modified run of the week out, so a shipped-settings
       backtest of 2026-10-31 to 11-21 would become that week's archive and
       Output's Archived weeks would show it over the real-time run.
