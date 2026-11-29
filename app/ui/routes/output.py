@@ -689,10 +689,10 @@ def _week_runs() -> dict:
     archive would hold had each been archived as it ran
     (archive_record.held_after: complete, on the whole hub set, the hub
     names over the -modified ones whatever their completeness, then the
-    newest). A vintage backtest
-    never stands for a week. Weeks run with modified settings before such
-    runs were archived (2026-11-27) have no folder; Output's Archived
-    weeks reaches their reports through this."""
+    newest, never a run that wrote no file over one that did). A vintage
+    backtest never stands for a week. Weeks run with modified settings
+    before such runs were archived (2026-11-27) have no folder; Output's
+    Archived weeks reaches their reports through this."""
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, Ledger, _spec_dict, is_research
     from app.core.submit import MODEL_ABBR

@@ -18,12 +18,16 @@ such a run: test_newest_run_shown.py).
     names; such a run still fills a week with no archive or one of
     -modified files, and a hub-named run still replaces -modified files,
     complete or not;
+  * a run that wrote no submission file never replaces an archive that
+    holds files, whatever their names; it still fills a week with no
+    archive, and replaces an incomplete run that wrote none;
   * a past week with no archive folder (the weeks run with modified
     settings before such runs were archived) is in the picker too, by the
     run the archive's rule picks among its real-time runs with a report,
     and its report and download are that run's, named as an archived
     week's.
 """
+import shutil
 import sys
 from pathlib import Path
 
@@ -216,6 +220,61 @@ def test_an_incomplete_hub_named_run_replaces_complete_modified_files(root):
     assert AR.read_record(arch)["run_id"] == hub
 
 
+def _no_file_run(root, tag, **k) -> str:
+    """A closed run that wrote no submission file (every fit failed, or
+    both writers refused): _run's, without its submission folder."""
+    rid = _run(root, tag, **k)
+    shutil.rmtree(root / "workroots" / rid / "submission")
+    return rid
+
+
+def test_a_run_that_wrote_no_file_never_replaces_one_that_did(root):
+    """The week's files stay whatever comes after them: a run that wrote
+    no submission file does not replace an archive that holds files,
+    hub-named or -modified, complete or not. It still fills a week with no
+    archive, and replaces an incomplete run that wrote none."""
+    arch = root / "archive" / DATE
+    mod = _run(root, "modified", knobs=MOD)
+    P._archive_run(root / "workroots" / mod, DATE)
+    hub = _run(root, "shipped, one cell failed")
+    assert P._archive_run(root / "workroots" / hub, DATE,
+                          complete=False) == str(arch)
+    empty = _no_file_run(root, "nothing written")
+    assert P._archive_run(root / "workroots" / empty, DATE,
+                          complete=False) == (
+        "kept: this run wrote no submission file, so the archive kept the "
+        f"files of the earlier run {hub}")
+    rec = AR.read_record(arch)
+    assert rec["run_id"] == hub and rec["complete"] is False
+    assert _names(arch) == [GH]
+    # over an incomplete run's -modified files too
+    week = "2098-02-07"
+    part = _run(root, "modified, one cell failed", knobs=MOD, asof=week)
+    P._archive_run(root / "workroots" / part, week, complete=False)
+    nothing = _no_file_run(root, "nothing written", knobs=MOD, asof=week)
+    assert P._archive_run(root / "workroots" / nothing, week,
+                          complete=False).startswith(
+        "kept: this run wrote no submission file")
+    assert AR.read_record(root / "archive" / week)["run_id"] == part
+    # an older record without the names is read from the folder's files
+    AR._write_json(root / "archive" / week / AR.RECORD,
+                   {"run_id": part, "complete": False})
+    assert AR.keep_reason(root / "archive" / week, complete=False,
+                          hub_names=None).startswith(
+        "this run wrote no submission file")
+    # a week with no archive takes it, and its record says it wrote none;
+    # a later run that wrote none replaces it (the newer of two incomplete)
+    bare = "2098-02-14"
+    first = _no_file_run(root, "nothing yet", asof=bare)
+    assert P._archive_run(root / "workroots" / first, bare,
+                          complete=False) == str(root / "archive" / bare)
+    assert AR.read_record(root / "archive" / bare)["hub_names"] is None
+    second = _no_file_run(root, "nothing again", asof=bare)
+    assert P._archive_run(root / "workroots" / second, bare,
+                          complete=False) == str(root / "archive" / bare)
+    assert AR.read_record(root / "archive" / bare)["run_id"] == second
+
+
 def test_a_folder_with_no_file_is_held_to_neither_name(tmp_path):
     """An archive that holds no submission file (a record from before the
     flag, or a run that wrote none) is neither hub-named nor -modified, so
@@ -384,6 +443,22 @@ def test_held_after_applies_the_keep_rule_run_by_run():
     empty = c(1, hub_names=None, complete=False)
     later = c(2, hub_names=False, complete=False)
     assert AR.held_after([empty, later]) is later
+    # and never replaces a run that wrote one, complete or not, so the
+    # hub-named files that replaced the -modified ones stay
+    none3 = c(3, hub_names=None, complete=False)
+    assert AR.held_after([later, none3]) is later
+    assert AR.held_after([part, none3]) is part
+    assert AR.held_after([done_mod, part, none3]) is part
+    # whatever the held run's mode or scope; over a complete run, the
+    # complete rule says why
+    vint = c(1, hub_names=True, complete=False, realtime=False)
+    assert AR.held_after([vint, none3]) is vint
+    few = c(1, hub_names=True, complete=False, full=False)
+    assert AR.held_after([few, none3]) is few
+    assert AR.held_reason(done_mod, False, hub_names=None).startswith(
+        "this run is not complete")
+    # between two runs that wrote none, the newer
+    assert AR.held_after([empty, none3]) is none3
     assert AR.held_after([]) is None
 
 
