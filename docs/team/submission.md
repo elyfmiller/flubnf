@@ -6,6 +6,46 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-11-29 (16:05 UTC): THE ORACLE WEIGHT SCREEN: NO WEIGHT PASSES;
+  THE ORACLE STAYS AT 0.25. JOINT READ WITH THE MODEL LANE. The Model
+  lane's records (origin/dev 996ac7f3, docs/team/
+  model-oracle-weight-screen-2026-11/: report.txt, data/quantiles.csv.gz,
+  data/cells.csv.gz) scored again by this lane's own scorer (scratchpad
+  wscreen/tools/score_arms.py, score_cells.py, rule.py; hub 09c96ec8)
+  before reading its report: the same 17,466 state cells per arm, every
+  arm's relWIS, log relWIS and coverage equal to the fourth decimal in
+  both windows, the same bootstrap intervals, and per-cell WIS within
+  1e-12 for four arms checked cell by cell (w 0.25 k 0.7, w 0.5 k 0.8,
+  w 1 k 1, F).
+  Window B (reference dates from December 1, 73 weeks, 15,178 cells),
+  each weight at its leave-one-season-out k against the live arm (w 0.25,
+  k 0.7: 0.6745, log 0.7212, 95% coverage 0.890):
+  - w 0.375 (k 0.8 / 0.7 / 0.7): 0.6961, +0.0217 [+0.0090, +0.0375],
+    log +0.0277, worse in every season.
+  - w 0.5 (k 0.8): 0.7194, +0.0449 [+0.0212, +0.0784], log +0.0539,
+    worse in every season (+0.069, +0.017, +0.075).
+  - w 0.75 (k 1): 0.7978, +0.1234 [+0.0664, +0.2020].
+  - w 1 (k 1): 0.9445, +0.2700 [+0.1485, +0.4463].
+  - F, the filter alone (reported, not ranked): 0.7960, +0.1215.
+  No candidate meets any of the four tests. Window A tells the same
+  (w 0.5 +0.0427 [+0.0196, +0.0737]).
+  Reading: accuracy falls steadily as the filter's weight rises, in
+  every season and at every horizon; the gap grows with the horizon (w
+  0.5 k 0.7 against live: h0 0.807 / 0.785, h3 0.696 / 0.633). A heavier
+  weight wants less narrowing (its best k rises from 0.7 to 1). The
+  screen tested no weight below 0.25, so it cannot say whether less
+  filter weight would do better; the slope at 0.25 points that way.
+  Predictions: P1 (no candidate passes), P2, P3 and P4 right; P5 (w 0.5
+  within 0.030 of the live arm in window A) wrong (+0.043).
+  Beside the rule: the live arm's 95% coverage on these replays is
+  0.890 (k 0.8 gives 0.915 at +0.004 natural, -0.001 log), while this
+  season's live state forecasts cover 0.98 (dashboard, 11-25): the
+  replays run narrower than the live rounds.
+  Still owed: round 2026-11-28's two Oracle files (0.25 submitted, Ely's
+  0.5 run 0b46d3b7) scored prospectively as 11-28 to 12-19 settle; the
+  hub card's "weight one half" fixed to 0.25 (separate hub pull request,
+  Ely's approval).
+
 - 2026-11-28 (20:01 UTC): THE WEIGHT SCREEN: NO RECORDS YET. On
   origin/dev the screen's folder still holds only the frozen text and the
   scripts (73365300, 2026-11-27 17:58 UTC), and model.md has no entry
