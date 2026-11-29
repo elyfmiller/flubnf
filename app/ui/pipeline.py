@@ -1243,8 +1243,9 @@ def _archive_run(workroot: Path, forecast_date: str,
     Never a downgrade (app/core/archive_record.py): an incomplete run
     (`complete` False) does not replace an archive that holds a complete
     one, nor a backtest (`realtime` False) one that holds a real-time run,
-    nor a run whose files carry the -modified names one whose files carry
-    the hub names (read from the run's own folder); a run whose files
+    nor a run that wrote no submission file one that holds files, nor a
+    run whose files carry the -modified names one whose files carry the
+    hub names (read from the run's own folder); a run whose files
     carry the hub names replaces one whose files carry the -modified
     names, complete or not, unless it is a backtest of a real-time run's
     week, or covers part of the hub set where the archive holds a complete
@@ -1270,7 +1271,8 @@ def _archive_run(workroot: Path, forecast_date: str,
             shutil.rmtree(old)
         else:                   # crashed between the two renames below:
             os.replace(old, arch)   # the parked previous archive comes back
-    # None: a run that wrote no file is held to neither name
+    # None: a run that wrote no file is held to neither name, and never
+    # replaces an archive that holds files
     keep = _ar.keep_reason(arch, complete, full, realtime,
                            hub_names=_ar.files_hub_named(workroot))
     if keep:

@@ -167,11 +167,12 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    except that a week's archived hub-named files are never replaced by
    `-modified` ones, and a run with hub-named files replaces an archive
    of `-modified` files even when it is incomplete (not a backtest of a
-   past week, though, nor a run on part of the 53 locations where the
-   archive holds a complete run on all of them). Archived weeks also
-   lists a past week with no archive folder (the weeks run with modified
-   settings before such runs were archived) by the run the archive would
-   hold for it.
+   week whose archive holds the run made in that week, though, nor a run
+   on part of the 53 locations where the archive holds a complete run on
+   all of them). A run that wrote no file never replaces an archive that
+   holds files. Archived weeks also lists a past week with no archive
+   folder (the weeks run with modified settings before such runs were
+   archived) by the run the archive would hold for it.
    For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).
