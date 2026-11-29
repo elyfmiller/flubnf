@@ -24,6 +24,7 @@ from flubnf import analogue as AN
 from flubnf import oracle as OR
 from flubnf import oracle_bank as OB
 from flubnf import oracle_mix as MX
+from flubnf import sihrs_fit as SF
 from flubnf import sihrs_priors as SP
 from flubnf import tailcap as TC
 
@@ -44,6 +45,8 @@ SOURCES = {
     "pf.prior.r": (0.1, 40.0),
     "pf.initialization": PF.initialization_for(RunSpec("pf", FD)),
     "pf.seed_denominator": SP.SEED_DENOMINATOR,
+    "pf.attack_rate": SF.ATTACK_RATE_DEFAULT,
+    "pf.s0": SF.S0_SHIPPED,
     "run.weeks_to_drop": RunSpec.weeks_to_drop,
     "run.drop_same_day": RunSpec.drop_same_day,
     "data.trailing_zero": MS.TRAILING_ZERO,

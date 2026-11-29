@@ -34,6 +34,24 @@ RHO_IHR = 0.02              # IHR; only rho*mult is identified and mult is fitte
 GAMMAH_PER_WEEK = 1.17      # ~6 d length of stay; H census only, not the fit target
 OMEGA_PER_WEEK = 0.019      # ~1 y immunity; weakly identified in-season anyway
 
+# RESEARCH: the attack rate the seed divides by and the starting susceptible
+# fraction s0 (research knobs pf.attack_rate and pf.s0, for the seeding
+# screen). The defaults are the shipped values: the attack rate range's
+# midpoint and S0_DEFAULT, so a run that sets neither is unchanged.
+ATTACK_RATE_DEFAULT = float(np.mean(ATTACK_RATE_RANGE))
+S0_SHIPPED = float(S0_DEFAULT)
+
+
+def seeding_inputs(attack_rate=None, s0=None) -> tuple:
+    """(attack rate, s0) for a fit: the shipped values where None. Refuses a
+    value outside (0, 1)."""
+    ar = ATTACK_RATE_DEFAULT if attack_rate is None else float(attack_rate)
+    sv = S0_SHIPPED if s0 is None else float(s0)
+    for name, v in (("attack_rate", ar), ("s0", sv)):
+        if not (np.isfinite(v) and 0 < v < 1):
+            raise ValueError(f"{name} must be between 0 and 1, not {v!r}")
+    return ar, sv
+
 
 @dataclass
 class StateSetup:
@@ -119,7 +137,9 @@ def seed_stage(obs, population: int, expected_pc, rule: str) -> str:
 
 def resolve_state(state: str, *, truth_csv: str | Path, locations_csv: str | Path,
                   season_start: str, as_of: str,
-                  seed_denominator: str = SEED_DENOMINATOR) -> StateSetup:
+                  seed_denominator: str = SEED_DENOMINATOR,
+                  attack_rate: Optional[float] = None,
+                  s0: Optional[float] = None) -> StateSetup:
     """Resolve every fixed SIHRS input for one state from data + sourced priors.
 
     Observations are as-of filtered. The POPULATION is not: callers pass the
@@ -130,11 +150,15 @@ def resolve_state(state: str, *, truth_csv: str | Path, locations_csv: str | Pat
     seed_denominator (sihrs_priors.SEED_DENOMINATORS): what pins rho*mult
     and i0; the default is the shipped to-date rule (pin_from has the
     three rules).
+
+    attack_rate and s0 (research knobs pf.attack_rate and pf.s0): the
+    attack rate the pin divides by, and the starting susceptible fraction;
+    None is the shipped value (seeding_inputs).
     """
     if seed_denominator not in SEED_DENOMINATORS:
         raise ValueError(f"seed_denominator must be one of {SEED_DENOMINATORS}, "
                          f"not {seed_denominator!r}")
-    ar = float(np.mean(ATTACK_RATE_RANGE))
+    ar, s0v = seeding_inputs(attack_rate, s0)
     locs = pd.read_csv(locations_csv, dtype={"location": str})
     locs["location"] = locs["location"].str.zfill(2)
     row = locs[locs.location_name == state]
@@ -188,7 +212,7 @@ def resolve_state(state: str, *, truth_csv: str | Path, locations_csv: str | Pat
         rec["stage"] = seed_stage(obs, pop, expected, seed_denominator)
     return StateSetup(state=state, fips=fips, population=pop, gamma=g,
                       rho=RHO_IHR, rhomult=rhomult, gammaH=GAMMAH_PER_WEEK,
-                      omega=OMEGA_PER_WEEK, s0=float(S0_DEFAULT), i0=i0,
+                      omega=OMEGA_PER_WEEK, s0=s0v, i0=i0,
                       attack_rate=ar, n_obs=int(obs.size), observed=obs,
                       times=week_off, seed_denominator=seed_denominator,
                       expected_total_pc=expected, seed_factor=factor,

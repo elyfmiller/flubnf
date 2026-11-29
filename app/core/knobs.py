@@ -42,6 +42,7 @@ from flubnf import tailcap as TC
 from flubnf import oracle as OR
 from flubnf import oracle_bank as OB
 from flubnf import oracle_mix as MX
+from flubnf import sihrs_fit as SF
 from flubnf import sihrs_priors as SP
 from app.core import floor as FL
 from app.core import horizons as HZ
@@ -230,6 +231,16 @@ REGISTRY: tuple = (
                "the early-season form uses it until "
                f"{SP.EARLY_FRACTION:.0%} of it is in, then the admissions to "
                "date.")),
+    Knob("pf.attack_rate", "Attack rate", PF_ONLY, "fit", "method", "float",
+         SF.ATTACK_RATE_DEFAULT, "flubnf.sihrs_fit:ATTACK_RATE_DEFAULT",
+         "The share of people infected in a season, which the seed divides by; "
+         "it sets the first infections.",
+         lo=SP.ATTACK_RATE_RANGE[0], hi=SP.ATTACK_RATE_RANGE[1]),
+    Knob("pf.s0", "Starting susceptible share", PF_ONLY, "fit", "method",
+         "float", SF.S0_SHIPPED, "flubnf.sihrs_fit:S0_SHIPPED",
+         "The share of people susceptible at the season's start; it sets how "
+         "fast transmission falls.",
+         lo=SP.S0_RANGE[0], hi=SP.S0_RANGE[1]),
     Knob("run.season_start", "Season start", PF_ONLY, "fit", "run", "date",
          default_season_start, "app.core.runs:default_season_start",
          "First week the filter fits; August 1 of the forecast's season.",
@@ -734,6 +745,9 @@ def _read(knob: Knob, spec, extra: Mapping):
         return str(extra.get("initialization") or "rand")
     if key == "pf.seed_denominator":
         return str(extra.get("seed_denominator") or SP.SEED_DENOMINATOR)
+    if key in ("pf.attack_rate", "pf.s0"):
+        got = extra.get(key.removeprefix("pf."))
+        return knob.default if got is None else float(got)
     if key == "groundhog.aux":
         return _aux_preset_of(extra)
     if key == "groundhog.aux_weight":
@@ -940,6 +954,8 @@ def write_extra(nd: Mapping, extra: dict, *, retro: bool = False,
             extra["initialization"] = v
         elif key == "pf.seed_denominator":
             extra["seed_denominator"] = str(v)
+        elif key in ("pf.attack_rate", "pf.s0"):
+            extra[key.removeprefix("pf.")] = float(v)
         elif retro and key == "pf.jitter":
             extra["jitter"] = float(v)
         elif retro and key == "run.season_start":
@@ -1168,7 +1184,8 @@ PANEL_GROUPS = (
 )
 #: the fit group's order: run-class first (what a person changes most)
 _FIT_ORDER = ("pf.replicates", "pf.particles", "pf.jitter",
-              "pf.initialization", "pf.seed_denominator")
+              "pf.initialization", "pf.seed_denominator", "pf.attack_rate",
+              "pf.s0")
 
 
 def _group_of(knob: Knob) -> str:
