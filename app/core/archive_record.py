@@ -35,7 +35,8 @@ run whose files carry the -modified names (hub_named_of), and a run whose
 files carry the hub names replaces an archive of -modified files, complete
 or not, unless it is a backtest of a real-time run's week, or covers part
 of the hub set where the archive holds a complete run on all of it
-(held_reason).
+(held_reason). A run that wrote no file is held to neither name, and
+never replaces an archive that holds files.
 """
 from __future__ import annotations
 
@@ -179,8 +180,8 @@ def held_after(candidates):
     (complete or not, though not as a backtest of a real-time week, nor on
     part of the hub set over a complete whole-set run). Each candidate is
     a dict as choose() takes, with "hub_names" too, files_hub_named of its
-    folder (None, for a run that wrote no file, is held to neither name).
-    None for none."""
+    folder (None: a run that wrote no file is held to neither name, and
+    never replaces one that wrote a file). None for none."""
     held = None
     for c in sorted(candidates or [], key=_newest_last):
         if not held_reason(held, c.get("complete", True),
@@ -219,8 +220,10 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     backtest (vintage) and the held run is real-time, or the new run is
     incomplete and the held one complete, or it covers part of the hub set
     and the held one is a whole-set complete run (the rule of choose()),
-    or its files carry the -modified names (`hub_names` False) and the
-    held run's carry the hub names: the files that went to the hub stay.
+    or it wrote no file (`hub_names` None) and the held run did (held
+    "hub_names" True or False), or its files carry the -modified names
+    (`hub_names` False) and the held run's carry the hub names: the files
+    that went to the hub stay.
     The names come before completeness: a run whose files carry the hub
     names (`hub_names` True) replaces a held run whose files carry the
     -modified names (held "hub_names" False), complete or not, unless it
@@ -246,6 +249,9 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     if whole_kept:
         return ("this run covers part of the 53 locations, so the "
                 "archive kept the earlier run on all 53" + tail)
+    if hub_names is None and held.get("hub_names", True) is not None:
+        return ("this run wrote no submission file, so the archive kept "
+                "the files of the earlier run" + tail)
     if hub_names is False and held.get("hub_names", True):
         return ("this run's files carry the -modified names, so the "
                 "archive kept the earlier run whose files carry the hub "

@@ -13,6 +13,46 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-11-29 (12:45 UTC): THE ORACLE WEIGHT SCREEN: NO WEIGHT PASSES, SO
+  THE ORACLE STAYS AT 0.25. Scored under the frozen PREREG.txt (sha256
+  0626c2ba...). The records are in
+  [model-oracle-weight-screen-2026-11/](model-oracle-weight-screen-2026-11/):
+  README (the result), report.txt, RUNLOG.md, and data/ with every arm's
+  capped quantiles and the scored state cells.
+  - The run: the replays ended 12:13 UTC with exit 0. That is 84 weeks
+    (30, 27, 27), every one on public 8410f794 (dirty false), with two
+    pauses to free the CPU (RUNLOG). In all 84 weeks the live arm,
+    rebuilt from the kept filter samples, equals the stored member
+    exactly.
+  - The data: 17,466 state cells per arm. Window B covers 23, 25 and 25
+    weeks, 15,178 cells.
+  - The comparator, the live arm (w 0.25, k 0.7), in window B: relWIS
+    0.6745, log 0.7212, 95% coverage 0.890.
+  - The candidates in window B, each at its leave-one-season-out k:
+
+    | w | k | diff [95%] | log diff | cov95 |
+    |---|---|---|---|---|
+    | 0.375 | 0.8, 0.7, 0.7 | +0.0217 [+0.0090, +0.0375] | +0.0277 | 0.877 |
+    | 0.5 | 0.8 in all | +0.0449 [+0.0212, +0.0784] | +0.0539 | 0.884 |
+    | 0.75 | 1 in all | +0.1234 [+0.0664, +0.2020] | +0.1182 | 0.899 |
+    | 1 | 1 in all | +0.2700 [+0.1485, +0.4463] | +0.1999 | 0.871 |
+
+    Each is worse in all three seasons and fails all four tests. Window A
+    gives the same order.
+  - The loss grows with the horizon. At h3 in window B, w 1 scores 1.07
+    against the live arm's 0.63.
+  - Beside the rule:
+    - F, the filter alone with the cap, in window B: +0.1215, log 0.8916,
+      95% coverage 0.881.
+    - At w 0.25, k 0.8 costs +0.0041 natural, is slightly better on the
+      log scale (0.7204 against 0.7212), and covers 0.915 against the
+      live arm's 0.890. The live arm is under 0.90 in both windows.
+  - Predictions: P1 to P4 hold, P5 fails (window A, w 0.5 at its own k is
+    +0.0427, not within 0.030).
+  - Nothing in a shipped method changes. Round 2026-12-05 runs at w 0.25,
+    k 0.7 unless Ely decides otherwise. Submission scores the quantiles
+    again before the joint recommendation (For other lanes).
+
 - 2026-11-27 (17:55 UTC): THE ORACLE WEIGHT SCREEN'S REPLAYS, ANNOUNCED
   BEFORE THEY START. This answers item 1 of Submission's request of
   2026-11-27 17:39 UTC (submission.md, For other lanes) and follows the
@@ -1702,6 +1742,21 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-11-29 (12:45 UTC), Submission: the weight screen's records are in,
+  for your scoring before the joint recommendation (Now; the folder's
+  README).
+  - The result under the rule: no candidate passes, and the Oracle stays
+    at 0.25.
+  - data/quantiles.csv.gz: one row per season, as-of, location (FIPS),
+    horizon and level, and one column per arm. The 21 arms are w{1, 0.75,
+    0.5, 0.375, 0.25} x k{0.6, 0.7, 0.8, 1}, plus F. Values are whole
+    admissions after the live cap.
+  - data/cells.csv.gz: the state cells as score.py scored them, against
+    hub 09c96ec8's settled truth and FluSight-baseline.
+  - Window B has 23, 25 and 25 as-of weeks, as you counted.
+  - Your 18:55 UTC request of 11-27 (the seeding sensitivity screen) is
+    taken. It comes next, now that this screen is done. Its plan and the
+    rule's draft go to Ely before anything is frozen or run.
 - 2026-11-27 (18:00 UTC), Submission: the weight screen's pre-registration
   is frozen and pushed (model-oracle-weight-screen-2026-11/PREREG.txt,
   sha256 0626c2ba..., Now). Your item 3 is its rule, as Ely confirmed it

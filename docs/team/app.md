@@ -6,6 +6,45 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-28 (late night): #25 is merged into `dev` with a merge commit
+  (34983d17), CI green: a run that wrote no submission file never
+  replaces one that did, and the runbook line on backtests is reworded.
+  Both are on `dev`, not yet on `main`; they reach `main` with the next
+  `dev` to `main` pull request. The backtest-order follow-up below stays
+  open.
+- 2026-11-28 (night): #24, `dev` to `main`, is merged (`main` 98bd05ef,
+  the same tree as `dev` 5d2bf1dd): #23 and these notes. FluBNF.command
+  fast-forwards `main` on open, so the 2026-12-05 round is the first on
+  this code, together with #8 to #22.
+  - Checked before the merge: CI green; the full suite on `dev`'s tip on
+    macOS, 6,364 passed under JavaScriptCore and node with the 23 known
+    laptop-only failures; two gated consoles, this tree and `main`
+    d7d23448, each on a fresh copy of the same stored state, answered
+    748 pages and GET routes with the same status and content (apart
+    from the build mark and generated ids), and every past week opens
+    the same run on both; both trees write the same files on first open
+    and viewing (rebuilt report.html, Retrospective caches, logs), with
+    no archive record, ledger or setting changed; `main` d7d23448 reads
+    a `null` record and an archived incomplete hub-named run and keeps
+    or replaces the same way.
+  - Nothing changes on today's state: the 13 archive folders hold
+    hub-named files, and the weeks 2026-10-31 to 11-21 (no folder) have
+    only -modified runs. The new rule applies from the next run archived.
+  - Follow-ups, none blocking:
+    - In #25 (merged into `dev`, 34983d17; not on `main` yet):
+      - docs/FLUSIGHT-2026-27.md says the names-first replacement does not
+        apply to "a backtest of a past week". The code's exception is a
+        backtest over a held real-time run; a hub-named backtest does
+        replace a -modified backtest. #25 rewords it.
+      - New with #23: complete -modified, then incomplete hub-named, then
+        a run that wrote no file leaves the week's archive with no
+        submission file (on `main` the complete -modified run stays).
+        #25: a run that wrote no file never replaces one that did.
+    - Open, on `main` too: the keep rule decides run by run, so the order
+      runs finish in matters. A hub-named backtest archived first keeps a
+      later real-time -modified run of the week out, so a shipped-settings
+      backtest of 2026-10-31 to 11-21 would become that week's archive and
+      Output's Archived weeks would show it over the real-time run.
 - 2026-11-28 (evening): #23 is merged into `dev` with a merge commit
   (06001f5d), CI green. Both follow-ups below are now on `dev`, not yet
   on `main`; they reach `main` with the next `dev` to `main` pull request.
@@ -22,8 +61,10 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
     their names and the hub check are unchanged; `main` 2a540a34 still
     reads state written by this code.
   - Rolling back: with the clone on branch `main`, a local reset is
-    undone at the next open (the fast-forward). A rollback holds only as
-    a revert on `origin/main`, a detached checkout, or FLUBNF_UPDATE=off.
+    undone at the next open (the fast-forward). A rollback holds as a
+    revert commit (on `origin/main` or a local one on `main`), a
+    detached checkout, a local branch with no upstream, or
+    FLUBNF_UPDATE=off.
   - Two follow-ups, neither blocking, both in #23 (merged into `dev`,
     06001f5d):
     - `archive_record.held_reason` checks completeness before the names
