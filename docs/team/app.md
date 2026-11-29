@@ -6,6 +6,37 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-29 (later): #27 into `dev`, not merged: the hub's population
+  share as a flag. A `wk inc flu hosp` quantile above the share in
+  hub-config/validations.yml (max_hosp_popn_frac: 0.5% since
+  2026-11-12) is named per location on Output's file badges, its date
+  lines and the run page ("Above the hub's population limit in N
+  locations": a warning while the round is open, a quiet mark once
+  closed) and by scripts/sense_check.py; the writer keeps the location
+  (decided 2026-11-11). The share comes from the hub clone's
+  validations.yml when it has one, else FluBNF's copy (cdcepi
+  2e59ad41). None of the 140 stored submission files is above 0.5%, so
+  nothing changes on today's state.
+  - Checked: the full suite on macOS on the rebased commit (48923654),
+    6,411 passed with the 23 known laptop-only failures; CI green; a
+    review from four angles with skeptics, then a replay of every
+    confirmed finding and 51 test mutations; the hub's own R check
+    agrees with the flag on every stored file at 30%, 0.5%, 0.25% and
+    0.1%.
+  - Follow-ups, none blocking:
+    - FluBNF's copy of hub-config/tasks.json is behind the hub's: since
+      cdcepi 622bb15b (2026-11-20) the window ends on the Thursday
+      (`end: -2`), the copy says Wednesday. The console's due line and
+      "Window closed" follow the copy (display only), and
+      test_the_vendored_tasks_json_is_the_hubs fails wherever a hub
+      clone is set for the tests.
+    - Setup's sparse hub clone (HUB_DIRS in setup.sh, setup.ps1 and
+      flubnf/settings.py) has no hub-config, so a standard install reads
+      FluBNF's copy of the share until FluBNF ships a new one. Adding
+      hub-config to the sparse set and to pull_hub's self-heal would let
+      every install follow the hub on Update.
+    - The removal of a flagged location from the final file (decided
+      2026-11-11: per location, never automatic, recorded) is not built.
 - 2026-11-29: #26, `dev` to `main`, is merged (`main` d04ef5d3, the same
   tree as `dev` 996ac7f3): #25, these notes, and the weight screen's
   results (`docs/team/` only: no weight passes the rule, so the Oracle
@@ -244,7 +275,8 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
     broken /usr/bin/grub-ntldr-img link and no system Python 3.12; the
     tests that assumed either were fixed in #6 (90a3a4e8).
   - Next (App):
-    - FluBNF's population check uses the hub's own share. It reads
+    - (In #27, 2026-11-29: the flag below, without the removal.)
+      FluBNF's population check uses the hub's own share. It reads
       popn_frac from the hub clone's hub-config/validations.yml,
       falling back to a vendored copy that the suite compares with a
       hub clone, as tasks.json is handled. FluSight's was 0.001 at
