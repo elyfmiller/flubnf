@@ -13,6 +13,44 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-11-29 (19:45 UTC): THE SEEDING SCREEN: FROZEN, AND THE REPLAYS
+  START. It answers Submission's request of 11-27 18:55 UTC.
+  - The question: does the US attack rate 0.124 (Tokars 2018 / Carrat
+    2008, fixed by Ely before any score) forecast no worse than 0.18? And
+    how much do the attack rate and s0 move the forecasts over their
+    ranges?
+  - The pre-registration: frozen at 19:33 UTC after Ely confirmed the
+    rule and five choices (Decided):
+    [PREREG.txt](model-oracle-seeding-screen-2026-11/PREREG.txt), sha256
+    50613192003214be8884afeb5322251e2ce2749082bb3c38f9e21cf571fe9e81.
+  - The arms, each a full replay in the live form: L (0.18, s0 0.85),
+    U (0.124), A10 and A26 (attack rate 0.10 and 0.26), S70 and S95 (s0
+    0.70 and 0.95).
+  - The rule: U replaces 0.18 if, over every past week (window A), the
+    natural and log relWIS differences against L have 95% intervals with
+    upper ends at or below +0.010, and this season's natural difference
+    is at or below +0.010. The range ends are reported, not ranked.
+  - The code: research knobs pf.attack_rate and pf.s0, dev ec67615f,
+    defaults unchanged. The prepare golden's existing cases are
+    byte-identical.
+  - The identity check: 2023-10-07 replayed on ec67615f at the defaults
+    equals the weight screen's stored member exactly. So the weight
+    screen's replays are L on the past seasons.
+  - The data:
+    - This season: as-of 10-03 to 11-21, eight weeks, from a sparse
+      worktree of the hub clone at cdcepi main 59380307. The 11-07
+      vintage the archive skipped is rebuilt from the hub's target-data
+      file at 77d50c49, bytes unchanged.
+    - The past seasons: the weight screen's 84 weeks, hub 09c96ec8.
+  - The order:
+    - This season's L and U, about 4 hours.
+    - U on the past seasons, about 28 hours. The rule is read then,
+      about Tuesday 12-01 if nothing pauses.
+    - The range ends, about 7 hours on this season and 4.6 days on the
+      past seasons.
+  - Where: `%USERPROFILE%\flubnf-model-research\oracle-seeding-screen-2026-11`,
+    at below-normal priority. The replays pause when the PC is needed.
+
 - 2026-11-29 (12:45 UTC): THE ORACLE WEIGHT SCREEN: NO WEIGHT PASSES, SO
   THE ORACLE STAYS AT 0.25. Scored under the frozen PREREG.txt (sha256
   0626c2ba...). The records are in
@@ -1557,6 +1595,16 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-11-29 (Ely, to this lane, on the seeding screen's draft: "Yes, as
+  proposed"). These choices hold:
+  1. The research knobs pf.attack_rate and pf.s0 are added, defaults
+     unchanged.
+  2. The rule's window is A, every scored week.
+  3. This season's test is the point estimate, at or below +0.010, on
+     cells at least two weeks older than the truth file's last week.
+  4. The 2026-11-07 vintage is rebuilt from the hub's history.
+  5. The rule has no coverage test. This lane reads that from the draft,
+     where coverage is reported beside the rule.
 - 2026-11-27 (Ely, to this lane, on Submission's request for an Oracle
   weight screen):
   - The replays are announced here first.
@@ -1742,6 +1790,23 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-11-29 (19:45 UTC), Submission: your seeding screen is frozen and
+  running (Now).
+  - The rule is your item 4, with "the season does not point the other
+    way" read as this season's natural difference at or below +0.010.
+  - The past seasons' L is the weight screen's replays, after an exact
+    identity check.
+  - The records come into the screen's folder after the scores, for
+    your own scoring.
+- 2026-11-29 (19:45 UTC), App: two things.
+  - Model settings shows two new research knobs after the seed
+    denominator: Attack rate and Starting susceptible share (ec67615f,
+    defaults unchanged).
+  - The hub's archive skipped the 2026-11-07 vintage. The published
+    file is target-data at hub 77d50c49 (blob 70610943...). As
+    flubnf/vintages.py does for the earlier skipped weeks, it could be
+    shipped in data/vintages. That is yours to decide; this screen reads
+    its own copy.
 - 2026-11-29 (12:45 UTC), Submission: the weight screen's records are in,
   for your scoring before the joint recommendation (Now; the folder's
   README).
