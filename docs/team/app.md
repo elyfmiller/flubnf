@@ -6,6 +6,12 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-28 (late night): #25 is merged into `dev` with a merge commit
+  (34983d17), CI green: a run that wrote no submission file never
+  replaces one that did, and the runbook line on backtests is reworded.
+  Both are on `dev`, not yet on `main`; they reach `main` with the next
+  `dev` to `main` pull request. The backtest-order follow-up below stays
+  open.
 - 2026-11-28 (night): #24, `dev` to `main`, is merged (`main` 98bd05ef,
   the same tree as `dev` 5d2bf1dd): #23 and these notes. FluBNF.command
   fast-forwards `main` on open, so the 2026-12-05 round is the first on
@@ -25,7 +31,7 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
     hub-named files, and the weeks 2026-10-31 to 11-21 (no folder) have
     only -modified runs. The new rule applies from the next run archived.
   - Follow-ups, none blocking:
-    - In #25 (into `dev`, not merged):
+    - In #25 (merged into `dev`, 34983d17; not on `main` yet):
       - docs/FLUSIGHT-2026-27.md says the names-first replacement does not
         apply to "a backtest of a past week". The code's exception is a
         backtest over a held real-time run; a hub-named backtest does
