@@ -6,7 +6,10 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
-- 2026-11-29 (later): #27 into `dev`, not merged: the hub's population
+- 2026-11-29 (evening): #27 is merged into `dev` with a merge commit
+  (a72bf66e), CI green. It is on `dev`, not yet on `main`; it reaches
+  `main` with the next `dev` to `main` pull request.
+- 2026-11-29 (later): #27 into `dev`: the hub's population
   share as a flag. A `wk inc flu hosp` quantile above the share in
   hub-config/validations.yml (max_hosp_popn_frac: 0.5% since
   2026-11-12) is named per location on Output's file badges, its date
@@ -275,7 +278,7 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
     broken /usr/bin/grub-ntldr-img link and no system Python 3.12; the
     tests that assumed either were fixed in #6 (90a3a4e8).
   - Next (App):
-    - (In #27, 2026-11-29: the flag below, without the removal.)
+    - (In #27, merged into `dev` 2026-11-29: the flag below, without the removal.)
       FluBNF's population check uses the hub's own share. It reads
       popn_frac from the hub clone's hub-config/validations.yml,
       falling back to a vendored copy that the suite compares with a
