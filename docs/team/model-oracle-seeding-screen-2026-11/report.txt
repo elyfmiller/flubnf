@@ -1,0 +1,59 @@
+P: hub 09c96ec8, truth through 2026-09-26, cells per arm {'L': 17466, 'U': 17466, 'A10': 0, 'A26': 0, 'S70': 0, 'S95': 0}
+
+P, window A, every arm (relWIS natural / log, coverage 50 / 95, by season):
+   relWIS     log   cov50   cov95    cells  2023-24  2024-25  2025-26
+L  0.6711  0.7106  0.4566  0.8927  17466.0   0.6853   0.6545   0.6883
+U  0.6809  0.7091  0.4584  0.8936  17466.0   0.7166   0.6447   0.7156
+
+P, window A: each arm less L, on common cells (week-cluster bootstrap, 95%)
+  U: natural +0.0098 [-0.0072, +0.0285]; log -0.0015 [-0.0067, +0.0037]; cov95 0.894 against 0.893; cells 17466
+
+P, window B, every arm (relWIS natural / log, coverage 50 / 95, by season):
+   relWIS     log   cov50   cov95    cells  2023-24  2024-25  2025-26
+L  0.6745  0.7212  0.4513  0.8896  15178.0   0.6820   0.6578    0.696
+U  0.6837  0.7195  0.4536  0.8906  15178.0   0.7164   0.6458    0.725
+
+P, window B: each arm less L, on common cells (week-cluster bootstrap, 95%)
+  U: natural +0.0092 [-0.0073, +0.0288]; log -0.0017 [-0.0074, +0.0048]; cov95 0.891 against 0.890; cells 15178
+
+P, window early, every arm (relWIS natural / log, coverage 50 / 95, by season):
+   relWIS     log   cov50  cov95   cells  2023-24  2024-25  2025-26
+L  0.6188  0.6546  0.4917  0.913  2288.0   0.7097   0.5691   0.5710
+U  0.6376  0.6541  0.4904  0.913  2288.0   0.7184   0.6175   0.5735
+
+P, window early: each arm less L, on common cells (week-cluster bootstrap, 95%)
+  U: natural +0.0188 [+0.0088, +0.0329]; log -0.0005 [-0.0031, +0.0013]; cov95 0.913 against 0.913; cells 2288
+
+P, by horizon, window A (relWIS):
+        0       1       2       3
+L  0.7808  0.6944  0.6515  0.6311
+U  0.7758  0.7015  0.6639  0.6460
+
+S: hub 59380307, truth through 2026-11-21, cells per arm {'L': 728, 'U': 728, 'A10': 0, 'A26': 0, 'S70': 0, 'S95': 0}
+
+S, window A, every arm (relWIS natural / log, coverage 50 / 95, by season):
+   relWIS     log   cov50   cov95  cells  2026-27
+L  0.6032  0.5563  0.5852  0.9643  728.0   0.6032
+U  0.6020  0.5583  0.5879  0.9602  728.0   0.6020
+
+S, window A: each arm less L, on common cells (point estimates)
+  U: natural -0.0012; log +0.0020; cov95 0.960 against 0.964; cells 728
+
+S, window early, every arm (relWIS natural / log, coverage 50 / 95, by season):
+   relWIS     log   cov50   cov95  cells  2026-27
+L  0.6032  0.5563  0.5852  0.9643  728.0   0.6032
+U  0.6020  0.5583  0.5879  0.9602  728.0   0.6020
+
+S, window early: each arm less L, on common cells (point estimates)
+  U: natural -0.0012; log +0.0020; cov95 0.960 against 0.964; cells 728
+
+S, by horizon, window A (relWIS):
+        0       1       2       3
+L  0.6530  0.5791  0.5821  0.6110
+U  0.6509  0.5757  0.5801  0.6139
+
+THE RULE (PREREG.txt): U replaces 0.18 when (a), (b) and (c) hold:
+  (a) P, A: natural interval's upper end at or below +0.010: NO
+  (b) P, A: log interval's upper end at or below +0.010: yes
+  (c) S, A: natural difference at or below +0.010: yes
+  -> U fails: 0.18 stays

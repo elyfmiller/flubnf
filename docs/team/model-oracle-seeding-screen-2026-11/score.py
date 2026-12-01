@@ -55,7 +55,9 @@ def stored_weeks(out: Path, data: str, arm: str, season: str) -> list:
         weeks = WS.weeks_of(WEIGHT_RUN, season)
     else:
         lj = out / data / arm / f"{season}.launch.json"
-        weeks = json.loads(lj.read_text(encoding="utf-8"))["weeks"] if lj.is_file() else []
+        rec = json.loads(lj.read_text(encoding="utf-8")) if lj.is_file() else {}
+        # a replay still running is left out whole, so no arm is read half done
+        weeks = rec.get("weeks", []) if rec.get("end_utc") else []
     r = root_of(out, data, arm, season)
     return [w for w in weeks if RS.week_done(r, w)]
 

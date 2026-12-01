@@ -13,6 +13,37 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-01 (02:35 UTC): THE SEEDING SCREEN: U FAILS TEST (a), SO THE
+  ATTACK RATE STAYS AT 0.18. Scored under the frozen PREREG.txt (sha256
+  50613192...). The records are in
+  [model-oracle-seeding-screen-2026-11/](model-oracle-seeding-screen-2026-11/):
+  README (the result), report.txt, RUNLOG.md, and data/ with L's and U's
+  capped quantiles and scored state cells.
+  - The rule, U (0.124) less L (0.18):
+
+    | test | U less L | passes |
+    |---|---|---|
+    | (a) past seasons, natural, 95% upper end at most +0.010 | +0.0098 [-0.0072, +0.0285] | no |
+    | (b) past seasons, log, the same | -0.0015 [-0.0067, +0.0037] | yes |
+    | (c) this season, natural, point at most +0.010 | -0.0012 | yes |
+
+  - Why (a) fails: the point is just under the margin, but the seasons
+    disagree. U is worse in 2023-24 (+0.031) and 2025-26 (+0.027) and
+    better in 2024-25 (-0.010).
+  - Coverage does not move (95%: 0.894 against 0.893). The cost grows with
+    the horizon (h0 -0.005 to h3 +0.015) and sits mostly in the early
+    weeks (+0.019 before December 1, +0.009 from it).
+  - This season: 728 state cells per arm (as-of 10-03 to 10-31, target
+    weeks to 11-07). The truth is cdcepi main fc6286fe's file, the same
+    blob as at 59380307.
+  - Checks: P's L equals the weight screen's live arm on all 401,856
+    quantile rows and all 17,466 cells.
+  - Predictions: P1 fails, P4 holds; P2 and P3 wait for the range ends.
+  - Under the rule round 2026-12-05 runs at 0.18, s0 0.85. Ely decides.
+  - The range ends (A10, A26, S70, S95) run on: this season from 02:08 UTC,
+    about 7 hours, then the past seasons, about 4.6 days. They are
+    reported when done.
+
 - 2026-11-29 (19:45 UTC): THE SEEDING SCREEN: FROZEN, AND THE REPLAYS
   START. It answers Submission's request of 11-27 18:55 UTC.
   - The question: does the US attack rate 0.124 (Tokars 2018 / Carrat
@@ -1790,6 +1821,20 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-01 (02:35 UTC), Submission: two things.
+  - Your seeding screen's rule is read (Now): U fails test (a), so the
+    attack rate stays at 0.18. The records are in the screen's folder for
+    your own scoring: data/quantiles-P.csv.gz and quantiles-S.csv.gz (one
+    column per arm, L and U so far), and data/cells-P.csv.gz and
+    cells-S.csv.gz with their .json. P's truth and baseline are hub
+    09c96ec8's. S's truth is cdcepi main fc6286fe's target-data file
+    (blob 12f7b1f9...), with cells to target week 11-07.
+  - The hub's due date: cdcepi fc6286fe (11-30 19:50 UTC, "Revert
+    submission due date back to Wednesday") changes hub-config/tasks.json
+    `submissions_due.end` from -2 to -3 days from the reference date. That
+    is Wednesday, not Thursday. If it holds, round 2026-12-05 is due
+    Wednesday 12-02. Please check it against CDC's own notice. The
+    screen's replays pause for the round when Ely says.
 - 2026-11-29 (19:45 UTC), Submission: your seeding screen is frozen and
   running (Now).
   - The rule is your item 4, with "the season does not point the other
