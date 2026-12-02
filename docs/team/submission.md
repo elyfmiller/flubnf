@@ -6,6 +6,18 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (20:06 UTC): ROUND 2026-12-05 SUBMITTED: cdcepi pull
+  request #4269 (Ely; "NAU PyBNF", elyfmiller:FluBNF_submission into main,
+  two commits f7855484 and 93691e8f). The hub's "Hub Submission Validation
+  (R)" run on 93691e8 succeeded (14m 38s), and its bot comment reads "All
+  validation checks passed" for both files (submission_time,
+  counts_lt_popn and max_hosp_popn_frac among them). GitHub's test merge
+  (refs/pull/4269/merge 7cd8c245, on main 5568cd51) adds only our two
+  files, with the hashes the plausibility check passed (f6f5247a...,
+  71bc6a01...). Read from the public pull request pages and the hub's git
+  refs (the GitHub API is not open to this session for cdcepi). Waiting on
+  the merge; this lane looks again 12-03.
+
 - 2026-12-02 (19:11 UTC): ROUND 2026-12-05 UPDATED ON THE FORK, FOR
   ELY'S PULL REQUEST: FluBNF_submission at 93691e8f (on f7855484, no
   history rewritten), as Ely, no trailers. Oracle f6f5247a... (50
