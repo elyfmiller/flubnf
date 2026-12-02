@@ -6,6 +6,32 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (18:21 UTC): ROUND 2026-12-05: THE JOINT RECOMMENDATION
+  (this lane's read, then the Fable 5.2 independent review, given the
+  files, data and checks but not the read; both in this lane's
+  scratchpad, round-2026-12-05/). Ely decides.
+  - Oracle: submit 51, leave out Puerto Rico (both: 36% reporting, counts
+    294 to 134, relWIS 1.83, truth below median 72%) and Hawaii (the
+    reviewer; this lane had kept it: relWIS 2.58, truth below median 89%,
+    falling for weeks at 61% reporting, h3 1.41x against the field's 0.80x
+    for Hawaii).
+  - Groundhog: submit 46, leave out Puerto Rico, Hawaii, Washington,
+    Florida (both; as last round) and California, Louisiana, Montana (the
+    reviewer, this lane agreeing: stalled further at lower reporting, CA
+    1859, 1772, 1706 and LA 386, 416, 411, h3 3.16x and 3.31x against
+    field maxima 1.44x and 1.19x; MT 55, 50, 50 with h3 4.58x, above its
+    record). Keep the US row (the reviewer's leave-out was 55%, and it
+    called keeping defensible; flag: h3 71,478 = 1.29x the record, while
+    its h0 1.39x is the best-supported number in either file). Alaska
+    open, lean keep.
+  - Notes: the Oracle's h0 (1.17x) may run low (every past season rose
+    1.36-1.48x the week after Thanksgiving, and 17,955 will likely be
+    revised up). The field had 6 teams at review time.
+  - For the Model lane (to file after the round): the Groundhog's
+    post-Thanksgiving ratios come from low-base seasons (2023-25, a
+    quarter of this level), so it puts 22 h3 medians above state records;
+    a level- or phase-aware damping is the structural fix.
+
 - 2026-12-02 (18:17 UTC): ROUND 2026-12-05: THE FILES ARE IN; DUE
   TONIGHT. Oracle bfe518bb..., Groundhog 8c8d0714..., 53 locations each,
   4,876 rows; app d04ef5d3 (main 11-29), public engine 8410f794, the same
