@@ -6,6 +6,35 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (19:10 UTC): ROUND 2026-12-05: THE FINAL CHECK AGAINST THE
+  FIELD, AND AN INDEPENDENT PLAUSIBILITY CHECK OF THE RESULT (Ely asked
+  for both; the two reviewers were separate Fable 5.2 agents, neither
+  given this lane's reasons). Field at 19:00 UTC: 10 teams plus FluSight
+  reference files, two calling a decline.
+  - Joint after the field check (this lane's read, then the reviewer's):
+    the Oracle without Louisiana as well (flat counts, h3 863 above its
+    record 713 and every team's, max 489); Florida and California kept,
+    flagged (their flat counts coincide with reporting falling 85 to 77%
+    and 91 to 71%); the Groundhog with horizons 0 and 1 only (both
+    reviews: its h2-h3 not defensible, US h3 71,478 = 1.29x the record and
+    1.69x the highest team; tasks.json makes every horizon optional and a
+    test file passes the hub check) and without Nevada (flat 148, 154,
+    151). Fallback: all horizons, without the US, Nevada and Utah rows.
+  - Reporting-adjusted last-week growth (count scaled by the reporting
+    drop): US 1.35x (raw 1.21x), CA 1.13x, FL 1.09x, LA 1.15x, NV 1.10x,
+    MT 1.17x, WA 1.59x, HI 1.03x, PR 0.72x. It weakens the Oracle
+    Louisiana pull (its path from the adjusted level is about 1.16x a
+    week) and does not rescue the Groundhog's h2-h3 (1.3-1.45x a week).
+  - The plausibility check of those candidates (Oracle f6f5247a..., 50
+    locations; Groundhog 71bc6a01..., 45 locations, h0-h1): both PASS
+    WITH FLAGS, no change required, "submit both as is". Flags: the
+    Oracle's California and Florida h2-h3 medians (1.94x and 2.07x on
+    flat reported counts; the one optional fix it names); heavy h3 upper
+    tails (US q75 63,685 above the record; the shrink cap sets the 97.5%
+    at 10x and lets the 99% exceed it, by design); Oracle h0 leaning low.
+    The Groundhog's h1 aggressive (US 2.00x) and its lower tails too
+    wide (h0 2.5% near 0.38x the median), all inside the intervals.
+
 - 2026-12-02 (18:33 UTC): ROUND 2026-12-05 COMMITTED TO THE FORK, FOR
   ELY'S PULL REQUEST (due tonight 23:59:59 ET). elyfmiller/
   flusight-forecast-hub FluBNF_submission at f7855484, one commit on cdcepi
