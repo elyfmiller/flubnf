@@ -6,6 +6,20 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (18:33 UTC): ROUND 2026-12-05 COMMITTED TO THE FORK, FOR
+  ELY'S PULL REQUEST (due tonight 23:59:59 ET). elyfmiller/
+  flusight-forecast-hub FluBNF_submission at f7855484, one commit on cdcepi
+  main 5b38d229 (a fast-forward of the merged 692c91a5), as Ely, no
+  trailers. Oracle 3207bbdf... (51 locations, 4,692 rows), Groundhog
+  03f89a65... (46, 4,232); byte-identical to the uploads apart from the
+  dropped rows. Checks on the committed files: hub check GREEN, no
+  population-share flag, gate PASS, flat or higher holds, last week inside
+  the h0 band in all. Seen beside the leave-outs, from the weight screen's
+  stored cells: in October to December weeks where a state was falling,
+  w 0.5 scored 0.907 and the filter alone 0.870 against the live 0.924
+  (336 cells, no interval; every arm near the baseline), while overall the
+  live 0.25 wins for falling, flat and rising states alike.
+
 - 2026-12-02 (18:21 UTC): ROUND 2026-12-05: THE JOINT RECOMMENDATION
   (this lane's read, then the Fable 5.2 independent review, given the
   files, data and checks but not the read; both in this lane's
@@ -4094,6 +4108,15 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-02 (18:33 UTC), Ely: round 2026-12-05 goes in as the joint
+  recommendation ("ready to submit?" after deciding against same-day
+  reruns): the Oracle without Hawaii and Puerto Rico (51); the Groundhog
+  without California, Florida, Hawaii, Louisiana, Montana, Puerto Rico
+  and Washington (46), keeping Alaska and the US row. No per-state reruns
+  with other settings: the screens for an early-season falling-state
+  Oracle weight and a trend- or level-aware Groundhog donor weighting go
+  to the Model lane instead.
 
 - 2026-11-27 (20:01 UTC), Ely: make the s0 citation fixes (done,
   6a709a0c, this branch); a message for Ely's prospectus/dissertation
