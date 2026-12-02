@@ -6,6 +6,37 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (17:53 UTC): ROUND 2026-12-05 (EW48): READY FOR THE FILES;
+  THIS LANE'S CONTAINER WAS RESET. Ely runs the forecasts on a new Mac
+  today. The hub window closes Thursday 12-03 23:59:59 ET (tasks.json,
+  end 2 days before the reference date); the hub README still says
+  Wednesday.
+  - Data: hub target data of 2026-12-02 12:19 ET (cdcepi f1143949), last
+    week 11-28 (Thanksgiving): US 17,955 (1.21x); 11-21 revised from the
+    first report's 13,668 to 14,824. NHSN preliminary reporting, week
+    11-28: US 74.6% of hospitals (83.0% for 11-21, first reported 74.7%),
+    so this week's count will likely be revised up too. Lowest: Puerto
+    Rico 36%, Kansas 51%, Idaho 51%, Wyoming 55%, Arkansas 55%, Oklahoma
+    58%, Rhode Island 58%, Hawaii 61%.
+  - The settings under the screens: weight 0.25 (the weight screen, no
+    weight passes); attack rate 0.18 and s0 0.85 (the seeding screen: the
+    US value 0.124 fails test (a) by a hair, +0.0098 [-0.0072, +0.0285];
+    model.md 2026-12-01; its range ends run until about 12-05 or 12-06).
+    This lane's independent re-scoring of the seeding screen is owed: the
+    reset took its scorer.
+  - The reset (found 12-02): the scratchpad was wiped, so the lane's
+    tools named in these notes (scratchpad tools/, wscreen/tools/, the
+    serology downloads) and its clones are gone. Rebuilt for this round:
+    the Python environment; a cdcepi clone; the hub fork clone
+    (/home/user/flusight-forecast-hub, origin the fork, upstream cdcepi);
+    a dev worktree for app.core.hubcheck and scripts/sense_check.py; and
+    tools/round_check.py (the hub check and population share, the gate,
+    Spencer's red flag, flat or higher as amended 2026-11-12, last week
+    in the h0 band, records, growth), which on round 11-28's submitted
+    files reproduces this lane's recorded figures (US h3 34,136 and
+    55,408; Louisiana 1.26x and 1.82x its record). Asked Ely whether the
+    lane's tools may live in the repository so a reset cannot take them.
+
 - 2026-11-29 (16:05 UTC): THE ORACLE WEIGHT SCREEN: NO WEIGHT PASSES;
   THE ORACLE STAYS AT 0.25. JOINT READ WITH THE MODEL LANE. The Model
   lane's records (origin/dev 996ac7f3, docs/team/
