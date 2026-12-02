@@ -161,11 +161,16 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
   - Found from the owner's console (on `main`): Output's archived-week
     "Open" and Home's Weekly report opened the 2026-10-31 round's report,
     because every run since was made with modified settings.
-  - To archive the four unarchived weeks for good (optional once #21 is
-    in: the picker reaches them), run `pipeline._archive_run` on
-    20261104T115729-e5c9d5 (2026-10-31), 20261112T081320-cf3385
-    (11-07), 20261118T122436-8089f5 (11-14) and 20261125T221251-f9f105
-    (11-21) with the console idle.
+  - To archive the four unarchived weeks for good, run
+    `pipeline._archive_run` with each run's as-of date, not the round
+    date, with the console idle: 20261104T112932-b8c42f (2026-10-31),
+    20261112T081320-cf3385 (11-07), 20261118T122436-8089f5 (11-14) and
+    20261125T205457-e27e6e (11-21). Corrected 2026-12-01: this note
+    first named 20261104T115729-e5c9d5 and 20261125T221251-f9f105,
+    which ran cap 15 and Oracle blend weight 0.5. The files on the hub
+    for rounds 11-07 and 11-28 come from b8c42f and e27e6e. The picker
+    on `main` shows e5c9d5 and f9f105 for those two weeks, so it does
+    not reach the submitted runs.
 
 - 2026-11-27 (later): #16 to #19 are merged into `dev` in order, each
   with a merge commit (#16 5862d429, #17 9d7537bf, #18 41149bb7, #19
