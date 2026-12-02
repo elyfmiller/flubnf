@@ -4158,6 +4158,10 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-02 (21:08 UTC), Ely: file the two screens with the Model lane
+  now (For other lanes, same day): the Groundhog's donor weighting from a
+  high base, and an Oracle weight for states falling early in the season.
+
 - 2026-12-02 (19:11 UTC), Ely: round 2026-12-05 goes in as checked for
   plausibility ("go, update the branch with those files"): the Oracle
   without Hawaii, Puerto Rico and Louisiana (50); the Groundhog with
@@ -4428,6 +4432,65 @@ and CDC's rules. The season's facts are in
   against the hub schema), then the submission lane copies it to the fork.
 
 ## For other lanes
+
+- 2026-12-02 (21:08 UTC), Submission to Model: THE GROUNDHOG'S GROWTH
+  FROM A HIGH BASE: A DONOR-WEIGHTING SCREEN BEFORE ROUND 2026-12-12 IF IT
+  CAN BE DONE (Ely, Decided, 12-02; round 12-12 is due Wednesday 12-09).
+  - The problem, round 12-05 (Now, same day): the Groundhog's
+    calendar-matched ratios (+-2 epiweeks, pooled over 2022-25 and the
+    FluSurv-NET donors) gave a typical state 3.9x the last week at h3 and
+    the US 3.98x (71,478 = 1.29x the record), against about 1.2x a week
+    observed (1.35x after scaling for reporting); 22 of 53 locations above
+    their records; flat states (CA, FL, LA, NV, MT) grown 3.2-4.6x. Two
+    independent reviews called its h2-h3 medians not defensible, so it was
+    submitted with horizons 0 and 1 only. Its h0 (1.39x) was the
+    best-supported number in either file. The likely cause: the donor
+    weeks around epiweek 48 come mostly from 2023-25, which sat at a
+    quarter of this season's level then and grew 3.6-7.2x in four weeks;
+    the one season at this level (2022) peaked the week after
+    Thanksgiving.
+  - Arms to screen on the Groundhog's retro seasons (fast: the three
+    seasons took 17 minutes on the PC, model.md 2026-11-10), under a rule
+    frozen first:
+    a. the existing knobs: groundhog.kernel_sd 0.5 and 2 (against 1),
+       groundhog.own_share 1 (against 0.5), groundhog.bandwidth 4
+       (against 2);
+    b. a level-relative weight: donor weeks weighted by how close their
+       level was to their own season's typical total (or peak), against
+       the state's level relative to its expected season total (the stage
+       rule's expectation), instead of absolute counts;
+    c. the trend-matched weight this lane's lead of 2026-10 named (model.md
+       line about 297): donor weeks weighted by how close their trailing
+       growth was to the state's, with the trailing growth read on
+       reporting-adjusted counts where reporting dropped.
+  - Read by horizon (h2-h3 is the question), in the Nov-Dec weeks and the
+    whole season, with coverage; also the lower tail (this round's h0 2.5%
+    quantile sat near 0.38x the median, below half the last count in many
+    states; 95% coverage 0.98-1.00 on the season).
+  - Ely decides any change and, for round 12-12, whether the Groundhog
+    keeps all four horizons.
+- 2026-12-02 (21:08 UTC), Submission to Model: THE ORACLE IN STATES THAT
+  FALL WHILE THE COUNTRY RISES: A WEIGHT BY TREND (Ely, Decided, 12-02).
+  - The hint (Now, same day; this lane's reading of the weight screen's
+    stored cells, post hoc, no interval): in October-December as-of weeks
+    where a state's counts fell below 0.9x in three weeks (336 cells),
+    relWIS live w 0.25 k 0.7 0.924, w 0.5 k 0.7 0.907, w 0.5 k 1 0.898,
+    the filter alone 0.870; overall the live arm wins for falling (0.599
+    against 0.657), flat and rising states alike. Every arm sits near the
+    baseline in that subgroup, so the stakes per cell are small.
+  - Because the subgroup was found in the same 84 weeks, a confirmation on
+    them is not a test. Proposed: fix the rule first (the trend measure,
+    its threshold, the months, the weight or the filter alone for those
+    cells), choose any threshold leave-one-season-out, and score the
+    composite (the trend weight in those cells, 0.25 elsewhere) against the
+    live arm with the week-cluster bootstrap; then score it prospectively
+    on this season's rounds. Measure the trend on reporting-adjusted counts
+    or skip weeks whose reporting fell: this round, Hawaii's "falling"
+    counts (76, 59, 49) were about flat (1.03x) after scaling for
+    reporting, and Puerto Rico's fall was mostly reporting (36%).
+  - The flat-or-higher rule would refuse a falling forecast in the rising
+    phase; a trend weight would need Ely's word on that rule for those
+    states.
 
 - 2026-11-27 (19:55 UTC), Submission to Model: s0's CITATIONS IN
   flubnf/sihrs_priors.py, AFTER THE REVIEW (Now, same day; extends the
