@@ -6,11 +6,26 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (18:17 UTC): ROUND 2026-12-05: THE FILES ARE IN; DUE
+  TONIGHT. Oracle bfe518bb..., Groundhog 8c8d0714..., 53 locations each,
+  4,876 rows; app d04ef5d3 (main 11-29), public engine 8410f794, the same
+  settings as 11-28 (seed early season, w 0.25, narrowing 0.7, cap 10x
+  the larger level, shrink); data through 11-28. Checks (round_check.py):
+  hub check GREEN, no population-share flag, gate PASS (h3 typical 11.6x
+  / 12.3x, max 16x Michigan), no red flag, flat or higher holds (Oracle
+  notes Hawaii and Puerto Rico at h0), last week inside the h0 band 53 of
+  53. US h3: Oracle 43,851 (2.44x), Groundhog 71,478 (3.98x, 1.29x the
+  record 55,536). Above their records at h3: Oracle 7 locations,
+  Groundhog 22. This lane's read is written; the independent review is
+  running.
+
 - 2026-12-02 (17:53 UTC): ROUND 2026-12-05 (EW48): READY FOR THE FILES;
   THIS LANE'S CONTAINER WAS RESET. Ely runs the forecasts on a new Mac
-  today. The hub window closes Thursday 12-03 23:59:59 ET (tasks.json,
-  end 2 days before the reference date); the hub README still says
-  Wednesday.
+  today. CORRECTED 18:17 UTC: the hub window closes TODAY, Wednesday
+  12-02, 23:59:59 ET. cdcepi reverted tasks.json to end 3 days before the
+  reference date on 11-30 (fc6286fe, "Revert submission due date back to
+  Wednesday"); this entry read the Thanksgiving-week rule without checking
+  the current file.
   - Data: hub target data of 2026-12-02 12:19 ET (cdcepi f1143949), last
     week 11-28 (Thanksgiving): US 17,955 (1.21x); 11-21 revised from the
     first report's 13,668 to 14,824. NHSN preliminary reporting, week
