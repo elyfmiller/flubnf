@@ -6,6 +6,14 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-02 (19:11 UTC): ROUND 2026-12-05 UPDATED ON THE FORK, FOR
+  ELY'S PULL REQUEST: FluBNF_submission at 93691e8f (on f7855484, no
+  history rewritten), as Ely, no trailers. Oracle f6f5247a... (50
+  locations, 4,600 rows), Groundhog 71bc6a01... (45 locations, h0-h1,
+  2,070 rows): the files the plausibility check passed. The branch adds
+  only these two files to cdcepi main 5b38d229; both pass the hub check
+  as pushed, no population-share flag.
+
 - 2026-12-02 (19:10 UTC): ROUND 2026-12-05: THE FINAL CHECK AGAINST THE
   FIELD, AND AN INDEPENDENT PLAUSIBILITY CHECK OF THE RESULT (Ely asked
   for both; the two reviewers were separate Fable 5.2 agents, neither
@@ -4137,6 +4145,13 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-02 (19:11 UTC), Ely: round 2026-12-05 goes in as checked for
+  plausibility ("go, update the branch with those files"): the Oracle
+  without Hawaii, Puerto Rico and Louisiana (50); the Groundhog with
+  horizons 0 and 1 only, without California, Florida, Hawaii, Louisiana,
+  Montana, Nevada, Puerto Rico and Washington (45). A first use of a
+  horizon leave-out, for this round.
 
 - 2026-12-02 (18:33 UTC), Ely: round 2026-12-05 goes in as the joint
   recommendation ("ready to submit?" after deciding against same-day
