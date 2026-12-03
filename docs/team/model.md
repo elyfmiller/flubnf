@@ -13,6 +13,29 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-03 (18:15 UTC): THE GROUNDHOG IS TRACKED ROUND BY ROUND. Ely's
+  yes (Decided): each round's Groundhog, the horizons left out included,
+  is scored as the truth comes in, with two research settings from the
+  base screen beside it, K05 (size kernel sd 0.5) and L1 (stage weight sd
+  1). The record is in
+  [model-groundhog-tracking-2026-12/](model-groundhog-tracking-2026-12/):
+  README, track.py and track.ps1, and data/ (each round's forecasts, the
+  scored cells, the identity check and table.md).
+  - G is the shipped Groundhog through the round's tail cap. It
+    reproduces the submitted files of rounds 2026-11-14 to 2026-12-05 row
+    for row (4,508, 4,692, 4,508 and 2,070 rows; none differ). Round 11-07
+    differs in 2,024 rows, so tracking starts at 11-14.
+  - The first scores, states and DC, relWIS against FluSight-baseline on
+    306 cells (rounds 11-14 to 11-28, target weeks to 11-28): G 0.697, K05
+    0.704, L1 0.676, FluSight-ensemble 0.492. Only one h2 so far (round
+    11-14: G 0.694, K05 0.695, L1 0.645, ensemble 0.419), and the newest
+    week is a first report. Too few cells to read anything into.
+  - Round 12-05's h2 and h3, left out, are scored when the target data
+    reaches 12-19 and 12-26 (the Wednesdays 12-23 and 12-30).
+  - It runs on Wednesdays at 18:00 and 20:30 UTC, after the hub's target
+    data moves. Each run that adds a round or a score is committed with a
+    short entry here.
+
 - 2026-12-03 (17:45 UTC): THE GROUNDHOG'S H2-H3 ARE CHECKED EACH ROUND,
   AND WHY ITS CALENDAR MATCH RUNS HIGH THIS SEASON. Ely's decision
   (Decided): no rule for the season. On each forecasting day the round's
@@ -1716,6 +1739,10 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-03 (Ely, to this lane, about 17:50 UTC: "Yes, track them"), on
+  this lane's offer to score the Groundhog's h2-h3 left out each week as
+  the truth comes in, with K05 and L1 beside G. Tracking also covers the
+  rounds sent whole, from 2026-11-14.
 - 2026-12-03 (Ely, to this lane, about 17:30 UTC, on the report for round
   2026-12-12's Groundhog horizons): "I think we should make this a check
   on forecasting days and see what happens in real time." This lane reads
@@ -1929,6 +1956,15 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-03 (18:15 UTC), Submission: for the round reviews, the
+  Groundhog's tracking table is
+  docs/team/model-groundhog-tracking-2026-12/data/table.md (Now). It is
+  updated on Wednesdays by about 18:15 and 20:45 UTC, once the hub's target
+  data moves. Each round shows the US h3 and the states above their record
+  for G, K05 and L1, and the scores so far against FluSight-baseline and
+  FluSight-ensemble. G reproduces the files submitted since round 11-14
+  row for row; the table says so for each round once the hub has merged
+  it.
 - 2026-12-03 (17:45 UTC), Submission: two things.
   - Ely's decision on the Groundhog's h2-h3 (Decided): they are checked
     on each forecasting day, as on 12-05, starting with round 2026-12-12,
