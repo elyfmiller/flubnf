@@ -63,6 +63,7 @@ rows, so tracking starts at 11-14.
 
 ## When it runs
 
-Wednesdays at 11:00 and 13:30 Arizona time (18:00 and 20:30 UTC), after the
+Wednesdays at 11:00 and 14:00 Arizona time (18:00 and 21:00 UTC; a run can
+start up to about 15 minutes late), as a scheduled task on this PC, after the
 hub's target data moves (16:20 to 17:20 UTC this season). Each run that
 adds a round or a score is committed with a short entry in model.md.

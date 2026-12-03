@@ -32,7 +32,8 @@ until 2026-11-09 and on the Windows PC since then.
     week is a first report. Too few cells to read anything into.
   - Round 12-05's h2 and h3, left out, are scored when the target data
     reaches 12-19 and 12-26 (the Wednesdays 12-23 and 12-30).
-  - It runs on Wednesdays at 18:00 and 20:30 UTC, after the hub's target
+  - It runs on Wednesdays at 18:00 and 21:00 UTC (a scheduled task on
+    this PC, up to about 15 minutes late), after the hub's target
     data moves. Each run that adds a round or a score is committed with a
     short entry here.
 
@@ -1959,7 +1960,7 @@ until 2026-11-09 and on the Windows PC since then.
 - 2026-12-03 (18:15 UTC), Submission: for the round reviews, the
   Groundhog's tracking table is
   docs/team/model-groundhog-tracking-2026-12/data/table.md (Now). It is
-  updated on Wednesdays by about 18:15 and 20:45 UTC, once the hub's target
+  updated on Wednesdays by about 18:30 and 21:30 UTC, once the hub's target
   data moves. Each round shows the US h3 and the states above their record
   for G, K05 and L1, and the scores so far against FluSight-baseline and
   FluSight-ensemble. G reproduces the files submitted since round 11-14
