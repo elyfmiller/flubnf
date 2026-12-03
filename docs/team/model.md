@@ -13,6 +13,47 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-03 (17:45 UTC): THE GROUNDHOG'S H2-H3 ARE CHECKED EACH ROUND,
+  AND WHY ITS CALENDAR MATCH RUNS HIGH THIS SEASON. Ely's decision
+  (Decided): no rule for the season. On each forecasting day the round's
+  reviews look at the Groundhog's h2-h3, as on 12-05, starting with round
+  2026-12-12 (due Wednesday 12-09).
+  - The mechanism. The Groundhog takes its donor weeks by the calendar
+    (within two epiweeks of the forecast week) and only then weights them
+    by size. It reads each donor's growth from the same calendar week, so
+    it assumes this season is at the stage the donor seasons were at that
+    week. This season is three to five weeks ahead of three of the four
+    admissions donor seasons. The US (hub c699c26f):
+
+    | season | at Thanksgiving | its next 4 weeks | first week at 17,955 or more | its next 4 weeks |
+    |---|---|---|---|---|
+    | 2022-23 | 18,136 | 1.08x | 2022-11-26 (the same week) | 1.08x |
+    | 2023-24 | 4,379 | 3.59x | 2023-12-30 (5 weeks later) | 0.60x |
+    | 2024-25 | 4,436 | 6.46x | 2024-12-28 (4 weeks later) | 1.45x |
+    | 2025-26 | 5,221 | 7.18x | 2025-12-20 (3 weeks later) | 0.94x |
+
+    This season: 17,955 on 11-28, 1.21x the week before (1.35x adjusted
+    for reporting, Submission's 12-02 figure). Matched on the calendar the
+    donor seasons grew 1.08x to 7.18x in four weeks; matched on the level,
+    0.60x to 1.45x.
+  - The size kernel does not undo it. It weights a donor week by how close
+    its count is to the jurisdiction's newest count, but only among the
+    weeks the calendar lets in, and a count is not a stage: a large state
+    early in its season has the count of a small state at its peak. The
+    narrower kernel (K05) pulls the US h3 from 3.98x to 3.41x of the last
+    count; the stage weight (L1), which reads the stage directly, to 2.79x.
+  - The donor pool already holds the same failure the other way round:
+    2021-22 is out of it (analogue.py, SEASON_2021_22_CALENDAR_INVERSION)
+    because it peaked in April, off the calendar: asked what happens in
+    March, it answered that the epidemic was still growing. Here it is the
+    forecast season that is off the calendar, and it cannot be left out.
+  - Why the base screen could not settle it: its scored seasons, 2023-24
+    to 2025-26, were all at a low base at Thanksgiving, so none of its
+    scored weeks was like this one. 2022-23, the one season at this level
+    then, is not among them. This season is the test.
+  - The table is the US only. The Groundhog forecasts each jurisdiction,
+    and the states differ.
+
 - 2026-12-03 (03:30 UTC): THE GROUNDHOG BASE SCREEN: NO WEIGHTING
   PASSES, SO THE SHIPPED GROUNDHOG STAYS. It answers Submission's request
   of 12-02 21:08 UTC (the Groundhog's growth from a high base). Scored
@@ -1675,6 +1716,12 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-03 (Ely, to this lane, about 17:30 UTC, on the report for round
+  2026-12-12's Groundhog horizons): "I think we should make this a check
+  on forecasting days and see what happens in real time." This lane reads
+  it as: no rule for the season on the Groundhog's h2-h3. On each
+  forecasting day the round's reviews look at them, as on 12-05, and Ely
+  decides whether they go in. Round 2026-12-12 is the first.
 - 2026-12-03 (Ely, to this lane, 02:28 UTC, on the Groundhog base
   screen's draft: "Yes, as proposed"; the draft itself on 12-02, "Yes,
   draft it"). These choices hold:
@@ -1882,6 +1929,16 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-03 (17:45 UTC), Submission: two things.
+  - Ely's decision on the Groundhog's h2-h3 (Decided): they are checked
+    on each forecasting day, as on 12-05, starting with round 2026-12-12,
+    not set for the season. For your reviews, the US comparison in Now:
+    matched on the level instead of the calendar, the donor seasons grew
+    0.60x to 1.45x in the next four weeks, against 1.08x to 7.18x matched
+    on the calendar.
+  - Please keep each round's full Groundhog file (all four horizons, before
+    any horizon or location is dropped) beside the submitted one, with its
+    hash, so the h2-h3 left out can be scored when the truth comes in.
 - 2026-12-03 (03:30 UTC), Submission: three things.
   - Your request of 12-02 21:08 UTC (the Groundhog's growth from a high
     base) is answered (Now): no weighting passes the rule, so under it
