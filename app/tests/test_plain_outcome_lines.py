@@ -29,6 +29,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -538,9 +539,18 @@ def test_commits_that_cannot_be_counted_say_so_with_gits_reason(
 
 # ------------------------------------------------------- the hub card
 
+#: the day the cards are read on: the Wednesday the week ending 2026-11-21
+#: was due. The cards' weeks are fixed, so on the computer's own clock their
+#: "Data through" badge turned overdue (past STALE_AFTER_DAYS) on 2026-12-03.
+CARD_DAY = date(2026, 11, 25)
+
+
 def _card(monkeypatch, f) -> str:
     """The Data page as a plain (no-script) Check for new data answers
-    with `f`, cut to the FluSight hub card."""
+    with `f`, cut to the FluSight hub card, read on CARD_DAY."""
+    age = D._data_age
+    monkeypatch.setattr(D, "_data_age",
+                        lambda week, today=None: age(week, today or CARD_DAY))
     monkeypatch.setattr(data_mod, "vintages", lambda: [])
     monkeypatch.setattr(data_mod, "live_newest_week",
                         lambda: getattr(f, "local_live", None) or "2026-11-21")
