@@ -1,0 +1,82 @@
+# Submission lane tools
+
+The scripts the Submission lane uses each week to check NAU_PyBNF's two forecast
+files before they go to the FluSight hub, and to score the Model lane's screens
+independently. They lived in a session scratchpad until a container reset removed
+them (found 2026-12-02); Ely asked for them here on 2026-12-02. Research and
+operations files, not runtime: nothing in the console imports them, and no test
+reads them. ASCII only. Run every Python script with `python -I`.
+
+## Setup
+
+- Python 3.11 with pandas, numpy and pyarrow (pyarrow for parquet field files).
+- A clone of cdcepi/FluSight-forecast-hub (`git clone --filter=blob:none --no-checkout`,
+  then a sparse checkout of `/hub-config/`, `/auxiliary-data/locations.csv`,
+  `/target-data/target-hospital-admissions.csv`, `/target-data/oracle-output.csv`,
+  `model-output/NAU*/`, `model-output/FluSight-baseline/`). Called `<hub>` below.
+- A checkout of this repository's `dev` (for `app.core.hubcheck` and
+  `scripts/sense_check.py`): `git worktree add --detach <devtree> origin/dev`.
+
+## The weekly round, in order
+
+The round's deadline is in the hub's `hub-config/tasks.json` (`submissions_due`,
+relative to the Saturday reference date; `admin.json` says US/Eastern). Read it
+every week: the hub moved it twice around Thanksgiving 2026.
+
+1. **The data.** `python -I history.py <hub>/target-data/target-hospital-admissions.csv <last_week> [--thanksgiving]`
+   gives how the location moved after the same week of past seasons, with the level.
+   `python -I reporting.py <truth_csv> <since> [<json_out>] --states CA,FL,...` gives
+   NHSN's share of hospitals reporting (data.cdc.gov mpgq-jmmr), the lowest
+   reporters, and last week's growth scaled for the reporting change.
+2. **The files.** `python -I round_check.py <devtree> <hub> <truth_csv> <file.csv> ...`
+   runs the hub check and its population-share flags, the tail gate (30x the
+   three-week mean at h3), Spencer's red flag (30x the last week at h3), flat or
+   higher as amended 2026-11-12, last week inside the h0 95% band, records and
+   growth. Files with only some horizons are checked on the horizons present. A
+   file outside a folder named for its model fails only `file_location`; check
+   staged files, which sit in model-named folders.
+3. **The record.** `python -I track_record.py <hub> [--states 15,72,...]`: how often the
+   truth fell below each model's median, by state and since four rounds back,
+   and the US h0 median over truth by round (revised truth; the newest weeks move).
+4. **The field.** `bash field_fetch.sh <hub> <round> <field_dir> [<first_pr>]` collects
+   the other teams' files from main and from open pull requests (plain git, no
+   GitHub API); re-run it to add late arrivals. `python -I field_compare.py
+   <truth_csv> <field_dir> <file.csv> ...` places our medians in it. Early on
+   submission day the field is small and leans on whoever came first (on
+   2026-12-02 at 19:00 UTC, 10 teams put 23 of the Oracle's states above every team
+   at h3; the full field of 70 put none).
+5. **The review.** This lane writes its read first; an independent Fable 5.2
+   reviewer gets the files, data and checks but not the read; the two settle one
+   joint recommendation; Ely decides each leave-out (Decided, 2026-11-25).
+6. **Staging.** `python -I stage.py <in_dir> <out_dir> <round> OracleSIHRS=72,15
+   GroundHogCGR=72,15:h=0,1` drops left-out locations (and horizons), keeping every
+   other row byte for byte; run `round_check.py` again on the staged files, then
+   commit them to the fork as Ely (submission.md has the commit conventions).
+
+## The Model lane's screens
+
+`score_cells.py` (WIS, log WIS, coverage under FluSight's cell rule), `agg.py`
+(pooled ratios, the week-cluster bootstrap, leave-one-season-out),
+`score_arms.py` (a screen's published quantile table to week sums per arm) and the
+frozen rules `rule_weight.py` and `rule_seeding.py`:
+
+    python -I score_arms.py <truth_csv> <baseline_dir> <quantiles.csv.gz> <week_sums.csv> [--max-target YYYY-MM-DD]
+    python -I rule_weight.py <week_sums.csv>
+    python -I rule_seeding.py <P_week_sums.csv> <S_week_sums.csv>
+
+Truth and baseline come from the hub commit the screen names (`git show
+<commit>:target-data/target-hospital-admissions.csv`, and that commit's
+`model-output/FluSight-baseline/` files).
+
+## Checks behind these files
+
+| Tool | Checked against | Result |
+|---|---|---|
+| score_cells.py | flubnf.wis on 3,000 random cells | WIS and log WIS equal (5e-16) |
+| score_cells.py | width screen, hub 09c96ec8 | its 17,466 cells in all 84 weeks; baseline totals to stored rounding |
+| agg.py | width screen report_C0 | bootstrap interval +0.0023 [-0.0038, +0.0080] reproduced |
+| score_arms.py, rule_weight.py | weight screen report.txt (996ac7f3) | every arm and interval to the fourth decimal, both windows |
+| score_arms.py, rule_seeding.py | seeding screen report.txt (cbf0b80) | U - L +0.0098 [-0.0072, +0.0285], -0.0015, -0.0012 on 728 cells |
+| stage.py | round 2026-12-05's submitted files | both reproduced byte for byte (sha256 f6f5247a..., 71bc6a01...) |
+| round_check.py | rounds 2026-11-28 and 2026-12-05 | the lane's recorded figures |
+| history.py, track_record.py, reporting.py, field_compare.py | round 2026-12-05's review | the figures in submission.md of 2026-12-02 |
