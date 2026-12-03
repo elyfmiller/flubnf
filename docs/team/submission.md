@@ -6,6 +6,29 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-03 (02:13 UTC): THE LANE'S TOOLS ARE IN THE REPOSITORY; THE
+  SEEDING SCREEN RE-SCORED INDEPENDENTLY; ROUND 2026-12-05 IN THE FULL
+  FIELD.
+  - Tools (Ely, 2026-12-02): docs/team/submission-tools/ (09b72de, this
+    branch, for Ely's merge), with a README giving the weekly order. They
+    replace the scratchpad tools these notes name before 2026-12-02. The
+    scorer reproduces the weight screen's report and the seeding screen's
+    to the fourth decimal; stage.py reproduces round 12-05's submitted
+    files byte for byte; the weekly scripts reproduce the round's recorded
+    figures.
+  - The seeding screen, this lane's own scoring of the Model lane's
+    data/quantiles-P and -S (hub 09c96ec8; this season on 59380307 to
+    target week 11-07): U - L (a) +0.0098 [-0.0072, +0.0285], fails; (b)
+    -0.0015 [-0.0067, +0.0037]; (c) -0.0012 on 728 cells; by season
+    +0.0313, -0.0098, +0.0273. The same as model.md of 2026-12-01: the
+    attack rate stays 0.18.
+  - Round 12-05 against the full field (70 teams, field_fetch.sh after the
+    deadline): the Oracle's US h3 43,851 is 1.47x the field median 29,863
+    (57th of 64 from the bottom); its states typically 1.50x the median at
+    h3 and above every team in none (the partial field of 10 at 19:00 UTC
+    had 23). The Groundhog's US h1 35,844 is 1.43x the median (63rd of
+    65); its states 1.27x at h1, above every team in none.
+
 - 2026-12-02 (20:06 UTC): ROUND 2026-12-05 SUBMITTED: cdcepi pull
   request #4269 (Ely; "NAU PyBNF", elyfmiller:FluBNF_submission into main,
   two commits f7855484 and 93691e8f). The hub's "Hub Submission Validation
