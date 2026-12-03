@@ -69,6 +69,8 @@ SOURCES = {
     "groundhog.bandwidth": AN.DEFAULT_BANDWIDTH,
     "groundhog.own_share": AN.SHIPPED_OWN_SHARE,
     "groundhog.kernel_sd": AN.SHIPPED_KERNEL_SD,
+    "groundhog.stage_sd": AN.SHIPPED_STAGE_SD,
+    "groundhog.trend_sd": AN.SHIPPED_TREND_SD,
     "groundhog.min_donors": AN.MIN_DONORS,
     "groundhog.zero_anchor": MS.ZERO_ANCHOR_DEFAULT,
     "output.floor_lam": FL.LAM,
