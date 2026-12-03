@@ -6,6 +6,12 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-03 (17:00 UTC): ROUND 2026-12-05 MERGED ON THE HUB: cdcepi
+  merged pull request #4269 on 2026-12-02 at 15:29 ET (232a42be; our head
+  93691e8f unchanged). The post-round list is done: the two Model lane
+  screens filed (6944813), the tools in the repository (09b72de), the
+  seeding screen re-scored (8ab2454).
+
 - 2026-12-03 (02:13 UTC): THE LANE'S TOOLS ARE IN THE REPOSITORY; THE
   SEEDING SCREEN RE-SCORED INDEPENDENTLY; ROUND 2026-12-05 IN THE FULL
   FIELD.
