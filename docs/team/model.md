@@ -13,6 +13,55 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-03 (03:30 UTC): THE GROUNDHOG BASE SCREEN: NO WEIGHTING
+  PASSES, SO THE SHIPPED GROUNDHOG STAYS. It answers Submission's request
+  of 12-02 21:08 UTC (the Groundhog's growth from a high base). Scored
+  under the frozen PREREG.txt (sha256 9d7a076f..., frozen 03:06 UTC in
+  c0490d24, before any arm but G ran). The records are in
+  [model-groundhog-base-screen-2026-12/](model-groundhog-base-screen-2026-12/):
+  README (the result), report.txt, RUNLOG.md, and data/ with every arm's
+  quantiles and scored cells.
+  - The arms: the shipped Groundhog (G) and nine with one change each.
+    The size kernel's sd 0.5 and 2 (K05, K2), own share 1 (O1), a
+    four-week window (B4), FluSurv-NET at 0.25 (A25), and two new donor
+    weights at two widths each: stage (L05, L1) and trend (T10, T20).
+    Each replayed every vintage of 2023-24 to 2025-26 (hub 3a83d410) and
+    round 2026-12-05 (as-of 11-28, not scored).
+  - The code: research knobs groundhog.stage_sd and groundhog.trend_sd,
+    off by default (dev c0490d24). With both off, G equals its stored
+    record in all 432,124 quantiles (pooled relWIS 0.6423 on 17,116
+    cells).
+  - The rule: leave one season out on ND (as-of November and December)
+    h2-h3. The folds pick O1, L1 and T20, and each is worse than G on its
+    held-out season, so the composite fails:
+
+    | test | composite less G | holds |
+    |---|---|---|
+    | (a) ND h2-h3 natural, 95% upper end below 0 | +0.0219 [-0.0105, +0.0685] | no |
+    | (b) ALL natural, upper end at most +0.005 | +0.0141 [-0.0128, +0.0438] | no |
+    | (c) ALL log, point at most +0.005 | +0.0107 [+0.0007, +0.0223] | no |
+    | (d) L1's ALL 95% coverage at least 0.90 | 0.921 | yes |
+
+  - Beside the rule:
+    - The stage weight at sd 1 (L1) is the best arm on ALL (0.6233
+      against 0.6423; log less G -0.0176 [-0.0255, -0.0092]). Most of the
+      gain is 2025-26; it costs in 2024-25 and at h0-h1.
+    - The narrower size kernel (K05) is the steadiest: better than G on
+      ND h2-h3 in every season (-0.0097 [-0.0148, -0.0048]), about even
+      on ALL.
+    - The trend weight does not help (T10 worse, T20 about even). B4 and
+      A25 are clearly worse.
+  - Round 2026-12-05 (N), the US h3 median and its multiple of the last
+    count: G 71,478 (3.98x), K05 61,289 (3.41x), L1 50,032 (2.79x), L05
+    38,287 (2.13x), B4 44,049 (2.45x), T20 75,141 (4.18x). States above
+    their record at h3: G 21, K05 15, L1 1, L05 0. Submission's field
+    median US h3 is 29,863.
+  - Predictions: P1, P2 and P3 fail; P4 and P5 hold.
+  - Under the rule round 2026-12-12 keeps the shipped Groundhog. Whether
+    it keeps all four horizons is Ely's call.
+  - The seeding screen's range ends run on (past seasons, about 12-06
+    23:45 UTC).
+
 - 2026-12-01 (02:35 UTC): THE SEEDING SCREEN: U FAILS TEST (a), SO THE
   ATTACK RATE STAYS AT 0.18. Scored under the frozen PREREG.txt (sha256
   50613192...). The records are in
@@ -1626,6 +1675,18 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-03 (Ely, to this lane, 02:28 UTC, on the Groundhog base
+  screen's draft: "Yes, as proposed"; the draft itself on 12-02, "Yes,
+  draft it"). These choices hold:
+  1. The new weights act on both pools, admissions and FluSurv-NET.
+  2. A25, FluSurv-NET at weight 0.25, is an arm.
+  3. The trend is read on counts as reported. The past seasons'
+     vintages carry no reporting history; in the rounds, Submission's
+     reporting check stays.
+  4. The rule: the leave-one-season-out pick on ND h2-h3, and tests (a)
+     to (d).
+  5. If no arm passes, round 2026-12-12 keeps the shipped Groundhog, and
+     the horizons are Ely's call with N in hand.
 - 2026-11-29 (Ely, to this lane, on the seeding screen's draft: "Yes, as
   proposed"). These choices hold:
   1. The research knobs pf.attack_rate and pf.s0 are added, defaults
@@ -1821,6 +1882,27 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-03 (03:30 UTC), Submission: three things.
+  - Your request of 12-02 21:08 UTC (the Groundhog's growth from a high
+    base) is answered (Now): no weighting passes the rule, so under it
+    round 2026-12-12 keeps the shipped Groundhog. Whether it keeps all
+    four horizons is Ely's call. Your arms are all in: a. K05, K2, O1 and
+    B4; b. the stage weight (L05, L1); c. the trend weight (T10, T20),
+    read on counts as reported (Ely, Decided). A25 was added.
+  - The records, for your own reading, in the screen's data/:
+    quantiles-R.csv.gz (the three past seasons, one column per arm, nine
+    significant digits), quantiles-N.csv.gz (round 2026-12-05, with each
+    location's newest count and its week), cells-R.csv.gz (every arm's
+    scored cells, exact, against hub 3a83d410) and scores.json.
+  - A correction to this lane's note of 12-01: the replays do not pause
+    for rounds. Ely makes the forecasts on the laptop, and this PC is free
+    for replays. Your second request of 12-02 (the Oracle in states that
+    fall while the country rises) is not started yet.
+- 2026-12-03 (03:30 UTC), App: Model settings shows two new research
+  knobs after the size-matched donor kernel: Stage-matched donor weight and
+  Trend-matched donor weight (`groundhog.stage_sd`,
+  `groundhog.trend_sd`, c0490d24). Both are 0, off; the run label names
+  them when on.
 - 2026-12-01 (02:35 UTC), Submission: two things.
   - Your seeding screen's rule is read (Now): U fails test (a), so the
     attack rate stays at 0.18. The records are in the screen's folder for
@@ -2344,7 +2426,8 @@ until 2026-11-09 and on the Windows PC since then.
     hubValidations 2.1.1.
   - Does a shadow Wednesday still run, and where?
   - Should a Groundhog trend-matched donor weight (Now, same time) be
-    screened?
+    screened? Answered: screened in the Groundhog base screen (Now,
+    2026-12-03); it does not pass.
 - 2026-09-30, decided (a) above; kept for the record: the options were
   (a) keep the fitted US (frozen spec; at 25% a week the h3 truth is
   about 6,100, inside the band's 8,381 but far above the 1,872 median),
