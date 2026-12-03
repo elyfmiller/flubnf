@@ -32,6 +32,23 @@ The public engine (lanl/PyBNF's Liu-West filter, `job_type = lwf`) is FluBNF's d
 
 `tests/test_reinstall_script.py` fails when run as root (`reinstall.sh` refuses root).
 
+## Gates: the weekly run's settings and files
+
+Two checks pin what Ely's weekly FluSight run gives, so a change can show it left that run alone. Each is run on the branch before the change (the baseline) and after it.
+
+- **Gate S** (`app/tests/test_gate_s.py`, fixtures in `app/tests/fixtures/gate_s/`; in CI, no engine): the weekly form posted to `/run` starts the weekly spec byte for byte, and the console's own run records it so in the ledger with its knobs record (stopped before the first fit); the spec reads modified (digests `60485607` and `4ba645b4`), not research, under the non-hub names, and the registered form records no knobs (`44136fa3`, `a86a7e3c`); the saved form restores with the Oracle step on and reads "6 changed · non-hub names"; twelve real ledger rows read as they did (`ledger_readers.json`). Each form is posted under the public engine (the weekly run's) and the private one. A change that adds a key to the spec names it in `ADDED_KEYS`; every other byte is held. Not held: which run a week's archive or Output shows (`archive_record.choose`, Output's week readers).
+- **Gate B** (`tests/gates/gate_b.py`; on a computer holding the run, never in CI): reruns everything after the fit (the Oracle step, the floor, the Groundhog, the output stage and the writer) from a run's stored forecasting sample (`pf_filter.json.gz`), through the checkout's own `app.ui.pipeline._run_all`, and passes when the rerun ends as the run did and both files it writes match the run's by name and sha256. The run's other records (results.json, oracle.json, knobs.json, pf_status.json, cells.json, the outcome, the workroot's file list) are compared with paths and times taken out and reported, but do not decide the verdict. The fit is replaced: `prepare`, `execute` and `collect` in `app/core/engines/pf.py` (anchoring, `lwf.cell_blocks`, the shapes of cells.json and pf_status.json) are outside the gate, and a change there needs a fit. The spec is the run's own, replayed from its ledger row. The fixture run is `20261125T205457-e27e6e` (as-of 2026-11-21, the public engine): a whole-set, real-time week with the Oracle step on, `-modified` names, no fit failure, no trimmed week and no set-aside state, so branches it never took are not exercised.
+
+  It reads the state and hub it is given and writes only under `--work`, which must be a new folder outside the state folder, the hub and the checkout: a copy of the state (the run's own workroot, no other) and of the hub's `auxiliary-data` and `target-data`, with the live target file replaced by the copy the run pinned (locations.csv and the vintage archive are the given hub's; their sha256 is printed). From the top of the checkout under test, with the console's Python:
+
+  ```
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. /path/to/console/.venv/bin/python \
+      -m tests.gates.gate_b --state <a state folder> --hub <a hub clone> \
+      --run 20261125T205457-e27e6e --work <a new folder>
+  ```
+
+  `PYTHONPATH=.` matters: the venv's editable install otherwise imports the clone it was installed from, and the harness refuses to run when `app` or `flubnf` imports from anywhere but the checkout. Should a change route the run to the real engine, it stops before any runner starts. It prints each file's sha256 and `GATE B PASS` (exit 0) or `GATE B FAIL` (exit 1); a gate that cannot be set up exits 2.
+
 ## Subject map: `tests/`
 
 | Subject | Files (`test_*.py`) |

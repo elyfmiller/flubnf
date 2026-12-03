@@ -1,0 +1,41 @@
+{
+ "drop_same_day": 0,
+ "engine": "all",
+ "knobs": {
+  "data.partial_week": "keep",
+  "data.trailing_zero": "keep",
+  "groundhog.aux": "flusurv",
+  "groundhog.aux_weight": "0.5",
+  "groundhog.bandwidth": "2",
+  "groundhog.kernel_sd": "1",
+  "groundhog.own_share": "0.5",
+  "oracle.narrow": "0.7",
+  "oracle.submitted_seed": "2026091801",
+  "oracle.w": "0.25",
+  "oracle.w_aux": "0.5",
+  "output.floor_lam": "0.35",
+  "output.horizon_minus1": "0",
+  "output.rate_change_pmf": "0",
+  "output.tail_cap": "10",
+  "output.tail_hist": "0",
+  "output.tail_level": "larger",
+  "output.tail_mode": "shrink",
+  "pf.initialization": "rand",
+  "pf.jitter": "0.15",
+  "pf.prior.Reff": "0.6, 2.5",
+  "pf.prior.eps1": "0, 1",
+  "pf.prior.mult": "0.002, 1",
+  "pf.prior.phi1": "0, 52",
+  "pf.prior.r": "0.1, 40",
+  "pf.seed_denominator": "season_total_early"
+ },
+ "locations": [
+  "all",
+  "US (national)"
+ ],
+ "members": 2,
+ "particles": "10000",
+ "replicates": "3",
+ "weeks_to_drop": "0",
+ "weeks_to_nowcast": 0
+}

@@ -1,0 +1,1968 @@
+{
+ "_about": "what the console's readers say about each row of ledger_rows.json, read on flubnf-2.0 c49ae5b7 for test_gate_s.py; regenerate only for a deliberate change: python app/tests/test_gate_s.py --write-golden",
+ "rows": {
+  "20260818T091042-96eb06": {
+   "knobs": {
+    "digest": "44136fa3",
+    "hub_names": true,
+    "label": "default",
+    "modified": false,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "a86a7e3c"
+   },
+   "label": "Data through Aug 15 · forecasts for weeks ending Aug 22 to Sep 12 · run 08-18 09:10:42",
+   "name": {
+    "asof": "2026-08-15",
+    "data_through": "2026-08-15",
+    "hub": true,
+    "reference": "2026-08-22",
+    "round": "Not a FluSight round (2026-08-22)",
+    "text": "Data through Aug 15 · forecasts for weeks ending Aug 22 to Sep 12",
+    "when": "08-18 09:10:42"
+   },
+   "output": {
+    "data_source": "",
+    "files_complete": {},
+    "full_scope": false,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "2 states: Ohio, Wyoming",
+     "what": "Forecast for 2026-08-15",
+     "when": "2026-08-18 09:10"
+    },
+    "files": "",
+    "groundhog_donors": "none (bare analogue), pooled (no own-state weight)",
+    "is_contained": false,
+    "is_modified": false,
+    "is_research": false,
+    "model_settings": "",
+    "oracle": "on (console default)",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-08-15"
+     ],
+     [
+      "season start",
+      "2025-08-01"
+     ],
+     [
+      "locations",
+      "2 states: Ohio, Wyoming"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "1"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "Groundhog donors",
+      "none (bare analogue), pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "on (console default)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-08-15"
+     ],
+     [
+      "season start",
+      "2025-08-01"
+     ],
+     [
+      "locations",
+      "2 states: Ohio, Wyoming"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "1"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "Groundhog donors",
+      "none (bare analogue), pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "on (console default)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "failed",
+      "error"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS"
+   }
+  },
+  "20260907T194424-9ad487": {
+   "knobs": {
+    "digest": "44136fa3",
+    "hub_names": true,
+    "label": "default",
+    "modified": false,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "a86a7e3c"
+   },
+   "label": "Data through Jul 4 · forecasts for weeks ending Jul 11 to Aug 1 · run 09-07 19:44:24",
+   "name": {
+    "asof": "2026-07-04",
+    "data_through": "2026-07-04",
+    "hub": true,
+    "reference": "2026-07-11",
+    "round": "Not a FluSight round (2026-07-11)",
+    "text": "Data through Jul 4 · forecasts for weeks ending Jul 11 to Aug 1",
+    "when": "09-07 19:44:24"
+   },
+   "output": {
+    "data_source": "",
+    "files_complete": {
+     "LosAlamos_NAU-CModel_Flu": true,
+     "LosAlamos_NAU-SIHRS": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-07-04",
+     "when": "2026-09-07 19:44"
+    },
+    "files": "",
+    "groundhog_donors": "none (bare analogue), pooled (no own-state weight)",
+    "is_contained": false,
+    "is_modified": false,
+    "is_research": false,
+    "model_settings": "",
+    "oracle": "on (console default)",
+    "pf_member": "Particle filter alone",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-07-04"
+     ],
+     [
+      "season start",
+      "2025-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Particle filter alone and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "none (bare analogue), pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "not applied (a run from before the step)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-07-04"
+     ],
+     [
+      "season start",
+      "2025-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Particle filter alone and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "none (bare analogue), pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "not applied (a run from before the step)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Particle filter alone: 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Particle filter alone"
+   }
+  },
+  "20260909T111312-10b795": {
+   "knobs": {
+    "digest": "44136fa3",
+    "hub_names": true,
+    "label": "default",
+    "modified": false,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "a86a7e3c"
+   },
+   "label": "Data through Feb 28 · forecasts for weeks ending Mar 7 to Mar 28 · run 09-09 11:13:12",
+   "name": {
+    "asof": "2026-02-28",
+    "data_through": "2026-02-28",
+    "hub": true,
+    "reference": "2026-03-07",
+    "round": "FluSight round 2026-03-07",
+    "text": "Data through Feb 28 · forecasts for weeks ending Mar 7 to Mar 28",
+    "when": "09-09 11:13:12"
+   },
+   "output": {
+    "data_source": "",
+    "files_complete": {
+     "LosAlamos_NAU-CModel_Flu": true,
+     "LosAlamos_NAU-SIHRS": true
+    },
+    "full_scope": true,
+    "realtime": false
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-02-28",
+     "when": "2026-09-09 11:13"
+    },
+    "files": "",
+    "groundhog_donors": "none (bare analogue), pooled (no own-state weight)",
+    "is_contained": false,
+    "is_modified": false,
+    "is_research": false,
+    "model_settings": "",
+    "oracle": "on (console default)",
+    "pf_member": "Particle filter alone",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-02-28"
+     ],
+     [
+      "season start",
+      "2025-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Particle filter alone and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "none (bare analogue), pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "not applied (a run from before the step)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-02-28"
+     ],
+     [
+      "season start",
+      "2025-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Particle filter alone and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "none (bare analogue), pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "not applied (a run from before the step)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Particle filter alone: 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "report",
+      "ok"
+     ],
+     [
+      "Particle filter alone relWIS 0.539 vs FluSight baseline, ratio of sums (207 cells)",
+      ""
+     ],
+     [
+      "Groundhog relWIS 0.511 vs FluSight baseline, ratio of sums (204 cells)",
+      ""
+     ]
+    ],
+    "pf_member": "Particle filter alone"
+   }
+  },
+  "20261014T132759-ee4188": {
+   "knobs": {
+    "digest": "44136fa3",
+    "hub_names": true,
+    "label": "default",
+    "modified": false,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "a86a7e3c"
+   },
+   "label": "Data through Oct 10 · forecasts for weeks ending Oct 17 to Nov 7 · run 10-14 13:27:59",
+   "name": {
+    "asof": "2026-10-10",
+    "data_through": "2026-10-10",
+    "hub": true,
+    "reference": "2026-10-17",
+    "round": "FluSight round 2026-10-17",
+    "text": "Data through Oct 10 · forecasts for weeks ending Oct 17 to Nov 7",
+    "when": "10-14 13:27:59"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-10-10",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR": true,
+     "NAU_PyBNF-OracleSIHRS": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-10-10",
+     "when": "2026-10-14 13:27"
+    },
+    "files": "",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, pooled (no own-state weight)",
+    "is_contained": false,
+    "is_modified": false,
+    "is_research": false,
+    "model_settings": "",
+    "oracle": "on (console default)",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-10-10"
+     ],
+     [
+      "data",
+      "live target-data through 2026-10-10"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "on (console default)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-10-10"
+     ],
+     [
+      "data",
+      "live target-data through 2026-10-10"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, pooled (no own-state weight)"
+     ],
+     [
+      "Oracle step",
+      "on (console default)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS: 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS"
+   }
+  },
+  "20261028T101050-73a396": {
+   "knobs": {
+    "digest": "53e9dcfc",
+    "hub_names": true,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=15, output.tail_mode=shrink, pf.seed_denominator=season_total_early (53e9dcfc)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "Quantile adjust with new report",
+    "settings_digest": "4ce8f161"
+   },
+   "label": "Data through Oct 24 · forecasts for weeks ending Oct 31 to Nov 21 · run 10-28 10:10:50 · modified settings",
+   "name": {
+    "asof": "2026-10-24",
+    "data_through": "2026-10-24",
+    "hub": true,
+    "reference": "2026-10-31",
+    "round": "FluSight round 2026-10-31",
+    "text": "Data through Oct 24 · forecasts for weeks ending Oct 31 to Nov 21",
+    "when": "10-28 10:10:50"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-10-24",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR": true,
+     "NAU_PyBNF-OracleSIHRS": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-10-24",
+     "when": "2026-10-28 10:10"
+    },
+    "files": "hub names, by override",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": false,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 15 (default 0), Upper-tail form shrink",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-10-24"
+     ],
+     [
+      "data",
+      "live target-data through 2026-10-24"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 15 (default 0), Upper-tail form shrink"
+     ],
+     [
+      "files",
+      "hub names, by override"
+     ],
+     [
+      "override reason",
+      "Quantile adjust with new report"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-10-24"
+     ],
+     [
+      "data",
+      "live target-data through 2026-10-24"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 15 (default 0), Upper-tail form shrink"
+     ],
+     [
+      "files",
+      "hub names, by override"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS (modified): 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "modified settings",
+      "warn"
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261104T112932-b8c42f": {
+   "knobs": {
+    "digest": "5bcdc553",
+    "hub_names": false,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=10, output.tail_mode=shrink, pf.seed_denominator=season_total_early (5bcdc553)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "796896a3"
+   },
+   "label": "Data through Oct 31 · forecasts for weeks ending Nov 7 to Nov 28 · run 11-04 11:29:32 · modified settings",
+   "name": {
+    "asof": "2026-10-31",
+    "data_through": "2026-10-31",
+    "hub": true,
+    "reference": "2026-11-07",
+    "round": "FluSight round 2026-11-07",
+    "text": "Data through Oct 31 · forecasts for weeks ending Nov 7 to Nov 28",
+    "when": "11-04 11:29:32"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-10-31",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR-modified": true,
+     "NAU_PyBNF-OracleSIHRS-modified": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-10-31",
+     "when": "2026-11-04 11:29"
+    },
+    "files": "non-hub names (-modified)",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": true,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-10-31"
+     ],
+     [
+      "data",
+      "live target-data through 2026-10-31"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-10-31"
+     ],
+     [
+      "data",
+      "live target-data through 2026-10-31"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS (modified): 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "modified settings",
+      "warn"
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261112T081320-cf3385": {
+   "knobs": {
+    "digest": "60485607",
+    "hub_names": false,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=10, output.tail_level=larger, output.tail_mode=shrink, pf.seed_denominator=season_total_early (60485607)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "4ba645b4"
+   },
+   "label": "Data through Nov 7 · forecasts for weeks ending Nov 14 to Dec 5 · run 11-12 08:13:20 · modified settings",
+   "name": {
+    "asof": "2026-11-07",
+    "data_through": "2026-11-07",
+    "hub": true,
+    "reference": "2026-11-14",
+    "round": "FluSight round 2026-11-14",
+    "text": "Data through Nov 7 · forecasts for weeks ending Nov 14 to Dec 5",
+    "when": "11-12 08:13:20"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-11-07",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR-modified": true,
+     "NAU_PyBNF-OracleSIHRS-modified": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-11-07",
+     "when": "2026-11-12 08:13"
+    },
+    "files": "non-hub names (-modified)",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": true,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-11-07"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-07"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-11-07"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-07"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS (modified): 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "modified settings",
+      "warn"
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261118T122436-8089f5": {
+   "knobs": {
+    "digest": "60485607",
+    "hub_names": false,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=10, output.tail_level=larger, output.tail_mode=shrink, pf.seed_denominator=season_total_early (60485607)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "4ba645b4"
+   },
+   "label": "Data through Nov 14 · forecasts for weeks ending Nov 21 to Dec 12 · run 11-18 12:24:36 · modified settings",
+   "name": {
+    "asof": "2026-11-14",
+    "data_through": "2026-11-14",
+    "hub": true,
+    "reference": "2026-11-21",
+    "round": "FluSight round 2026-11-21",
+    "text": "Data through Nov 14 · forecasts for weeks ending Nov 21 to Dec 12",
+    "when": "11-18 12:24:36"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-11-14",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR-modified": true,
+     "NAU_PyBNF-OracleSIHRS-modified": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-11-14",
+     "when": "2026-11-18 12:24"
+    },
+    "files": "non-hub names (-modified)",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": true,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-11-14"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-14"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-11-14"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-14"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS (modified): 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "modified settings",
+      "warn"
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261125T205417-7f5b41": {
+   "knobs": {
+    "digest": "60485607",
+    "hub_names": false,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=10, output.tail_level=larger, output.tail_mode=shrink, pf.seed_denominator=season_total_early (60485607)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "4ba645b4"
+   },
+   "label": "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19 · run 11-25 20:54:17 · modified settings",
+   "name": {
+    "asof": "2026-11-21",
+    "data_through": "2026-11-21",
+    "hub": true,
+    "reference": "2026-11-28",
+    "round": "FluSight round 2026-11-28",
+    "text": "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19",
+    "when": "11-25 20:54:17"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-11-21",
+    "files_complete": {},
+    "full_scope": false,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "US national only",
+     "what": "Forecast for 2026-11-21",
+     "when": "2026-11-25 20:54"
+    },
+    "files": "non-hub names (-modified)",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": true,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-11-21"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-21"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "US national only"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-11-21"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-21"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "US national only"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "modified settings",
+      "warn"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261125T205457-e27e6e": {
+   "knobs": {
+    "digest": "60485607",
+    "hub_names": false,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=10, output.tail_level=larger, output.tail_mode=shrink, pf.seed_denominator=season_total_early (60485607)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "4ba645b4"
+   },
+   "label": "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19 · run 11-25 20:54:57 · modified settings",
+   "name": {
+    "asof": "2026-11-21",
+    "data_through": "2026-11-21",
+    "hub": true,
+    "reference": "2026-11-28",
+    "round": "FluSight round 2026-11-28",
+    "text": "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19",
+    "when": "11-25 20:54:57"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-11-21",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR-modified": true,
+     "NAU_PyBNF-OracleSIHRS-modified": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-11-21",
+     "when": "2026-11-25 20:54"
+    },
+    "files": "non-hub names (-modified)",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": true,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-11-21"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-21"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-11-21"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-21"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS (modified): 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "modified settings",
+      "warn"
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261125T221251-f9f105": {
+   "knobs": {
+    "digest": "5918db40",
+    "hub_names": false,
+    "label": "modified: oracle.narrow=0.7, output.tail_cap=10, output.tail_level=larger, output.tail_mode=shrink, pf.seed_denominator=season_total_early (5918db40)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "",
+    "settings_digest": "86edf9b1"
+   },
+   "label": "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19 · run 11-25 22:12:51 · modified settings",
+   "name": {
+    "asof": "2026-11-21",
+    "data_through": "2026-11-21",
+    "hub": true,
+    "reference": "2026-11-28",
+    "round": "FluSight round 2026-11-28",
+    "text": "Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19",
+    "when": "11-25 22:12:51"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-11-21",
+    "files_complete": {
+     "NAU_PyBNF-GroundHogCGR-modified": true,
+     "NAU_PyBNF-OracleSIHRS-modified": true
+    },
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-11-21",
+     "when": "2026-11-25 22:12"
+    },
+    "files": "non-hub names (-modified)",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": true,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger",
+    "oracle": "on",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-11-21"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-21"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-11-21"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-21"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "non-hub names (-modified)"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "Oracle SIHRS (modified): 159 fits",
+      ""
+     ],
+     [
+      "2 submissions",
+      ""
+     ],
+     [
+      "modified settings",
+      "warn"
+     ],
+     [
+      "report",
+      "ok"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  },
+  "20261202T103251-cb2e07": {
+   "knobs": {
+    "digest": "60485607",
+    "hub_names": true,
+    "label": "modified: oracle.narrow=0.7, oracle.w=0.25, output.tail_cap=10, output.tail_level=larger, output.tail_mode=shrink, pf.seed_denominator=season_total_early (60485607)",
+    "modified": true,
+    "optional_rows": "",
+    "override": "cap and blend",
+    "settings_digest": "4ba645b4"
+   },
+   "label": "Data through Nov 28 · forecasts for weeks ending Dec 5 to Dec 26 · run 12-02 10:32:51 · modified settings",
+   "name": {
+    "asof": "2026-11-28",
+    "data_through": "2026-11-28",
+    "hub": true,
+    "reference": "2026-12-05",
+    "round": "FluSight round 2026-12-05",
+    "text": "Data through Nov 28 · forecasts for weeks ending Dec 5 to Dec 26",
+    "when": "12-02 10:32:51"
+   },
+   "output": {
+    "data_source": "live target-data through 2026-11-28",
+    "files_complete": {},
+    "full_scope": true,
+    "realtime": true
+   },
+   "runs": {
+    "display": {
+     "recorded": true,
+     "scope": "all 52 jurisdictions plus US national",
+     "what": "Forecast for 2026-11-28",
+     "when": "2026-12-02 10:32"
+    },
+    "files": "hub names, by override",
+    "groundhog_donors": "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors",
+    "is_contained": false,
+    "is_modified": true,
+    "is_research": false,
+    "model_settings": "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger",
+    "oracle": "on, weight 0.25",
+    "pf_member": "Oracle SIHRS",
+    "report_settings": [
+     [
+      "forecast date",
+      "2026-11-28"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-28"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "hub names, by override"
+     ],
+     [
+      "override reason",
+      "cap and blend"
+     ]
+    ],
+    "settings": [
+     [
+      "forecast date",
+      "2026-11-28"
+     ],
+     [
+      "data",
+      "live target-data through 2026-11-28"
+     ],
+     [
+      "season start",
+      "2026-08-01"
+     ],
+     [
+      "locations",
+      "all 52 jurisdictions plus US national"
+     ],
+     [
+      "engine",
+      "both models (Oracle SIHRS and Groundhog)"
+     ],
+     [
+      "replicates",
+      "3"
+     ],
+     [
+      "particles",
+      "10,000"
+     ],
+     [
+      "weeks dropped",
+      "0"
+     ],
+     [
+      "same-day week",
+      "kept"
+     ],
+     [
+      "Groundhog donors",
+      "flusurv+flusurv@06eff6a7, own-state donors 0.50, size-matched donors"
+     ],
+     [
+      "Oracle step",
+      "on, weight 0.25"
+     ],
+     [
+      "model settings",
+      "Seed denominator expected total (early season), Oracle blend weight 0.25 (default 0.5), Spread narrowing 0.7 (default 1), Upper-tail cap 10 (default 0), Upper-tail form shrink, Upper-tail level larger"
+     ],
+     [
+      "files",
+      "hub names, by override"
+     ]
+    ]
+   },
+   "storage": {
+    "facts": [
+     [
+      "modified settings",
+      "warn"
+     ]
+    ],
+    "pf_member": "Oracle SIHRS (modified)"
+   }
+  }
+ }
+}
