@@ -66,6 +66,9 @@
     function nums(v) {
       return String(v).split(',').map(function (x) { return parseFloat(x); });
     }
+    // the server draws the panel by this same rule (app/core/knobs.py
+    // mark_changed, _held, _differs), so the page as served says what this
+    // says before any change: change one, change the other
     function isModified(el) {
       if (el.disabled) return false;
       if (el.dataset.optional) return false;           // adds hub rows only

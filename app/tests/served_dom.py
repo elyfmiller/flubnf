@@ -17,11 +17,13 @@ markup, by its own selectors, or not at all.
                   value comes back, through JSON)
 
 MINIDOM_JS covers what the console's form scripts use: getElementById,
-querySelector(All) for simple selectors (tag, #id, .class, [attr],
-[attr=value], :checked, :first-child, :last-child) joined by descendant
-or child combinators, attributes, value, checked, selected, options, a
-form's elements (namedItem), disabled, hidden, textContent (nested
-elements' text included), and events that bubble. Anything else it
+querySelector(All) and matches/closest for simple selectors (tag, #id,
+.class, [attr], [attr=value], :checked, :first-child, :last-child, and
+:not() of those) joined by descendant or child combinators, attributes,
+dataset, classList, value, type, checked, selected, selectedIndex,
+options (with their text), a form's elements (namedItem), disabled,
+hidden, open, textContent (nested elements' text included), and events
+that bubble. Anything else it
 is asked for throws, so a test fails rather than passing on a guess.
 Timers queue until flush() runs them (the scripts wait a tick); repeating
 timers wait for tick(). fakeNet() in the prelude gives the page a
@@ -214,12 +216,85 @@ var MiniDOM = (function () {
       }
       this._value = String(v);
     }});
+  // what a browser has that a test's prelude may still draw its own way
+  // (configurable): selectedIndex, text, type, open, dataset, classList
+  Object.defineProperty(El.prototype, "selectedIndex", {configurable: true,
+    get: function () {
+      if (this.localName !== "select") return undefined;
+      var o = this.options;
+      for (var i = 0; i < o.length; i++) if (o[i].selected) return i;
+      return o.length ? 0 : -1;
+    }});
+  // an option's words, its spaces collapsed (HTMLOptionElement.text)
+  Object.defineProperty(El.prototype, "text", {configurable: true,
+    get: function () {
+      if (this.localName !== "option") return undefined;
+      return this.textContent.replace(/\s+/g, " ").replace(/^ | $/g, "");
+    }});
+  Object.defineProperty(El.prototype, "type", {configurable: true,
+    get: function () {
+      if (this.localName === "input")
+        return (this.getAttribute("type") || "text").toLowerCase();
+      if (this.localName === "select")
+        return this.hasAttribute("multiple") ? "select-multiple" : "select-one";
+      if (this.localName === "button")
+        return (this.getAttribute("type") || "submit").toLowerCase();
+      if (this.localName === "textarea") return "textarea";
+      return undefined;
+    },
+    set: function (v) { this.setAttribute("type", v); }});
+  Object.defineProperty(El.prototype, "open", {configurable: true,
+    get: function () { return this.hasAttribute("open"); },
+    set: function (v) { if (v) this.setAttribute("open", "");
+                        else this.removeAttribute("open"); }});
+  // data-* attributes by their camelCase names
+  function dataName(k) {
+    return "data-" + String(k).replace(/[A-Z]/g, function (c) {
+      return "-" + c.toLowerCase(); });
+  }
+  Object.defineProperty(El.prototype, "dataset", {configurable: true,
+    get: function () {
+      var el = this;
+      return new Proxy({}, {
+        get: function (t, k) {
+          if (typeof k !== "string") return undefined;
+          return el.hasAttribute(dataName(k)) ? el.getAttribute(dataName(k))
+                                              : undefined;
+        },
+        set: function (t, k, v) { el.setAttribute(dataName(k), v); return true; },
+        has: function (t, k) { return el.hasAttribute(dataName(k)); },
+        deleteProperty: function (t, k) {
+          el.removeAttribute(dataName(k)); return true; }
+      });
+    }});
+  Object.defineProperty(El.prototype, "classList", {configurable: true,
+    get: function () {
+      var el = this;
+      function list() {
+        return el.className.split(/\s+/).filter(function (c) { return c; });
+      }
+      function put(l) { el.setAttribute("class", l.join(" ")); }
+      return {
+        contains: function (c) { return list().indexOf(c) >= 0; },
+        add: function (c) { var l = list(); if (l.indexOf(c) < 0) { l.push(c); put(l); } },
+        remove: function (c) {
+          put(list().filter(function (x) { return x !== c; })); },
+        toggle: function (c, on) {
+          var has = list().indexOf(c) >= 0;
+          if (on === undefined) on = !has;
+          if (on && !has) this.add(c);
+          if (!on && has) this.remove(c);
+          return !!on;
+        }
+      };
+    }});
 
   // ---- selectors: compound parts joined by " " or ">", comma lists
   function parse(sel) {
     var alts = [], seq = [], comp = null, comb = null, i = 0, m;
     function need() {
-      if (!comp) { comp = {tag: null, ids: [], cls: [], attrs: [], pseudo: []};
+      if (!comp) { comp = {tag: null, ids: [], cls: [], attrs: [], pseudo: [],
+                           nots: []};
                    seq.push({c: comp, comb: comb}); comb = null; }
       return comp;
     }
@@ -242,6 +317,8 @@ var MiniDOM = (function () {
       } else if (ch === "[" && (m = /^\[\s*([\w:.-]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s"']+)))?\s*\]/.exec(rest))) {
         var v = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4];
         need().attrs.push({name: m[1], val: v}); i += m[0].length;
+      } else if (ch === ":" && (m = /^:not\(([^()]*)\)/.exec(rest))) {
+        need().nots.push(parse(m[1])); i += m[0].length;
       } else if (ch === ":" && (m = /^:(checked|first-child|last-child|disabled)(?![\w-])/.exec(rest))) {
         need().pseudo.push(m[1]); i += m[0].length;
       } else {
@@ -271,6 +348,7 @@ var MiniDOM = (function () {
       if (p === "first-child" && sib[0] !== el) return false;
       if (p === "last-child" && sib[sib.length - 1] !== el) return false;
     }
+    for (i = 0; i < c.nots.length; i++) if (matches(el, c.nots[i])) return false;
     return true;
   }
   function matchSeq(el, seq, k) {
@@ -295,6 +373,12 @@ var MiniDOM = (function () {
   El.prototype.querySelector = function (sel) {
     return this.querySelectorAll(sel)[0] || null; };
   El.prototype.matches = function (sel) { return matches(this, parse(sel)); };
+  El.prototype.closest = function (sel) {
+    var alts = parse(sel);
+    for (var n = this; n && n.nodeType === 1; n = n.parentNode)
+      if (matches(n, alts)) return n;
+    return null;
+  };
 
   // ---- events: listeners on the target, then each ancestor
   El.prototype.addEventListener = function (t, fn) {
