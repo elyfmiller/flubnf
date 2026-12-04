@@ -201,7 +201,8 @@ the 2026-27 shadow run reads; the console's weekly pages do not show it.
 the Oracle step changes the filter's output, a replay's season page also
 scores the Liu-West filter alone, as its own model beside the Oracle SIHRS
 and the Groundhog: a tile, a column of the per-state table, a cumulative
-line, and a player toggle (off until ticked). Its quantiles are the week's
+line, and a player toggle (on at first; the season's remembered choice
+wins). Its quantiles are the week's
 `quantiles.null` with the output floor the Groundhog gets
 (`app/core/floor.py` `floor_quantiles`), stored in the week's quantile
 sidecar as `pf_filter` (`app/core/retro_store.py` `filter_quantiles`), so

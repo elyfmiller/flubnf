@@ -63,13 +63,18 @@ async def _same_host_guard(request: Request, call_next):
 
 # registered by server.py around the two guards, inside the slow-request log
 async def _no_store(request: Request, call_next):
-    """Cache-Control: no-store on every response but /static/'s. A page or
-    a download is always fetched afresh: a cached Output page names an
-    earlier run's files, and a report download keeps one URL from run to
-    run. The static files keep their ETag and 304s. setdefault, so a
-    route's own header (the sandbox zips') stands."""
+    """Cache-Control: no-store on every response but /static/'s, and
+    no-cache on /static/'s. A page or a download is always fetched afresh:
+    a cached Output page names an earlier run's files, and a report
+    download keeps one URL from run to run. A static file is checked with
+    the server on every use, so an updated player.js reaches an open
+    browser at once; it keeps its ETag and 304s, so an unchanged file is
+    not sent again. setdefault, so a route's own header (the sandbox
+    zips') stands."""
     response = await call_next(request)
-    if not request.url.path.startswith("/static/"):
+    if request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    else:
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 
