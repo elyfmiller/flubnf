@@ -756,8 +756,12 @@ def run_page(request: Request, run_id: str):
             sub_errors = o.get("submission_errors", {}) or {}
             # failures and step errors in full (the chips only count them)
             pf_failures = o.get("pf_failures", {}) or {}
+            # a member's step that raised and was contained first (the
+            # run went on without it: pipeline._STEP_FAILURES)
             step_errors = {k: str(o[k]) for k in
-                           ("score_error", "analogue_score_error",
+                           ("pf_error", "oracle_error", "analogue_error",
+                            "pf2s_error",
+                            "score_error", "analogue_score_error",
                             "archive_error", "report_inputs_error",
                             "report_error")
                            if o.get(k)}

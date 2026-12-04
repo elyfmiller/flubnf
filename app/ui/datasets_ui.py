@@ -1197,22 +1197,27 @@ def _release(guard) -> None:
     label=lambda spec: ((spec.extra or {}).get("dataset") or {}).get("name"))
 def run_worker(spec) -> None:
     """The dataset run: _run_all's claim, ledger, lease and release around
-    custom_run.run (hub-only steps are not in it)."""
-    from app.core import custom_run
-    from app.core.runs import Ledger, lease_workroot, spec_settings
-    ledger = Ledger()
+    custom_run.run (hub-only steps are not in it). Every name the handlers
+    and the finally read is bound before the try and all setup is inside
+    it, so a raise in setup releases the route's "starting" claim."""
+    ledger = None
     run_id = None
     outcome: dict = {}
-    guard = pipeline._sleep_guard()
-    if not ui_state._status.get("started_utc"):
-        ui_state._status["started_utc"] = time.time()
-    ref = (spec.extra or {}).get("dataset") or {}
-    ui_state._status["run_label"] = (
-        f"{spec.forecast_date} · {ref.get('name', '')}"
-        f" · {len(spec.locations)} group{'s' if len(spec.locations) != 1 else ''}")
-    ui_state._status["settings"] = spec_settings(spec)
-    ui_state._status["dataset_id"] = ref.get("id")
+    guard = None
+    ref: dict = {}
     try:
+        ref = (spec.extra or {}).get("dataset") or {}
+        from app.core import custom_run
+        from app.core.runs import Ledger, lease_workroot, spec_settings
+        ledger = Ledger()
+        guard = pipeline._sleep_guard()
+        if not ui_state._status.get("started_utc"):
+            ui_state._status["started_utc"] = time.time()
+        ui_state._status["run_label"] = (
+            f"{spec.forecast_date} · {ref.get('name', '')}"
+            f" · {len(spec.locations)} group{'s' if len(spec.locations) != 1 else ''}")
+        ui_state._status["settings"] = spec_settings(spec)
+        ui_state._status["dataset_id"] = ref.get("id")
         ds = _D().from_spec(spec)
         run_id = ledger.open_run(
             spec, Path("pending"),
@@ -1240,18 +1245,20 @@ def run_worker(spec) -> None:
         ui_state._status["log"].append(
             f"{run_id}: dataset {ref.get('name')} done")
     except Exception as e:
-        from app.core.engines.pf import RunStopped
         if run_id is None:
+            # no ledger row yet (run_id comes from it): the log and a flash
             ui_state._status["log"].append(f"run setup failed: {str(e)[:200]}")
             shared._flash(f"Could not start the run on "
                           f"{ref.get('name', 'the dataset')}: {str(e)[:200]}",
                           "error")
-        elif isinstance(e, (RunStopped, custom_run.Stopped)):
-            ledger.close_run(run_id, "stopped", outcome)
         else:
-            ledger.close_run(run_id, "error",
-                             {"error": str(e)[:300], **outcome})
-            ui_state._status["log"].append(f"{run_id}: ERROR {e}")
+            from app.core.engines.pf import RunStopped
+            if isinstance(e, (RunStopped, custom_run.Stopped)):
+                ledger.close_run(run_id, "stopped", outcome)
+            else:
+                ledger.close_run(run_id, "error",
+                                 {"error": str(e)[:300], **outcome})
+                ui_state._status["log"].append(f"{run_id}: ERROR {e}")
     finally:
         _release(guard)
         ui_state._status.pop("stop_requested", None)

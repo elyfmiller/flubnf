@@ -2336,9 +2336,76 @@ def _record_collect_failure(workroot: Path, key: str, msg: str) -> None:
         merged[key] = msg[:200]
         tmp = out.parent / (out.name + ".tmp")
         tmp.write_text(json.dumps(merged), encoding="utf-8")
-        os.replace(tmp, out)
+        replace_file(tmp, out)
     except Exception:
         pass
+
+
+def collect_failures(workroot: Path) -> dict:
+    """The cells pf_status.json records as not "ok" ({key: reason}), for a
+    caller that took its failures from execute's status before collect
+    recorded the cells it could not read. {} when there is no readable
+    status file. Never fatal."""
+    try:
+        st = json.loads(
+            (Path(workroot) / "pf_status.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    if not isinstance(st, dict):
+        return {}
+    return {str(k): str(v) for k, v in st.items() if v != "ok"}
+
+
+def record_stage_failure(workroot: Path, stage: str, err,
+                         locations=()) -> dict:
+    """Record a raise in one step of the filter (prepare, execute or
+    collect) that a caller contains, so the run goes on without the
+    filter's samples. Every cell of cells.json not already recorded as
+    failed gets "FAIL: <stage>: <err>" in pf_status.json, the prepare
+    failures (pf_prepare_failures.json) are folded in as execute folds
+    them, and each of `locations` (hub location names) that no cell or
+    prepare failure names (prepare refused the run before any location)
+    gets the same reason under its cell stem. With cells.json unreadable,
+    every cell the status records as "ok" gets it too: the filter's
+    samples are lost for all of them. The merged pf_status.json then keeps
+    the run's fit trees as evidence (reclaim.workroot_failures) and the
+    pages name each cell or location with the reason. Returns the entries
+    that are not "ok"; never fatal."""
+    workroot = Path(workroot)
+    why = f"FAIL: {stage}: {str(err) or type(err).__name__}"[:200]
+    try:
+        status = {**read_prepare_failures(workroot)}
+    except Exception:
+        status = {}
+    try:
+        cur = json.loads(
+            (workroot / "pf_status.json").read_text(encoding="utf-8"))
+        if isinstance(cur, dict):
+            status.update({str(k): str(v) for k, v in cur.items()})
+    except Exception:
+        pass
+    try:
+        cells = json.loads((workroot / "cells.json").read_text(encoding="utf-8"))
+        keys = [str(c["key"]) for c in cells]
+    except Exception:
+        keys = None
+    if keys is None:
+        keys = [k for k, v in status.items() if v == "ok"]
+    for key in keys:
+        if status.get(key, "ok") == "ok":
+            status[key] = why
+    for loc in locations or ():
+        tag = _hub_tag(str(loc))
+        if not any(k == tag or k.startswith(tag + "_r") for k in status):
+            status[tag] = why
+    try:
+        out = workroot / "pf_status.json"
+        tmp = out.parent / (out.name + ".tmp")
+        tmp.write_text(json.dumps(status), encoding="utf-8")
+        replace_file(tmp, out)
+    except Exception:
+        pass
+    return {k: v for k, v in status.items() if v != "ok"}
 
 
 def _save_cloud(workroot: Path, c: dict) -> None:
@@ -2375,9 +2442,11 @@ def _read_trajectory(path: Path):
 def collect(workroot: Path) -> dict:
     """Forecast samples per location: replicate-pooled, anchored at origin.
 
-    Only cells whose status is ok (or unrecorded) are read. A torn
-    trajectory (empty, one row, ragged) is recorded as a failure and
-    skipped, so one dead cell cannot cost the others their samples.
+    Only cells whose status is ok (or unrecorded) are read. A cell that
+    cannot be read is recorded as a failure in pf_status.json and skipped,
+    so one dead cell cannot cost the others their samples: a torn
+    trajectory (empty, one row, ragged), a cell that left no forecast
+    output, and a trajectory too short for its recorded trim.
 
     Each cell is read by what it holds: the public engine's Results/LWF
     tables (lwf.cell_blocks) or the private engine's trajectory, anchored
@@ -2403,6 +2472,11 @@ def collect(workroot: Path) -> dict:
         runs = Path(c["dir"]) / "out" / "Results" / "PF" / "Runs"
         tr_files = sorted(runs.glob("*traj_noise*"))
         if not tr_files:
+            _record_collect_failure(
+                workroot, c["key"],
+                "FAIL: no forecast output (no *traj_noise* trajectory under "
+                "out/Results/PF/Runs, no Results/LWF tables); the cell is "
+                "excluded from assembly")
             continue
         try:
             tr = _read_trajectory(tr_files[0])
@@ -2450,11 +2524,13 @@ def collect(workroot: Path) -> dict:
         need = col + 1 + k + 4
         if tr.shape[1] < need:
             # a recorded trim the engine did not extend the forecast for
-            raise RuntimeError(
-                f"{c['key']}: trajectory has {tr.shape[1]} columns, "
-                f"{need} needed for weeks_dropped={k}; the engine did not "
-                "extend the forecast for the recorded trim -- rerun the "
-                "forecast on a current engine")
+            _record_collect_failure(
+                workroot, c["key"],
+                f"FAIL: trajectory {tr_files[0].name} has {tr.shape[1]} "
+                f"columns, {need} needed for weeks_dropped={k}: the engine "
+                "did not extend the forecast for the trim; the cell is "
+                "excluded from assembly")
+            continue
         _pool(by_loc, c, tr[:, col], tr[:, col + k],
               [tr[:, col + k + h] for h in (1, 2, 3, 4)])
     return by_loc

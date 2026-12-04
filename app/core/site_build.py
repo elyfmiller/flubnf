@@ -42,7 +42,7 @@ from pathlib import Path
 from app.core import horizons as hz
 #: the console's state folder (FLUBNF_STATE_DIR moves it): the season
 #: roots and run workroots are read where the console writes them
-from app.core.runs import APP_STATE
+from app.core.runs import APP_STATE, oracle_applied
 
 APP = Path(__file__).resolve().parents[1]
 REPO = APP.parent
@@ -138,7 +138,9 @@ def tree_carries_oracle(root: Path) -> bool:
     s = (retro.read_meta(root).get("settings") or {})
     if s.get("oracle") == "applied":
         return True
-    if str(s.get("oracle") or "").startswith("none"):
+    # a value that says the step was not applied (runs.oracle_applied):
+    # the plain filter in any wording; no value reads the weeks below
+    if s.get("oracle") and not oracle_applied(s.get("oracle")):
         return False
     # a plain-filter run writes oracle.json too, with "applied": false
     try:
@@ -550,7 +552,8 @@ def build_outlook(seasons: dict, pin: tuple | None = None) -> dict:
                   "label": f"this week's run, forecast date {asof}",
                   # what the fan's mechanistic median is: the member when
                   # the run recorded the step's bank label, else the filter
-                  "pf_label": (PF_LABEL_ORACLE if ox and ox != "none"
+                  # (runs.oracle_applied)
+                  "pf_label": (PF_LABEL_ORACLE if oracle_applied(ox)
                                else PF_LABEL_FILTER)}
         fans = _fans_from_results(results, bundle)
     else:
