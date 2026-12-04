@@ -501,19 +501,39 @@ def _check_stop(root: Path) -> None:
         raise SeasonStopped("stop requested")
 
 
+#: told True when a replay starts to wait for Resume and False when it
+#: stops waiting, on the replay's own thread: the console's run marker says
+#: "paused" (app/ui/run_marker.py paused, set by the season worker). An
+#: error in it never reaches the replay.
+ON_HOLD = None
+
+
+def _tell_hold(held: bool) -> None:
+    hook = ON_HOLD
+    if hook is not None:
+        try:
+            hook(held)
+        except Exception:
+            pass
+
+
 def hold_while_paused(root: Path, poll_s: float = PAUSE_POLL_S) -> bool:
     """Block while PAUSE stands (process and sleep guard stay held).
     Returns True if it actually held."""
     if not pause_path(root).exists():
         return False
     _set_paused(root, True)
-    while pause_path(root).exists():
+    _tell_hold(True)
+    try:
+        while pause_path(root).exists():
+            if stop_path(root).exists():
+                raise SeasonStopped("stop requested while paused")
+            _sleep(poll_s)
+        # request_stop clears PAUSE to wake us: re-check STOP before resuming
         if stop_path(root).exists():
             raise SeasonStopped("stop requested while paused")
-        _sleep(poll_s)
-    # request_stop clears PAUSE to wake us: re-check STOP before resuming
-    if stop_path(root).exists():
-        raise SeasonStopped("stop requested while paused")
+    finally:
+        _tell_hold(False)
     _set_paused(root, False)
     return True
 

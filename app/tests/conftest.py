@@ -177,6 +177,24 @@ def _runner_registry_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_run_marker(tmp_path, monkeypatch):
+    """No test writes the console's run marker (app/ui/run_marker.py) or
+    shows a launch's refusal: the marker's folder is tmp_path, nothing
+    tells this process it serves a console (a launch function a test calls
+    does: undone here for the next test), and the refusal's alert and
+    bringing a window forward are stand-ins. The marker's own tests set
+    what they need."""
+    from app.ui import run_marker
+    from flubnf import cli
+    monkeypatch.setattr(run_marker, "STATE", tmp_path)
+    monkeypatch.setattr(run_marker, "_console_set", None)
+    monkeypatch.setenv("FLUBNF_CONSOLE_PID", "")
+    monkeypatch.setenv("FLUBNF_CONSOLE_PORT", "")
+    monkeypatch.setattr(cli, "_show_refusal", lambda *a, **k: False)
+    monkeypatch.setattr(cli, "_bring_forward", lambda *a, **k: False)
+
+
+@pytest.fixture(autouse=True)
 def _students_in_tmp(tmp_path, monkeypatch):
     """No runner here: runner.STUDENTS is a folder that never exists. The
     runner's tests make their own under tmp_path."""

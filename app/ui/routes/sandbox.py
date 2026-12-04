@@ -28,7 +28,7 @@ from fastapi.responses import (HTMLResponse, JSONResponse, PlainTextResponse,
                                RedirectResponse)
 
 from app.core import sandbox as sandbox_mod
-from app.ui import pipeline, retro_seasons
+from app.ui import pipeline, retro_seasons, run_marker
 from app.ui.retro_seasons import _RETRO_ACTIVE, _season_status
 from app.ui.routes.data import _wants_json
 from app.ui.shared import (_LOCAL_HOSTNAMES, _authority_hostname,
@@ -841,10 +841,13 @@ def _sandbox_start(name: str, *, particles: int, jitter: float,
             return _sandbox_redirect(name)
         _sandbox_status.update(claim=name, cancel=False)
     try:
-        workroot = sandbox_mod.prepare(name, particles=particles,
-                                       jitter=jitter,
-                                       forecast_weeks=forecast_weeks,
-                                       seed=seed)
+        # the marker lists the run while it is prepared here, and from its
+        # thread on (_go)
+        with run_marker.held("Sandbox fit", label=name):
+            workroot = sandbox_mod.prepare(name, particles=particles,
+                                           jitter=jitter,
+                                           forecast_weeks=forecast_weeks,
+                                           seed=seed)
     except Exception as e:
         with _engine_lock:
             _sandbox_status.update(claim=None, cancel=False)
@@ -868,6 +871,7 @@ def _sandbox_start(name: str, *, particles: int, jitter: float,
                "warn")
         return _sandbox_redirect(name, run_id)
 
+    @run_marker.marks("Sandbox fit", ident=lambda: run_id, label=lambda: name)
     def _go():
         guard = pipeline._sleep_guard()  # a full fit must outlive the lid
         try:
@@ -1375,7 +1379,10 @@ def _experiment_start(raw: dict, as_json: bool):
             if _sandbox_status.get("experiment") is claim:
                 _sandbox_status["experiment"] = None
     try:
-        p = X.preflight(s, retro_root=retro_seasons.RETRO_ROOT)
+        # the marker lists the experiment while it is checked here, and
+        # from its thread on (_experiment_go)
+        with run_marker.held("Sandbox experiment", eid):
+            p = X.preflight(s, retro_root=retro_seasons.RETRO_ROOT)
     except Refusal as e:
         release()
         return refused(e.findings)
@@ -1435,6 +1442,7 @@ def sandbox_experiment_start(request: Request,
     return _experiment_start(raw, _wants_json(request))
 
 
+@run_marker.marks("Sandbox experiment", ident=lambda eid, *a, **k: eid)
 def _experiment_go(eid: str, settings: dict, claim: dict) -> None:
     """One experiment segment on this console: the sleep guard held, a
     pending scoring of the folder waited for, the replay run, the claim

@@ -5,7 +5,7 @@ registers as middleware; the request helpers (flash notice, redirect
 back, run phase, console clock); the cached disk scans and their one
 invalidation hook; run labels, outcome chips and the latest shipped
 results; and the readers of the sandbox's engine claim. Among app.ui
-modules it imports only state.
+modules it imports only state and run_marker.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from app.core import runs as _runs
 from app.core import ttlcache
+from app.ui import run_marker
 from app.ui.state import _sandbox_status, _status
 
 
@@ -193,6 +194,9 @@ def _name_workroot(workroot: Path, running: str) -> bool:
         _status["running"] = running
         _status["workroot"] = str(workroot)
         stop = bool(_status.pop("stop_requested", False))
+    # the run marker's entry for this worker gets the run id and label
+    run_marker.note(id=str(running).split(":", 1)[-1],
+                    label=_status.get("run_label"))
     if stop:
         (Path(workroot) / "STOP").touch()
     return stop
