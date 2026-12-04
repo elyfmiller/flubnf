@@ -16,7 +16,10 @@ the median and every lower quantile are untouched, order is preserved
 (clipped levels tie at the limit), and a block whose recent level is 0 or
 unknown is left alone. It runs on the hub rows at the output stage, after
 the Oracle step, the narrowing and the output floor, so the run record and
-the files agree. The rows arrive in whole admissions (app.core.submit), so
+the files agree. Each member's level reads the weeks that member fitted
+(app/ui/pipeline.py _fitted_obs): a week set aside in the Data issues box,
+treated as unreported by a missing-data rule, or trimmed by weeks_to_drop
+is left out of it. The rows arrive in whole admissions (app.core.submit), so
 the levels the cap moves are rounded back to whole admissions and the block
 kept monotone: the limit is met to within half an admission.
 
