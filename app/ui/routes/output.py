@@ -759,7 +759,8 @@ def _week_runs() -> dict:
     archive would hold had each been archived as it ran
     (archive_record.held_after: complete, on the whole hub set, the hub
     names over the -modified ones whatever their completeness, then the
-    newest, never a run that wrote no file over one that did). A vintage
+    newest, never a run that wrote no file over one that did, nor an
+    incomplete one with fewer models' files over one with more). A vintage
     backtest never stands for a week. Weeks run with modified settings
     before such runs were archived (2026-11-27) have no folder; Output's
     Archived weeks reaches their reports through this."""
@@ -789,6 +790,7 @@ def _week_runs() -> dict:
             "run_id": wr.name, "complete": _run_complete(row, wr),
             "full": _ar.scope_of(spec), "realtime": True,
             "hub_names": _ar.files_hub_named(wr),
+            "members": _ar.members_of(wr),
             "wr": wr, "spec": spec})
     _set_order([c for cs in by.values() for c in cs], APP_STATE)
     return {asof: (c["wr"], c["spec"])

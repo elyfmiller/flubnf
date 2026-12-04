@@ -887,6 +887,10 @@ def run_week(root: Path, season: str, asof: str, locations: list,
     # prepare-stage failures have no marker but count like failed fits
     failed = {**pf_engine.read_prepare_failures(wd), **cells_failed(wd)}
     pf_samples = pf_engine.collect(wd)
+    # a cell collect could not read (pf_status.json) counts like a failed
+    # fit: named in failures.log and the stored week, and no prune
+    failed.update({k: v for k, v in pf_engine.collect_failures(wd).items()
+                   if k not in failed})
     if not pf_samples:
         # nothing to store = a broken engine: refuse rather than store an empty pf
         if failed:

@@ -52,12 +52,13 @@ def _isolated_status():
 
 
 def _fake_run(monkeypatch, tmp_path, status_by_cell, collected, aux=None,
-              apply_week=None):
+              apply_week=None, engine="all"):
     """Drive pipeline._run_all end to end with fake engines (injected PF
     statuses and samples, an analogue for every location, no truth). `aux`
     is the Groundhog donor choice (None: shipped bank, "": bare analogue);
-    `apply_week` replaces the stubbed Oracle step (one that raises ends the
-    run between the fits and the step). Returns (ledger row, outcome,
+    `apply_week` replaces the stubbed Oracle step (one that raises ends a
+    run of the filter's member alone between the fits and the step; a run
+    of both models goes on without it). Returns (ledger row, outcome,
     workroot)."""
     import app.core.engines.analogue as an_engine
     import app.core.engines.pf as pf_engine
@@ -96,7 +97,7 @@ def _fake_run(monkeypatch, tmp_path, status_by_cell, collected, aux=None,
     monkeypatch.setattr(ui_pipeline, "_harvest_params", lambda w: {})
     monkeypatch.setattr(ui_pipeline, "_write_weekly_report",
                         lambda *a, **k: None)
-    spec = RunSpec(engine="all", forecast_date="2098-01-04",
+    spec = RunSpec(engine=engine, forecast_date="2098-01-04",
                    locations=["Ohio", "Texas"], replicates=1,
                    extra=ui_forecast._run_extra(2, "realtime", aux))
     ui_pipeline._run_all(spec)
@@ -133,12 +134,13 @@ def test_a_location_with_no_pf_member_is_absent_from_the_sihrs_file_only(
 
 def test_a_current_run_that_fails_after_its_fits_keeps_the_members_name(
         tmp_path, monkeypatch):
-    """A run that errors between the filter's fits and the Oracle step
-    records fits and no bank, as a run from before the step does; it
-    recorded the step as wanted before its fits, so it keeps the member's
-    name on Storage's row, its run page and its settings, never the filter
-    alone. A row from before that record, ended in an error, is not taken
-    for a pre-step run either."""
+    """A run that errors between the filter's fits and the Oracle step (a
+    run of that member alone: with both models the run goes on without
+    it, test_member_containment) records fits and no bank, as a run from
+    before the step does; it recorded the step as wanted before its fits,
+    so it keeps the member's name on Storage's row, its run page and its
+    settings, never the filter alone. A row from before that record,
+    ended in an error, is not taken for a pre-step run either."""
     from app.core import runs
     from app.core.site_build import PF_LABEL_FILTER, PF_LABEL_ORACLE
 
@@ -147,7 +149,8 @@ def test_a_current_run_that_fails_after_its_fits_keeps_the_members_name(
 
     row, outcome, w = _fake_run(
         monkeypatch, tmp_path, {"Ohio_r0": "ok", "Texas_r0": "ok"},
-        {"Ohio": SAMPLES, "Texas": SAMPLES}, apply_week=no_bank)
+        {"Ohio": SAMPLES, "Texas": SAMPLES}, apply_week=no_bank,
+        engine="pf")
     assert row["status"] == "error" and "donor bank" in outcome["error"]
     assert outcome["pf_cells"] == 2 and "oracle" not in outcome
     assert outcome["oracle_wanted"] is True
@@ -165,7 +168,7 @@ def test_a_current_run_that_fails_after_its_fits_keeps_the_members_name(
     legacy = {k: v for k, v in outcome.items() if k != "oracle_wanted"}
     assert runs.pf_member_name(legacy) == PF_LABEL_ORACLE
     settings = dict(runs.spec_settings(row["spec"], legacy))
-    assert settings["engine"] == runs.ENGINE_LABELS["all"]
+    assert settings["engine"] == runs.ENGINE_LABELS["pf"]
     assert "before the step" not in settings["Oracle step"]
     # a run that finished before the step still reads as the filter alone
     done = {"pf_cells": 2, "pf_relwis": 0.8}

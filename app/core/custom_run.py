@@ -333,6 +333,11 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
             if notes:
                 outcome["pf_anchor_notes"] = notes
             samples = pf_engine.collect(workroot)
+            # a cell collect could not read (pf_status.json) is a failed
+            # fit too: the run record names it with its reason
+            fails.update({k: v for k, v in
+                          pf_engine.collect_failures(workroot).items()
+                          if k not in fails})
             samples = {n: floor_samples(s, n, spec.forecast_date,
                                         recent=[v for _, v in obs.get(n, [])],
                                         **fkw) if count else s

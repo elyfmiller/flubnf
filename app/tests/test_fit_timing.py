@@ -344,6 +344,24 @@ def test_results_and_the_outcome_are_the_same_without_the_timing(
 
 
 def test_a_run_that_errors_records_how_far_it_got(console, monkeypatch):
+    # a raise no step contains (the hub's location table, read as the
+    # files are written) ends the run in an error where it stood
+    import flubnf.settings as fs
+    srv, _raw = console
+
+    def boom():
+        raise RuntimeError("the location table could not be read")
+    monkeypatch.setattr(fs, "load_locations", boom)
+    _spec, row, _outcome, w = _run(srv)
+    assert row["status"] == "error"
+    t = json.loads((w / ui_pipeline.RUN_TIMING_NAME).read_text())
+    assert t["ended"] == "error"
+    assert [p["phase"] for p in t["phases"]] == STEPS[:8]
+
+
+def test_a_run_whose_fits_fail_goes_on_without_them(console, monkeypatch):
+    # a raise in the filter's fits costs the filter's file only: the run
+    # skips the Oracle step and goes on to the Groundhog, ending partial
     import app.core.engines.pf as pf_engine
     srv, _raw = console
 
@@ -351,10 +369,10 @@ def test_a_run_that_errors_records_how_far_it_got(console, monkeypatch):
         raise RuntimeError("the fits could not start")
     monkeypatch.setattr(pf_engine, "execute", boom)
     _spec, row, _outcome, w = _run(srv)
-    assert row["status"] == "error"
+    assert row["status"] == "partial"
     t = json.loads((w / ui_pipeline.RUN_TIMING_NAME).read_text())
-    assert t["ended"] == "error"
-    assert [p["phase"] for p in t["phases"]] == STEPS[:3]
+    assert t["ended"] == "partial"
+    assert [p["phase"] for p in t["phases"]] == STEPS[:3] + STEPS[6:]
 
 
 def test_a_run_timing_write_that_fails_never_fails_the_run(console,

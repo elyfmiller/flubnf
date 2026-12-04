@@ -255,6 +255,40 @@ def test_pf_is_skipped_without_a_population_or_engine(tmp_path, monkeypatch):
     assert "not installed" in o2["pf_skipped"]
 
 
+def test_a_cell_collect_could_not_read_is_a_named_pf_failure(tmp_path,
+                                                             monkeypatch):
+    """A cell that execute reported ok but collect could not read (no
+    forecast output) is recorded by collect in pf_status.json. The dataset
+    run reads that file again after collect, so its failure record (the
+    returned failures and outcome["pf_failures"]) names the cell with
+    collect's reason, beside any cells execute failed."""
+    import app.core.engines.pf as PF
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    lost, why = "Adult_r0", "FAIL: no forecast output (test)"
+    rng = np.random.default_rng(3)
+    samples = {n: {hz.ORIGIN: list(rng.poisson(30, 200).astype(float)),
+                   **{h: list(rng.poisson(30 + 5 * int(h), 200).astype(float))
+                      for h in hz.HORIZONS}}
+               for n in ds.groups if n != "Adult"}
+
+    def execute(w):
+        status = {f"{n}_r0": "ok" for n in ds.groups}
+        (Path(w) / "pf_status.json").write_text(json.dumps(status))
+        return status
+
+    def collect(w):
+        # as the real collect records a cell it cannot read
+        PF._record_collect_failure(w, lost, why)
+        return samples
+    monkeypatch.setattr(PF, "execute", execute)
+    monkeypatch.setattr(PF, "collect", collect)
+    outcome, fails = CR.run(spec_for(ds, engine="pf"), ds, tmp_path,
+                            pf_state="ready")
+    assert fails == {lost: why}
+    assert outcome["pf_failures"] == {lost: why}
+
+
 def test_modified_settings_export_under_a_suffixed_non_hub_name(tmp_path):
     ds = D.ingest(grouped_bytes(), "wave", kind="count")
     spec = spec_for(ds, extra={"knobs": {"groundhog.bandwidth": 3}})

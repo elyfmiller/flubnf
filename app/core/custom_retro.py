@@ -305,6 +305,11 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                 status = pf_engine.execute(wr)
                 fails = {k: v for k, v in status.items() if v != "ok"}
                 samples = pf_engine.collect(wr)
+                # a cell collect could not read (pf_status.json) is a
+                # failed fit too, recorded with the week's failures
+                fails.update({k: v for k, v in
+                              pf_engine.collect_failures(wr).items()
+                              if k not in fails})
                 if count:
                     samples = {n: floor_samples(s, n, asof, **fkw)
                                for n, s in samples.items()}

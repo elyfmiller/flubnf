@@ -423,7 +423,14 @@ def _outcome_items(outcome_json, deleted: bool = False,
         word = f"{ns} submission{'s' if ns != 1 else ''} refused"
         add(f'<span class="bad">{word}</span>', word, "error",
             "The run page gives each refused file's reason.")
-    if o.get("submission_withheld"):
+    if o.get("submission_withheld") and any(
+            o.get(k) for k in ("pf_error", "oracle_error", "analogue_error")):
+        # a member's step raised and the run went on without its file
+        add('<span class="bad">a model failed; its file not written</span>',
+            "a model failed", "error",
+            "A model's step failed and the run went on without its file. "
+            "The run page names the step and the reason.")
+    elif o.get("submission_withheld"):
         # deliberate withholding (research run); the run page names the model
         add('<span class="hint">submission withheld (research run)</span>',
             "submission withheld", "",

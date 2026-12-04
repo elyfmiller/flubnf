@@ -372,7 +372,9 @@ def test_every_run_worker_lists_its_run_while_it_runs(
     from app.ui.retro_seasons import _retro_status
     seen = []
 
-    class Guard(Exception):
+    # outside Exception: the forecast and own-data workers contain any
+    # Exception raised in their setup (they release the claim and log it)
+    class Guard(BaseException):
         pass
 
     def guard():
