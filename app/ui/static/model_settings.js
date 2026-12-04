@@ -29,6 +29,8 @@
     var form = box.closest('form');
     // the summary's count of changed settings (quiet words)
     var total = box.querySelector('summary > .fc-ms-state');
+    // and under it, the changed settings with their values
+    var list = box.querySelector('summary > .fc-ms-list');
     var ovr = box.querySelector('.ms-override');
     var tick = box.querySelector('input[name=submit_modified]');
     var reason = box.querySelector('input[name=modified_reason]');
@@ -149,14 +151,26 @@
         var row = el.closest('.ms-row');
         if (row) row.classList.toggle('ms-changed', isModified(el));
       });
-      var n = inputs.filter(function (el) {
+      var changed = inputs.filter(function (el) {
         return !el.closest('[hidden]') && isModified(el);
-      }).length, any = n > 0;
+      }), n = changed.length, any = n > 0;
       // with the override, the summary says how the files will be named
       // (the box starts unticked each run)
       var word = !any ? '' : n + ' changed' + (!tick ? ''
         : ' · ' + (tick.checked ? 'hub names' : 'non-hub names'));
       if (total && total.textContent !== word) total.textContent = word;
+      // each as its row shows it: its label, then its value (a choice by
+      // its words), as the page first drew them (_model_settings.html)
+      var items = changed.map(function (el) {
+        var l = el.id && box.querySelector('label[for="' + el.id + '"]');
+        var v = String(el.value || '').trim();
+        if (el.tagName === 'SELECT') {
+          var o = el.options[el.selectedIndex];
+          if (o) v = o.text.replace(/ \(default\)$/, '').trim();
+        }
+        return (l ? l.textContent.trim() : el.dataset.knob) + ' ' + v;
+      }).join(' \u00b7 ');
+      if (list && list.textContent !== items) list.textContent = items;
       // each group's summary counts its changed rows
       box.querySelectorAll('.ms-group').forEach(function (g) {
         var n = g.querySelectorAll('.ms-row.ms-changed:not([hidden])').length;

@@ -6,9 +6,11 @@ run" (the 2026-10-25 bug hunt, G03).
     pages' quick-run button is off meanwhile (MO-17);
   * a refused date keeps the user's other choices, the date moved to the
     week offered (FC-05);
-  * the pick is kept as the Forecast checklist holds it: a model page's
-    "Arizona, Ohio" ticks both (FC-07, MO-04), a re-run of the 53 by name
-    is "all 53" (FC-09);
+  * the pick is kept as the Forecast checklist holds it: typed names
+    tick their boxes (FC-07), the 53 by name are "all 53" (FC-09);
+  * a model page's Quick run, the research run and a re-run leave the
+    form as it was, refused or not: its settings, its pick and its model
+    (decision D9, step 2; they used to write it, MO-04);
   * the Data issues choices survive a run that did not post the box
     (FC-12); a state left out there still counts as picked (FC-10);
   * a model page shows the remembered form after a restart (WI-12).
@@ -108,9 +110,9 @@ def test_a_refused_date_keeps_the_other_choices(state):
 
 # ----------------------------------------------------------------- the pick
 
-def test_a_model_pages_typed_pick_ticks_the_forecast_checklist(state):
+def test_a_typed_pick_ticks_the_forecast_checklist(state):
     _post({"forecast_date": W3, "locations": ["arizona, Ohio"],
-           "engine": "analogue"}, referer="/model/analogue")
+           "engine": "analogue"})
     assert ui_state._last_form["locations"] == ["Arizona", "Ohio"]
     # the kept file too, so the boxes tick after a restart
     assert FA.load_last_form()["locations"] == ["Arizona", "Ohio"]
@@ -123,7 +125,24 @@ def test_a_model_pages_typed_pick_ticks_the_forecast_checklist(state):
     assert 'id="mf-locs" name="locations" value="Arizona, Ohio"' in html
 
 
-def test_a_rerun_of_the_53_by_name_is_all_53_on_the_form(state):
+def test_a_model_pages_quick_run_leaves_the_forecast_form(state):
+    """A Quick run typed on a model page runs its own pick and leaves the
+    Forecast form's (D9; it used to tick the Forecast checklist, MO-04)."""
+    _post({"forecast_date": W3, "locations": ["Ohio"], "engine": "all"})
+    before = json.loads(json.dumps(ui_state._last_form))
+    kept = FA.load_last_form()
+    _post({"forecast_date": W3, "locations": ["arizona, Ohio"],
+           "engine": "analogue", "origin": "quick"},
+          referer="/model/analogue")
+    assert [s.locations for s in state][-1] == ["Arizona", "Ohio"]
+    assert ui_state._last_form == before
+    assert FA.load_last_form() == kept
+    page = " ".join(client.get("/forecast").text.split())
+    assert 'name="locations" value="Arizona" checked>' not in page
+    assert '<option value="all" selected>' in page
+
+
+def test_the_53_by_name_are_all_53_on_the_form(state):
     from flubnf.settings import load_locations
     _l = load_locations()
     names = list(_l.location_name[(_l.location.str.len() == 2)
@@ -153,8 +172,8 @@ def test_the_data_issues_choices_survive_a_run_that_did_not_post_the_box(
     # a vintage run (the box's fieldset is off) and a model page's run
     _post({"forecast_date": W1, "mode": "vintage", "locations": ["Ohio"],
            "engine": "analogue"})
-    _post({"forecast_date": W3, "locations": ["Ohio"], "engine": "analogue"},
-          referer="/model/analogue")
+    _post({"forecast_date": W3, "locations": ["Ohio"], "engine": "analogue",
+           "origin": "quick"}, referer="/model/analogue")
     assert ui_state._last_form["data_choices"] == kept
     # a hand-made post carrying the box for an earlier week: still theirs
     _post({"forecast_date": W1, "mode": "vintage", "locations": ["Ohio"],

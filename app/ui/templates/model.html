@@ -173,17 +173,24 @@
      <input id="mf-locs" name="locations" value="{{ 'all' if 'all' in form.locations else form.locations | join(', ') }}"
             placeholder='state names, comma-separated, or "all"'>
     </div>
+    {% set reps_note = "" %}
     {% if name == "pf" %}
+    {% set reps_note = " while Replicates stays at " ~ replicates_knob.default %}
     <div class="md-field">
      <label for="mf-reps">Replicates</label>
-     <input id="mf-reps" name="replicates" type="number" value="{{ form.replicates }}" min="{{ replicates_knob.lo }}" max="{{ replicates_knob.hi }}">
+     <input id="mf-reps" name="replicates" type="number" value="{{ replicates_knob.default }}" min="{{ replicates_knob.lo }}" max="{{ replicates_knob.hi }}">
     </div>
     {% endif %}
    </div>
    {# the Groundhog fits no replicates: the field posts as it always has,
       unseen #}
-   {% if name != "pf" %}<input type="hidden" id="mf-reps" name="replicates" value="{{ form.replicates }}">{% endif %}
+   {% if name != "pf" %}<input type="hidden" id="mf-reps" name="replicates" value="{{ replicates_knob.default }}">{% endif %}
    <input type="hidden" name="engine" value="{{ 'pf' if name == 'pf' else 'analogue' }}">
+   {# a Quick run runs the registered settings (it posts no model
+      setting; Replicates starts at the registered count) and leaves the
+      Forecast form as it was (routes/forecast.RUN_ORIGINS) #}
+   <input type="hidden" name="origin" value="quick">
+   {{ tips.meta(["Registered settings; files take the hub names" ~ reps_note ~ "."], label="Settings") }}
    <input type="hidden" name="weeks_to_drop" value="0">
    <input type="hidden" name="weeks_to_nowcast" value="0">
    {# same /run endpoint, so the same interference guard as Forecast; off
