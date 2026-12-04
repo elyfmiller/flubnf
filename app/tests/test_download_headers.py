@@ -4,7 +4,7 @@ Without a Cache-Control header a browser or WebView2 may reuse a stored
 response heuristically: an Output page that names an earlier run's files,
 or yesterday's weekly report under its unchanged URL. Every response but
 /static/'s says no-store; the static files say no-cache (checked on every
-use, so an updated player.js is never run from a stale copy) and keep
+use, so an updated player.js is used at the next page load) and keep
 their ETag and 304s, and a route that sets its own header (the sandbox
 zips) keeps it.
 """

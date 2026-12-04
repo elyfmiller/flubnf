@@ -67,10 +67,12 @@ async def _no_store(request: Request, call_next):
     no-cache on /static/'s. A page or a download is always fetched afresh:
     a cached Output page names an earlier run's files, and a report
     download keeps one URL from run to run. A static file is checked with
-    the server on every use, so an updated player.js reaches an open
-    browser at once; it keeps its ETag and 304s, so an unchanged file is
-    not sent again. setdefault, so a route's own header (the sandbox
-    zips') stands."""
+    the server on every use, so an updated player.js is used at the next
+    page load; it keeps its ETag and 304s, so an unchanged file is not
+    sent again. (A copy a browser stored before /static/ had this header
+    may still be reused for some hours; a hard reload fetches the new
+    one.) setdefault, so a route's own header (the sandbox zips')
+    stands."""
     response = await call_next(request)
     if request.url.path.startswith("/static/"):
         response.headers.setdefault("Cache-Control", "no-cache")

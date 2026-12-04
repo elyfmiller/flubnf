@@ -972,8 +972,9 @@ function createPlayer(cfg){
   }
 
   // ---- axis lock: fixed ranges per location so playback never jumps.
-  // x: first truth date to last asof + 31 days (horizon 3's week ends at
-  // asof + 28, as in recentRange); y: [0, 1.15 x truth peak].
+  // x: first truth date to the recent window's edge at the last asof
+  // (recentRange: asof + 31, so horizon 3's week, asof + 28, is inside);
+  // y: [0, 1.15 x truth peak].
   // Computed once per location ----
   var AXR = {loc: null, x: null, y: null};
   function lockRanges(pl, loc){
@@ -983,7 +984,7 @@ function createPlayer(cfg){
     if(truth.length){
       var mx = 0;
       truth.forEach(function(r){ if(r[1] > mx) mx = r[1]; });
-      AXR.x = [truth[0][0], addDays(weeks[weeks.length - 1], 7 * 4 + 3)];
+      AXR.x = [truth[0][0], recentRange(weeks[weeks.length - 1])[1]];
       AXR.y = [0, 1.15 * (mx || 1)];
     }
     return AXR;

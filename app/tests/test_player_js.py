@@ -381,13 +381,14 @@ def test_fan_dates_are_the_weeks_each_horizon_ends(tmp_path):
 
 @needs_jsc
 def test_the_lock_holds_horizon_three_like_the_recent_window(tmp_path):
-    """The locked x range ends at the last as-of + 31, the recent window's
-    edge, so the last week's horizon-3 point (as-of + 28) is inside."""
+    """The locked x range ends at the recent window's edge for the last
+    as-of (recentRange, as-of + 31), so the last week's horizon-3 point
+    (as-of + 28) is inside."""
     assert _js(tmp_path, "I.recentRange('2024-12-28')[1]") == "2025-01-28"
     assert _js(tmp_path, "I.fanDates({'3': {}}, '2024-12-28').xs[0]") \
         == "2025-01-25"
     assert "var fd = fanDates(byH, w), hs = fd.hs, xs = fd.xs;" in SRC
-    assert "AXR.x = [truth[0][0], addDays(weeks[weeks.length - 1], 7 * 4 + 3)];" \
+    assert "AXR.x = [truth[0][0], recentRange(weeks[weeks.length - 1])[1]];" \
         in SRC
     assert "/^[1-4]$/" not in SRC
 
