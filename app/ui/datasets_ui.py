@@ -48,7 +48,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import runs as _runs
 from app.core.runs import GROUNDHOG_OWN_DATA, Ledger
-from app.ui import forms, pipeline, retro_seasons, shared, templating, versions
+from app.ui import (forms, pipeline, retro_seasons, run_marker, shared,
+                   templating, versions)
 from app.ui import forecast_aids as _fa
 from app.ui.dataset_upload import (TOO_MANY_FILES, _LONE, _capped_form,
                                    _files_of, _form_columns, _kind_field,
@@ -1191,6 +1192,9 @@ def _release(guard) -> None:
     ui_state._status["run_label"] = ""
 
 
+@run_marker.marks(
+    "own-data run",
+    label=lambda spec: ((spec.extra or {}).get("dataset") or {}).get("name"))
 def run_worker(spec) -> None:
     """The dataset run: _run_all's claim, ledger, lease and release around
     custom_run.run (hub-only steps are not in it)."""
@@ -1685,6 +1689,10 @@ def replay_start(background: BackgroundTasks, dataset: str = Form(...),
                             status_code=303)
 
 
+@run_marker.marks(
+    "dataset replay", ident=lambda ds_id, stamp, *a, **k: stamp,
+    label=lambda *a, **k: str(ui_state._status.get("run_label") or "")
+    .replace(" · queued", ""))
 def replay_worker(ds_id, stamp, weeks, groups, engine, k, extra,
                   **kspec) -> None:
     """One dataset replay (custom_retro.run) holding the engine claim;

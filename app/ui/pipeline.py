@@ -23,7 +23,7 @@ from pathlib import Path
 from app.core.runs import (Ledger, RunSpec, lease_workroot,
                            report_settings, settings_html, spec_settings,
                            version_pairs)
-from app.ui import state, versions
+from app.ui import run_marker, state, versions
 from app.ui.forms import _knobs
 from app.ui.shared import (_invalidate_scans, _name_workroot, _phase,
                            _phase_mark, _phase_seconds, _phase_start)
@@ -600,6 +600,7 @@ def _write_run_timing(workroot: Path, run_id, ended) -> None:
         pass
 
 
+@run_marker.marks("forecast", label=lambda spec: spec.forecast_date)
 def _run_all(spec: RunSpec) -> None:
     """The competition path: engines in ascending cost, then the two
     standalone submissions (no blend; each under its own hub identity,
