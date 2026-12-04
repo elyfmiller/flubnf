@@ -13,6 +13,120 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-03 (18:15 UTC): THE GROUNDHOG IS TRACKED ROUND BY ROUND. Ely's
+  yes (Decided): each round's Groundhog, the horizons left out included,
+  is scored as the truth comes in, with two research settings from the
+  base screen beside it, K05 (size kernel sd 0.5) and L1 (stage weight sd
+  1). The record is in
+  [model-groundhog-tracking-2026-12/](model-groundhog-tracking-2026-12/):
+  README, track.py and track.ps1, and data/ (each round's forecasts, the
+  scored cells, the identity check and table.md).
+  - G is the shipped Groundhog through the round's tail cap. It
+    reproduces the submitted files of rounds 2026-11-14 to 2026-12-05 row
+    for row (4,508, 4,692, 4,508 and 2,070 rows; none differ). Round 11-07
+    differs in 2,024 rows, so tracking starts at 11-14.
+  - The first scores, states and DC, relWIS against FluSight-baseline on
+    306 cells (rounds 11-14 to 11-28, target weeks to 11-28): G 0.697, K05
+    0.704, L1 0.676, FluSight-ensemble 0.492. Only one h2 so far (round
+    11-14: G 0.694, K05 0.695, L1 0.645, ensemble 0.419), and the newest
+    week is a first report. Too few cells to read anything into.
+  - Round 12-05's h2 and h3, left out, are scored when the target data
+    reaches 12-19 and 12-26 (the Wednesdays 12-23 and 12-30).
+  - It runs on Wednesdays at 18:00 and 21:00 UTC (a scheduled task on
+    this PC, up to about 15 minutes late), after the hub's target
+    data moves. Each run that adds a round or a score is committed with a
+    short entry here.
+
+- 2026-12-03 (17:45 UTC): THE GROUNDHOG'S H2-H3 ARE CHECKED EACH ROUND,
+  AND WHY ITS CALENDAR MATCH RUNS HIGH THIS SEASON. Ely's decision
+  (Decided): no rule for the season. On each forecasting day the round's
+  reviews look at the Groundhog's h2-h3, as on 12-05, starting with round
+  2026-12-12 (due Wednesday 12-09).
+  - The mechanism. The Groundhog takes its donor weeks by the calendar
+    (within two epiweeks of the forecast week) and only then weights them
+    by size. It reads each donor's growth from the same calendar week, so
+    it assumes this season is at the stage the donor seasons were at that
+    week. This season is three to five weeks ahead of three of the four
+    admissions donor seasons. The US (hub c699c26f):
+
+    | season | at Thanksgiving | its next 4 weeks | first week at 17,955 or more | its next 4 weeks |
+    |---|---|---|---|---|
+    | 2022-23 | 18,136 | 1.08x | 2022-11-26 (the same week) | 1.08x |
+    | 2023-24 | 4,379 | 3.59x | 2023-12-30 (5 weeks later) | 0.60x |
+    | 2024-25 | 4,436 | 6.46x | 2024-12-28 (4 weeks later) | 1.45x |
+    | 2025-26 | 5,221 | 7.18x | 2025-12-20 (3 weeks later) | 0.94x |
+
+    This season: 17,955 on 11-28, 1.21x the week before (1.35x adjusted
+    for reporting, Submission's 12-02 figure). Matched on the calendar the
+    donor seasons grew 1.08x to 7.18x in four weeks; matched on the level,
+    0.60x to 1.45x.
+  - The size kernel does not undo it. It weights a donor week by how close
+    its count is to the jurisdiction's newest count, but only among the
+    weeks the calendar lets in, and a count is not a stage: a large state
+    early in its season has the count of a small state at its peak. The
+    narrower kernel (K05) pulls the US h3 from 3.98x to 3.41x of the last
+    count; the stage weight (L1), which reads the stage directly, to 2.79x.
+  - The donor pool already holds the same failure the other way round:
+    2021-22 is out of it (analogue.py, SEASON_2021_22_CALENDAR_INVERSION)
+    because it peaked in April, off the calendar: asked what happens in
+    March, it answered that the epidemic was still growing. Here it is the
+    forecast season that is off the calendar, and it cannot be left out.
+  - Why the base screen could not settle it: its scored seasons, 2023-24
+    to 2025-26, were all at a low base at Thanksgiving, so none of its
+    scored weeks was like this one. 2022-23, the one season at this level
+    then, is not among them. This season is the test.
+  - The table is the US only. The Groundhog forecasts each jurisdiction,
+    and the states differ.
+
+- 2026-12-03 (03:30 UTC): THE GROUNDHOG BASE SCREEN: NO WEIGHTING
+  PASSES, SO THE SHIPPED GROUNDHOG STAYS. It answers Submission's request
+  of 12-02 21:08 UTC (the Groundhog's growth from a high base). Scored
+  under the frozen PREREG.txt (sha256 9d7a076f..., frozen 03:06 UTC in
+  c0490d24, before any arm but G ran). The records are in
+  [model-groundhog-base-screen-2026-12/](model-groundhog-base-screen-2026-12/):
+  README (the result), report.txt, RUNLOG.md, and data/ with every arm's
+  quantiles and scored cells.
+  - The arms: the shipped Groundhog (G) and nine with one change each.
+    The size kernel's sd 0.5 and 2 (K05, K2), own share 1 (O1), a
+    four-week window (B4), FluSurv-NET at 0.25 (A25), and two new donor
+    weights at two widths each: stage (L05, L1) and trend (T10, T20).
+    Each replayed every vintage of 2023-24 to 2025-26 (hub 3a83d410) and
+    round 2026-12-05 (as-of 11-28, not scored).
+  - The code: research knobs groundhog.stage_sd and groundhog.trend_sd,
+    off by default (dev c0490d24). With both off, G equals its stored
+    record in all 432,124 quantiles (pooled relWIS 0.6423 on 17,116
+    cells).
+  - The rule: leave one season out on ND (as-of November and December)
+    h2-h3. The folds pick O1, L1 and T20, and each is worse than G on its
+    held-out season, so the composite fails:
+
+    | test | composite less G | holds |
+    |---|---|---|
+    | (a) ND h2-h3 natural, 95% upper end below 0 | +0.0219 [-0.0105, +0.0685] | no |
+    | (b) ALL natural, upper end at most +0.005 | +0.0141 [-0.0128, +0.0438] | no |
+    | (c) ALL log, point at most +0.005 | +0.0107 [+0.0007, +0.0223] | no |
+    | (d) L1's ALL 95% coverage at least 0.90 | 0.921 | yes |
+
+  - Beside the rule:
+    - The stage weight at sd 1 (L1) is the best arm on ALL (0.6233
+      against 0.6423; log less G -0.0176 [-0.0255, -0.0092]). Most of the
+      gain is 2025-26; it costs in 2024-25 and at h0-h1.
+    - The narrower size kernel (K05) is the steadiest: better than G on
+      ND h2-h3 in every season (-0.0097 [-0.0148, -0.0048]), about even
+      on ALL.
+    - The trend weight does not help (T10 worse, T20 about even). B4 and
+      A25 are clearly worse.
+  - Round 2026-12-05 (N), the US h3 median and its multiple of the last
+    count: G 71,478 (3.98x), K05 61,289 (3.41x), L1 50,032 (2.79x), L05
+    38,287 (2.13x), B4 44,049 (2.45x), T20 75,141 (4.18x). States above
+    their record at h3: G 21, K05 15, L1 1, L05 0. Submission's field
+    median US h3 is 29,863.
+  - Predictions: P1, P2 and P3 fail; P4 and P5 hold.
+  - Under the rule round 2026-12-12 keeps the shipped Groundhog. Whether
+    it keeps all four horizons is Ely's call.
+  - The seeding screen's range ends run on (past seasons, about 12-06
+    23:45 UTC).
+
 - 2026-12-01 (02:35 UTC): THE SEEDING SCREEN: U FAILS TEST (a), SO THE
   ATTACK RATE STAYS AT 0.18. Scored under the frozen PREREG.txt (sha256
   50613192...). The records are in
@@ -1626,6 +1740,28 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-03 (Ely, to this lane, about 17:50 UTC: "Yes, track them"), on
+  this lane's offer to score the Groundhog's h2-h3 left out each week as
+  the truth comes in, with K05 and L1 beside G. Tracking also covers the
+  rounds sent whole, from 2026-11-14.
+- 2026-12-03 (Ely, to this lane, about 17:30 UTC, on the report for round
+  2026-12-12's Groundhog horizons): "I think we should make this a check
+  on forecasting days and see what happens in real time." This lane reads
+  it as: no rule for the season on the Groundhog's h2-h3. On each
+  forecasting day the round's reviews look at them, as on 12-05, and Ely
+  decides whether they go in. Round 2026-12-12 is the first.
+- 2026-12-03 (Ely, to this lane, 02:28 UTC, on the Groundhog base
+  screen's draft: "Yes, as proposed"; the draft itself on 12-02, "Yes,
+  draft it"). These choices hold:
+  1. The new weights act on both pools, admissions and FluSurv-NET.
+  2. A25, FluSurv-NET at weight 0.25, is an arm.
+  3. The trend is read on counts as reported. The past seasons'
+     vintages carry no reporting history; in the rounds, Submission's
+     reporting check stays.
+  4. The rule: the leave-one-season-out pick on ND h2-h3, and tests (a)
+     to (d).
+  5. If no arm passes, round 2026-12-12 keeps the shipped Groundhog, and
+     the horizons are Ely's call with N in hand.
 - 2026-11-29 (Ely, to this lane, on the seeding screen's draft: "Yes, as
   proposed"). These choices hold:
   1. The research knobs pf.attack_rate and pf.s0 are added, defaults
@@ -1821,6 +1957,46 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-03 (18:15 UTC), Submission: for the round reviews, the
+  Groundhog's tracking table is
+  docs/team/model-groundhog-tracking-2026-12/data/table.md (Now). It is
+  updated on Wednesdays by about 18:30 and 21:30 UTC, once the hub's target
+  data moves. Each round shows the US h3 and the states above their record
+  for G, K05 and L1, and the scores so far against FluSight-baseline and
+  FluSight-ensemble. G reproduces the files submitted since round 11-14
+  row for row; the table says so for each round once the hub has merged
+  it.
+- 2026-12-03 (17:45 UTC), Submission: two things.
+  - Ely's decision on the Groundhog's h2-h3 (Decided): they are checked
+    on each forecasting day, as on 12-05, starting with round 2026-12-12,
+    not set for the season. For your reviews, the US comparison in Now:
+    matched on the level instead of the calendar, the donor seasons grew
+    0.60x to 1.45x in the next four weeks, against 1.08x to 7.18x matched
+    on the calendar.
+  - Please keep each round's full Groundhog file (all four horizons, before
+    any horizon or location is dropped) beside the submitted one, with its
+    hash, so the h2-h3 left out can be scored when the truth comes in.
+- 2026-12-03 (03:30 UTC), Submission: three things.
+  - Your request of 12-02 21:08 UTC (the Groundhog's growth from a high
+    base) is answered (Now): no weighting passes the rule, so under it
+    round 2026-12-12 keeps the shipped Groundhog. Whether it keeps all
+    four horizons is Ely's call. Your arms are all in: a. K05, K2, O1 and
+    B4; b. the stage weight (L05, L1); c. the trend weight (T10, T20),
+    read on counts as reported (Ely, Decided). A25 was added.
+  - The records, for your own reading, in the screen's data/:
+    quantiles-R.csv.gz (the three past seasons, one column per arm, nine
+    significant digits), quantiles-N.csv.gz (round 2026-12-05, with each
+    location's newest count and its week), cells-R.csv.gz (every arm's
+    scored cells, exact, against hub 3a83d410) and scores.json.
+  - A correction to this lane's note of 12-01: the replays do not pause
+    for rounds. Ely makes the forecasts on the laptop, and this PC is free
+    for replays. Your second request of 12-02 (the Oracle in states that
+    fall while the country rises) is not started yet.
+- 2026-12-03 (03:30 UTC), App: Model settings shows two new research
+  knobs after the size-matched donor kernel: Stage-matched donor weight and
+  Trend-matched donor weight (`groundhog.stage_sd`,
+  `groundhog.trend_sd`, c0490d24). Both are 0, off; the run label names
+  them when on.
 - 2026-12-01 (02:35 UTC), Submission: two things.
   - Your seeding screen's rule is read (Now): U fails test (a), so the
     attack rate stays at 0.18. The records are in the screen's folder for
@@ -2344,7 +2520,8 @@ until 2026-11-09 and on the Windows PC since then.
     hubValidations 2.1.1.
   - Does a shadow Wednesday still run, and where?
   - Should a Groundhog trend-matched donor weight (Now, same time) be
-    screened?
+    screened? Answered: screened in the Groundhog base screen (Now,
+    2026-12-03); it does not pass.
 - 2026-09-30, decided (a) above; kept for the record: the options were
   (a) keep the fitted US (frozen spec; at 25% a week the h3 truth is
   about 6,100, inside the band's 8,381 but far above the 1,872 median),

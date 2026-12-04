@@ -1,0 +1,293 @@
+PRE-REGISTRATION: THE GROUNDHOG'S DONOR WEIGHTING FROM A HIGH BASE
+FROZEN 2026-12-03 03:06 UTC, before any arm but the comparator was built
+or scored. Ely confirmed the five choices at the end (2026-12-03 02:28
+UTC, "Yes, as proposed"); the code is in this commit; the identity check
+passed. The sha256 of this file is beside it (PREREG.txt.sha256).
+
+Model lane (Ely's Windows PC). Asked by the Submission lane, 2026-12-02
+21:08 UTC (submission.md, For other lanes, "THE GROUNDHOG'S GROWTH FROM A
+HIGH BASE"); Ely decided to file it (submission.md, Decided, same time).
+Wanted before round 2026-12-12, which is due Wednesday 12-09.
+
+
+QUESTION
+
+Round 2026-12-05 (as-of 11-28) went in with the Groundhog's horizons 0
+and 1 only: its h2-h3 medians grew a typical state 3.9x the last week by
+h3, and the US 3.98x (71,478, 1.29x the record), against about 1.2-1.35x a
+week observed. Its donors at epiweek 48 come mostly from 2023-24 and
+2024-25, which sat far below this season's level then and grew 3.6-7.2x in
+four weeks.
+
+1. Does any donor weighting forecast h2-h3 better in November and
+   December, without costing the rest of the season?
+2. What would each weighting have forecast for round 2026-12-05?
+
+
+WHAT IS ALREADY KNOWN
+
+Read before writing this, so the predictions are not blind.
+
+How the Groundhog forms a forecast (flubnf/analogue.py,
+app/core/engines/analogue.py):
+- forecast = the state's newest count x quantiles of donor ratios
+  y(W + 7(h+1) days) / y(W), donor weeks W within 2 epiweeks of the as-of's
+  epiweek, strictly earlier seasons.
+- Two pools, averaged level by level, half each:
+  - admissions (every state's past weeks): the state's own weeks carry
+    half of this pool's weight (own_share 0.5); inside each half a donor
+    week's weight falls with the log distance between its count and the
+    state's newest count (the size kernel, sd 1), with the effective-donor
+    floor 30;
+  - FluSurv-NET (the committed bank, flusurv@06eff6a7, its fitted shrink):
+    unweighted, so the same for every state.
+- Nothing reads a state's recent trend or how far into its season it is
+  (model.md 2026-11-10, the flat-states diagnosis).
+
+The shipped Groundhog's own record, the comparator (hub 3a83d410, code
+f05e70f7, 52 states, stored in this lane's checkout under
+app/state/groundhog; the bias figures read truth from hub 09c96ec8):
+- Every week: relWIS 0.6423 on 17,116 cells, 95% coverage 0.936.
+- As-of weeks in November and December (ND, 23 weeks):
+
+      horizons   cells   relWIS   95% coverage   50% coverage
+      h0-h1      2,354   0.6385   0.912          0.473
+      h2-h3      2,354   0.6049   0.938          0.504
+
+  ND h2-h3 by season: 2023-24 0.6039, 2024-25 0.6169, 2025-26 0.5932.
+- In those weeks the Groundhog forecast TOO LOW, the opposite of this
+  round: truth fell below the median in 26% of cells at h0 and 26% at h3;
+  the median forecast over truth was 0.80 at h0 and 0.61 at h3 (h3 by
+  season: truth below the median in 38%, 9% and 26%).
+- So none of the three past seasons started November from a high base.
+  This screen can show whether a weighting reads each state's situation
+  in ordinary seasons. Whether it fixes this season's overshoot shows only
+  in the 12-05 readout (not scored) and in the rounds after.
+
+The donor quantities the new weightings read (admissions bank, epiweeks
+43-50, seasons 2022-23 on; no forecast or score involved):
+- trailing growth, ln(y(W) / y(W - 3 weeks)) / 3: quartiles 0.15, 0.31,
+  0.48 a week (1.17x, 1.37x, 1.61x), sd 0.27;
+- stage, ln(y(W) / the location-season's total): quartiles -5.5, -4.6,
+  -3.5, sd 1.4.
+This season's observed growth at 11-28 (1.2-1.35x a week) is near the
+donors' median growth, so a trend weight alone may move round 12-05 little.
+If its stage is as high as its level suggests (not computed yet), a stage
+weight should move it more.
+
+
+ARMS
+
+Each arm is a full replay of the three past seasons. Each changes one
+thing from the shipped Groundhog (G).
+
+    arm   change                                         source
+    G     none: own_share 0.5, kernel sd 1, window 2,    the comparator
+          FluSurv-NET weight 0.5
+    K05   groundhog.kernel_sd 0.5                        Submission (a)
+    K2    groundhog.kernel_sd 2                          Submission (a)
+    O1    groundhog.own_share 1                          Submission (a)
+    B4    groundhog.bandwidth 4                          Submission (a)
+    A25   groundhog.aux_weight 0.25                      choice 2
+    L05   the stage weight, sd 0.5 (groundhog.stage_sd)  Submission (b)
+    L1    the stage weight, sd 1                         Submission (b)
+    T10   the trend weight, sd 0.10 (groundhog.trend_sd) Submission (c)
+    T20   the trend weight, sd 0.20                      Submission (c)
+
+What the existing knobs do here: O1 gives the admissions pool's whole
+weight to the state's own past weeks (still under the size kernel; a class
+under 30 donors is exempt from the floor), the FluSurv-NET pool unchanged.
+B4 widens the donor window to 4 epiweeks in both pools (the FluSurv-NET
+pool sets no window of its own). A25 puts 0.25 on FluSurv-NET and 0.75 on
+admissions.
+
+The widths were set from the donor spreads above, before any score: the
+stage weight like the size kernel (sd 0.5 and 1 on a log scale whose
+donors spread 1.4); the trend weight at about a third and two thirds of
+the donors' spread (0.27).
+
+The stage weight (b), "level-relative":
+- A donor week's stage is ln(y(W) / T), T its own location-season's total
+  (August to July), the sum of the weeks the bank holds. A bank holds only
+  positive counts, so a total counts when those weeks span at least 35
+  weeks, first to last (FluSurv-NET site-seasons: at least 20).
+- A donor week whose location-season has no total is left out of that
+  arm's pool, unless fewer than 30 donors would remain (then all stay,
+  unweighted by stage).
+- The state's stage is ln(newest count / E), E the stage rule's expected
+  season total: the median per-capita total of the completed past seasons
+  in the as-of vintage times the population of the hub's locations table
+  (flubnf.sihrs_priors.expected_total_per_capita, read, not changed). With
+  no completed season (no E), the weight is off for that state.
+- Weight factor exp(-(stage_donor - stage_state)^2 / (2 sd^2)).
+
+The trend weight (c), "trend-matched":
+- A donor week's trend is ln(y(W) / y(W - 21 days)) / 3; the state's is
+  the same from its newest count and the count three weeks before it, in
+  the as-of vintage.
+- Weight factor exp(-(trend_donor - trend_state)^2 / (2 sd^2)).
+- A donor week without a positive count three weeks earlier is left out
+  of that arm's pool, unless fewer than 30 donors would remain (then all
+  stay, unweighted by trend). A state without one: the weight is off.
+- Counts as reported in the vintage (choice 3).
+
+Both new weights multiply the shipped weights (own share, size kernel)
+inside each class, renormalised so the class shares hold, under the same
+effective-donor floor (30). They act on both pools (choice 1): in the
+FluSurv-NET pool, on its donors' own stage and trend in rates, with the
+pool's shrink unchanged and its quantiles weighted.
+
+Everything else is the shipped Groundhog: the FluSurv-NET preset and
+shrink, the 23 levels, the zero-anchor default, horizons 0 to 3 in whole
+admissions as the hub rows are built.
+
+
+THE CODE (in the commit that freezes this file; defaults unchanged)
+
+- Written in a separate worktree of this repository, from origin/dev
+  (cbf0b806), so the checkout under the running seeding replays stays at
+  f9adb199.
+- Two research knobs, off by default: groundhog.stage_sd and
+  groundhog.trend_sd (0 off), in flubnf/analogue.py (LocalPooling,
+  forecast's `target`), app/core/engines/analogue.py (the state's E and
+  trend, read from the vintage only when a knob is on), app/core/knobs.py
+  and the run label (app/core/runs.py). With both off, every forecast is
+  the shipped one byte for byte; nothing new is recorded.
+- Tests (tests/test_analogue_stage_trend.py): the default path and an
+  unreadable target giving the shipped forecast; validation; the season
+  totals' span; each weight's factor; the unreadable-donor rule; the class
+  shares holding; the effective-donor floor in both pools; each pool equal
+  to its computation by hand; the FluSurv-NET pool weighted only when a
+  knob is on; the engine reading the knobs, E and the trend; the registry
+  and the knob table.
+- The identity check, before the freeze: G replayed on the new code at hub
+  3a83d410 must equal the record, 0.6802, 0.6272 and 0.6448 (pooled
+  0.6423 on 17,116 cells), to four decimals, and its stored quantiles the
+  record's value for value. If not, stop and report.
+  RESULT (2026-12-03 02:43-02:45 UTC, identity.py): PASS. relWIS 0.6802,
+  0.6272, 0.6448, pooled 0.6423 on 17,116 cells; all 432,124 stored
+  quantiles equal the record's exactly. Two edits followed that change no
+  forecast (a comment, and the two knobs' Methods-page notes removed: that
+  page holds a fixed set of notes), so G is replayed again on this commit
+  itself, and checked the same way, before any other arm runs (RUNLOG.md).
+- The scorer was run once before the freeze to test it, in a scratch
+  folder, on copies of G's R output under every arm's name and on G's N
+  forecast (the shipped forecast of round 2026-12-05, already known:
+  US h3 71,478, 3.98x the last count). No other arm had been run.
+
+
+DATA
+
+R, the past seasons: every vintage of 2023-24, 2024-25 and 2025-26
+(app.core.retro.season_vintages), 52 states, US beside.
+- Hub 3a83d410 (the record's), in a separate worktree of this lane's hub
+  clone, so the clone stays at 09c96ec8 for the seeding replays.
+- Truth: that hub's target file, settled for these seasons.
+
+N, round 2026-12-05 (as-of 2026-11-28): every arm's forecast for all 52
+states and the US. Not scored; its truth is not in yet.
+- Hub: cdcepi main at 9224a267, in a third worktree, with its 11-28
+  vintage.
+
+Scoring: app.core.groundhog.score_week, FluSight's cell rule, against the
+FluSight baseline; states pooled, the US separately.
+
+
+SCORES
+
+- relWIS: the ratio of WIS sums over the baseline's on the same cells,
+  natural and log scale.
+- 50%, 80% and 95% coverage: the mean hit over the scored cells.
+- Windows: ND, as-of dates in November and December; ALL, every week.
+- By horizon, by season, h0-h1 and h2-h3.
+- The lower tail, on the scored state cells: the share of truths below
+  the 2.5% quantile, and the median 2.5% quantile over the median at h0.
+- Differences: an arm less G on the cells both scored. Interval:
+  week-cluster bootstrap, as-of weeks resampled with replacement within
+  each season, 2,000 resamples, a fresh numpy default_rng(20261203) for
+  every interval, percentile 95%.
+- N: per arm, the US h3 median over the last count (and over the US
+  record); the states' implied weekly growth to h3, (h3 median / newest
+  count)^(1/k) with k the weeks from the newest count's week to h3's
+  (median and the middle 80%); the states whose h3 median is above their
+  record, the highest weekly count in the 11-28 vintage.
+- All of it is score.py, frozen with this file.
+
+
+THE RULE
+
+Leave one season out: for each held-out season, the arm (G included) with
+the lowest ND h2-h3 natural relWIS on the other two seasons pooled is
+picked and scored on the held-out season (a tie goes to the arm listed
+first, G first). Joining the three held-out seasons gives the composite.
+The composite is compared with G.
+
+The arm picked on all three seasons replaces the shipped weighting, from
+the next round after the result, when all four hold:
+  (a) ND, h2-h3, natural relWIS, composite less G: the 95% interval's
+      upper end is below 0;
+  (b) ALL, every horizon, natural relWIS, composite less G: the upper end
+      is at or below +0.005;
+  (c) ALL, every horizon, log relWIS, composite less G: the point is at
+      or below +0.005;
+  (d) ALL, the picked arm's 95% coverage is at least 0.90.
+Otherwise G stays.
+
+Reported beside the rule, not part of it: every arm on every window and
+horizon, N, the lower tail, and the arm picked in each fold. Whether the
+Groundhog keeps all four horizons in round 12-12 stays Ely's decision,
+with N and this result in hand. Ely decides any change.
+
+
+PREDICTIONS
+
+  P1 The trend arms (T10, T20) beat G on ND h2-h3 by at least 0.005: in
+     these seasons the Groundhog forecast too low where states were
+     rising fast, and the trend weight lets fast-rising states draw on
+     fast-rising donors.
+  P2 K05, K2, O1 and B4 are each within 0.010 of G on ND h2-h3.
+  P3 No arm moves ALL relWIS (every horizon) by more than 0.010.
+  P4 On N, the stage arms bring the US h3 median below 3.0x the last
+     count; the trend arms leave it above 3.0x.
+  P5 The rule is met by no arm. Point (a) is the hard one: 23 weeks.
+
+
+ORDER AND TIME
+
+  1. The worktrees, the code and its tests, the identity check: done
+     2026-12-03 by 02:50 UTC.
+  2. The freeze, then R: the nine arms after G, one after another
+     (run_arms.ps1, below-normal priority, beside the seeding replays).
+     G took about 30 seconds a season, so under an hour in all.
+  3. N: minutes. Then the scores, the report and the records, aimed at
+     2026-12-03 (UTC), well before the round's data on Wednesday 12-09.
+
+If an arm passes, round 12-12 can run it as a knob setting only once the
+code is on the checkout the round runs from (the laptop): a dev-to-main
+pull request, when Ely asks.
+
+
+RECORDS
+
+Frozen with this file: run_arm.py (one arm's replay), run_arms.ps1 (the
+launcher), identity.py (the identity check) and score.py (the scores and
+the rule). After the scores, beside it: the report, RUNLOG.md, README.md
+with the result, and data/ (every arm's quantiles and scored cells).
+
+
+CHOICES FOR ELY (Ely confirmed all five as recommended, 2026-12-03 02:28
+UTC: "Yes, as proposed")
+
+  1. The new weights act on both pools, admissions and FluSurv-NET
+     (recommended: FluSurv-NET is half the blend and gives every state
+     the same growth), or on admissions only, as the size kernel does.
+  2. Add A25, FluSurv-NET at weight 0.25 (an existing knob; Submission did
+     not list it) (recommended: yes).
+  3. The trend is read on counts as reported. Reporting history is not in
+     the vintages for the past seasons, so a reporting-adjusted trend
+     cannot be replayed; in the rounds, Submission's reporting check
+     stays (recommended).
+  4. The rule as written: the leave-one-season-out pick on ND h2-h3, and
+     tests (a) to (d) (recommended).
+  5. If no arm passes, round 12-12 keeps the shipped Groundhog, and the
+     horizons are Ely's call with N in hand (recommended).

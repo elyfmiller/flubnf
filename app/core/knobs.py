@@ -346,6 +346,22 @@ REGISTRY: tuple = (
                "(0.642 against 0.660), and keeps a donor week of one or two "
                "admissions from setting a large state's upper tail."),
          card=(GROUNDHOG_CARD, {1.0: "similar-sized weeks carry the most weight"})),
+    # RESEARCH, off at 0: the base screen
+    # (docs/team/model-groundhog-base-screen-2026-12/). A state's share of
+    # its season reads its expected season total, as the Oracle's seed
+    # does; the trend reads counts as reported.
+    Knob("groundhog.stage_sd", "Stage-matched donor weight", GH_ONLY,
+         "groundhog", "method", "float", AN.SHIPPED_STAGE_SD,
+         "flubnf.analogue:SHIPPED_STAGE_SD",
+         "Width of the weight on donor weeks at a similar share of their "
+         "season's total; 0 is off.",
+         lo=0.0, hi=5.0),
+    Knob("groundhog.trend_sd", "Trend-matched donor weight", GH_ONLY,
+         "groundhog", "method", "float", AN.SHIPPED_TREND_SD,
+         "flubnf.analogue:SHIPPED_TREND_SD",
+         "Log-growth width of the weight on donor weeks that grew like the "
+         "newest three; 0 is off.",
+         lo=0.0, hi=1.0),
     Knob("groundhog.bandwidth", "Groundhog donor window", GH_ONLY, "groundhog",
          "method", "int", AN.DEFAULT_BANDWIDTH,
          "flubnf.analogue:DEFAULT_BANDWIDTH",
@@ -763,6 +779,10 @@ def _read(knob: Knob, spec, extra: Mapping):
         cfg = EA.effective_local_pools(extra) or {}
         return (float(cfg.get("kernel_sd", 1.0))
                 if cfg.get("anchor_weight") == "kernel" else 0.0)
+    if key in ("groundhog.stage_sd", "groundhog.trend_sd"):
+        # as the engine ran it: the pooled form reads neither (0)
+        cfg = EA.effective_local_pools(extra) or {}
+        return float(cfg.get(key.removeprefix("groundhog."), 0.0))
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
     return (extra.get("knobs") or {}).get(key, knob.default)
 

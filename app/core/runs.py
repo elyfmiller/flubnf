@@ -417,6 +417,10 @@ def local_pools_label(extra: dict | None) -> str:
                 if cfg["anchor_weight"] == "kernel" else cfg["anchor_weight"]))
         if cfg.get("ess_floor"):
             parts.append(f"effective-donor floor {float(cfg['ess_floor']):g}")
+    if cfg.get("stage_sd"):
+        parts.append(f"stage-matched donors s={float(cfg['stage_sd']):g}")
+    if cfg.get("trend_sd"):
+        parts.append(f"trend-matched donors s={float(cfg['trend_sd']):g}")
     if cfg.get("winsor_q"):
         parts.append(f"ratios winsorised at {float(cfg['winsor_q']):g}")
     if cfg.get("repair_spikes"):
