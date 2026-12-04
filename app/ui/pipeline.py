@@ -10,7 +10,7 @@ the dataset workers) and pipeline._pf_engine_state at call time.
 
 Sections, in file order: the forecast pipeline (_harvest_params,
 _WinSleepGuard / _sleep_guard, _write_weekly_report, _build_pairs,
-_pf_engine_state, _optional_rows, _run_all) | the forecast archive
+_pf_engine_state, _optional_rows, _fitted_obs, _run_all) | the forecast archive
 (_archive_run).
 """
 from __future__ import annotations
@@ -600,6 +600,45 @@ def _write_run_timing(workroot: Path, run_id, ended) -> None:
         pass
 
 
+def _fitted_obs(obs, weeks_to_drop, outcome, scope=None) -> tuple:
+    """The observed weeks each member fitted, for the cap's level: per
+    member (knobs.MEMBERS), `obs` (the reported weeks as ISO dates, without
+    the same-day row when the run drops it) less its newest `weeks_to_drop`
+    rows and less the weeks that member's engine treated as unreported
+    (missing.aside_weeks: a week set aside in the Data issues box, or one a
+    missing-data rule flagged). The rows aside_weeks drops leave no week
+    out: a zero-anchor row records how a member forecast a newest week that
+    reads 0 (its level, extend or blend rule), not a week it treated as
+    unreported, and a left-out row names a state with no forecast.
+    `scope` ({member: locations}) limits what left_out names, per member;
+    None names every location of `obs`.
+
+    Returns (series, left_out): series {member: {location: [[week,
+    value], ...]}}; left_out {member: {location: [weeks]}}, oldest first,
+    of the weeks left out. With no choice, no rule and no weeks_to_drop,
+    left_out is empty and every member's series holds `obs`'s rows."""
+    from app.core import missing as _ms
+    k = max(int(weeks_to_drop or 0), 0)
+    aside = _ms.aside_weeks(outcome)
+    series: dict = {}
+    left_out: dict = {}
+    for m in _knobs.MEMBERS:
+        mine = aside.get(m) or {}
+        names = None if scope is None else set(scope.get(m) or ())
+        series[m] = {}
+        for loc, rows in (obs or {}).items():
+            rows = list(rows or ())
+            skip = set(mine.get(loc) or ())
+            n = max(len(rows) - k, 0)
+            fitted = [i < n and str(r[0])[:10] not in skip
+                      for i, r in enumerate(rows)]
+            series[m][loc] = [r for r, f in zip(rows, fitted) if f]
+            if not all(fitted) and (names is None or loc in names):
+                left_out.setdefault(m, {})[loc] = [
+                    str(r[0])[:10] for r, f in zip(rows, fitted) if not f]
+    return series, left_out
+
+
 @run_marker.marks("forecast", label=lambda spec: spec.forecast_date)
 def _run_all(spec: RunSpec) -> None:
     """The competition path: engines in ascending cost, then the two
@@ -945,8 +984,9 @@ def _run_all(spec: RunSpec) -> None:
                                                     spec.forecast_date)]
         # the upper-tail cap (knob output.tail_cap, flubnf/tailcap.py): both
         # members' quantile rows, levels above the median clipped at n times
-        # the recent level; off (0) is the registered form. Recorded with the
-        # cells it touched; a location without observed weeks is left alone.
+        # the recent level of the weeks each member fitted; off (0) is the
+        # registered form. Recorded with the cells it touched; a location
+        # without observed weeks is left alone.
         # the historical ceiling (knob output.tail_hist, flubnf/tailcap.py):
         # before the n-cap, each horizon's levels above the median clipped at
         # the recent level times what history produced at this calendar
@@ -973,11 +1013,20 @@ def _run_all(spec: RunSpec) -> None:
             _level = str(_knobs.value_of(spec.extra, "output.tail_level")
                          or _tc.LEVEL_PRODUCTION)
             _levels = _tc.member_levels(_level)
+            # each member's level reads the weeks that member fitted
+            # (_fitted_obs); with no Data issues choice, no missing-data
+            # rule and no weeks_to_drop that is obs itself, so the limits
+            # and files are as before
+            _scope = {loc for loc in set(pf_samples) | set(an_q) if loc in n2f}
+            _forecast = {"pf": set(pf_samples), "analogue": set(an_q)}
+            _fit, _level_left = _fitted_obs(
+                obs, spec.weeks_to_drop, outcome,
+                {m: _forecast[m] & _scope for m in _knobs.MEMBERS})
             _lim = {m: {n2f[loc]: _tc.limit_for(float(_cap_n),
-                                                [v for _, v in obs.get(loc, [])],
+                                                [v for _, v in _fit[m].get(loc, [])],
                                                 level=_levels[m])
-                        for loc in set(pf_samples) | set(an_q) if loc in n2f}
-                    for m in ("pf", "analogue")}
+                        for loc in _scope}
+                    for m in _knobs.MEMBERS}
             _mode = (_knobs.value_of(spec.extra, "output.tail_mode")
                      or _tc.MODE_PRODUCTION)
             pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"], mode=str(_mode))
@@ -986,6 +1035,11 @@ def _run_all(spec: RunSpec) -> None:
                                    "level": _level, "levels": _levels,
                                    "recent_weeks": _tc.RECENT_WEEKS,
                                    "cells": {"pf": _cap_pf, "analogue": _cap_an}}
+            # the weeks a member's level left out, at the locations it
+            # forecast, only when there are any (a run with none records
+            # tail_cap as before)
+            if _level_left:
+                outcome["tail_cap"]["level_left_out"] = _level_left
         for model, rows in (("pf", pf_rows), ("analogue", an_rows)):
             if not rows:
                 continue
