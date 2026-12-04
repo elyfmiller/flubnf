@@ -18,6 +18,11 @@
      seasonOfficials optional list of officials that submitted in some week;
                    separates "no submission" from "pending". Omitted: falls
                    back to catalog.officials, then accumulates from payloads
+     seasonLocations optional list of every location some week forecasts
+                   (app/core/playback.season_locations): the location list
+                   whichever week the page opens on, joined with
+                   catalog.locations and the first payload's; every later
+                   payload adds any it holds that the list lacks
      palette       optional function() -> theme colors, re-read per redraw
      payloadError  optional function(week) -> message for a failed week
      notes         optional {week: caption}: shown after the week label
@@ -289,6 +294,18 @@ function fanDates(byH, w){
   var hs = Object.keys(byH || {})
     .filter(function(h){ return FAN_HORIZONS.indexOf(h) >= 0; }).sort();
   return {hs: hs, xs: hs.map(function(h){ return addDays(w, 7 * (+h + 1)); })};
+}
+
+// the location list below the US entry, from any number of lists (a
+// missing one is empty): every name once, no US spelling (US leads on its
+// own), sorted as playback.py sorts a payload's locations
+function locationList(){
+  var out = [];
+  for(var i = 0; i < arguments.length; i++)
+    (arguments[i] || []).forEach(function(l){
+      if(!isUS(l) && out.indexOf(l) < 0) out.push(l);
+    });
+  return out.sort();
 }
 
 // the next location in a list, cycling: step +1 or -1
@@ -761,15 +778,11 @@ function createPlayer(cfg){
         if(detailVisible()) drawFC(); else renderStats(P.pl);
       });
     });
-    // the US entry leads and names its provenance; every US spelling in
-    // the payload folds into it (never two US rows)
-    var locs = ((cat && cat.locations) || (pl ? (pl.locations || []) : []))
-      .filter(function(l){ return !isUS(l); });
-    el.loc.innerHTML =
-      '<option value="US">' + usLabel(cfg.us) + '</option>'
-      + locs.map(function(l){ return '<option>' + l + '</option>'; })
-        .join('');
-    P.locs = ['US'].concat(locs);
+    // the season's locations, not only this week's: a week forecasts
+    // fewer than the season holds
+    var locs = locationList(cfg.seasonLocations, cat && cat.locations,
+                            pl && pl.locations);
+    paintLocs(locs);
     // a deep link's location, else the season's remembered one, else US
     var want = [cfg.initialLoc, recall('loc')];
     P.loc = null;
@@ -781,6 +794,25 @@ function createPlayer(cfg){
     P.loc = P.loc || 'US';
     el.loc.value = P.loc;
     el.loc.addEventListener('change', function(){ setLoc(el.loc.value); });
+  }
+
+  // the select's options: the US entry leads and names its provenance;
+  // every US spelling folds into it (never two US rows)
+  function paintLocs(locs){
+    el.loc.innerHTML =
+      '<option value="US">' + usLabel(cfg.us) + '</option>'
+      + locs.map(function(l){ return '<option>' + l + '</option>'; })
+        .join('');
+    P.locs = ['US'].concat(locs);
+  }
+  // a payload holding a location the list lacks (a week the season's list
+  // could not read, or a host that passes none) adds it; the choice stands
+  function addLocs(pl){
+    if(!P.built || !pl) return;
+    var locs = locationList(P.locs, pl.locations);
+    if(locs.length + 1 === P.locs.length) return;
+    paintLocs(locs);
+    el.loc.value = P.loc || 'US';
   }
 
   // the forecast detail's location: the select, the memory, the host
@@ -895,6 +927,7 @@ function createPlayer(cfg){
   function renderStats(pl){
     P.pl = pl || null;
     if(pl) buildControls(pl);
+    addLocs(pl);
     updateAvailability(pl);
     // only the week group distinguishes the blanks; the season group keeps
     // its running figures through gap weeks. A missing score reads
@@ -1300,6 +1333,7 @@ var FluBNFPlayer = {
     usPfNote: usPfNote,
     noForecastNote: noForecastNote,
     offeredModels: offeredModels,
+    locationList: locationList,
     RETIRED_MODELS: RETIRED_MODELS,
     US_LABELS: US_LABELS,
     US_PROVENANCE: US_PROVENANCE,

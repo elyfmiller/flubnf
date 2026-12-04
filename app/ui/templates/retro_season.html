@@ -1205,6 +1205,9 @@
    plotHeight: () => Math.max(360, Math.min(1200, Math.round(innerHeight * .62))),
    // server-side, so the toggles are right before the first payload
    seasonOfficials: {{ (official_catalog or []) | tojson }},
+   // every location some stored week forecasts, so one a later week holds
+   // is offered from the first frame
+   seasonLocations: {{ (season_locations or []) | tojson }},
    // the US series and its provenance (app/core/us_national)
    us: {{ (us or {}) | tojson }},
    getPayload: ensurePayload,

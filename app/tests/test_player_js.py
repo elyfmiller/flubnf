@@ -581,3 +581,170 @@ def test_view_state_clear_sites():
     # and the stored view overrides the lock (or auto) ranges on redraw
     assert "if(P.user.x){ xa.range = P.user.x.slice()" in SRC
     assert "if(P.user.y){ ya.range = P.user.y.slice()" in SRC
+
+
+# ------------------------------------- the location list: the whole season
+
+@needs_jsc
+def test_location_list_is_the_sorted_union_without_us(tmp_path):
+    """Every name in any list, once, sorted as playback.py sorts a payload's
+    locations; no US spelling (the US entry leads on its own)."""
+    got = _js(tmp_path, "I.locationList(['Ohio', 'Alabama', 'US'],"
+                        " null, ['Iowa', 'Ohio', 'US (national)'])")
+    assert got == ["Alabama", "Iowa", "Ohio"]
+    assert _js(tmp_path, "I.locationList()") == []
+    assert _js(tmp_path, "I.locationList(undefined, ['Ohio'])") == ["Ohio"]
+
+
+#: a page for the player with no browser: the location select is a plain
+#: object the checks read; every other element absorbs what it is given
+_STUB_PAGE = r"""
+function fake(){
+  var own = {};
+  return new Proxy(function(){}, {
+    get: function(t, k){
+      if(k in own) return own[k];
+      if(k === Symbol.toPrimitive) return function(){ return 0; };
+      if(k === 'forEach') return function(){};
+      return fake();
+    },
+    set: function(t, k, v){ own[k] = v; return true; },
+    apply: function(){ return fake(); }
+  });
+}
+var LOC = {innerHTML: '', value: '', addEventListener: function(){}};
+var KEYS = [];
+globalThis.window = globalThis;
+globalThis.addEventListener = function(type, fn){
+  if(type === 'keydown') KEYS.push(fn);
+};
+globalThis.document = {
+  getElementById: function(id){ return id === 'fd-loc' ? LOC : fake(); },
+  createElement: function(){ return fake(); },
+  documentElement: fake()
+};
+globalThis.requestAnimationFrame = function(){};
+function press(k){
+  KEYS.forEach(function(fn){
+    fn({key: k, target: {tagName: 'BODY'}, preventDefault: function(){}});
+  });
+}
+function options(){
+  var out = [], re = /<option(?: value="([^"]*)")?>([^<]*)<\/option>/g, m;
+  while((m = re.exec(LOC.innerHTML))) out.push(m[1] || m[2]);
+  return out;
+}
+function week(asof, locs){
+  return {asof: asof, locations: locs, truth: {}, seen: {}, models: {},
+          official: {}, stats: {}};
+}
+"""
+
+
+def _player(tmp_path, body):
+    """Run `body` against the real player on the stub page; body prints
+    its result with print(JSON.stringify(...)), after any payload lands."""
+    drv = tmp_path / "player_driver.js"
+    drv.write_text(_STUB_PAGE + body, encoding="utf-8")
+    if JSC.is_file():
+        cmd = [str(JSC), str(PLAYER), str(drv)]
+    else:
+        both = tmp_path / "both.js"
+        both.write_text("var print = function(s){ console.log(s); };\n"
+                        + SRC + "\n" + drv.read_text(), encoding="utf-8")
+        cmd = [NODE, str(both)]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, (out.stderr or out.stdout)
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+@needs_jsc
+def test_a_later_weeks_location_is_offered_from_the_first_week(tmp_path):
+    """The page opens on a week that forecasts fewer locations than the
+    season holds: the list is the season's (the host's seasonLocations),
+    so a location only later weeks hold can be chosen, and the [ ] keys
+    step through it. US leads once, whatever US spellings arrive."""
+    got = _player(tmp_path, r"""
+var p = FluBNFPlayer.init({weeks: ['2098-10-03', '2098-10-10'],
+  getPayload: function(){ return Promise.resolve(null); },
+  detailVisible: function(){ return false; },
+  seasonLocations: ['Alabama', 'Iowa', 'Ohio', 'US']});
+p.renderStats(week('2098-10-03', ['Alabama', 'Ohio', 'US (national)']));
+var out = {options: options()};
+p.setLoc('Iowa');
+out.chosen = p.loc();
+p.setLoc('Alabama');
+press(']');
+out.stepped = p.loc();
+p.setLoc('United States');
+out.us = p.loc();
+print(JSON.stringify(out));
+""")
+    assert got["options"] == ["US", "Alabama", "Iowa", "Ohio"]
+    assert got["chosen"] == "Iowa"
+    assert got["stepped"] == "Iowa"
+    assert got["us"] == "US"
+
+
+@needs_jsc
+def test_a_payload_adds_the_locations_the_list_lacks(tmp_path):
+    """With no season list from the host (or a week it could not read), a
+    later payload adds the locations it holds; the location already chosen
+    stands, and one no payload holds is still refused."""
+    got = _player(tmp_path, r"""
+var p = FluBNFPlayer.init({weeks: ['2098-10-03', '2098-10-10'],
+  getPayload: function(){ return Promise.resolve(null); },
+  detailVisible: function(){ return false; }});
+p.renderStats(week('2098-10-03', ['Alabama', 'Ohio']));
+var out = {first: options()};
+p.setLoc('Iowa');
+out.before = p.loc();
+p.setLoc('Ohio');
+p.renderStats(week('2098-10-10', ['Alabama', 'Iowa', 'Ohio']));
+out.later = options();
+out.kept = [p.loc(), LOC.value];
+p.setLoc('Iowa');
+out.after = p.loc();
+p.setLoc('Atlantis');
+out.unknown = p.loc();
+print(JSON.stringify(out));
+""")
+    assert got["first"] == ["US", "Alabama", "Ohio"]
+    assert got["before"] == "US"
+    assert got["later"] == ["US", "Alabama", "Iowa", "Ohio"]
+    assert got["kept"] == ["Ohio", "Ohio"]
+    assert got["after"] == "Iowa"
+    assert got["unknown"] == "Iowa"
+
+
+@needs_jsc
+def test_a_no_data_week_opens_with_the_seasons_locations(tmp_path):
+    """A page opened on a no-data week builds its controls from the stored
+    week before it (a placeholder payload): the list is still the
+    season's."""
+    got = _player(tmp_path, r"""
+var stored = {'2098-10-03': week('2098-10-03', ['Ohio'])};
+var p = FluBNFPlayer.init({weeks: ['2098-10-03', '2098-10-10'],
+  notes: {'2098-10-10': 'ND'}, noDataNote: 'ND',
+  getPayload: function(w){ return Promise.resolve(stored[w] || null); },
+  detailVisible: function(){ return false; },
+  seasonLocations: ['Iowa', 'Ohio']});
+p.seek(1);
+Promise.resolve().then(function(){}).then(function(){}).then(function(){
+  p.setLoc('Iowa');
+  print(JSON.stringify({week: p.week(), options: options(), loc: p.loc()}));
+});
+""")
+    assert got == {"week": "2098-10-10", "options": ["US", "Iowa", "Ohio"],
+                   "loc": "Iowa"}
+
+
+def test_the_season_page_passes_the_seasons_locations():
+    # the season page (and the season report, which renders it) hands the
+    # server's union to the player
+    season_t = (Path(__file__).resolve().parents[1] / "ui" / "templates"
+                / "retro_season.html").read_text(encoding="utf-8")
+    assert ("seasonLocations: {{ (season_locations or []) | tojson }}"
+            in season_t)
+    assert "locationList(cfg.seasonLocations, cat && cat.locations," in SRC
+    assert "addLocs(pl);" in SRC

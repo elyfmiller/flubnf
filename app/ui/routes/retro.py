@@ -1269,7 +1269,8 @@ def retro_results(request: Request, season: str, week: str = "",
                 "weeks": weeks, "week": weeks[-1], "map_html": "",
                 "timeline": weeks, "notes": {},
                 "no_data_note": _playback.NO_DATA_NOTE,
-                "official_catalog": [], "prog": None, "n_weeks": 0})
+                "official_catalog": [], "season_locations": [],
+                "prog": None, "n_weeks": 0})
         if job["error"]:
             # show the failure, never pass it off as "truth not settled"
             score_error = job["error"]
@@ -1568,6 +1569,12 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         official_catalog = _playback.season_official_catalog(root)
     except Exception:
         official_catalog = []
+    # every location some stored week forecasts (the player's location
+    # list, whichever week the page opens on)
+    try:
+        season_locations = _playback.season_locations(root)
+    except Exception:
+        season_locations = []
     # the player's timeline: the stored weeks plus the season's no-data
     # weeks as placeholders, and the captions (data provenance) per week
     timeline, notes = _playback.week_notes(season, weeks)
@@ -1602,6 +1609,7 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         "timeline": timeline, "notes": notes,
         "no_data_note": _playback.NO_DATA_NOTE,
         "official_catalog": official_catalog,
+        "season_locations": season_locations,
         "prog": (_archive_progress(root, season) if archive
                  else retro_seasons._retro_progress(season)),
         "archive": archive,
