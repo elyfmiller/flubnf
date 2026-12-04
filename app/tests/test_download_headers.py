@@ -3,8 +3,10 @@
 Without a Cache-Control header a browser or WebView2 may reuse a stored
 response heuristically: an Output page that names an earlier run's files,
 or yesterday's weekly report under its unchanged URL. Every response but
-/static/'s says no-store; the static files keep their ETag and 304s, and
-a route that sets its own header (the sandbox zips) keeps it.
+/static/'s says no-store; the static files say no-cache (checked on every
+use, so an updated player.js is never run from a stale copy) and keep
+their ETag and 304s, and a route that sets its own header (the sandbox
+zips) keeps it.
 """
 import json
 import sys
@@ -98,9 +100,12 @@ def test_a_routes_own_header_stands_once(run):
     assert r.headers.get_list("cache-control") == ["no-store"]
 
 
-def test_static_files_stay_cacheable(run):
-    r = client.get("/static/charts.js")
-    assert r.status_code == 200 and "cache-control" not in r.headers
-    again = client.get("/static/charts.js",
-                       headers={"if-none-match": r.headers["etag"]})
-    assert again.status_code == 304
+def test_static_files_are_revalidated_not_refetched(run):
+    """no-cache, never no-store: the browser asks each time, and an
+    unchanged file comes back as a 304 with no body."""
+    for path in ("/static/charts.js", "/static/player.js"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert r.headers.get_list("cache-control") == ["no-cache"]
+        again = client.get(path, headers={"if-none-match": r.headers["etag"]})
+        assert again.status_code == 304

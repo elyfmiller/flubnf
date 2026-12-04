@@ -361,6 +361,37 @@ def test_no_forecast_note_silent_when_fans_draw(tmp_path):
     assert got == ["", ""]
 
 
+# ---------------------------------------- the fan's dates (canonical horizons)
+
+@needs_jsc
+def test_fan_dates_are_the_weeks_each_horizon_ends(tmp_path):
+    """Horizon h's point sits at as-of + 7(h+1): as-of 2024-12-28 (the
+    round of 2025-01-04) draws 2025-01-04 to 2025-01-25. The anchor and any
+    stored-style "4" are not drawn."""
+    got = _js(tmp_path,
+              "I.fanDates({'3': {}, '1': {}, '0': {}, '2': {},"
+              " origin: {}, '4': {}}, '2024-12-28')")
+    assert got == {"hs": ["0", "1", "2", "3"],
+                   "xs": ["2025-01-04", "2025-01-11",
+                          "2025-01-18", "2025-01-25"]}
+    assert _js(tmp_path, "I.FAN_HORIZONS") == ["0", "1", "2", "3"]
+    assert _js(tmp_path, "I.fanDates(null, '2024-12-28')") == {"hs": [],
+                                                                "xs": []}
+
+
+@needs_jsc
+def test_the_lock_holds_horizon_three_like_the_recent_window(tmp_path):
+    """The locked x range ends at the last as-of + 31, the recent window's
+    edge, so the last week's horizon-3 point (as-of + 28) is inside."""
+    assert _js(tmp_path, "I.recentRange('2024-12-28')[1]") == "2025-01-28"
+    assert _js(tmp_path, "I.fanDates({'3': {}}, '2024-12-28').xs[0]") \
+        == "2025-01-25"
+    assert "var fd = fanDates(byH, w), hs = fd.hs, xs = fd.xs;" in SRC
+    assert "AXR.x = [truth[0][0], addDays(weeks[weeks.length - 1], 7 * 4 + 3)];" \
+        in SRC
+    assert "/^[1-4]$/" not in SRC
+
+
 # ------------------------------------------------------- source guarantees
 
 def test_safari_safe_and_host_agnostic():

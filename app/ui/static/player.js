@@ -279,6 +279,18 @@ function yRangeIn(traces, x0, x1){
   return any ? [0, 1.12 * (mx || 1)] : null;
 }
 
+// the fan's horizons: the payload's canonical keys (app.core.horizons
+// HORIZONS, playback.build_week), horizon h's week ending as-of + 7(h+1)
+var FAN_HORIZONS = /*FAN_HORIZONS_JSON*/["0", "1", "2", "3"]/*END_FAN_HORIZONS_JSON*/;
+
+// a fan's horizons at as-of w, sorted, and the date each is drawn at:
+// {hs: [...], xs: [...]}; keys outside FAN_HORIZONS are left out
+function fanDates(byH, w){
+  var hs = Object.keys(byH || {})
+    .filter(function(h){ return FAN_HORIZONS.indexOf(h) >= 0; }).sort();
+  return {hs: hs, xs: hs.map(function(h){ return addDays(w, 7 * (+h + 1)); })};
+}
+
 // the next location in a list, cycling: step +1 or -1
 function stepLoc(list, cur, step){
   if(!list.length) return cur;
@@ -587,8 +599,9 @@ function scaleSwitch(scale, note){
 }
 
 // models offered, in display order: the ones that ship, and the Liu-West
-// filter alone (pf_filter, the Oracle SIHRS before its step; off until
-// ticked). A stored season's retired blend is never offered
+// filter alone (pf_filter, the Oracle SIHRS before its step; on at first,
+// as the controls' dflt sets it). A stored season's retired blend is never
+// offered
 // (report_v2.RETIRED_MODELS is the same set)
 var RETIRED_MODELS = ['ensemble'];
 function offeredModels(have){
@@ -921,10 +934,8 @@ function createPlayer(cfg){
   // ---- forecast fan for one model: median plus 50% and 90% bands;
   // `label` names the legend entry (default: the model's name) ----
   function fan(m, byH, w, ax, ay, label){
-    var hs = Object.keys(byH)
-      .filter(function(h){ return /^[1-4]$/.test(h); }).sort();
+    var fd = fanDates(byH, w), hs = fd.hs, xs = fd.xs;
     if(!hs.length) return [];
-    var xs = hs.map(function(h){ return addDays(w, 7 * (+h)); });
     var lv = function(h, t){
       var q = byH[h] || {}, qk;
       for(qk in q){ if(Math.abs(parseFloat(qk) - t) < 1e-9) return q[qk]; }
@@ -961,7 +972,8 @@ function createPlayer(cfg){
   }
 
   // ---- axis lock: fixed ranges per location so playback never jumps.
-  // x: first truth date to last asof + 28 days; y: [0, 1.15 x truth peak].
+  // x: first truth date to last asof + 31 days (horizon 3's week ends at
+  // asof + 28, as in recentRange); y: [0, 1.15 x truth peak].
   // Computed once per location ----
   var AXR = {loc: null, x: null, y: null};
   function lockRanges(pl, loc){
@@ -971,7 +983,7 @@ function createPlayer(cfg){
     if(truth.length){
       var mx = 0;
       truth.forEach(function(r){ if(r[1] > mx) mx = r[1]; });
-      AXR.x = [truth[0][0], addDays(weeks[weeks.length - 1], 28)];
+      AXR.x = [truth[0][0], addDays(weeks[weeks.length - 1], 7 * 4 + 3)];
       AXR.y = [0, 1.15 * (mx || 1)];
     }
     return AXR;
@@ -1298,6 +1310,8 @@ var FluBNFPlayer = {
     pickLoc: pickLoc,
     rgba: rgba,
     addDays: addDays,
+    FAN_HORIZONS: FAN_HORIZONS,
+    fanDates: fanDates,
     dashOf: dashOf,
     nameOf: nameOf,
     relayoutRange: relayoutRange,

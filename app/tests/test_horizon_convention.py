@@ -190,6 +190,38 @@ def test_site_page_js_iterates_the_canonical_horizons():
         "draw() must iterate the canonical horizons from app.core.horizons")
 
 
+# ---------------------------------------------------------------------------
+# The console's browser code: the season player draws the playback payload's
+# canonical fan keys, and no browser file filters on the stored ones.
+# ---------------------------------------------------------------------------
+
+def test_the_season_players_fan_horizons_are_the_canonical_ones():
+    """player.js FAN_HORIZONS is app.core.horizons' list, which the playback
+    payload keys its model and official fans by."""
+    from app.core import html_page, playback
+    fan = html_page.marked_json("FAN_HORIZONS_JSON", None)
+    assert fan == list(HZ.HORIZONS) == list(playback.HORIZONS)
+
+
+#: the stored horizons as browser code would spell them, whitespace removed
+STORED_LITERALS = ("^[1-4]$", "['1','2','3','4']", '["1","2","3","4"]')
+
+
+def test_no_browser_file_filters_on_the_stored_horizons():
+    """app/ui/static/*.js (not the vendored *.min.js) and app/ui/templates."""
+    ui = Path(__file__).resolve().parents[1] / "ui"
+    files = [f for f in sorted((ui / "static").glob("*.js"))
+             if not f.name.endswith(".min.js")]
+    files += sorted(f for f in (ui / "templates").rglob("*") if f.is_file())
+    assert ui / "static" / "player.js" in files
+    hits = []
+    for f in files:
+        text = "".join(f.read_text(encoding="utf-8").split())
+        hits += [f"{f.relative_to(ui)}: {lit}" for lit in STORED_LITERALS
+                 if lit in text]
+    assert not hits, hits
+
+
 def _levels(v):
     return {str(L): v + L for L in (0.1, 0.25, 0.5, 0.75, 0.9)}
 
