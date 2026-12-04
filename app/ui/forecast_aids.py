@@ -113,7 +113,7 @@ def restore_last_form(last_form: dict, default_date) -> bool:
 # === The date: reference date and FluSight window ===
 def week_info(week: str, today=None, now=None) -> dict:
     """{"week", "label", "round", "reference", "badge": [state, words],
-    "state", "text"} for an anchor week: "label" is what a run from it
+    "state", "text", "closes", "closes_et"} for an anchor week: "label" is what a run from it
     reads and forecasts, in the words every run is named by
     (app/core/run_label: "Data through Nov 21 · forecasts for weeks ending
     Nov 28 to Dec 19"); "round" the hub round it answers ("FluSight round
@@ -130,7 +130,12 @@ def week_info(week: str, today=None, now=None) -> dict:
     badge = list(st.get("badge") or ("neutral", "window unknown"))
     return {"week": w.isoformat(), "label": _rl.text(w, today=today),
             "round": _rl.round_text(w), "reference": ref, "badge": badge,
-            "state": st.get("state", ""), "text": st.get("text", "")}
+            "state": st.get("state", ""), "text": st.get("text", ""),
+            # when the window closes, for a round still open or opening
+            # (ISO UTC, and in Eastern words); "" otherwise. The form warns
+            # when a run's estimate ends after it
+            "closes": st.get("deadline") or "",
+            "closes_et": st.get("deadline_et") or ""}
 
 
 def next_round(default_week: str, today=None) -> dict | None:
@@ -483,12 +488,13 @@ def presets(ledger_rows: list, all_locs: list, us_choice: str) -> dict:
 # === The form against the last run ===
 def last_run_values(ledger_rows: list) -> dict | None:
     """What the latest hub run was given, as the form's controls hold it:
-    {"engine", "locations" (the names, "all" for the 53), "knobs": {key:
-    the panel's raw value}} for the knobs that applied to it, and for a run
-    with modified settings "hub_names", whether its files took the hub
-    names by override (the box starts unticked each run); None without a
-    run or a readable spec. The season start is left out (it follows the
-    date)."""
+    {"run" (its short id, the six characters after the dash, as the
+    ledger names a run), "engine", "locations" (the names, "all" for the
+    53), "knobs": {key: the panel's raw value}} for the knobs that applied
+    to it, and for a run with modified settings "hub_names", whether its
+    files took the hub names by override (the box starts unticked each
+    run); None without a run or a readable spec. The season start is left
+    out (it follows the date)."""
     row = (ledger_rows or [None])[0] if ledger_rows else None
     spec = _spec(row)
     if not spec:
@@ -526,7 +532,8 @@ def last_run_values(ledger_rows: list) -> dict | None:
             kn[r["key"]] = K._raw(k, r["value"])
         except Exception:
             continue
-    out = {"engine": str(spec.get("engine") or "all"),
+    out = {"run": short_id((row or {}).get("run_id")),
+           "engine": str(spec.get("engine") or "all"),
            "locations": (["all"] if (len(states) >= 52 and us)
                          else sorted(states) + (["US"] if us else [])),
            "knobs": kn}
@@ -535,17 +542,87 @@ def last_run_values(ledger_rows: list) -> dict | None:
     return out
 
 
+def short_id(run_id) -> str:
+    """A run's short id: what follows the last dash of its run id
+    ("20261125T205457-e27e6e" -> "e27e6e"), the whole id without one."""
+    rid = str(run_id or "")
+    return rid.rsplit("-", 1)[-1]
+
+
+# === The settings digest against the newest archived round ===
+def archived_round(ledger=None) -> dict | None:
+    """The newest archived round's run, for the Run row's digest line:
+    {"asof", "round" (its reference date, a week after the as-of), "run"
+    (short id), "digest"} from the newest folder under
+    app/state/archive/ (archive.json names the run the round's files came
+    from). The digest is the run page's (knobs.digest of the spec's knobs
+    record), from the spec in the run's ledger row, else the spec in the
+    folder's results.json (the archive keeps the run's own), else the
+    folder's knobs.json digest; None when none of them reads, never a
+    guess (a run archived unmodified can still carry an optional or
+    decision setting). None without an archive folder holding a record.
+    Step 10's submitted record will replace this."""
+    from app.core import archive_record as AR
+    from app.core import knobs as K
+    from app.core import runs as _runs
+    root = Path(_runs.APP_STATE) / "archive"
+    try:
+        days = sorted((p.name for p in root.iterdir() if p.is_dir()
+                       and re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.name)),
+                      reverse=True)
+    except OSError:
+        return None
+    for day in days:
+        rec = AR.read_record(root / day)
+        if not rec or not rec.get("run_id"):
+            continue
+        rid = str(rec["run_id"])
+        dg = None
+        try:
+            row = (ledger or _runs.Ledger()).row(rid)
+        except Exception:
+            row = None
+        spec = _spec(row)
+        if not spec:
+            try:
+                spec = json.loads((root / day / "results.json")
+                                  .read_text(encoding="utf-8")).get("spec")
+            except (OSError, ValueError, AttributeError):
+                spec = None
+        if spec:
+            try:
+                dg = K.digest(K.record_of(spec))
+            except (TypeError, ValueError, AttributeError):
+                dg = None
+        if dg is None:
+            try:
+                kj = json.loads((root / day / "knobs.json")
+                                .read_text(encoding="utf-8"))
+                dg = str(kj.get("digest") or "") or None
+            except (OSError, ValueError, AttributeError):
+                dg = None
+        try:
+            ref = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
+        except ValueError:
+            continue
+        return {"asof": day, "round": ref, "run": short_id(rid),
+                "digest": dg}
+    return None
+
+
 def page_aids(ledger_rows: list, rid, all_locs: list, us_choice: str,
               default_date: str) -> dict:
     """Everything above the Forecast page shows, each part None or empty
     when it cannot be read (the page renders without it)."""
     out = {"fan_run": None, "next_round": None,
-           "presets": {"last": [], "failed": []}, "last_run": None}
+           "presets": {"last": [], "failed": []}, "last_run": None,
+           "archived_round": None}
     for key, fn in (("fan_run", lambda: fan_run(ledger_rows, rid)),
                     ("next_round", lambda: next_round(default_date)),
                     ("presets", lambda: presets(ledger_rows, all_locs,
                                                 us_choice)),
-                    ("last_run", lambda: last_run_values(ledger_rows))):
+                    ("last_run", lambda: last_run_values(ledger_rows)),
+                    ("archived_round", archived_round)):
         try:
             out[key] = fn()
         except Exception:

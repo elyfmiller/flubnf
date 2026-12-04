@@ -1022,7 +1022,9 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
                       submit_modified="", modified_reason="",
                       gap_fields={},
                       data_choices=(_json.dumps(_cx["data_choices"])
-                                    if _cx.get("data_choices") else ""))
+                                    if _cx.get("data_choices") else ""),
+                      # a re-run leaves the Forecast form as it was
+                      origin="rerun")
 
 
 # === Forecast APIs: /api/series, /api/progress ===
@@ -1060,6 +1062,57 @@ def api_week_info(week: str = ""):
     and FluSight window badge (app/ui/forecast_aids.week_info)."""
     from app.ui import forecast_aids as _fa
     return _fa.week_info(week)
+
+
+@router.post("/api/forecast/settings-digest")
+def api_settings_digest(forecast_date: str = Form(""),
+                        engine: str = Form("all"),
+                        members: int = Form(2),
+                        weeks_to_drop: str = Form("0"),
+                        replicates: str = Form("3"),
+                        particles: str = Form("10000"),
+                        season_start: str = Form(""),
+                        mode: str = Form("realtime"),
+                        drop_same_day: int = Form(0),
+                        aux: str | None = Form(None),
+                        oracle: str | None = Form(None),
+                        knob_fields: dict = Depends(_knob_form),
+                        knobs: str = Form("")):
+    """The settings digest a Run of the Forecast form as posted would
+    record (the run page's: knobs.digest of the spec's knobs record),
+    read by the Run row's digest line on every change. Read-only: the
+    same fields, anchor and settings rules as POST /run (_form_anchor,
+    _knob_raw, _knob_run_parts), and nothing kept, run or written.
+    {"digest": None, "why": words} for a form with no date, an unknown
+    model or settings the run refuses. The run's other refusals (no data
+    for the week yet, no archived snapshot, an override with no reason, a
+    run already going) are not repeated here: those settings would still
+    record this digest, and the form says why it cannot run elsewhere.
+    The override and its reason name the files and are no part of the
+    digest."""
+    import json as _json
+    forecast_date, _typed, _d, season_start = _form_anchor(forecast_date,
+                                                           season_start)
+    if _d is None:
+        return {"digest": None, "why": "Give a forecast date."}
+    if engine not in ENGINES:
+        return {"digest": None,
+                "why": f"'{engine}' is not an available engine."}
+    try:
+        kraw = _knob_raw(knob_fields, knobs)
+        _nd, extra = _knob_run_parts(
+            kraw, engine, forecast_date, members,
+            mode if mode in ("realtime", "vintage") else "realtime",
+            aux, oracle,
+            legacy={"particles": particles, "replicates": replicates,
+                    "season_start": season_start,
+                    "weeks_to_drop": weeks_to_drop,
+                    "drop_same_day": bool(_int_field(drop_same_day))})
+    except (ValueError, LookupError) as e:   # KnobError is a ValueError
+        return {"digest": None, "why": _refusal_words(str(e))}
+    # the record as the ledger keeps it: through JSON, as RunSpec stores it
+    rec = _knobs.record_of(_json.loads(_json.dumps({"extra": extra})))
+    return {"digest": _knobs.digest(rec), "why": ""}
 
 
 @router.get("/api/progress")
@@ -1292,17 +1345,55 @@ def _report_v2_retired() -> tuple:
 
 
 # === Forecast: POST /run (form and rerun entry to _run_all) ===
-def _settings_refused(request: Request, e: Exception) -> RedirectResponse:
+#: who posted /run besides the Forecast form (which posts no origin): a
+#: model page's Quick run, the research card, a re-run. None of them
+#: writes the Forecast form's memory (_last_form, last_form.json)
+RUN_ORIGINS = ("quick", "research", "rerun")
+
+
+def _settings_refused(request: Request, e: Exception,
+                      own: bool = True) -> RedirectResponse:
     """A run refused over its model settings: the Forecast tab's panel
     opens on it and says why under its head (ms_refused, one-shot), so
     the tab gets no second notice; a page without the panel (a model
-    page's form) gets the one line, in the panel's words."""
+    page's form) gets the one line, in the panel's words. A run the
+    Forecast form did not post (own False) leaves the panel shut and is
+    said in that one line wherever it lands."""
     from urllib.parse import urlsplit
-    _last_form["ms_refused"] = str(e) or True
+    if own:
+        _last_form["ms_refused"] = str(e) or True
     back = _back(request, "/forecast")
-    if urlsplit(back.headers["location"]).path != "/forecast":
+    if not own or urlsplit(back.headers["location"]).path != "/forecast":
         _flash(f"Not run: {_refusal_words(str(e))}", "warn")
     return back
+
+
+def _form_anchor(forecast_date, season_start) -> tuple:
+    """(anchor week, typed day, the typed day as a date or None, season
+    start) as /run reads the form: a day that is not a Saturday snaps to
+    its anchor week (resolve_anchor); a typed Saturday is kept, honoured
+    or refused later, never re-aimed. The page fills Season start with
+    August 1 of the TYPED day's season; when the day snapped back across
+    August 1 (a September day anchors on July's data) that fill is not a
+    choice, and the anchor's default applies (season start "")."""
+    from datetime import date as _date
+    from app.core.runs import default_season_start as _dss
+    forecast_date = _str_field(forecast_date).strip()
+    try:
+        _d = _date.fromisoformat(forecast_date)
+    except ValueError:
+        _d = None
+    typed_day = forecast_date
+    if _d is not None and _d.weekday() != 5:
+        _pick, _ = resolve_anchor(forecast_date)
+        forecast_date = _pick or forecast_date
+    # A direct call (rerun) may pass Form default objects: read them as blank
+    season_start = _str_field(season_start).strip()
+    if (_d is not None and season_start and typed_day != forecast_date
+            and season_start == _dss(typed_day)
+            and season_start != _dss(forecast_date)):
+        season_start = ""
+    return forecast_date, typed_day, _d, season_start
 
 
 @router.post("/run")
@@ -1336,26 +1427,28 @@ def run_models(request: Request,
                # the Data issues box (templates/_data_issues.html): gap.<fips>
                # fields, or the recorded data_choices JSON (the re-run path)
                gap_fields: dict = Depends(_gap_form),
-               data_choices: str = Form("")):
+               data_choices: str = Form(""),
+               # who posted (RUN_ORIGINS); blank, the Forecast form's own
+               # Run, is the only post that writes the form's memory
+               origin: str = Form("")):
     # a run already holds the console: refused first, and the form keeps
     # what that run was given (these settings never ran)
     if _status.get("running"):
         _flash("Not run: a run is already in progress.", "warn")
         return _back(request, "/forecast")
-    # non-Saturdays snap via resolve_anchor; a typed Saturday is honoured or
-    # refused below (never re-aimed)
-    from datetime import date as _date
-    forecast_date = _str_field(forecast_date).strip()
-    try:
-        _d = _date.fromisoformat(forecast_date)
-    except ValueError:
-        _d = None
-    typed_day = forecast_date
-    if _d is not None and _d.weekday() != 5:
-        # the Forecast form shows this anchor; a model page's run says it
-        # once started (below)
-        _pick, _ = resolve_anchor(forecast_date)
-        forecast_date = _pick or forecast_date
+    # an origin outside RUN_ORIGINS is refused: a misspelt one must not
+    # silently stop (or start) the form's memory
+    who = _str_field(origin).strip()
+    if who and who not in RUN_ORIGINS:
+        _flash(f"Not run: '{who}' is not a form that can start a run.",
+               "warn")
+        return _back(request, "/forecast")
+    own = not who
+    # non-Saturdays snap via resolve_anchor (the Forecast form shows this
+    # anchor; a model page's run says it once started, below); a typed
+    # Saturday is honoured or refused below (never re-aimed)
+    forecast_date, typed_day, _d, season_start = _form_anchor(forecast_date,
+                                                              season_start)
     # refused before any notice about the anchor or the settings
     if engine not in ENGINES:
         _flash(f"Not run: '{engine}' is not an available engine.", "warn")
@@ -1363,43 +1456,36 @@ def run_models(request: Request,
     # an unknown mode reads as the pill's default, so the anchor rule below
     # records what the run reads (never "realtime" on an archived week)
     mode = mode if mode in ("realtime", "vintage") else "realtime"
-    # A direct call (rerun) may pass Form default objects: read them as blank
-    season_start = _str_field(season_start).strip()
-    # the page fills Season start with August 1 of the TYPED day's season;
-    # when the day snapped back across August 1 (a September day anchors on
-    # July's data) that fill is not a choice: the anchor's default applies
-    from app.core.runs import default_season_start as _dss
-    if (_d is not None and season_start and typed_day != forecast_date
-            and season_start == _dss(typed_day)
-            and season_start != _dss(forecast_date)):
-        season_start = ""
     try:
         kraw = _knob_raw(knob_fields, knobs)
     except ValueError as e:                  # KnobError is a ValueError
-        return _settings_refused(request, e)
+        return _settings_refused(request, e, own)
     override =_str_field(submit_modified).lower() in ("1", "on", "true", "yes")
     reason = _str_field(modified_reason).strip()
-    kept, kept_fields = _kept_settings(
-        _last_form, kraw, getattr(knob_fields, "sent", None), engine, oracle)
-    # the form as posted, kept BEFORE the date and data refusals below: a
-    # refused date keeps the other choices (it used to take the form back
-    # to the last run's); a date that is not one leaves the last date
-    _last_form.update({**({"forecast_date": forecast_date} if _d else {}),
-                       "locations": _form_locations(locations),
-                       "engine": engine, "weeks_to_drop": weeks_to_drop,
-                       "weeks_to_nowcast": weeks_to_nowcast,
-                       "replicates": replicates, "members": members,
-                       "season_start": season_start,
-                       "particles": particles,
-                       "drop_same_day": _int_field(drop_same_day),
-                       "knobs": {**kept, **{k: v for k, v in kraw.items()
-                                            if isinstance(v, str)}},
-                       "submit_modified": override,
-                       "modified_reason": reason, "ms_refused": False,
-                       **kept_fields})
-    # kept across a restart (its non-date fields; display memory only)
     from app.ui import forecast_aids as _fa
-    _fa.save_last_form(_last_form)
+    if own:
+        kept, kept_fields = _kept_settings(
+            _last_form, kraw, getattr(knob_fields, "sent", None), engine,
+            oracle)
+        # the form as posted, kept BEFORE the date and data refusals
+        # below: a refused date keeps the other choices (it used to take
+        # the form back to the last run's); a date that is not one leaves
+        # the last date
+        _last_form.update({**({"forecast_date": forecast_date} if _d else {}),
+                           "locations": _form_locations(locations),
+                           "engine": engine, "weeks_to_drop": weeks_to_drop,
+                           "weeks_to_nowcast": weeks_to_nowcast,
+                           "replicates": replicates, "members": members,
+                           "season_start": season_start,
+                           "particles": particles,
+                           "drop_same_day": _int_field(drop_same_day),
+                           "knobs": {**kept, **{k: v for k, v in kraw.items()
+                                                if isinstance(v, str)}},
+                           "submit_modified": override,
+                           "modified_reason": reason, "ms_refused": False,
+                           **kept_fields})
+        # kept across a restart (its non-date fields; display memory only)
+        _fa.save_last_form(_last_form)
     # the newest week any hub file holds: a run anchored there is real-time
     # and may read the live target file (app.core.data.observed_source)
     try:
@@ -1410,8 +1496,8 @@ def run_models(request: Request,
     # from a form that carried the box for that week: off the newest week
     # (its fieldset disabled) and on a model page it posts nothing, and the
     # choices stay
-    if (isinstance(gap_fields, dict) and "_sha" in gap_fields and newest
-            and forecast_date == newest):
+    if (own and isinstance(gap_fields, dict) and "_sha" in gap_fields
+            and newest and forecast_date == newest):
         _last_form["data_choices"] = {
             newest: {k: v for k, v in gap_fields.items()
                      if k != "_sha" and isinstance(v, str) and v}}
@@ -1453,7 +1539,7 @@ def run_models(request: Request,
             pass
         if live_wk and forecast_date > live_wk:
             # the as-of is past every week the hub holds: no data yet
-            if _last_form:
+            if own and _last_form:
                 _last_form["forecast_date"] = newest or live_wk
             _flash(f"Not run: no data for {forecast_date} yet; the hub's "
                    f"data ends at {live_wk}.", "warn",
@@ -1465,7 +1551,7 @@ def run_models(request: Request,
         vs = state.data_mod.vintages()
         earlier = [v for v in vs if v <= forecast_date]
         near = max(earlier) if earlier else (min(vs) if vs else None)
-        if near and _last_form:
+        if own and near and _last_form:
             _last_form["forecast_date"] = near
         if not vs:
             _flash(f"Not run: no archived data for {forecast_date}.", "warn",
@@ -1506,7 +1592,7 @@ def run_models(request: Request,
                     "drop_same_day": bool(_int_field(drop_same_day))},
             override=override, reason=reason)
     except ValueError as e:                  # KnobError is a ValueError
-        return _settings_refused(request, e)
+        return _settings_refused(request, e, own)
     kspec = _knobs.spec_fields(nd)
     season_start = kspec.get("season_start", "")
     weeks_to_drop = int(kspec.get("weeks_to_drop", 0))
@@ -1627,9 +1713,11 @@ def run_models(request: Request,
             queued = True
             # the override and its reason are this run's alone (a fresh
             # decision each time, as a re-run's): the form after it starts
-            # unticked and blank. A refusal above keeps them for the retry
-            _last_form["submit_modified"] = False
-            _last_form["modified_reason"] = ""
+            # unticked and blank. A refusal above keeps them for the retry;
+            # a run the form did not post leaves the form's own
+            if own:
+                _last_form["submit_modified"] = False
+                _last_form["modified_reason"] = ""
         else:
             _flash(f"Not run: '{engine}' is not an available engine.",
                    "warn")

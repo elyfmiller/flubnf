@@ -36,6 +36,7 @@ from app.core import estimates as ES
 from app.core import sandbox
 from app.core.engines import pf
 from app.ui import datasets_ui as DU
+from app.ui import forecast_aids as FA
 from app.ui import pipeline, templating
 from app.ui import state as ui_state
 from app.ui.routes import forecast as FC
@@ -324,8 +325,10 @@ def test_the_form_carries_the_estimate_and_the_line(hub, monkeypatch):
     want = FC.run_words("all", 53, 3, 10_000, W3)
     assert want.startswith("Oracle SIHRS and Groundhog, 53 locations: about ")
     line = re.search(r'<div id="fc-est"[^>]*>.*?</div>', html).group(0)
+    # data-closes: the anchor week's round window, closed for W3
     assert ('<div id="fc-est" class="fc-est" data-all="53" data-pf="ready" '
-            'data-gh="about a minute">') in line
+            'data-gh="about a minute" data-closes="" data-closes-et="">'
+            ) in line
     assert ('<ul class="uk-meta" aria-label="Run time"><li>' in line
             and f'<span class="uk-sr">Run time: </span><span>{want}</span>'
             in line)
@@ -837,6 +840,245 @@ def test_the_script_words_the_line_as_the_page_does(tmp_path):
                       "(0 of 30 donor weeks).")
     assert got[7] == ("The Groundhog has too little history for this week "
                       f"({n} of 30 donor group-weeks).")
+
+
+# ------------------------------------- the late warning and the digest line
+# (plan step 2: week_info's close, the run's estimate against it; the form's
+# settings digest beside the newest archived round's run's)
+
+@needs_js
+def test_the_span_is_the_one_the_line_words(tmp_path, monkeypatch, today):
+    """runSpan is the span runWords words, for a run with the particle
+    filter only: null for the Groundhog alone and without the engine."""
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    attrs = ES.page_params(None)
+    got = _js(tmp_path, "var a = " + json.dumps(attrs) + ";"
+              " var el = {getAttribute: function (n) {"
+              " return a.hasOwnProperty(n) ? a[n] : null; }};"
+              " var p = E.params(el), cs = " + json.dumps(CASES)
+              + ", out = []; for (var i = 0; i < cs.length; i++) {"
+              " var o = cs[i]; o.p = p; o.gh = 'about a minute';"
+              " var sp = F.runSpan(E, o);"
+              " out.push([F.runWords(E, o), sp ? E.human(sp[0], sp[1]) : null,"
+              " sp ? sp[0] <= sp[1] : null]); } return out;")
+    for (words, human, ordered), c in zip(got, CASES):
+        if c["engine"] == "analogue" or c["pf"] != "ready":
+            assert human is None, c
+        elif not words:
+            assert not human, c        # no span, or one with nothing to say
+        else:
+            assert human and words.split(": ", 1)[1].startswith(human), c
+            assert ordered, c
+
+
+@needs_js
+def test_the_late_warning_by_its_rules(tmp_path):
+    close = "2026-12-10T04:00:00Z"
+    t = 1796875200000                          # Date.parse(close)
+    got = _js(tmp_path, "var c = " + json.dumps(close) + ", t = " + str(t)
+              + "; var et = 'Wed 2026-12-09, 11 PM ET';"
+              " return [Date.parse(c) === t,"
+              " F.lateText([600, 1800], c, et, t - 20 * 60000),"
+              " F.lateText([600, 1800], c, et, t - 40 * 60000),"
+              " F.lateText([600, 1800], c, et, t - 30 * 60000),"
+              " F.lateText([600, 1800], c, et, t + 60000),"
+              " F.lateText([600, 1800], '', et, t - 20 * 60000),"
+              " F.lateText(null, c, et, t - 20 * 60000),"
+              " F.lateText([600, 1800], 'soon', et, t - 20 * 60000),"
+              " F.lateText([600, 1800], c, '', t - 20 * 60000)];")
+    warn = ("This run may end after the FluSight window closes "
+            "(Wed 2026-12-09, 11 PM ET).")
+    assert got[0] is True
+    # the high end past the close warns; ending at or before it does not
+    assert got[1] == warn and got[2] == "" and got[3] == ""
+    # a closed window, no close, no span, an unreadable close: nothing
+    assert got[4:8] == [""] * 4
+    assert got[8] == ("This run may end after the FluSight window closes "
+                      f"({close}).")
+
+
+@needs_js
+def test_the_digest_line_by_its_rules(tmp_path):
+    got = _js(tmp_path, "var n = \"round 2026-11-28's run e27e6e\";"
+              " return [F.digestText('60485607', '60485607', n),"
+              " F.digestText('5918db40', '60485607', n),"
+              " F.digestText('60485607', '', ''),"
+              " F.digestText(null, '60485607', n)];")
+    assert got == [
+        "Settings digest 60485607, the same as round 2026-11-28's run e27e6e",
+        "Settings digest 5918db40; round 2026-11-28's run e27e6e had 60485607",
+        "Settings digest 60485607", ""]
+
+
+@needs_js
+def test_the_served_form_warns_when_the_run_may_end_after_the_close(
+        tmp_path, hub, monkeypatch):
+    """On the page as served: the warning shows while the estimate's high
+    end passes the line's data-closes, hides when the close is far off or
+    the run is the Groundhog alone, follows a new close when the page
+    says so (fc-round, which the round row's paintRound sends; the page's
+    inline script is not run here), and follows the clock each minute."""
+    monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "ready")
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    html = _page().text
+    assert 'id="fc-late"' in html and 'class="uk-alert uk-alert--warn fc-late"' in html
+    got = _served(tmp_path, html, W3, """
+      var est = document.getElementById("fc-est");
+      function late() { return said("fc-late", ".uk-alert-text"); }
+      function closes(ms) {
+        est.setAttribute("data-closes", new Date(Date.now() + ms).toISOString());
+        est.setAttribute("data-closes-et", "Wed 2026-12-09, 11 PM ET");
+        fm.fire("fc-round"); flush();
+      }
+      var out = [late()];
+      closes(60 * 1000); out.push(late());
+      closes(30 * 24 * 3600 * 1000); out.push(late());
+      closes(60 * 1000); set("#model-pick", "analogue"); out.push(late());
+      set("#model-pick", "all"); out.push(late());
+      // the clock alone: a close come near with no event is caught by
+      // the minute's re-check (tick: the harness's minute)
+      closes(30 * 24 * 3600 * 1000); out.push(late());
+      est.setAttribute("data-closes", new Date(Date.now() + 60 * 1000).toISOString());
+      out.push(late());
+      tick(); out.push(late());
+      return out;""")
+    warn = ("This run may end after the FluSight window closes "
+            "(Wed 2026-12-09, 11 PM ET).")
+    assert got == ["", warn, "", "", warn, "", "", warn]
+
+
+def test_the_run_row_carries_the_rounds_close(hub, monkeypatch):
+    """The line's data-closes is the anchor week's round close as
+    week_info gives it (empty for a closed or unknown round: W3's)."""
+    monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "ready")
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    real = FA.week_info
+
+    def open_round(week, today=None, now=None):
+        return {**real(week, today=today, now=now),
+                "closes": "2026-12-10T04:59:59Z",
+                "closes_et": "Wed 2026-12-09, 11 PM ET"}
+    monkeypatch.setattr(FA, "week_info", open_round)
+    html = _page().text
+    tag = html.split('<div id="fc-est"', 1)[1].split(">", 1)[0]
+    assert ('data-closes="2026-12-10T04:59:59Z" '
+            'data-closes-et="Wed 2026-12-09, 11 PM ET"') in tag
+
+
+@needs_js
+def test_the_served_form_reads_its_settings_digest(tmp_path, hub,
+                                                   monkeypatch):
+    """digest() on the page as served, with a network the test answers:
+    the form is posted to the digest endpoint at load and after each
+    change; the answer for the form as it stands paints the line beside
+    the newest archived round's (the same, or what that run had); an
+    answer to a form since edited is dropped, even inside the 250 ms
+    wait; an empty or failed answer hides the line."""
+    monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "ready")
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    monkeypatch.setattr(FA, "archived_round", lambda ledger=None: {
+        "asof": "2026-11-21", "round": "2026-11-28", "run": "e27e6e",
+        "digest": "60485607"})
+    html = _page().text
+    got = SD.run(tmp_path, html, [EST_JS, FORM_JS], SAID + """
+      function line() {
+        return said("fc-digest", ".uk-meta li > span:last-child"); }
+      var out = [NET.length, NET[0].url, NET[0].method,
+                 NET[0].form === fm, line()];
+      var p = fm.querySelector('[data-knob="pf.particles"]');
+      p.value = "20000"; p.fire("input");              // the wait begins
+      NET[0].answer({digest: "aaaaaaaa", why: ""}); out.push(line());
+      flush(); out.push(NET.length);
+      NET[1].answer({digest: "5918db40", why: ""}); out.push(line());
+      set('[data-knob="pf.particles"]', "10000", "input");
+      NET[2].answer({digest: "60485607", why: ""}); out.push(line());
+      set('[data-knob="pf.particles"]', "x", "input");
+      NET[3].answer({digest: null, why: "Particles must be ..."});
+      out.push(line());
+      set('[data-knob="pf.particles"]', "10000", "input");
+      NET[4].answer({digest: "60485607", why: ""}); out.push(line());
+      set('[data-knob="pf.particles"]', "20000", "input");
+      NET[5].fail(); out.push(line());
+      return out;""", prelude="var NET = fakeNet(); var ANCHOR = "
+                 + json.dumps(W3) + "; " + PAINT)
+    same = ("Settings digest 60485607, the same as round 2026-11-28's "
+            "run e27e6e")
+    assert got == [1, "/api/forecast/settings-digest", "POST", True, "",
+                   "", 2,
+                   "Settings digest 5918db40; round 2026-11-28's run "
+                   "e27e6e had 60485607",
+                   same, "", same, ""]
+
+
+@needs_js
+def test_the_loads_digest_paints(tmp_path, hub, monkeypatch):
+    """The read sent at load paints when it answers: the page's own
+    events after it (the panel's script done, the page shown) ask again
+    and drop nothing; only an edit drops an answer on its way."""
+    monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "ready")
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    monkeypatch.setattr(FA, "archived_round", lambda ledger=None: {
+        "asof": "2026-11-21", "round": "2026-11-28", "run": "e27e6e",
+        "digest": "60485607"})
+    html = _page().text
+    got = SD.run(tmp_path, html, [EST_JS, FORM_JS], SAID + """
+      function line() {
+        return said("fc-digest", ".uk-meta li > span:last-child"); }
+      document.fire("DOMContentLoaded");
+      NET[0].answer({digest: "60485607", why: ""});
+      var out = [NET.length, line()];
+      flush(); out.push(NET.length);
+      NET[1].answer({digest: "5918db40", why: ""}); out.push(line());
+      return out;""", prelude="var NET = fakeNet();"
+                 " document.readyState = 'interactive'; var ANCHOR = "
+                 + json.dumps(W3) + "; " + PAINT)
+    assert got == [1, "Settings digest 60485607, the same as round "
+                      "2026-11-28's run e27e6e", 2,
+                   "Settings digest 5918db40; round 2026-11-28's run "
+                   "e27e6e had 60485607"]
+
+
+@needs_js
+def test_the_late_warning_is_written_only_when_it_changes(tmp_path, hub,
+                                                         monkeypatch):
+    """The warning is a live region: the same words are not written
+    again on each sync, nor on the minute's re-check."""
+    monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "ready")
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    html = _page().text
+    got = _served(tmp_path, html, W3, """
+      var est = document.getElementById("fc-est");
+      var t = document.getElementById("fc-late").querySelector(".uk-alert-text");
+      var P = Object.getPrototypeOf(t), d;
+      while (P && !(d = Object.getOwnPropertyDescriptor(P, "textContent")))
+        P = Object.getPrototypeOf(P);
+      var writes = 0;
+      Object.defineProperty(t, "textContent", {configurable: true,
+        get: function () { return d.get.call(this); },
+        set: function (v) { writes++; d.set.call(this, v); }});
+      est.setAttribute("data-closes", new Date(Date.now() + 60000).toISOString());
+      est.setAttribute("data-closes-et", "Wed 2026-12-09, 11 PM ET");
+      fm.fire("fc-round"); flush();
+      var out = [writes];
+      set('[data-knob="pf.particles"]', "10000", "input");
+      tick(); tick();
+      out.push(writes);
+      return out;""")
+    assert got == [1, 1]
+
+
+def test_the_summary_list_follows_the_fields():
+    """model_settings.js keeps the summary's list as the page drew it:
+    each changed field that applies, by its label and its value (a
+    choice by its words, without "(default)"), written only when it
+    changes. (The repo checks this script by its source; the served
+    harness has no closest, dataset or classList.)"""
+    js = (UI / "static" / "model_settings.js").read_text(encoding="utf-8")
+    assert "list = box.querySelector('summary > .fc-ms-list')" in js
+    assert "return !el.closest('[hidden]') && isModified(el);" in js
+    assert "v = o.text.replace(/ \\(default\\)$/, '').trim();" in js
+    assert "}).join(' \\u00b7 ');" in js
+    assert "if (list && list.textContent !== items) list.textContent = items;" in js
 
 
 def test_the_new_words_keep_the_house_rules():

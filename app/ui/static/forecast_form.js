@@ -54,17 +54,59 @@
     if (o.engine === "pf" && !ready) return "";
     if (o.engine === "all" && !ready && o.pf !== "absent") return "";
     var where = o.locations + (o.locations === 1 ? " location" : " locations");
-    if (o.engine === "analogue" || !ready)
+    if (!pfRuns(o))
       return o.gh ? "Groundhog, " + where + ": " + o.gh : "";
-    if (!E || !o.p || o.replicates === null || o.particles === null)
-      return "";
-    var n = E.nObsFor(o.anchor, o.seasonStart);
-    if (n === null) return "";
-    var sp = E.span(E.seconds([n], o.locations * o.replicates, o.particles,
-                              null, o.p), o.ratio, o.p.first);
+    var sp = runSpan(E, o);
+    if (!sp) return "";
     var w = E.human(sp[0], sp[1]);
     if (!w) return "";
     return MODELS[o.engine] + ", " + where + ": " + w + (o.ratio ? " here" : "");
+  }
+
+  // whether a run of o (what readRun returns) runs the particle filter:
+  // its engine includes it and the engine is ready
+  function pfRuns(o) {
+    return o.engine !== "analogue" && o.pf === "ready";
+  }
+
+  // the span runWords words for a run with the particle filter, [low,
+  // high] seconds; null for any other (no particle filter, no engine, a
+  // figure the form cannot give)
+  function runSpan(E, o) {
+    if (!o || !MODELS.hasOwnProperty(o.engine) || !(o.locations > 0) ||
+        !pfRuns(o))
+      return null;
+    if (!E || !o.p || o.replicates === null || o.particles === null)
+      return null;
+    var n = E.nObsFor(o.anchor, o.seasonStart);
+    if (n === null) return null;
+    return E.span(E.seconds([n], o.locations * o.replicates, o.particles,
+                            null, o.p), o.ratio, o.p.first);
+  }
+
+  // the warning under the time line when a run started now may end after
+  // its round's FluSight window closes: sp the run's span (runSpan),
+  // closes the close as ISO UTC and closesEt in Eastern words (the round
+  // row's week_info, kept on the line as data-closes), now the clock in
+  // ms. "" while the span's high end is before the close, after the
+  // window has closed (the round row says so), or with nothing to go on
+  function lateText(sp, closes, closesEt, now) {
+    if (!sp || !closes || !isFinite(now)) return "";
+    var t = Date.parse(closes);
+    if (!isFinite(t) || t <= now || now + sp[1] * 1000 <= t) return "";
+    return "This run may end after the FluSight window closes (" +
+      (closesEt || closes) + ").";
+  }
+
+  // the Run row's digest line: the form's settings digest (what a Run of
+  // it records) beside the newest archived round's run's (ref, named by
+  // refName: "round 2026-11-28's run e27e6e"); "" without a digest
+  function digestText(dg, ref, refName) {
+    if (!dg) return "";
+    var mine = "Settings digest " + dg;
+    if (!ref) return mine;
+    return dg === ref ? mine + ", the same as " + refName
+                      : mine + "; " + refName + " had " + ref;
   }
 
   // what a number box holds, and so posts: its text when that is a valid
@@ -216,6 +258,8 @@
     var form = doc.getElementById("fcform");
     if (!form) return null;
     var line = doc.getElementById("fc-est");
+    var late = doc.getElementById("fc-late");
+    var dgLine = doc.getElementById("fc-digest");
     var alert = doc.getElementById("fc-ds-donors");
     var run = doc.getElementById("fc-run"), why = doc.getElementById("fc-runwhy");
     // the Dataset picker (outside the form) and the dataset the form holds
@@ -234,10 +278,21 @@
     }
     function sync() {
       if (line) {
-        var w = runWords(root.FluBNFEstimate, readRun(form, line));
+        var rr = readRun(form, line);
+        var w = runWords(root.FluBNFEstimate, rr);
         var t = line.querySelector(".uk-meta li > span:last-child");
         if (t) t.textContent = w;
         line.hidden = !w;
+        if (late) {
+          var lt = w ? lateText(runSpan(root.FluBNFEstimate, rr),
+                                line.getAttribute("data-closes"),
+                                line.getAttribute("data-closes-et"),
+                                Date.now()) : "";
+          // written only when it changes: the alert is a live region
+          var ls = late.querySelector(".uk-alert-text");
+          if (ls && lt && ls.textContent !== lt) ls.textContent = lt;
+          late.hidden = !lt;
+        }
       }
       var o = counts ? readDonor(form, counts) : null;
       if (alert) {
@@ -252,26 +307,73 @@
         why.textContent = r;
       }
     }
-    if (!line && !alert && !why) return null;
-    var timer = null;
-    function soon() {
-      clearTimeout(timer);
-      timer = setTimeout(sync, 0);
+    // the digest line: the form as Run would post it, read by the
+    // server's own rules (POST /api/forecast/settings-digest, read-only);
+    // only the answer for the form as it stands paints (an edit drops
+    // every answer still on its way, soon), and a failed read hides the
+    // line
+    var dgSeq = 0, dgTimer = null;
+    function digest() {
+      if (!dgLine || !root.fetch || !root.FormData) return;
+      var seq = ++dgSeq, body;
+      try {
+        body = new root.FormData(form);
+        if (root.URLSearchParams) body = new root.URLSearchParams(body);
+      } catch (e) {
+        dgLine.hidden = true;
+        return;
+      }
+      root.fetch("/api/forecast/settings-digest",
+                 {method: "POST", body: body, credentials: "same-origin"})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (seq !== dgSeq) return;
+          var s = digestText(d && d.digest, dgLine.getAttribute("data-ref"),
+                             dgLine.getAttribute("data-ref-name"));
+          var e = dgLine.querySelector(".uk-meta li > span:last-child");
+          if (e) e.textContent = s;
+          dgLine.hidden = !s;
+        })
+        .catch(function () { if (seq === dgSeq) dgLine.hidden = true; });
     }
-    ["change", "input", "click", "fc-form-change", "ms-reset"].forEach(
-      function (ev) { form.addEventListener(ev, soon); });
+    if (!line && !alert && !why && !dgLine) return null;
+    var timer = null;
+    // both timers cleared before either is set: a cleared id never
+    // reaches the other's new one. An edit (soon) also drops every digest
+    // answer still on its way; the page's own events (again: the panel's
+    // script done, the page shown, the round known) change no field and
+    // only ask again, so the answer to the load's read still paints
+    function soon(edit) {
+      clearTimeout(timer);
+      clearTimeout(dgTimer);
+      timer = setTimeout(sync, 0);
+      if (dgLine) {
+        if (edit !== false) ++dgSeq;
+        dgTimer = setTimeout(digest, 250);
+      }
+    }
+    function again() { soon(false); }
+    ["change", "input", "click", "fc-form-change", "ms-reset"]
+      .forEach(function (ev) { form.addEventListener(ev, soon); });
+    form.addEventListener("fc-round", again);
+    // the late warning follows the clock on a page left open
+    if (late && typeof setInterval === "function")
+      setInterval(function () { sync(); }, 60000);
     if (src) src.addEventListener("change", soon);
     Array.prototype.forEach.call(form.querySelectorAll("details[data-scope]"),
       function (d) { d.addEventListener("ms-refilter", soon); });
     // deferred, this runs before DOMContentLoaded and the panel's script
     if (doc.readyState !== "complete")
-      doc.addEventListener("DOMContentLoaded", soon);
-    if (root.addEventListener) root.addEventListener("pageshow", soon);
+      doc.addEventListener("DOMContentLoaded", again);
+    if (root.addEventListener) root.addEventListener("pageshow", again);
     sync();
+    digest();
     return {sync: sync};
   }
 
   var FluBNFForecastForm = {runWords: runWords, readRun: readRun,
+                            runSpan: runSpan, lateText: lateText,
+                            digestText: digestText,
                             donorText: donorText, readDonor: readDonor,
                             runWhy: runWhy,
                             whole: whole, bind: bind, MODELS: MODELS};

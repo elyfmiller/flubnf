@@ -249,7 +249,9 @@ def _form_fields(html, start):
 
 
 def test_quick_run_posts_the_same_fields_as_before():
-    base = ["engine", "forecast_date", "locations", "replicates",
+    # and its origin: a Quick run leaves the Forecast form as it was
+    # (routes/forecast.RUN_ORIGINS)
+    base = ["engine", "forecast_date", "locations", "origin", "replicates",
             "weeks_to_drop", "weeks_to_nowcast"]
     for path, engine in (("/models", "pf"), ("/model/analogue", "analogue")):
         t = client.get(path).text
@@ -287,8 +289,8 @@ def test_the_quick_and_research_forms_take_the_replicates_the_setting_allows():
 def test_research_form_fields_are_unchanged():
     t = client.get("/model/pf2s").text
     assert _form_fields(t, 'id="research-run"') == [
-        "engine", "forecast_date", "locations", "members", "particles",
-        "replicates", "weeks_to_drop", "weeks_to_nowcast"]
+        "engine", "forecast_date", "locations", "members", "origin",
+        "particles", "replicates", "weeks_to_drop", "weeks_to_nowcast"]
 
 
 def test_a_run_in_progress_is_an_alert_on_the_card_with_the_run_button(

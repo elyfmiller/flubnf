@@ -111,7 +111,8 @@ def test_forecast_panel_renders_every_forecast_knob_with_its_help():
     # count beside them; never a filled button (review 2026-11-27, B21)
     assert ('<summary><span class="uk-fold-sum">Model settings</span>'
             '<span class="fc-ms-state" id="ms-state" aria-live="polite">'
-            '</span></summary>') in html
+            '</span><span class="fc-ms-list" id="ms-list"></span>'
+            '</summary>') in html
     assert "advbtn" not in html
     f = _panel_form(html)
     names = {n for n, _ in f.fields} | f.disabled
@@ -466,8 +467,11 @@ def test_a_groundhog_only_run_keeps_the_filters_settings(tmp_path, monkeypatch,
     """The review of M3: a hidden row's field was turned off, so a
     Groundhog-only run posted none of the particle filter's settings and
     the next run's form lost the owner's weekly ones. The browser posts
-    them again (hidden, unchecked); a run that posts none of them (a model
-    page's Groundhog run) keeps them too."""
+    them again (hidden, unchecked). A model page's Quick run (origin
+    quick) leaves the form as it was, the model choice too (decision D9,
+    step 2: it used to set the form's model to its own and the settings
+    it could use and did not post to their shipped values)."""
+    import copy
     ui_state._last_form.clear()
     _post_run(monkeypatch, tmp_path, {"engine": "all", **WEEKLY})
     # the Forecast tab's Groundhog-only run: every field posted, the
@@ -478,14 +482,33 @@ def test_a_groundhog_only_run_keeps_the_filters_settings(tmp_path, monkeypatch,
     assert got["knob.oracle.w"] == "0.25" and got["particles"] == "1000"
     assert got["knob.pf.seed_denominator"] == "season_total_early"
     assert got["replicates"] == "1"
-    # a model page's Groundhog run: none of the filter's fields posted
+    # a model page's Quick run, as its card posts it: no setting, the
+    # registered count of replicates, origin quick. It runs the
+    # registered settings and the form stays as it was, model and all
+    before = copy.deepcopy(ui_state._last_form)
+    for engine in ("analogue", "pf"):
+        spec = _post_run(monkeypatch, tmp_path,
+                         {"engine": engine, "replicates": "3",
+                          "weeks_to_drop": "0", "weeks_to_nowcast": "0",
+                          "origin": "quick"})
+        assert spec.engine == engine and "knobs" not in spec.extra
+        assert ui_state._last_form == before, engine
+    page = client.get("/forecast").text
+    got = dict(_panel_form(page).fields)
+    assert got["knob.oracle.w"] == "0.25" and got["particles"] == "1000"
+    assert got["knob.pf.seed_denominator"] == "season_total_early"
+    assert got["replicates"] == "1"
+    assert '<option value="analogue" selected>' in " ".join(page.split())
+    # the Forecast form's own Run keeps today's rule (D9): a setting its
+    # run cannot use and did not post stays on the form, and one it could
+    # use and did not post is the run's, shipped. (The page posts every
+    # field; these posts post a few to show the rule.)
     _post_run(monkeypatch, tmp_path, {"engine": "analogue", "replicates": "1",
                                       "knob.groundhog.bandwidth": "3"})
     got = dict(_panel_form(client.get("/forecast").text).fields)
     assert got["knob.oracle.w"] == "0.25" and got["particles"] == "1000"
     assert got["knob.pf.seed_denominator"] == "season_total_early"
     assert got["knob.groundhog.bandwidth"] == "3"
-    # what the run could use and did not post is the run's: shipped
     _post_run(monkeypatch, tmp_path, {"engine": "pf"})
     got = dict(_panel_form(client.get("/forecast").text).fields)
     assert got["knob.oracle.w"] == "0.5" and got["particles"] == "10000"
