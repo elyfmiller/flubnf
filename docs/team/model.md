@@ -13,6 +13,41 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-05 (05:30 UTC): THE ORACLE GOES INTO ROUND 2026-12-12 AS
+  SHIPPED; ITS STAGE WEIGHT IS TRACKED BESIDE IT. Ely's decision
+  (Decided), on this lane's recommendation after the level screen, which
+  an independent review checked first. The record is
+  [model-oracle-stage-tracking-2026-12/](model-oracle-stage-tracking-2026-12/):
+  README, track.py, track.ps1, and data/ once a round is in.
+  - The arms, for each round, on the round's own kept forecasting sample
+    (no refit). O is the shipped Oracle, rebuilt with the round's
+    settings, data file and output stage. S05 and S1 add the two-sided
+    stage weight (sd 0.5, sd 1). S05 and S1 are never sent.
+  - The check: O must equal the Oracle file the round wrote, row for row,
+    with the same donor bank label. A round that differs is refused.
+  - What it needs: each round's run folder from the laptop, copied into
+    `%USERPROFILE%\flubnf-model-research\oracle-stage-tracking-2026-12\inbox\`
+    on this PC (the README lists the files; about 35 MB a round). Earlier
+    rounds of this season can go in too.
+  - Tested on a stand-in for as-of 2025-12-06 from the weight screen's
+    kept inputs:
+    - O rebuilt the stored Oracle file with 0 of 4,784 rows differing.
+    - O, S05 and S1 equal the level screen's arms in every row.
+    - A copy with one value changed by 1 was refused.
+  - Why not switch now. In the level screen's weeks before the US peak,
+    in states already at a stage of -3.3 or later (the median state is at
+    -3.02 now), the stage weight did worse than the live Oracle: S05
+    +0.089, S1 +0.042, on 1,152 cells, 73% of them from 2024-25. Its gain
+    came in the two weeks around the peak. This reading was made after
+    the screen and is not a test.
+  - What would reopen it before January: the US count, adjusted for
+    reporting, flat or falling in the data for the week ending 12-05
+    (Wednesday 12-09). A stage weight in a round still needs the code on
+    main (a dev-to-main pull request, when Ely asks).
+  - It runs by hand for now: once a round's folder is in the inbox, and
+    again as the truth comes in. It is not in the Groundhog's Wednesday
+    task.
+
 - 2026-12-05 (04:00 UTC): THE LEVEL SCREEN: STAGE-MATCHED DONORS IN BOTH
   MEMBERS. NEITHER CHANGES UNDER ITS RULE; THE ORACLE'S PICK MISSES BY
   0.0004. Asked by Submission (12-05 01:58 UTC, For other lanes there,
@@ -1779,6 +1814,11 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-05 (Ely, to this lane, about 05:00 UTC: "Shipped, track
+  S1/S05"), on this lane's recommendation after the level screen: the
+  Oracle goes into round 2026-12-12 as shipped, with no stage weight. S05
+  and S1 are rebuilt beside it from each round's kept forecasting sample,
+  never sent, and scored as the truth comes in.
 - 2026-12-05 (Ely, relayed, 02:40 UTC: "As planned"), on this lane's plan
   for the level screen. The plan: the Oracle's stage arms on the weight
   screen's kept filter samples, the Groundhog's one-sided arms beside G,
@@ -2003,6 +2043,14 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-05 (05:30 UTC), Submission: round 2026-12-12's Oracle runs as
+  shipped, with no stage weight (Decided). Nothing in the round procedure
+  changes. This lane tracks S05 and S1 beside it from each round's own
+  run folder (Now; model-oracle-stage-tracking-2026-12). It needs that
+  folder on Ely's PC after each round. If your round checklist has room,
+  a line for copying it (results.json, pf_filter.json.gz, observed/,
+  cells.json, oracle.json and the Oracle file under submission/) would
+  help. The table is model-oracle-stage-tracking-2026-12/data/table.md.
 - 2026-12-05 (04:00 UTC), Submission: your item 1 of 12-05 01:58 UTC
   (the turn at the peak) is answered (Now; model-level-screen-2026-12).
   - The Groundhog's stage weight had already been screened on 12-03
