@@ -762,17 +762,27 @@ def _run_round(root: Path, wd: Path, pending: list, width: int) -> None:
     shards = pf_engine.shard_cells(pending, width)
     procs = _launch_runners(wd, shards, halt)
     flagged = False
-    # deadline = max(2 h floor, pf_engine.budget_seconds(shards)), as the forecast path
-    deadline = time.time() + max(WEEK_TIMEOUT_S,
-                                 pf_engine.budget_seconds(shards))
+    # the forecast path's time budget, in active time (a computer asleep
+    # counts as one poll): the old deadline, max(2 h floor,
+    # pf_engine.budget_seconds), in full; past it the round ends once no
+    # fit has finished for pf_engine.stall_seconds, and at the ceiling
+    # max(2 h, pf_engine.ceiling_seconds) in any case. Then the runners are
+    # killed and the round raises; each finished fit keeps its marker, so
+    # a resumed week refits only the rest
+    watch = pf_engine.BudgetWatch(
+        pending, max(WEEK_TIMEOUT_S, pf_engine.budget_seconds(shards)),
+        max(WEEK_TIMEOUT_S, pf_engine.ceiling_seconds(shards)))
     try:
         while any(p.poll() is None for p in procs):
             if not flagged and (stop_path(root).exists()
                                 or pause_path(root).exists()):
                 halt.touch()          # dispatch no further fits; drain
                 flagged = True
-            if time.time() > deadline:
-                raise RuntimeError("PF runners timed out")
+            over = watch.check(len(cells_done(wd)))
+            if over:
+                raise RuntimeError(
+                    "PF runners timed out: "
+                    + pf_engine.budget_words(watch, over, shards))
             _sleep(FIT_POLL_S)
     except BaseException:
         _kill_runners(procs)
