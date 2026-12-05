@@ -1,0 +1,354 @@
+{
+ "R/LB05/2023-24": {
+  "arm": "LB05",
+  "knobs": {
+   "groundhog.stage_sd": 0.5,
+   "groundhog.stage_side": "below"
+  },
+  "data": "R",
+  "season": "2023-24",
+  "weeks": 32,
+  "first": "2023-09-23",
+  "last": "2024-04-27",
+  "locations": 53,
+  "location_weeks_abstained": 30,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 0.5,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 0.5,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-3a83d410",
+  "hub_commit": "3a83d410",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 27.9,
+  "finished_utc": "2026-12-05T03:27:00Z",
+  "states_relwis": 0.7111407329783708,
+  "states_cells": 6000
+ },
+ "R/LB05/2024-25": {
+  "arm": "LB05",
+  "knobs": {
+   "groundhog.stage_sd": 0.5,
+   "groundhog.stage_side": "below"
+  },
+  "data": "R",
+  "season": "2024-25",
+  "weeks": 30,
+  "first": "2024-11-16",
+  "last": "2025-06-14",
+  "locations": 53,
+  "location_weeks_abstained": 25,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 0.5,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 0.5,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-3a83d410",
+  "hub_commit": "3a83d410",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 34.2,
+  "finished_utc": "2026-12-05T03:27:36Z",
+  "states_relwis": 0.7197383128578075,
+  "states_cells": 5564
+ },
+ "R/LB05/2025-26": {
+  "arm": "LB05",
+  "knobs": {
+   "groundhog.stage_sd": 0.5,
+   "groundhog.stage_side": "below"
+  },
+  "data": "R",
+  "season": "2025-26",
+  "weeks": 31,
+  "first": "2025-08-30",
+  "last": "2026-06-13",
+  "locations": 53,
+  "location_weeks_abstained": 45,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 0.5,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 0.5,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-3a83d410",
+  "hub_commit": "3a83d410",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 40.1,
+  "finished_utc": "2026-12-05T03:28:17Z",
+  "states_relwis": 0.6261770656153921,
+  "states_cells": 5552
+ },
+ "R/LB1/2023-24": {
+  "arm": "LB1",
+  "knobs": {
+   "groundhog.stage_sd": 1.0,
+   "groundhog.stage_side": "below"
+  },
+  "data": "R",
+  "season": "2023-24",
+  "weeks": 32,
+  "first": "2023-09-23",
+  "last": "2024-04-27",
+  "locations": 53,
+  "location_weeks_abstained": 30,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 1.0,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 1.0,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-3a83d410",
+  "hub_commit": "3a83d410",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 30.7,
+  "finished_utc": "2026-12-05T03:28:51Z",
+  "states_relwis": 0.6747215652336167,
+  "states_cells": 6000
+ },
+ "R/LB1/2024-25": {
+  "arm": "LB1",
+  "knobs": {
+   "groundhog.stage_sd": 1.0,
+   "groundhog.stage_side": "below"
+  },
+  "data": "R",
+  "season": "2024-25",
+  "weeks": 30,
+  "first": "2024-11-16",
+  "last": "2025-06-14",
+  "locations": 53,
+  "location_weeks_abstained": 25,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 1.0,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 1.0,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-3a83d410",
+  "hub_commit": "3a83d410",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 36.0,
+  "finished_utc": "2026-12-05T03:29:29Z",
+  "states_relwis": 0.6568353698427546,
+  "states_cells": 5564
+ },
+ "R/LB1/2025-26": {
+  "arm": "LB1",
+  "knobs": {
+   "groundhog.stage_sd": 1.0,
+   "groundhog.stage_side": "below"
+  },
+  "data": "R",
+  "season": "2025-26",
+  "weeks": 31,
+  "first": "2025-08-30",
+  "last": "2026-06-13",
+  "locations": 53,
+  "location_weeks_abstained": 45,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 1.0,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 1.0,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-3a83d410",
+  "hub_commit": "3a83d410",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 40.3,
+  "finished_utc": "2026-12-05T03:30:10Z",
+  "states_relwis": 0.6107886983652012,
+  "states_cells": 5552
+ },
+ "N/LB05/2026-27": {
+  "arm": "LB05",
+  "knobs": {
+   "groundhog.stage_sd": 0.5,
+   "groundhog.stage_side": "below"
+  },
+  "data": "N",
+  "season": "2026-27",
+  "weeks": 1,
+  "first": "2026-11-28",
+  "last": "2026-11-28",
+  "locations": 53,
+  "location_weeks_abstained": 0,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 0.5,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 0.5,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-main",
+  "hub_commit": "9224a267",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 3.1,
+  "finished_utc": "2026-12-05T03:22:35Z"
+ },
+ "N/LB1/2026-27": {
+  "arm": "LB1",
+  "knobs": {
+   "groundhog.stage_sd": 1.0,
+   "groundhog.stage_side": "below"
+  },
+  "data": "N",
+  "season": "2026-27",
+  "weeks": 1,
+  "first": "2026-11-28",
+  "last": "2026-11-28",
+  "locations": 53,
+  "location_weeks_abstained": 0,
+  "form": {
+   "local_pools": {
+    "own_share": 0.5,
+    "anchor_weight": "kernel",
+    "kernel_sd": 1.0,
+    "ess_floor": 30.0,
+    "stage_sd": 1.0,
+    "stage_side": "below"
+   },
+   "aux_pools": [
+    {
+     "stream": "flusurv",
+     "weight": 0.5,
+     "committed": true
+    }
+   ],
+   "knobs": {
+    "groundhog.stage_sd": 1.0,
+    "groundhog.stage_side": "below"
+   }
+  },
+  "aux": "aux_preset:flusurv+flusurv@06eff6a7",
+  "hub": "C:\\Users\\efinn\\GitHub\\FluSight-forecast-hub-model-main",
+  "hub_commit": "9224a267",
+  "code": "C:\\Users\\efinn\\GitHub\\flubnf-model-ghbase",
+  "code_commit": "16c7fcaf",
+  "seconds": 2.5,
+  "finished_utc": "2026-12-05T03:22:42Z"
+ },
+ "oracle/code.json": {
+  "commit": "16c7fcaf5f00dd9cd07025b3728ad407d671405b",
+  "dirty": false
+ }
+}

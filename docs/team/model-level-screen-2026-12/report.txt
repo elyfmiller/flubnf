@@ -1,0 +1,99 @@
+THE ORACLE (w 0.25, k 0.7; the weight screen's kept filter samples)
+  US peaks: 2023-24 2023-12-30, 2024-25 2025-02-08, 2025-26 2026-01-03
+  complete: 5 arms on the same 17,466 state cells
+  scored state cells per arm: [17466]; window B (O): 15178
+  arm: A natural / log / cov95 | B natural / log / cov95 | B h2-h3 | by season (A)
+  O    0.6711 / 0.7106 / 0.893 | 0.6745 / 0.7212 / 0.890 | 0.6424 | 0.6853 0.6545 0.6883
+  S05  0.6363 / 0.6826 / 0.889 | 0.6407 / 0.6953 / 0.887 | 0.5938 | 0.6062 0.6668 0.6073
+  S1   0.6453 / 0.6889 / 0.890 | 0.6498 / 0.7023 / 0.889 | 0.6071 | 0.6249 0.6572 0.6385
+  B05  0.6671 / 0.7224 / 0.889 | 0.6705 / 0.7338 / 0.885 | 0.6307 | 0.6166 0.6954 0.6522
+  B1   0.6593 / 0.7126 / 0.892 | 0.6629 / 0.7239 / 0.888 | 0.6236 | 0.6267 0.6705 0.6603
+  arm less O: A natural; B natural; B h2-h3 natural; A log (points, [95%])
+  S05  -0.0348 [-0.0734, -0.0019]; -0.0337 [-0.0758, +0.0011]; -0.0486 [-0.1008, -0.0056]; -0.0280 [-0.0382, -0.0167]
+  S1   -0.0258 [-0.0490, -0.0063]; -0.0246 [-0.0502, -0.0042]; -0.0353 [-0.0671, -0.0097]; -0.0217 [-0.0284, -0.0147]
+  B05  -0.0040 [-0.0515, +0.0358]; -0.0040 [-0.0560, +0.0359]; -0.0117 [-0.0766, +0.0402]; +0.0118 [-0.0015, +0.0240]
+  B1   -0.0118 [-0.0389, +0.0109]; -0.0116 [-0.0416, +0.0115]; -0.0188 [-0.0567, +0.0109]; +0.0020 [-0.0055, +0.0087]
+
+  THE RULE: leave one season out, the arm (O included) with the lowest window-B
+  h2-h3 natural relWIS on the other two seasons (ties: the order O, S05, S1, B05, B1)
+  held out 2023-24: O 0.6369, S05 0.6008, S1 0.6113, B05 0.6421, B1 0.6305 -> S05
+  held out 2024-25: O 0.6809, S05 0.5653, S1 0.6041, B05 0.6049, B1 0.6218 -> S05
+  held out 2025-26: O 0.6215, S05 0.6056, S1 0.6040, B05 0.6352, B1 0.6165 -> S1
+  composite less O: (a) -0.0343 [-0.0721, +0.0004]; (b) -0.0245 [-0.0519, +0.0013]; (c) -0.0229; (d) 0.887 against 0.890
+    (a) B h2-h3 natural, upper end < 0: FAILS
+    (b) A natural, upper end <= +0.005: holds
+    (c) A log, point <= +0.005: holds
+    (d) S05's B 95% coverage >= O's - 0.010: holds
+  -> fails; picked on all three seasons: S05
+
+  BESIDE THE RULE: phases
+  relWIS natural, all horizons | h3; h3 median over truth (median over state cells)
+  run-up    O 0.657|0.653;0.48  S05 0.669|0.660;0.52  S1 0.660|0.649;0.52  B05 0.734|0.750;0.39  B1 0.690|0.693;0.45   (4992 cells)
+  peak      O 0.844|0.903;1.36  S05 0.706|0.610;1.11  S1 0.749|0.703;1.20  B05 0.699|0.575;0.98  B1 0.745|0.687;1.14   (1872 cells)
+  decline   O 0.570|0.446;0.92  S05 0.540|0.406;0.89  S1 0.552|0.420;0.90  B05 0.546|0.413;0.84  B1 0.554|0.423;0.88   (10602 cells)
+  the peak phase by season: relWIS all horizons; h3 median over truth
+  2023-24  O 0.978;1.51  S05 0.713;1.33  S1 0.779;1.38  B05 0.682;1.06  B1 0.761;1.25
+  2024-25  O 0.807;0.69  S05 0.822;0.59  S1 0.808;0.65  B05 0.823;0.59  B1 0.808;0.65
+  2025-26  O 0.830;2.11  S05 0.581;1.47  S1 0.674;1.69  B05 0.575;1.35  B1 0.671;1.61
+  by horizon, window B natural relWIS:
+  O    h0 0.7848 h1 0.6980 h2 0.6540 h3 0.6325
+  S05  h0 0.7905 h1 0.6823 h2 0.6154 h3 0.5753
+  S1   h0 0.7872 h1 0.6871 h2 0.6268 h3 0.5903
+  B05  h0 0.7985 h1 0.7051 h2 0.6489 h3 0.6152
+  B1   h0 0.7903 h1 0.6964 h2 0.6413 h3 0.6086
+  the stage draw's state half-draws, weighted / fallen back / registered:
+  S05  run-up 1890/39/47  peak 765/15/0  decline 3816/364/32
+  S1   run-up 1928/1/47  peak 780/0/0  decline 4141/39/32
+  B05  run-up 1926/3/47  peak 765/15/0  decline 4082/98/32
+  B1   run-up 1929/0/47  peak 780/0/0  decline 4166/14/32
+
+THE GROUNDHOG (the shipped Groundhog with one change; R at hub 3a83d410)
+  US peaks: 2023-24 2023-12-30, 2024-25 2025-02-08, 2025-26 2026-01-03
+  complete: 5 arms on the same 17,116 state cells
+  arm: ALL natural / log / cov95 | ND h2-h3 | ALL by season | US ALL
+  G    0.6423 / 0.6255 / 0.936 | 0.6049 | 0.6802 0.6272 0.6448 | 0.6008
+  L05  0.6376 / 0.6107 / 0.896 | 0.6015 | 0.6737 0.6728 0.5663 | 0.5839
+  L1   0.6233 / 0.6079 / 0.921 | 0.5845 | 0.6619 0.6364 0.5836 | 0.5848
+  LB05 0.6872 / 0.6635 / 0.886 | 0.7198 | 0.7111 0.7197 0.6262 | 0.6579
+  LB1  0.6447 / 0.6360 / 0.914 | 0.6367 | 0.6747 0.6568 0.6108 | 0.6142
+  arm less G: ND h2-h3 natural; ALL natural; ALL log
+  L05  -0.0034 [-0.0849, +0.0530]; -0.0047 [-0.0573, +0.0475]; -0.0148 [-0.0290, +0.0014]
+  L1   -0.0204 [-0.0770, +0.0163]; -0.0190 [-0.0500, +0.0105]; -0.0176 [-0.0254, -0.0088]
+  LB05 +0.1149 [+0.0162, +0.1815]; +0.0449 [-0.0196, +0.1036]; +0.0380 [+0.0143, +0.0617]
+  LB1  +0.0318 [-0.0335, +0.0726]; +0.0024 [-0.0335, +0.0339]; +0.0105 [-0.0020, +0.0225]
+
+  THE RULE (the base screen's): leave one season out, the arm (G included) with the
+  lowest ND h2-h3 natural relWIS on the other two seasons (ties: the order G, L05, L1,
+  LB05, LB1)
+  held out 2023-24: G 0.6052, L05 0.6104, L1 0.5900, LB05 0.7350, LB1 0.6461 -> L1
+  held out 2024-25: G 0.5967, L05 0.5538, L1 0.5477, LB05 0.6635, LB1 0.5954 -> L1
+  held out 2025-26: G 0.6126, L05 0.6369, L1 0.6136, LB05 0.7553, LB1 0.6651 -> G
+  composite less G: (a) +0.0006 [-0.0183, +0.0180]; (b) +0.0013 [-0.0164, +0.0204]; (c) -0.0060; (d) 0.921
+    (a) ND h2-h3 natural, upper end < 0: FAILS
+    (b) ALL natural, upper end <= +0.005: FAILS
+    (c) ALL log, point <= +0.005: holds
+    (d) L1's ALL 95% coverage >= 0.90: holds
+  -> fails; picked on all three seasons: L1
+
+  BESIDE THE RULE: phases
+  relWIS natural, all horizons | h3; h3 median over truth (median over state cells)
+  run-up    G 0.630|0.612;0.67  L05 0.712|0.715;0.68  L1 0.663|0.652;0.64  LB05 0.801|0.822;0.50  LB1 0.703|0.701;0.56   (4856 cells)
+  peak      G 0.733|0.733;1.07  L05 0.640|0.459;0.77  L1 0.645|0.522;0.89  LB05 0.671|0.488;0.68  LB1 0.656|0.531;0.83   (1872 cells)
+  decline   G 0.596|0.503;1.09  L05 0.527|0.419;1.03  L1 0.549|0.444;1.05  LB05 0.532|0.421;0.95  LB1 0.551|0.444;1.01   (10388 cells)
+  the peak phase by season: relWIS all horizons; h3 median over truth
+  2023-24  G 0.744;0.89  L05 0.693;0.70  L1 0.692;0.72  LB05 0.797;0.52  LB1 0.727;0.64
+  2024-25  G 0.708;0.99  L05 0.730;0.77  L1 0.691;0.91  LB05 0.733;0.77  LB1 0.692;0.91
+  2025-26  G 0.755;1.54  L05 0.524;0.89  L1 0.579;1.15  LB05 0.555;0.78  LB1 0.590;1.07
+  by horizon, ND natural relWIS:
+  G    h0 0.6484 h1 0.6327 h2 0.6075 h3 0.6028
+  L05  h0 0.7326 h1 0.6677 h2 0.6107 h3 0.5941
+  L1   h0 0.6908 h1 0.6436 h2 0.5949 h3 0.5761
+  LB05 h0 0.7860 h1 0.7503 h2 0.7182 h3 0.7212
+  LB1  h0 0.7131 h1 0.6784 h2 0.6421 h3 0.6324
+
+  ROUND 2026-12-05 (as-of 2026-11-28), not scored: US h3 median, over the last count, over the US record; states' weekly growth to h3 median [10%, 90%]; states above their record at h3
+  G    71,478, 3.98x, 1.29x; 1.406 [1.329, 1.459]; 21
+  L05  38,287, 2.13x, 0.69x; 1.232 [0.999, 1.401]; 0
+  L1   50,032, 2.79x, 0.90x; 1.305 [1.113, 1.413]; 1
+  LB05 29,516, 1.64x, 0.53x; 1.122 [0.949, 1.300]; 0
+  LB1  48,692, 2.71x, 0.88x; 1.271 [1.105, 1.376]; 0

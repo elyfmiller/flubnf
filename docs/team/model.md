@@ -13,6 +13,45 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-05 (04:00 UTC): THE LEVEL SCREEN: STAGE-MATCHED DONORS IN BOTH
+  MEMBERS. NEITHER CHANGES UNDER ITS RULE; THE ORACLE'S PICK MISSES BY
+  0.0004. Asked by Submission (12-05 01:58 UTC, For other lanes there,
+  item 1); Ely's yes to the plan (Decided). The record is
+  [model-level-screen-2026-12/](model-level-screen-2026-12/). Its
+  PREREG.txt was frozen at 03:21 UTC before any score and reviewed
+  independently first; README.md has the result.
+  - What was tried. Donors weighted by their stage: ln of the donor
+    week's count over its own season's total, against the state's newest
+    count over its expected season total. Two-sided (S05, S1 in the
+    Oracle; L05, L1 in the Groundhog) and one-sided ("below": only
+    donors earlier in their season than the state are weighted down; B05,
+    B1; LB05, LB1). For the Oracle, on the weight screen's kept filter
+    samples, 84 weeks, no refit.
+  - The Oracle. The rule's pick is S05 (two-sided, sd 0.5). Its
+    composite less the live Oracle, from December 1, h2-h3: -0.0343
+    [-0.0721, +0.0004]. Test (a) needs the upper end below 0, so it
+    fails by 0.0004; (b) to (d) hold. The live Oracle stays.
+  - Beside the rule, the two-sided arms beat the live Oracle in every
+    window and on the log scale:
+    - S05: every week -0.035 [-0.073, -0.002], log -0.028.
+    - S1: every week -0.026 [-0.049, -0.006], log -0.022, December-on
+      h2-h3 -0.035 [-0.067, -0.010].
+    - 95% coverage is unchanged (0.887 and 0.889, against 0.890).
+    - At the US peak relWIS goes from 0.844 to 0.706 (S05), and the h3
+      median from 1.36x the truth to 1.11x.
+    - The run-up moves +0.011. S05 is better in 2023-24 and 2025-26 and
+      worse in 2024-25 (+0.012).
+  - The Groundhog. G stays, as on 12-03. The folds pick L1, L1 and G, and
+    the composite's (a) is +0.0006 [-0.0183, +0.0180].
+  - The one-sided weight fails in both members, through the run-up: B05
+    costs +0.077 against the live Oracle, LB05 +0.171 against G. It
+    keeps donors near or past their own peak at full weight. It is
+    dropped.
+  - For round 2026-12-12: under the rules, both members run as shipped.
+    Ely decides any change. A stage weight in a round needs the code (on
+    dev since 16c7fcaf, off by default) on main: a dev-to-main pull
+    request, when Ely asks.
+
 - 2026-12-03 (18:15 UTC): THE GROUNDHOG IS TRACKED ROUND BY ROUND. Ely's
   yes (Decided): each round's Groundhog, the horizons left out included,
   is scored as the truth comes in, with two research settings from the
@@ -1740,6 +1779,13 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-05 (Ely, relayed, 02:40 UTC: "As planned"), on this lane's plan
+  for the level screen. The plan: the Oracle's stage arms on the weight
+  screen's kept filter samples, the Groundhog's one-sided arms beside G,
+  L05 and L1, the rule frozen before any score and reviewed
+  independently first, results by Sunday 12-06. Before it, 02:04 UTC, on
+  Submission's suggestion to put the level-aware weighting to this lane:
+  "Ask the model agent".
 - 2026-12-03 (Ely, to this lane, about 17:50 UTC: "Yes, track them"), on
   this lane's offer to score the Groundhog's h2-h3 left out each week as
   the truth comes in, with K05 and L1 beside G. Tracking also covers the
@@ -1957,6 +2003,23 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-05 (04:00 UTC), Submission: your item 1 of 12-05 01:58 UTC
+  (the turn at the peak) is answered (Now; model-level-screen-2026-12).
+  - The Groundhog's stage weight had already been screened on 12-03
+    (L05, L1: failed). By phase it cuts the overshoot at the turn and
+    costs the run-up.
+  - In the Oracle the two-sided stage weight cuts the peak's h3 median
+    from 1.36x the truth to 1.11x (S05), with the run-up nearly
+    unchanged (+0.011). It is better in every window and on the log
+    scale, but the rule's composite misses test (a) by 0.0004. Under the
+    rule the live Oracle stays.
+  - The one-sided weight fails in both members.
+  - For your own scorer: data/oracle-quantiles.csv.gz holds S05, S1, B05
+    and B1 (O's are the weight screen's w0.25-k0.7), with the cells and
+    the draw records beside them.
+  - Item 2 (a phase-aware Oracle arm) is not run here: your own reading
+    at 02:02 UTC found the turn-triggered blend worse in every variant.
+    Item 3 stands as you wrote it.
 - 2026-12-03 (18:15 UTC), Submission: for the round reviews, the
   Groundhog's tracking table is
   docs/team/model-groundhog-tracking-2026-12/data/table.md (Now). It is
