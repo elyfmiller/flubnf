@@ -6,6 +6,30 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-05 (02:02 UTC): HOW TO ADDRESS THE OVERSHOOT AT THE TURN (Ely,
+  relayed: "can you ask how we can address this?"). Tested here first, on
+  the weight screen's stored arms (post hoc, no new replays): a
+  turn-triggered blend, 0.25 normally and a heavier weight (w 0.5 k 0.8,
+  w 0.75, w 1 or the filter alone) in cells where the filter's own median
+  path falls by h3 (or ends below the last week). It does not work: every
+  variant is worse over the three seasons, +0.029 to +0.127 [all
+  intervals above 0], in every season. The filter calls a turn far too
+  often (in 25% of cells before the US peak, 70% at it, 96% after);
+  switching to the filter alone gains a little at the peak (0.820 against
+  0.844) and loses before (0.711 against 0.657) and after (0.697 against
+  0.570). The 10-24 width screen's per-week growth cap (G) was already
+  worse than the clip at every level. What is left is the donor paths
+  themselves (For other lanes, 12-02 and 12-05): weight donor weeks by
+  where they sat in their own season (level against the season's
+  expected total or peak) so that near a high level the paths bend. It
+  needs code in the donor bank and the kept filter samples on the PC, so
+  it is the Model lane's; this lane cannot test it here.
+  Recommendation for round 12-12: the Oracle stays at 0.25 (nothing tested
+  beats it, at the peak or overall); the Groundhog keeps h0-h1 unless its
+  screen lands; the review's leave-outs handle states far above their
+  records and the field; and the 11-28 0.25 and 0.5 files are scored as
+  their truth arrives.
+
 - 2026-12-05 (01:58 UTC): "A LATER AND LARGER PEAK THAN THE ENSEMBLE":
   WHAT THE PAST SEASONS SAY ABOUT EVENING OUT THE BLEND. Bill Hlavacek, on
   the CDC thread "FluSight Forecasts for 12/5/2026" (relayed by Ely
