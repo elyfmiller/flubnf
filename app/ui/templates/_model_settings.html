@@ -65,8 +65,11 @@
 {% set ns = namespace(n=0) %}{% for g in kp.groups %}{% set ns.n = ns.n + (g.rows | rejectattr("later") | selectattr("changed") | list | length) %}{% endfor %}
 {% set word = (ns.n ~ " changed" ~ ((" · hub names" if form and form.submit_modified else " · non-hub names") if kp.override else "")) if kp.modified else "" %}
 {# and under it, the changed settings with their values ("Oracle blend
-   weight 0.25 · ..."), each as its row shows it (a choice by its words) #}
-{% set ml = namespace(items=[]) %}{% for g in kp.groups %}{% for r in g.rows if not r.later and r.changed %}{% set nv = namespace(v=r.value) %}{% if r.kind == "bool" %}{% set nv.v = "on" if r.value == "1" else "off" %}{% elif r.kind == "choice" %}{% for cv, ct in r.choices if cv == r.value %}{% set nv.v = ct | replace(" (default)", "") %}{% endfor %}{% endif %}{% set ml.items = ml.items + [r.label ~ " " ~ nv.v] %}{% endfor %}{% endfor %}
+   weight 0.25 · ..."), each as its row shows it (a choice by its words):
+   what its control holds (r.held, knobs._held). A row is "changed" as
+   the script counts it (knobs.mark_changed), so the page as served says
+   what the script says before any change #}
+{% set ml = namespace(items=[]) %}{% for g in kp.groups %}{% for r in g.rows if not r.later and r.changed %}{% set nv = namespace(v=r.held | trim) %}{% if r.kind == "bool" %}{% set nv.v = "on" if r.held == "1" else "off" %}{% elif r.kind == "choice" %}{% for cv, ct in r.choices if cv == r.held %}{% set nv.v = ct | replace(" (default)", "") %}{% endfor %}{% endif %}{% set ml.items = ml.items + [r.label ~ " " ~ nv.v] %}{% endfor %}{% endfor %}
 {% set mlist = (ml.items | join(" · ")) if kp.modified else "" %}
 {# the panel renders on the Retrospective tab too: it links its sheet #}
 <link rel="stylesheet" href="/static/tabs/forecast.css">

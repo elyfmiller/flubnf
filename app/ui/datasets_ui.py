@@ -832,6 +832,7 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
             continue
         rows = []
         for r in g["rows"]:
+            r = dict(r)
             if r["key"] in AUX_KEYS or r["key"] in forms._knobs.OPTIONAL_KEYS:
                 continue            # no hub files on custom data
             if r["key"] in _missing.HUB_ONLY_KEYS:
@@ -848,12 +849,28 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
                        "rows": rows,
                        "affects": " ".join(sorted(
                            {m for r in rows for m in r["affects"].split()}))})
-    modified = any(r["changed"] for g in groups for r in g["rows"])
+    # marked again on what is left: with no bank row, the page's script
+    # never turns the donor weights off
+    modified = forms._knobs.mark_changed(
+        groups, panel.get("members", forms._knobs.BOTH))
     return {**panel, "groups": groups, "modified": modified,
             "override": False, "about": PANEL_ABOUT[where],
             "scope": panel["scope"] if where == "forecast"
             else "dataset-replay",
             "prefix": prefix, "engine": engine}
+
+
+def _shown_engine(form: dict, view: dict) -> str:
+    """The engine a dataset's Forecast form shows as it draws (forecast.html,
+    its dataset select): the remembered one, or the first choice not
+    turned off (where the particle filter cannot run on the data, only
+    the choice that runs the analogue alone is on)."""
+    engine = form.get("engine")
+    if engine in ui_state.ENGINES:
+        return engine
+    K = forms._knobs
+    return next(e for e in ui_state.ENGINES if view.get("pf_ok")
+                or K.ENGINE_MEMBERS[e] == K.GH_ONLY)
 
 
 def knob_values(ds, knob_fields, knobs_json) -> dict:
@@ -943,7 +960,8 @@ def forecast_page(request: Request, ds):
         "knob_panel": dataset_panel(
             forms._knob_panel("forecast", form,
                               season_auto=forms._season_auto(
-                                  form.get("forecast_date", ""), anchor)),
+                                  form.get("forecast_date", ""), anchor),
+                              engine=_shown_engine(form, view)),
             kind=ds.kind),
         "elapsed0": shared._console_elapsed(),
         "series_json": templating._script_json(series),

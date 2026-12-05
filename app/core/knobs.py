@@ -64,8 +64,8 @@ from app.core.runs import RunSpec, default_season_start
 #   Stage 2 (models)     LATER, NOT_IN_RETRO, LEGACY_FIELDS, resolve,
 #                        from_record, write_extra, spec_fields, record_of,
 #                        modified, summary, write_record, legacy_settings_knobs
-#   Stage 3 (panel)      RETRO_ARG_KEYS, PANEL_GROUPS, _hint, _mark, panel,
-#                        retro_week_extra
+#   Stage 3 (panel)      RETRO_ARG_KEYS, PANEL_GROUPS, _hint, _mark, _held,
+#                        _differs, mark_changed, panel, retro_week_extra
 
 MEMBERS = ("pf", "analogue")
 PF_ONLY = frozenset({"pf"})
@@ -1244,20 +1244,123 @@ def _mark(knob: Knob) -> str:
     return re.sub(r"['\"\\]", "", f"changed · default {dflt}")
 
 
-def panel(scope: str, values: Optional[Mapping] = None) -> dict:
+#: what a browser's number box holds, and so posts: its text when that is
+#: HTML's valid floating-point number, else blank (routes/forecast.py and
+#: routes/retro.py read the forms' other number boxes the same way)
+_HTML_FLOAT = re.compile(
+    r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+#: the start of a text that JavaScript's parseFloat reads as a number
+_JS_FLOAT = re.compile(
+    r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)")
+#: the panel's controls that are no number box (_model_settings.html):
+#: selects, the date box and the prior ranges' text box
+_NOT_NUMBER_BOX = ("bool", "choice", "date", "range")
+#: the donor-weight rows a bare analogue (bank "none") turns off: the page
+#: script disables their fields, which then post nothing and count as no
+#: change (model_settings.js BARE)
+BARE_KEYS = ("groundhog.aux_weight", "groundhog.own_share",
+             "groundhog.kernel_sd")
+
+
+def _js_float(text: str) -> float:
+    """JavaScript's parseFloat: the number a text starts with (after its
+    leading spaces), NaN when it starts with none."""
+    m = _JS_FLOAT.match(text.lstrip())
+    return float(m.group(0).replace("Infinity", "inf")) if m else math.nan
+
+
+def _held(row: Mapping) -> str:
+    """What a panel row's control holds as the browser draws it
+    (_model_settings.html): a select its value's option, or its first
+    option when the value is none of them (on/off is on for "1" alone); a
+    number box the value when it is HTML's valid floating-point number,
+    else nothing; the date box a valid date, else nothing; a prior
+    range's text box the value as it is."""
+    kind, val = row["kind"], row["value"]
+    if kind == "bool":
+        return "1" if val == "1" else "0"
+    if kind == "choice":
+        offered = [v for v, _ in row["choices"]]
+        return val if val in offered else (offered[0] if offered else "")
+    if kind == "date":
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", val):
+            return ""
+        try:
+            date.fromisoformat(val)
+        except ValueError:
+            return ""
+        return val
+    if kind == "range":
+        return val
+    return val if _HTML_FLOAT.fullmatch(val) else ""
+
+
+def _differs(row: Mapping, held: str) -> bool:
+    """Whether a control's value is off its default, by the page script's
+    rule (model_settings.js isModified): blank is the default; a number box
+    compares numbers, so 0.50 is 0.5; a prior range compares its numbers
+    one by one, so "0.6,2.5" is "0.6, 2.5" (a part that is no number, or
+    another count of parts, is a change); anything else compares text.
+    Season start's own default (August 1 of the run's season) never gets
+    here: forms._knob_panel leaves that value out (season_auto)."""
+    v, d = held.strip(), row["default"]
+    if not v:
+        return False
+    if row["kind"] not in _NOT_NUMBER_BOX:
+        return _js_float(v) != _js_float(d)
+    if row["key"].startswith("pf.prior."):
+        a = [_js_float(x) for x in v.split(",")]
+        b = [_js_float(x) for x in d.split(",")]
+        return len(a) != len(b) or any(x != y for x, y in zip(a, b))
+    return v != d
+
+
+def mark_changed(groups, members=BOTH) -> bool:
+    """Mark each row "changed" by the page script's rule (model_settings.js
+    update), and say whether any is. A row is changed when its control
+    holds a value off its default (_held, _differs), it applies to a member
+    the page's model select runs (`members`; the page hides the other
+    member's rows), and it is no donor weight while the panel's bank holds
+    "none" (the page turns those off). Never a coming-later or optional
+    row. Each row also gets "held", what its control holds. A caller that
+    drops rows (datasets_ui.dataset_panel drops the bank) marks again."""
+    members = frozenset(members)
+    rows = [r for g in groups for r in g["rows"]]
+    bank = next((r for r in rows if r["key"] == "groundhog.aux"
+                 and not r["later"]), None)
+    bare = bank is not None and _held(bank) == "none"
+    for r in rows:
+        held = r["held"] = _held(r)
+        r["changed"] = (not (r["later"] or r["optional"])
+                        and bool(members & set(r["affects"].split()))
+                        and not (bare and r["key"] in BARE_KEYS)
+                        and _differs(r, held))
+    return any(r["changed"] for r in rows)
+
+
+def panel(scope: str, values: Optional[Mapping] = None,
+          engine=None) -> dict:
     """The Model settings panel, rendered by templates/_model_settings.html.
 
     `scope` "forecast" or "retro"; `values` {key: raw} the form held (a
-    refused submission keeps what was typed). Knobs with an older field
-    name keep it (season_start, weeks_to_drop, drop_same_day, replicates,
-    particles), so every earlier poster still works; the rest post as
-    knob.<key>. Coming-later knobs are kept out of the template's groups
-    (Methods lists them, and LOCKED). A row is "changed"
-    when its value is off the default (never a coming-later or optional
-    one); its group opens on it. Each group's "tip" says what a change
-    costs (the Methods tab's settings table reads it; the panel shows
-    each knob's help as its hint, the rest is on Methods)."""
+    refused submission keeps what was typed); `engine` what the page's
+    model select holds when it draws, as members_for reads it (a console
+    engine or a member set; the Retrospective's Oracle preset runs both
+    members; None: no select, both). Knobs with an older field name keep it
+    (season_start, weeks_to_drop, drop_same_day, replicates, particles),
+    so every earlier poster still works; the rest post as knob.<key>.
+    Coming-later knobs are kept out of the template's groups (Methods
+    lists them, and LOCKED). A row is "changed" as the page's script
+    counts it (mark_changed), so the page as served says what the script
+    says before any change; its group opens on it. Each group's "tip"
+    says what a change costs (the Methods tab's settings table reads it;
+    the panel shows each knob's help as its hint, the rest is on
+    Methods)."""
     values = dict(values or {})
+    try:
+        members = members_for(engine) if engine else BOTH
+    except KnobError:                    # no choice the page offers: both
+        members = BOTH
     groups = []
     for gid, title, tip in PANEL_GROUPS:
         # decision knobs are asked on the form itself, not in the panel
@@ -1287,8 +1390,6 @@ def panel(scope: str, values: Optional[Mapping] = None) -> dict:
                              + (" (default)" if c == k.default else ""))
                             for c in k.choices],
                 "later": later, "optional": optional,
-                "changed": not (later or optional)
-                           and val.strip() not in ("", dflt),
                 "affects": " ".join(sorted(k.affects)),
                 "unit": k.unit, "hint": _hint(k), "mark": _mark(k)})
         if rows:
@@ -1296,8 +1397,9 @@ def panel(scope: str, values: Optional[Mapping] = None) -> dict:
                            "affects": " ".join(sorted(
                                {m for r in rows for m in r["affects"].split()})),
                            "rows": rows})
-    modified = any(r["changed"] for g in groups for r in g["rows"])
+    modified = mark_changed(groups, members)
     return {"scope": scope, "groups": groups, "modified": modified,
+            "members": tuple(sorted(members)),
             "locked": [{"key": l.key, "value": _fmt(l.value)
                         if not isinstance(l.value, tuple)
                         else ", ".join(map(str, l.value)),
