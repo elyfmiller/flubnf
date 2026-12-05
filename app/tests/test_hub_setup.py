@@ -313,6 +313,10 @@ def test_right_after_update_data_the_clone_reads_up_to_date(monkeypatch):
     monkeypatch.setattr(data_mod, "pull_hub", lambda: (True, "pulled"))
     monkeypatch.setattr(data_mod, "newest_week", lambda: "2026-10-17")
     monkeypatch.setattr(D, "_live_values", lambda: None)
+    # git confirms the clone is level: the file on disk is origin's and
+    # HEAD is origin/main's commit (data.fresh_after_pull)
+    monkeypatch.setattr(data_mod, "_live_blob_stale", lambda: False)
+    monkeypatch.setattr(data_mod, "_head_is_origin", lambda: True)
     D._pulled.clear()
     r = client.post("/data/pull", headers={"Accept": "application/json"})
     assert r.json()["ok"] is True

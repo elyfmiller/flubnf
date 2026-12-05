@@ -241,6 +241,10 @@ def test_a_pulls_up_to_date_is_dropped_after_its_minute(archive, monkeypatch):  
     monkeypatch.setattr(data_mod, "pull_hub", lambda: (True, "pulled"))
     monkeypatch.setattr(ui_data, "_live_values", lambda: None)
     monkeypatch.setattr(ui_data, "_pulled", {})
+    # git confirms the clone is level: the file on disk is origin's and
+    # HEAD is origin/main's commit (data.fresh_after_pull)
+    monkeypatch.setattr(data_mod, "_live_blob_stale", lambda: False)
+    monkeypatch.setattr(data_mod, "_head_is_origin", lambda: True)
     now = [5000.0]
     monkeypatch.setattr(ui_data, "_clock", lambda: now[0])
 

@@ -18,6 +18,11 @@
      existing clone), so the line names the setup step that does #}
   {% if hub_missing %}
   {{ tips.alert("warn", "No FluSight data: " ~ hub_missing ~ ". To fetch it, " ~ hub_setup_hint() ~ ".", id="hub-missing", live="") }}
+  {% elif live_problem %}
+  {# the target file is there but cannot be read: not "no data yet"
+     (app.core.data.live_read_problem); a run reads the archive's week
+     meanwhile (observed_source) #}
+  {{ tips.alert("warn", "The hub's target file could not be read: " ~ live_problem ~ ". Runs read the archive's weeks until it can be read.", id="live-unreadable", live="") }}
   {% elif not live_week and not n_vintages %}
   {% call tips.empty("No data yet", "download", id="hub-empty") %}Update data downloads it. {{ data_through }}{% endcall %}
   {% endif %}
