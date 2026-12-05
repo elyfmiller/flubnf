@@ -27,7 +27,9 @@ Sections, in file order:
                   codegen_cache_dir, codegen_cache_problem,
                   codegen_cache_warning, codegen_holders_file,
                   runner_popen_kwargs, record_runner_pids,
-                  shard_cells, cell_seconds, budget_seconds, _stop_all,
+                  shard_cells, cell_seconds, budget_seconds,
+                  ceiling_seconds, stall_seconds, BudgetWatch,
+                  budget_words, _stop_all,
                   TIMING_NAME, _write_timing, execute
   collect         _cell_statuses, _record_collect_failure, _save_cloud,
                   _read_trajectory, collect, _pool
@@ -1511,26 +1513,64 @@ COST_PER_WEEK_S = 0.6365
 COST_FORECAST_WEEKS = 4
 COST_REFERENCE_PARTICLES = 10_000
 
-#: Budget = this multiple of the predicted SLOWEST shard: covers a box up to
-#: 3x slower (or shared with the browser/server/replay). Dead runners end the
-#: poll at once, so the budget only governs a run still alive.
+#: The grid's time budget, in active time (ActiveTime: a computer asleep
+#: counts as one poll, at most ACTIVE_STEP_S, on every platform):
+#:   * the budget (budget_seconds): TIMEOUT_SAFETY times the predicted
+#:     SLOWEST shard, never below TIMEOUT_FLOOR_S. Every grid has it in
+#:     full, so a run that finishes inside it is never ended;
+#:   * past it the grid goes on while cells keep finishing: the stall test
+#:     (stall_seconds) ends it once no cell has finished for STALL_CELLS
+#:     times the slowest cell the cost model predicts;
+#:   * the ceiling (ceiling_seconds): CEILING_SAFETY times the predicted
+#:     slowest shard, never below the floor, a far bound on the whole.
+#: Laptops run 2.9 to 3.3 times the model (estimates.py) and a 10-core Mac
+#: ran 3.15 times it on 2026-11-18 (run 8089f5): a grid that slow is still
+#: finishing cells when the budget runs out, and goes on to the ceiling.
+#: A hung cell still holds its shard for the budget, as before: the stall
+#: test acts only past it (inside it, it could end a run the old budget
+#: let finish). When the stall test or the ceiling ends the grid, the
+#: runners are stopped and every cell they had not finished is "FAIL: time
+#: budget: ..." (execute). Dead runners end the poll at once, so the budget
+#: only governs a run still alive; STOP works at any time.
 TIMEOUT_SAFETY = 3.0
 
-#: Floor under the budget: the old fixed hour, so a budget is never shorter
-#: than before. The multiple assumes the width's concurrency is real; on an
-#: oversubscribed box it is not (full grid at n_obs 23: 2922 s serial vs
-#: 2206 s = 3x slowest shard), and tiny grids need slack for cold starts.
-#: Cost: a hung run lives up to an hour; STOP works at any time.
+#: Floor under the budget and the ceiling: the old fixed hour, so a budget
+#: is never shorter than before. The multiple assumes the width's
+#: concurrency is real; on an oversubscribed box it is not (full grid at
+#: n_obs 23: 2922 s serial vs 2206 s = 3x slowest shard), and tiny grids
+#: need slack for cold starts.
 TIMEOUT_FLOOR_S = 3600.0
+
+#: The ceiling: this multiple of the predicted slowest shard (the ruling
+#: asks for at least 4), never below TIMEOUT_FLOOR_S.
+CEILING_SAFETY = 6.0
+
+#: The stall test, past the budget: this many times the slowest cell's
+#: predicted seconds (cell_seconds) with no cell finished. Healthy whole-set
+#: runs on the public engine left at most 5.1 times that with no cell
+#: finishing (8089f5, 2026-11-18, the slowest cell 5.2 times its
+#: prediction; e27e6e 1.4, f9f105 3.3): 30 leaves room for a laptop's
+#: slower cells.
+STALL_CELLS = 30.0
+
+#: Floor under the stall test: a grid of small cells has this long to
+#: finish its next one.
+STALL_FLOOR_S = 900.0
 
 #: How often the supervisor looks at its runners and at the STOP flag.
 POLL_S = 1.0
+
+#: Active time: each poll adds the seconds since the last one, never more
+#: than this, so a computer asleep (a closed lid, Sleep from the menu)
+#: counts as one poll whatever the platform's clock does while it sleeps.
+ACTIVE_STEP_S = 5 * POLL_S
 
 #: Cancel signals; SIGKILL is POSIX-only (Windows: both mean terminate).
 _SIGTERM = signal.SIGTERM
 _SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 _sleep = time.sleep          # indirection so tests can drive the poll loop
+_clock = time.monotonic      # the budget's clock; tests freeze or jump it
 
 #: subprocess.CREATE_NEW_PROCESS_GROUP by value (the name is Windows-only).
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -1984,9 +2024,107 @@ def expected_seconds(shards: list) -> float:
 
 
 def budget_seconds(shards: list) -> float:
-    """The time budget for a sharded run: TIMEOUT_SAFETY times the
-    prediction, never below the floor."""
+    """The time a sharded run has in full, in active seconds: TIMEOUT_SAFETY
+    times the prediction, never below the floor. Past it the stall test
+    applies, up to ceiling_seconds()."""
     return max(TIMEOUT_FLOOR_S, TIMEOUT_SAFETY * expected_seconds(shards))
+
+
+def ceiling_seconds(shards: list) -> float:
+    """The far bound on a sharded run, in active seconds: CEILING_SAFETY
+    times the prediction, never below the floor."""
+    return max(TIMEOUT_FLOOR_S, CEILING_SAFETY * expected_seconds(shards))
+
+
+def slowest_cell_seconds(cells) -> float:
+    """The slowest cell's predicted seconds (cell_seconds); 0 for none."""
+    return max((cell_seconds(c) for c in cells), default=0.0)
+
+
+def stall_seconds(cells) -> float:
+    """The stall test's window, in active seconds: STALL_CELLS times the
+    slowest cell's prediction, never below STALL_FLOOR_S."""
+    return max(STALL_FLOOR_S, STALL_CELLS * slowest_cell_seconds(cells))
+
+
+class ActiveTime:
+    """Seconds a supervisor has been awake since it started: each tick()
+    adds the time since the last tick, never more than ACTIVE_STEP_S, so
+    a computer asleep for an hour counts as one poll on any platform
+    (macOS's monotonic clock stops in sleep; Windows' does not). Reads
+    _clock at each tick, so a test can freeze or jump it."""
+
+    def __init__(self) -> None:
+        self.last = _clock()
+        self.total = 0.0
+
+    def tick(self) -> float:
+        now = _clock()
+        self.total += min(max(now - self.last, 0.0), ACTIVE_STEP_S)
+        self.last = now
+        return self.total
+
+
+class BudgetWatch:
+    """A running grid's time budget, in active time. check(progress) is
+    called once per poll with anything that changes when a cell finishes
+    (the shard status files' stamps, a count of markers); it returns None,
+    "stall" (past the budget, no cell finished for the stall window) or
+    "ceiling". Inside the budget nothing ends the grid."""
+
+    def __init__(self, cells, budget: float, ceiling: float) -> None:
+        self.stall = stall_seconds(cells)
+        self.slowest = slowest_cell_seconds(cells)
+        self.budget = float(budget)
+        self.ceiling = max(float(ceiling), self.budget)
+        self.clock = ActiveTime()
+        self.progress = object()          # no reading yet: the first counts
+        self.since = 0.0                  # active time of the last change
+
+    def check(self, progress):
+        now = self.clock.tick()
+        if progress != self.progress:
+            self.progress, self.since = progress, now
+        if now >= self.ceiling:
+            return "ceiling"
+        if now >= self.budget and now - self.since >= self.stall:
+            return "stall"
+        return None
+
+
+def _span(seconds: float) -> str:
+    """A time in words: seconds under two minutes, else minutes."""
+    return (f"{seconds:.0f} s" if seconds < 120
+            else f"{seconds / 60:.0f} min")
+
+
+def budget_words(watch: BudgetWatch, why: str, shards: list,
+                 sized: bool = True) -> str:
+    """Which test ended the grid, and what set its limit. The stall test
+    names its window, the term that set it (the slowest cell's prediction
+    or the floor), when the grid stopped and its budget: the window may
+    have begun inside the budget, so "past the budget" alone would say the
+    grid ran longer than it did. The ceiling names the term that bound (a
+    floor: the hour, a replay week's two hours; "60 min = 6 x 8 min" would
+    be false) or the caller's value."""
+    if why == "stall":
+        k = (f"{STALL_CELLS:g} x the {watch.slowest:.0f} s predicted for "
+             "the slowest cell")
+        how = (f"the floor, above {k}"
+               if watch.stall > STALL_CELLS * watch.slowest else k)
+        return (f"no cell had finished for {_span(watch.stall)} ({how}) "
+                f"when the grid stopped at {_span(watch.clock.total)} "
+                f"(budget {_span(watch.budget)})")
+    predicted = expected_seconds(shards)
+    model = (f"the {_span(predicted)} the cost model predicts for the "
+             f"slowest of {len(shards)} shard(s)")
+    if not sized:
+        how = "set by the caller"
+    elif watch.ceiling > CEILING_SAFETY * predicted:     # a floor bound
+        how = f"the floor, above {CEILING_SAFETY:g} x {model}"
+    else:
+        how = f"{CEILING_SAFETY:g} x {model}"
+    return f"the grid reached its ceiling of {_span(watch.ceiling)} ({how})"
 
 
 def _stderr_tail(err_files: list, n: int = 400) -> str:
@@ -2097,28 +2235,29 @@ def _stop_all(procs: list) -> None:
 
 
 def _over_budget(status_files: list, n_cells: int, shards: list,
-                 budget: float, sized: bool) -> str:
-    """The over-budget message: progress, and which term of budget_seconds
-    bound (the floor usually does; "60 min = 3 x 12 min" would be false)."""
+                 watch: BudgetWatch, why: str, sized: bool) -> str:
+    """The reason each cell the time budget ended gets: how far the grid
+    got, then which test ended it and what set its limit. Counts lead and
+    the whole is cut at 200 characters, as every cell's reason is."""
     done = _finished(status_files)
-    predicted = expected_seconds(shards)
-    factor = (f", x {PUBLIC_COST_RATIO:g} on the public engine"
-              if _public() else "")
-    model = (f"the {predicted / 60:.0f} min the cost model "
-             f"({COST_INTERCEPT_S} + {COST_PER_WEEK_S} * (n_obs + "
-             f"{COST_FORECAST_WEEKS}) s per cell{factor}) predicts for the "
-             f"slowest of {len(shards)} shard(s)")
-    if not sized:
-        how = f"{budget / 60:.0f} min, set by the caller"
-    elif TIMEOUT_SAFETY * predicted < TIMEOUT_FLOOR_S:   # the floor bound
-        how = (f"{budget / 60:.0f} min, the floor, which already exceeds "
-               f"{TIMEOUT_SAFETY:g} x {model}")
-    else:
-        how = f"{budget / 60:.0f} min = {TIMEOUT_SAFETY:g} x {model}"
-    # counts and budget lead: the ledger keeps only 300 chars of an error
-    return (f"PF fitting exceeded its time budget: {done} of {n_cells} cells "
-            f"finished. Budget was {how}. On a slower machine widen the "
-            f"sharding ({WIDTH_ENV}); otherwise suspect the engine venv.")
+    return (f"FAIL: time budget: {done} of {n_cells} cells finished; "
+            f"{budget_words(watch, why, shards, sized)}")[:200]
+
+
+def _progress(status_files: list) -> tuple:
+    """What changes when a runner finishes a cell: each shard status
+    file's stamp (a runner replaces the whole file after every cell, and
+    the file only grows). On Windows a stat holds the file open for a
+    moment; a runner's replace that meets it is tried again (_replace in
+    RUNNER_COMMON, 10 tries 50 ms apart)."""
+    out = []
+    for p in status_files:
+        try:
+            st = os.stat(p)
+            out.append((st.st_mtime_ns, st.st_size, st.st_ino))
+        except OSError:
+            out.append(None)
+    return tuple(out)
 
 
 #: what execute() writes beside pf_status.json: how long each cell took in
@@ -2182,10 +2321,20 @@ def execute(workroot: Path, timeout: float | None = None,
     <workroot>/STOP halts runners between cells; every runner is reaped
     before RunStopped is raised. A cell no shard reported becomes a FAIL
     quoting that shard's stderr; no status at all raises with the stderr.
-    `timeout` defaults to budget_seconds(); `width` to shard_width() (env
-    override, else DEFAULT_SHARD_WIDTH); `env` is the runners'
-    environment (runner_popen_kwargs says what None means). Once every
-    runner is reaped, the seconds each finished cell took go to
+    The time budget (BudgetWatch, in active time): every grid has
+    budget_seconds() in full; past it the grid ends once no cell has
+    finished for stall_seconds(), and at ceiling_seconds() in any case.
+    The runners are then stopped, the cells that finished keep their
+    status, every cell of a runner the budget stopped is "FAIL: time
+    budget: ..." (how far the grid got and which test ended it), and a
+    runner that had already died keeps its own reason. The status is
+    returned, so collect pools what finished. When no cell is "ok" it
+    raises, after writing pf_status.json (before, every budget end raised
+    and wrote no status). `timeout` sets the budget and the ceiling both
+    (default: budget_seconds() and ceiling_seconds()); `width` defaults to
+    shard_width() (env override, else DEFAULT_SHARD_WIDTH); `env` is the
+    runners' environment (runner_popen_kwargs says what None means). Once
+    every runner is reaped, the seconds each finished cell took go to
     pf_timing.json (_write_timing), however the grid ended. A runner
     writes a cell's seconds just after the cell ends, and once STOP is
     seen here the runners are ended where they are: a cell that finished
@@ -2214,13 +2363,18 @@ def execute(workroot: Path, timeout: float | None = None,
             return dict(prep_failures)
     shards = shard_cells(cells, width)
     sized = not timeout
-    budget = budget_seconds(shards) if sized else float(timeout)
+    if sized:
+        budget, ceiling = budget_seconds(shards), ceiling_seconds(shards)
+    else:
+        budget = ceiling = float(timeout)
     stop = workroot / "STOP"            # the user's flag AND the runners' halt
 
     # Fits yield to the interactive server; `nice` execs the interpreter, so
     # each Popen is still the real runner. See app/core/proc.py.
     from app.core.proc import low_priority_cmd, low_priority_popen_kwargs
     procs, status_files, err_files, handles = [], [], [], []
+    over = None                         # "stall" or "ceiling" once ended
+    cut = []                            # per shard: was it stopped by it
     t_wall = time.monotonic()
     try:
         for i, shard in enumerate(shards):
@@ -2252,13 +2406,18 @@ def execute(workroot: Path, timeout: float | None = None,
             status_files.append(sf)
             err_files.append(ef)
         record_runner_pids(procs)
-        t0 = time.time()
+        watch = BudgetWatch(cells, budget, ceiling)
         while any(p.poll() is None for p in procs):
             if stop.exists():
                 raise RunStopped("stopped by user")
-            if time.time() - t0 > budget:
-                raise RuntimeError(_over_budget(status_files, len(cells),
-                                                shards, budget, sized))
+            over = watch.check(_progress(status_files))
+            if over:
+                # ended by the time budget: the finally stops the runners
+                # still alive (cut), what finished is kept, the rest of
+                # theirs marked below; a runner already dead keeps its own
+                # reason
+                cut = [p.poll() is None for p in procs]
+                break
             _sleep(POLL_S)
     finally:
         _stop_all(procs)                # no orphans, on any exit path
@@ -2275,7 +2434,12 @@ def execute(workroot: Path, timeout: float | None = None,
         # STOP landed before the first poll or after the last runner exited:
         # still a stop, never a status that reads like a finished grid
         raise RunStopped("stopped by user")
-    if not any(sf.is_file() for sf in status_files):
+    if over:
+        # every cell the budget cut off gets one reason: how far the grid
+        # got and which test ended it (a run with no status at all too)
+        budget_fail = _over_budget(status_files, len(cells), shards, watch,
+                                   over, sized)
+    elif not any(sf.is_file() for sf in status_files):
         raise RuntimeError(f"PF runner produced no status: "
                            f"{_stderr_tail(err_files)}")
     merged = dict(prep_failures)
@@ -2289,11 +2453,15 @@ def execute(workroot: Path, timeout: float | None = None,
         merged.update(part)
         for c in shard:
             if c["key"] not in part:
-                merged[c["key"]] = (
+                merged[c["key"]] = budget_fail if over and cut[i] else (
                     f"FAIL: shard {i} reported no result for this cell "
                     f"({_stderr_tail([err_files[i]], 120) or 'no stderr'})"
                 )[:200]
     out_json.write_text(json.dumps(merged), encoding="utf-8")
+    if over and not any(v == "ok" for v in merged.values()):
+        # nothing finished to pool: the filter failed as a whole, as a
+        # budget end always did, with every cell's reason already written
+        raise RuntimeError(budget_fail.removeprefix("FAIL: "))
     return merged
 
 

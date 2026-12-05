@@ -419,6 +419,14 @@ def test_every_runner_starts_at_reduced_priority(engine, tmp_path, monkeypatch):
             assert m["kwargs"].get(k) == v
 
 
+def _all_cut(w: Path, n: int, msg: str) -> None:
+    """A grid the budget ended before any cell finished: the raise reads
+    like each cell's reason, and pf_status.json names every cell with it."""
+    assert msg.startswith(f"time budget: 0 of {n} cells finished; ")
+    st = json.loads((w / "pf_status.json").read_text())
+    assert st == {f"cell_{i}": "FAIL: " + msg for i in range(n)}
+
+
 def test_a_caller_supplied_timeout_says_how_far_the_run_got(engine, tmp_path):
     engine("        time.sleep(30)\n")
     w = tmp_path / "wr"
@@ -427,7 +435,7 @@ def test_a_caller_supplied_timeout_says_how_far_the_run_got(engine, tmp_path):
     with pytest.raises(RuntimeError) as e:
         pf.execute(w, width=2, timeout=0.5)
     msg = str(e.value)
-    assert "0 of 4 cells finished" in msg
+    _all_cut(w, 4, msg)
     assert "set by the caller" in msg
     assert "timed out" not in msg              # never the bare old message
 
@@ -437,16 +445,18 @@ def test_the_sized_budget_names_the_cost_model_it_came_from(engine, tmp_path,
     engine("        time.sleep(30)\n")
     monkeypatch.setattr(pf, "TIMEOUT_FLOOR_S", 0.5)
     monkeypatch.setattr(pf, "TIMEOUT_SAFETY", 0.001)
+    monkeypatch.setattr(pf, "CEILING_SAFETY", 0.001)
     w = tmp_path / "wr"
     w.mkdir()
     _grid(w, 4)
     with pytest.raises(RuntimeError) as e:
         pf.execute(w, width=2)
     msg = str(e.value)
-    assert "0 of 4 cells finished" in msg
-    assert "cost model" in msg and "n_obs" in msg
+    _all_cut(w, 4, msg)
+    assert "ceiling" in msg and "cost model" in msg
     assert "2 shard(s)" in msg
-    assert pf.WIDTH_ENV in msg                 # and what to do about it
+    # widening the sharding is no longer the advice
+    assert pf.WIDTH_ENV not in msg and "widen" not in msg
 
 
 def test_a_prepared_grid_with_no_cells_is_not_a_failure(engine, tmp_path):
@@ -468,21 +478,22 @@ def test_the_message_names_which_term_actually_set_the_budget(engine, tmp_path,
     _grid(w, 4)
 
     monkeypatch.setattr(pf, "TIMEOUT_FLOOR_S", 0.5)
-    monkeypatch.setattr(pf, "TIMEOUT_SAFETY", 0.001)       # the floor binds
+    monkeypatch.setattr(pf, "TIMEOUT_SAFETY", 0.001)
+    monkeypatch.setattr(pf, "CEILING_SAFETY", 0.001)       # the floor binds
     with pytest.raises(RuntimeError) as e:
         pf.execute(w, width=2)
     floored = str(e.value)
-    assert "the floor" in floored
+    assert "(the floor, above 0.001 x the " in floored
     assert "cost model" in floored          # it still reports the prediction
-    assert "= 0.001 x" not in floored       # but does not claim to BE it
 
     monkeypatch.setattr(pf, "TIMEOUT_FLOOR_S", 0.0)
-    monkeypatch.setattr(pf, "TIMEOUT_SAFETY", 0.05)        # the multiple binds
+    monkeypatch.setattr(pf, "TIMEOUT_SAFETY", 0.05)
+    monkeypatch.setattr(pf, "CEILING_SAFETY", 0.05)        # the multiple binds
     with pytest.raises(RuntimeError) as e:
         pf.execute(w, width=2)
     multiplied = str(e.value)
     assert "the floor" not in multiplied
-    assert "= 0.05 x" in multiplied
+    assert "(0.05 x the " in multiplied
 
 
 # ------------------------------------------------------ sharded == sequential

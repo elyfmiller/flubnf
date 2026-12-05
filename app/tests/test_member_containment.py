@@ -172,18 +172,45 @@ def test_a_raise_in_the_fits_costs_the_filters_file_only(clean, monkeypatch):
     read = []
     monkeypatch.setattr(pf_engine, "prepare", lambda spec, w: _cells_json(w))
 
+    def no_status(w):
+        # what execute raises when no runner wrote any status
+        raise RuntimeError("PF runner produced no status: ImportError: "
+                           "No module named 'pybnf'")
+    monkeypatch.setattr(pf_engine, "execute", no_status)
+    monkeypatch.setattr(pf_engine, "collect", lambda w: read.append(w))
+    row, out, w = _run()
+    _assert_only_the_filter_failed(clean, row, out, w)
+    assert out["pf_error"].startswith("execute: PF runner produced no status")
+    assert set(out["pf_failures"]) == {"Ohio_r0", "Utah_r0"}
+    assert all(v.startswith("FAIL: execute: PF runner produced no status")
+               for v in out["pf_failures"].values())
+    assert read == []               # nothing is read after a failed execute
+
+
+def test_a_budget_end_with_no_cell_ok_keeps_each_cells_reason(
+        clean, monkeypatch):
+    """The time budget ended a grid in which no cell finished: execute
+    writes every cell's reason to pf_status.json, then raises. The filter's
+    file is lost, the Groundhog's is written, and each cell keeps the
+    reason execute wrote."""
+    read = []
+    monkeypatch.setattr(pf_engine, "prepare", lambda spec, w: _cells_json(w))
+    msg = ("time budget: 0 of 2 cells finished; no cell had finished for "
+           "15 min (the floor, above 30 x the 9 s predicted for the slowest "
+           "cell) when the grid stopped at 60 min (budget 60 min)")
+
     def over(w):
-        raise RuntimeError("PF fitting exceeded its time budget: 1 of 2 "
-                           "cells finished.")
+        (Path(w) / "pf_status.json").write_text(json.dumps(
+            {"Ohio_r0": "FAIL: " + msg, "Utah_r0": "FAIL: " + msg}))
+        raise RuntimeError(msg)
     monkeypatch.setattr(pf_engine, "execute", over)
     monkeypatch.setattr(pf_engine, "collect", lambda w: read.append(w))
     row, out, w = _run()
     _assert_only_the_filter_failed(clean, row, out, w)
-    assert out["pf_error"].startswith("execute: PF fitting exceeded")
-    assert set(out["pf_failures"]) == {"Ohio_r0", "Utah_r0"}
-    assert all(v.startswith("FAIL: execute: PF fitting exceeded")
-               for v in out["pf_failures"].values())
-    assert read == []               # nothing is read after a failed execute
+    assert out["pf_error"].startswith("execute: time budget: 0 of 2")
+    assert out["pf_failures"] == {"Ohio_r0": "FAIL: " + msg,
+                                  "Utah_r0": "FAIL: " + msg}
+    assert read == []
 
 
 def test_a_raise_in_collect_costs_the_filters_file_only(clean, monkeypatch):
