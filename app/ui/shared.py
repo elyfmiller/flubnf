@@ -423,9 +423,10 @@ def _outcome_items(outcome_json, deleted: bool = False,
         word = f"{ns} submission{'s' if ns != 1 else ''} refused"
         add(f'<span class="bad">{word}</span>', word, "error",
             "The run page gives each refused file's reason.")
-    if o.get("submission_withheld") and any(
+    if (o.get("submission_withheld") or o.get("dataset_id")) and any(
             o.get(k) for k in ("pf_error", "oracle_error", "analogue_error")):
-        # a member's step raised and the run went on without its file
+        # a member's step raised and the run went on without its file (a
+        # hub file withheld, or a dataset run's export not written)
         add('<span class="bad">a model failed; its file not written</span>',
             "a model failed", "error",
             "A model's step failed and the run went on without its file. "

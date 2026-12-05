@@ -1561,6 +1561,8 @@ def retro_context(selected: str = "") -> dict:
                          "first": meta.get("first"), "last": meta.get("last"),
                          "done": meta.get("weeks_completed", 0),
                          "total": meta.get("total_weeks", 0),
+                         # the weeks the filter's step raised (contained)
+                         "pf_failed": len(meta.get("pf_errors") or {}),
                          "rels": {m: v for m, v in rels.items()
                                   if v is not None}})
         dates = ds.forecast_dates()
@@ -1831,6 +1833,10 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
         "horizons": list(hz.HORIZONS), "summary": summ,
         "abstained": {m: sum(len(v) for v in d.values())
                       for m, d in abst.items()},
+        # the weeks the filter's step raised (custom_retro contained it):
+        # {asof: "<step>: <reason>"}, and the member's name for the badge
+        "pf_errors": meta.get("pf_errors") or {},
+        "pf_name": MEMBER_NAMES[forms._knobs.MEMBERS[0]],
         "member_names": MEMBER_NAMES, "settings": settings,
         "fans_json": templating._script_json(fans),
         "names_json": templating._script_json(MEMBER_NAMES),

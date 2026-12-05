@@ -2357,15 +2357,17 @@ def collect_failures(workroot: Path) -> dict:
 
 
 def record_stage_failure(workroot: Path, stage: str, err,
-                         locations=()) -> dict:
+                         locations=(), tag_of=None) -> dict:
     """Record a raise in one step of the filter (prepare, execute or
     collect) that a caller contains, so the run goes on without the
     filter's samples. Every cell of cells.json not already recorded as
     failed gets "FAIL: <stage>: <err>" in pf_status.json, the prepare
     failures (pf_prepare_failures.json) are folded in as execute folds
-    them, and each of `locations` (hub location names) that no cell or
-    prepare failure names (prepare refused the run before any location)
-    gets the same reason under its cell stem. With cells.json unreadable,
+    them, and each of `locations` that no cell or prepare failure names
+    (prepare refused the run before any location) gets the same reason
+    under its cell stem: `tag_of(name)`, the hub's stem by default; a
+    custom dataset's caller passes dataset_tag, as prepare names its
+    groups. With cells.json unreadable,
     every cell the status records as "ok" gets it too: the filter's
     samples are lost for all of them. The merged pf_status.json then keeps
     the run's fit trees as evidence (reclaim.workroot_failures) and the
@@ -2394,9 +2396,16 @@ def record_stage_failure(workroot: Path, stage: str, err,
     for key in keys:
         if status.get(key, "ok") == "ok":
             status[key] = why
-    for loc in locations or ():
-        tag = _hub_tag(str(loc))
-        if not any(k == tag or k.startswith(tag + "_r") for k in status):
+    stem = tag_of or _hub_tag
+    tags = [stem(str(loc)) for loc in locations or ()]
+    for tag in tags:
+        # recorded already: the location itself or one of its cells
+        # (<tag>_r<rep>); not a location whose stem only begins so
+        # ("Adult" vs "Adult rural"), nor another location's own stem
+        # that reads like a cell ("Adult" vs "Adult r1")
+        cell = re.compile(re.escape(tag) + r"_r\d+")
+        if not any(k == tag or (cell.fullmatch(k) and k not in tags)
+                   for k in status):
             status[tag] = why
     try:
         out = workroot / "pf_status.json"
