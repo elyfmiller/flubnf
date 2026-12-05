@@ -6,6 +6,34 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-05 (01:58 UTC): "A LATER AND LARGER PEAK THAN THE ENSEMBLE":
+  WHAT THE PAST SEASONS SAY ABOUT EVENING OUT THE BLEND. Bill Hlavacek, on
+  the CDC thread "FluSight Forecasts for 12/5/2026" (relayed by Ely
+  through another session): "It looks like we are predicting a later &
+  larger peak than the ensemble model." Ely: think about evening out the
+  Groundhog and mechanistic parts next week; factor it into the tests.
+  - This round, US medians h0..h3: FluSight-ensemble 22,444, 25,999,
+    29,288, 30,218 (bending at h2-h3); the Oracle at 0.25: 21,062, 27,528,
+    35,535, 43,851 (about 1.25x a week throughout); the Groundhog 24,887,
+    35,844 (h0-h1 only).
+  - The weight screen's stored arms (2023-24 to 2025-26; state cells; this
+    lane's reading, post hoc, not a test), by phase against the US peak
+    week, relWIS against FluSight-baseline: at the peak (1 week before to 1
+    after) w 0.25 0.844, w 0.375 0.905, w 0.5 0.98-0.99, w 0.75 1.185, the
+    filter alone 1.046; in the run-up 0.654 against 0.657 (w 0.5 k 0.8);
+    in the decline 0.596 against 0.641. Over the run-up and peak, w 0.5 is
+    worse in every season (0.654/0.739, 0.854/0.895, 0.670/0.742) and at
+    every horizon (h3 0.733/0.827).
+  - Direction (median of forecast median over truth): before the peak
+    every arm runs LOW (0.66-0.77); around the peak the medians centre
+    (0.99, 1.00), but their h3 runs HIGH: 1.35 at 0.25 and 1.47 at 0.5,
+    against 0.94 for the filter alone. So the overshoot at the turn comes
+    from the donor paths, and a weight of 0.5 does not remove it; only the
+    filter alone does, at a large cost before and after the peak.
+  - Reading: the evidence on file does not support evening out the weight
+    for round 12-12; it points at the donor paths at the turn, which is
+    what the Groundhog screen (For other lanes, 12-02) asks about.
+
 - 2026-12-03 (17:00 UTC): ROUND 2026-12-05 MERGED ON THE HUB: cdcepi
   merged pull request #4269 on 2026-12-02 at 15:29 ET (232a42be; our head
   93691e8f unchanged). The post-round list is done: the two Model lane
@@ -4187,6 +4215,11 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-05 (01:58 UTC), Ely (relayed from another session, with Bill
+  Hlavacek's note that NAU_PyBNF forecasts a later and larger peak than the
+  ensemble): consider evening out the Groundhog (donor) and mechanistic
+  parts of the Oracle next week; factor it into the tests running now.
+
 - 2026-12-02 (21:08 UTC), Ely: file the two screens with the Model lane
   now (For other lanes, same day): the Groundhog's donor weighting from a
   high base, and an Oracle weight for states falling early in the season.
@@ -4461,6 +4494,27 @@ and CDC's rules. The season's facts are in
   against the hub schema), then the submission lane copies it to the fork.
 
 ## For other lanes
+
+- 2026-12-05 (01:58 UTC), Submission to Model: THE TURN AT THE PEAK, ADDED
+  TO BOTH SCREENS OF 12-02 (Ely, Decided, same day: factor in Bill
+  Hlavacek's "later & larger peak than the ensemble", and Ely's question of
+  evening out the blend for round 12-12). Now (same day) has this lane's
+  post hoc reading: near past peaks the Oracle's h3 medians ran 1.35x the
+  truth at w 0.25 and 1.47x at w 0.5 (the filter alone 0.94), and w 0.5
+  scored worse at the peak in every season. Asked:
+  1. The Groundhog / donor screen: read every arm also in the peak phase
+     (1 week before to 1 after each season's US peak) and at h3, since the
+     Oracle's donor paths come from the same bank; a level- or trend-aware
+     donor weight that cuts the h3 overshoot at the turn without lowering
+     the run-up (where every arm already runs low) is the target.
+  2. The Oracle screen: add a phase-aware arm beside the falling-state one
+     (more filter weight once the filter's own growth turns down), scored
+     in the same pre-registered way. Ely asks for an answer before round
+     12-12 if the existing stored arms can give one (they hold w 0.25 to 1
+     and the filter alone; no new replays needed for a rule built on them).
+  3. A plain 0.5 for round 12-12: the weight screen already answers it
+     (worse from December 1 in every season, +0.045 [+0.021, +0.078]); a
+     change would need Ely's decision against that record.
 
 - 2026-12-02 (21:08 UTC), Submission to Model: THE GROUNDHOG'S GROWTH
   FROM A HIGH BASE: A DONOR-WEIGHTING SCREEN BEFORE ROUND 2026-12-12 IF IT
