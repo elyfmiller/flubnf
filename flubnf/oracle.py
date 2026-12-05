@@ -98,6 +98,14 @@ W_SECONDARY = 0.25
 #: 50 / 80 / 95 coverage 0.47 / 0.76 / 0.93 against 0.62 / 0.90 / 0.99,
 #: leave-one-season-out picks 0.7, 0.7 and 0.6.
 K_PRODUCTION = 1.0
+#: RESEARCH, off (0) in the shipped form (the level screen,
+#: docs/team/model-level-screen-2026-12): the width of a weight on each
+#: donor path's draw probability, by the path's stage (ln of its count, or
+#: rate, at W over its location-season's total) against the state's (ln
+#: newest count over its expected season total), as the Groundhog's
+#: groundhog.stage_sd reads both (flubnf.analogue.stage_trend_factor).
+#: Off, every draw is the registered floor(u n), bitwise.
+SHIPPED_STAGE_SD = 0.0
 
 #: S14 donor-index seeds; the first is submitted (C2). Seed noise sd <= 7e-5.
 SEEDS = (2026091801, 2026091802, 2026091803, 2026091804, 2026091805)
@@ -277,6 +285,35 @@ def donor_index(u: np.ndarray, n: int) -> tuple:
     return d, g
 
 
+def weighted_index(u: np.ndarray, p) -> tuple:
+    """RESEARCH (the level screen): the donor each uniform picks when donor
+    j has draw probability p_j / sum(p): the first j whose cumulative share
+    exceeds u_i. A donor with p_j = 0 is never drawn; a uniform past the
+    last cumulative share (rounding) takes the last donor with p_j > 0,
+    counted as a guard hit. Equal weights are the registered draw,
+    donor_index, bit for bit (the cumulative shares could round
+    differently at a bin's edge). Returns (d, guard hits)."""
+    p = np.asarray(p, dtype=float)
+    if p.ndim != 1 or p.size == 0 or not np.isfinite(p).all() or (p < 0).any() \
+            or p.sum() <= 0:
+        raise ValueError("draw weights must be finite, >= 0 and not all 0")
+    if (p == p[0]).all():
+        return donor_index(np.asarray(u, dtype=float), int(p.size))
+    cdf = np.cumsum(p) / p.sum()
+    d = np.searchsorted(cdf, np.asarray(u, dtype=float), side="right")
+    last = int(np.flatnonzero(p > 0)[-1])
+    g = int((d > last).sum())
+    if g:
+        d = np.minimum(d, last)
+    return d, g
+
+
+def _pick(u, n: int, p) -> tuple:
+    """floor(u n) (the registered draw) without weights, else
+    weighted_index."""
+    return donor_index(u, n) if p is None else weighted_index(u, p)
+
+
 def member_levels(cell: dict, pool: dict, w: float):
     """The LB arm's segment levels for every path of an admissible pool:
     (n, 4), the geometric blend of the cell's G_T and the pool's midpoint
@@ -290,21 +327,36 @@ def _admissible(pool) -> bool:
     return pool is not None and pool['rule'] == 1 and pool['n'] > 0
 
 
-def mixture_rows(Fa, va, Fx, vx, u, v, w_aux: float, n_adm: int, n_aux: int) -> tuple:
+def mixture_rows(Fa, va, Fx, vx, u, v, w_aux: float, n_adm: int, n_aux: int,
+                 p_adm=None, p_aux=None) -> tuple:
     """The per-sample factor rows of the mixture (b2 S-B2-2, the screen's
     arms_b2.build_date): at 0 < w_aux < 1, v_i < w_aux draws the FluSurv-NET
     path floor((v_i / w_aux) n_aux) and every other sample keeps the
     admissions donor floor(u_i n_adm); at w_aux = 1 the index is
     floor(v_i n_aux); at w_aux = 0 it is floor(u_i n_adm), the
     admissions-only member. The guard min(d, n - 1) counts only the indices
-    used. Returns (rows (n, 4), changed (n,) bool, abstentions, guard hits)."""
+    used. Returns (rows (n, 4), changed (n,) bool, abstentions, guard hits).
+
+    RESEARCH (the level screen): `p_adm` / `p_aux`, when given, are draw
+    weights over that half's donors; the same uniform then picks by
+    weighted_index in place of floor(u n). The coin v_i < w_aux is
+    unchanged. None (the shipped form) is the registered draw, bitwise."""
     n = len(u)
     if w_aux == 0.0:
-        d, g = donor_index(u, n_adm)
+        d, g = _pick(u, n_adm, p_adm)
         return Fa[d], np.zeros(n, bool), int((~va[d]).sum()), g
     if w_aux == 1.0:
-        d, g = donor_index(v, n_aux)
+        d, g = _pick(v, n_aux, p_aux)
         return Fx[d], np.ones(n, bool), int((~vx[d]).sum()), g
+    if p_adm is not None or p_aux is not None:
+        sel = v < w_aux
+        ix, gx = _pick(v[sel] / w_aux, n_aux, p_aux)
+        ia, ga = _pick(u[~sel], n_adm, p_adm)
+        rows = np.empty((n, H4))
+        rows[~sel] = Fa[ia]
+        rows[sel] = Fx[ix]
+        ab = int((~va[ia]).sum() + (~vx[ix]).sum())
+        return rows, sel, ab, gx + ga
     sel = v < w_aux
     ix = ((v / w_aux) * n_aux).astype(int)
     ia = (u * n_adm).astype(int)
@@ -351,7 +403,8 @@ class CellMember:
 def member_for_cell(x0, xh: list, pool: dict, asof: date, fips: str, *,
                     w: float = W_PRODUCTION, seeds=SEEDS,
                     submitted_seed: int = SUBMITTED_SEED,
-                    aux_pool: dict | None = None, w_aux="auto") -> CellMember:
+                    aux_pool: dict | None = None, w_aux="auto",
+                    p_adm=None, p_aux=None) -> CellMember:
     """The member on one cell: `submitted_seed`'s transformed samples and
     every seed's 23 finite-only quantiles.
 
@@ -364,7 +417,14 @@ def member_for_cell(x0, xh: list, pool: dict, asof: date, fips: str, *,
 
     Ineligible cell or no admissible half: the identity (NULL quantiles for
     every seed, samples untouched, active False).
+
+    RESEARCH (the level screen): `p_adm` / `p_aux`, one weight per donor of
+    that half, draw by weighted_index (mixture_rows); None for a half is its
+    registered draw.
     """
+    for p, half, name in ((p_adm, pool, "p_adm"), (p_aux, aux_pool, "p_aux")):
+        if p is not None and (half is None or len(p) != int(half["n"])):
+            raise ValueError(f"{name} needs one weight per donor of its half")
     if aux_pool is None:
         wa = 0.0 if _admissible(pool) else None
     elif isinstance(w_aux, str):
@@ -412,7 +472,10 @@ def member_for_cell(x0, xh: list, pool: dict, asof: date, fips: str, *,
             u, v = uniforms(s, asof, fips, n_paths), None
         else:
             u, v = two_uniforms(s, asof, fips, n_paths)
-        rows, changed, ab, g = mixture_rows(Fa, va, Fx, vx, u, v, wa, n_adm, n_aux)
+        rows, changed, ab, g = mixture_rows(
+            Fa, va, Fx, vx, u, v, wa, n_adm, n_aux,
+            p_adm=p_adm if Fa is not None else None,
+            p_aux=p_aux if Fx is not None else None)
         guard += g
         absten += ab
         out = np.empty((H4, len(QL)))

@@ -78,6 +78,14 @@ SHIPPED_ESS_FLOOR = 30.0
 #: remain (then all stay, unweighted by it).
 SHIPPED_STAGE_SD = 0.0
 SHIPPED_TREND_SD = 0.0
+#: RESEARCH (the level screen, docs/team/model-level-screen-2026-12): which
+#: donors the stage weight reaches. "both": every donor, by its distance
+#: either way (the base screen's form). "below": only donors whose stage is
+#: below the target's, those at a lower share of their own season's total
+#: than the target is now; a donor at or above the target's stage keeps
+#: factor 1.
+SHIPPED_STAGE_SIDE = "both"
+STAGE_SIDES = ("both", "below")
 TREND_WEEKS = 3
 #: a location-season's total counts for the stage when its weeks in the bank
 #: span at least this many weeks (zeros are not in a bank): the admissions
@@ -728,6 +736,8 @@ class LocalPooling:
     #: read the target's `target` dict (forecast())
     stage_sd: float = 0.0
     trend_sd: float = 0.0
+    #: RESEARCH (the level screen): STAGE_SIDES, read only when stage_sd > 0
+    stage_side: str = SHIPPED_STAGE_SIDE
     #: per-run memo: own-site auxiliary ratios, keyed by pool, location,
     #: epiweek, season, horizon and bandwidth; the research bank; and the
     #: admissions pool's donor ratios (_memoised). One LocalPooling per run
@@ -761,6 +771,9 @@ class LocalPooling:
             v = float(getattr(self, name))
             if not math.isfinite(v) or v < 0:
                 raise ValueError(f"{name} must be finite and >= 0, got {v!r}")
+        if self.stage_side not in STAGE_SIDES:
+            raise ValueError(f"stage_side must be one of {STAGE_SIDES}, "
+                             f"got {self.stage_side!r}")
         q = float(self.winsor_q)
         if not math.isfinite(q) or not (q == 0 or 0.5 < q < 1):
             raise ValueError(f"winsor_q must be 0 (off) or in (0.5, 1), got {q!r}")
@@ -988,18 +1001,23 @@ def stage_trend_factor(local: "LocalPooling", stage, trend, t_stage, t_trend):
     pool's donors: `keep` drops donors whose stage (trend) cannot be read
     when at least MIN_DONORS remain, else that weight is left out; `factor`
     multiplies the kept donors' weights. (None, None) when neither weight
-    applies."""
+    applies. With local.stage_side "below" the stage weight reaches only
+    donors whose stage is below the target's (factor 1 for the rest)."""
     n = len(stage)
     keep, f, used = np.ones(n, dtype=bool), np.ones(n), False
-    for sd, x, t in ((local.stage_sd, stage, t_stage),
-                     (local.trend_sd, trend, t_trend)):
+    side = getattr(local, "stage_side", SHIPPED_STAGE_SIDE)
+    for sd, x, t, one_sided in ((local.stage_sd, stage, t_stage, side == "below"),
+                                (local.trend_sd, trend, t_trend, False)):
         if not sd or sd <= 0 or t is None:
             continue
         ok = np.isfinite(x)
         if (keep & ok).sum() < MIN_DONORS:
             continue
         keep &= ok
-        z = np.where(ok, (x - t) / float(sd), 0.0)
+        if one_sided:
+            z = np.where(ok & (x < t), (x - t) / float(sd), 0.0)
+        else:
+            z = np.where(ok, (x - t) / float(sd), 0.0)
         f = f * np.exp(-0.5 * z ** 2)
         used = True
     if not used:

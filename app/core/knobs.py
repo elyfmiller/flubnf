@@ -283,6 +283,21 @@ REGISTRY: tuple = (
          "Which of the five logged donor-draw seeds is submitted.",
          choices=tuple(OR.SEEDS),
          card=(ORACLE_CARD, {OR.SEEDS[0]: "the first is submitted"})),
+    # RESEARCH, off at 0: the level screen
+    # (docs/team/model-level-screen-2026-12/). Each path's donor is drawn
+    # with weight by its share of its own season's total against the
+    # state's newest count over its expected season total.
+    Knob("oracle.stage_sd", "Stage-matched donor draw", PF_ONLY, "step",
+         "method", "float", OR.SHIPPED_STAGE_SD, "flubnf.oracle:SHIPPED_STAGE_SD",
+         "Width of the weight on donor paths at a similar share of their "
+         "season's total; 0 is off.",
+         lo=0.0, hi=5.0),
+    Knob("oracle.stage_side", "Stage-matched donors reached", PF_ONLY, "step",
+         "method", "choice", AN.SHIPPED_STAGE_SIDE,
+         "flubnf.analogue:SHIPPED_STAGE_SIDE",
+         "Which donors the stage weight reaches: all (both), or those below "
+         "the state's stage (below).",
+         choices=AN.STAGE_SIDES),
     Knob("oracle.bandwidth", "Oracle donor window", PF_ONLY, "step", "method",
          "int", AN.DEFAULT_BANDWIDTH, "flubnf.analogue:DEFAULT_BANDWIDTH",
          "Donor weeks within this many epiweeks of the forecast week.",
@@ -362,6 +377,12 @@ REGISTRY: tuple = (
          "Log-growth width of the weight on donor weeks that grew like the "
          "newest three; 0 is off.",
          lo=0.0, hi=1.0),
+    Knob("groundhog.stage_side", "Stage-matched donors reached", GH_ONLY,
+         "groundhog", "method", "choice", AN.SHIPPED_STAGE_SIDE,
+         "flubnf.analogue:SHIPPED_STAGE_SIDE",
+         "Which donors the stage weight reaches: all (both), or those below "
+         "the state's stage (below).",
+         choices=AN.STAGE_SIDES),
     Knob("groundhog.bandwidth", "Groundhog donor window", GH_ONLY, "groundhog",
          "method", "int", AN.DEFAULT_BANDWIDTH,
          "flubnf.analogue:DEFAULT_BANDWIDTH",
@@ -783,6 +804,10 @@ def _read(knob: Knob, spec, extra: Mapping):
         # as the engine ran it: the pooled form reads neither (0)
         cfg = EA.effective_local_pools(extra) or {}
         return float(cfg.get(key.removeprefix("groundhog."), 0.0))
+    if key == "groundhog.stage_side":
+        # as the engine ran it: kept only beside a stage weight
+        cfg = EA.effective_local_pools(extra) or {}
+        return str(cfg.get("stage_side", AN.SHIPPED_STAGE_SIDE))
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
     return (extra.get("knobs") or {}).get(key, knob.default)
 

@@ -1,0 +1,417 @@
+PRE-REGISTRATION: THE LEVEL-AWARE DONOR WEIGHTING, ORACLE AND GROUNDHOG
+FROZEN 2026-12-05 03:21 UTC, before any new arm was run on the past seasons or
+scored: the only new-arm output is the pilot week below, whose quantiles
+were not set against truth. Reviewed independently first (REVIEW). The
+code is in this commit. The sha256 of this file is beside it
+(PREREG.txt.sha256).
+
+Model lane (Ely's Windows PC). Asked by the Submission lane, 2026-12-05
+01:58 UTC (submission.md, For other lanes, "THE TURN AT THE PEAK, ADDED
+TO BOTH SCREENS OF 12-02", item 1: "a level- or trend-aware donor weight
+that cuts the h3 overshoot at the turn without lowering the run-up";
+Now, 02:02 UTC: weight donor weeks by where they sat in their own
+season, which needs the kept filter samples on this PC). Ely, 02:04 UTC:
+"Ask the model agent". This lane put the plan below (the arms, a rule
+frozen before any score and reviewed independently first, results by
+Sunday 12-06); Ely, 02:40 UTC: "As planned". Ely has not seen the
+rule's wording; the independent review stands in for that before the
+freeze. Wanted before round 2026-12-12, due Wednesday 12-09.
+
+
+QUESTION
+
+Near the turn the members' h3 medians run high: at the US peak the
+Oracle's (w 0.25) h3 median was 1.36x the truth (median over the state
+cells), the Groundhog's 1.07x, 1.54x in 2025-26. Both draw growth from
+past seasons' donor weeks matched by calendar week only.
+
+1. Does weighting the donors by how far into their own season they were
+   (their stage, against the state's) forecast better from December on
+   in the Oracle, and in November and December in the Groundhog, without
+   costing the rest of the season?
+2. Does a one-sided weight (only donors at an earlier stage than the
+   state's are weighted down) keep the gain at the turn without the
+   two-sided weight's loss in the run-up?
+
+
+WHAT IS ALREADY KNOWN
+
+Read before writing this, so the predictions are not blind.
+
+The Groundhog's stage weight was screened on 12-03 (the base screen,
+docs/team/model-groundhog-base-screen-2026-12, c9a653f2): L05 and L1
+(groundhog.stage_sd 0.5 and 1, both sides) failed its rule, and G stays.
+Against G (pooled states; ND = as-of dates in November and December):
+
+    arm   ALL relWIS  ALL log  ALL cov95  ND h2-h3  round 12-05 US h3
+    G     0.6423      0.6255   0.936      0.6049    71,478 (3.98x last)
+    L05   0.6376      0.6107   0.896      0.6015    38,287 (2.13x)
+    L1    0.6233      0.6079   0.921      0.5845    50,032 (2.79x)
+
+After that result, on 12-04, this lane read the base screen's arms by
+phase (post hoc, not in its pre-registration). The phase is set by each
+season's US peak week in the settled truth: a reference date within 7
+days of it is the peak; 14 or more days before, the run-up; 14 or more
+after, the decline. Natural relWIS, all horizons; h3 median over truth
+(median over the state cells):
+
+    phase     cells    G             L05           L1
+    run-up    4,856    0.630; 0.67   0.712; 0.68   0.663; 0.64
+    peak      1,872    0.733; 1.07   0.640; 0.77   0.645; 0.89
+    decline  10,388    0.596; 1.09   0.527; 1.03   0.549; 1.05
+
+  Peak by season, G; L05; L1: 2023-24 0.744; 0.693; 0.692 (h3 0.89,
+  0.70, 0.72), 2024-25 0.708; 0.730; 0.691 (0.99, 0.77, 0.91), 2025-26
+  0.755; 0.524; 0.579 (1.54, 0.89, 1.15).
+So the two-sided stage weight cuts the overshoot at the turn and gains
+after it, and loses in the run-up. The one-sided arms below were drawn
+from this reading, on these same three seasons (THE CAVEAT).
+
+The Oracle's live arm (O: w 0.25, narrowing 0.7) on the weight screen's
+84 weeks (docs/team/model-oracle-weight-screen-2026-11, published):
+window A (every week) relWIS 0.6711, log 0.7106, 95% coverage 0.893;
+window B (reference dates from December 1) 0.6745, 0.7212, 0.890; B
+h2-h3 0.6424. By phase (Submission's post hoc reading of 12-05 has the
+same, and this lane's dry run of the scorer, below, printed it):
+
+    phase     cells     O, all horizons | h3; h3 median over truth
+    run-up    4,992     0.657 | 0.653; 0.48
+    peak      1,872     0.844 | 0.903; 1.36
+    decline  10,602     0.570 | 0.446; 0.92
+
+  Peak by season: 2023-24 0.978 (h3 1.51), 2024-25 0.807 (0.69), 2025-26
+  0.830 (2.11).
+The Oracle runs low in the run-up (0.48) and high at the peak (1.36).
+Heavier filter weights, and a turn-triggered switch to the Liu-West
+filter alone, were worse (the weight screen; Submission, Now, 12-05).
+
+The pilot (2026-12-05, one week, 2024-12-07, a run-up week of 2024-25;
+the five Oracle arms built, O equal to the stored member and to the
+weight screen's quantiles; no truth read). The stage draw's effective
+donor count, median over the 51 states with a readable stage, against
+480 admissions donors and 876 FluSurv-NET donors:
+
+    arm   admissions  FluSurv-NET  fallbacks (under 30)
+    S05   144         404          6 states (admissions half)
+    S1    314         663          0
+    B05   476         709          0
+    B1    480         813          0
+
+  One state had no readable stage (its draw stays as registered). The
+  states' stage that week: median -4.26. The pilot was built before the
+  review; there the 6 fallbacks drew equal weights over their readable
+  donors. After the review a fallback draws as registered, and the pilot
+  week was built again (THE CODE).
+So in a run-up week the one-sided weight barely touches the draw, and
+the two-sided at sd 0.5 concentrates it. The fallbacks fall on the
+states furthest from the donors' stage, so the record is tallied by
+phase (SCORES): at the turn a null result can then be told from a
+weight that was off.
+
+There is no Oracle readout for round 2026-12-05: the weight screen's
+replays keep filter samples for the three past seasons only, and none
+for 2026-27. The Oracle's replays hold the 52 states, no US cell.
+
+
+THE STAGE WEIGHT (the same quantities as groundhog.stage_sd)
+
+- A donor week's stage is ln(y(W) / T), T its own location-season's total
+  (August to July), the sum of the weeks its bank holds; a total counts
+  when those weeks span at least 35 weeks (FluSurv-NET site-seasons: 20)
+  (flubnf.analogue.season_totals). Admissions donors read the week's own
+  vintage; FluSurv-NET donors their rates in the committed bank.
+- The state's stage is ln(newest count / E), E the stage rule's expected
+  season total: flubnf.sihrs_priors.expected_total_per_capita on the
+  as-of vintage (season start August 1 of the as-of's season), times the
+  population. No E or no positive newest count: the weight is off for
+  that state.
+- Both sides ("both", the base screen's): factor exp(-z^2 / 2),
+  z = (donor stage - state stage) / sd.
+- One side ("below", knob stage_side): the same factor for a donor whose
+  stage is below the state's; 1 for a donor at or above it. A donor below
+  is at a smaller share of its own season's total than the state is of
+  its expected total: earlier in its season, with more of its growth
+  ahead. Donors at or past the state's stage keep their full weight.
+- A donor whose stage cannot be read is left out, unless fewer than 30
+  readable donors would remain; then the weight is off for that pool
+  (the Groundhog) or that half (the Oracle).
+
+In the Groundhog the factor multiplies the shipped weights inside each
+class of both pools, as in the base screen (its PREREG, choice 1), under
+the shipped effective-donor floor: a class of at least 30 donors whose
+weights leave under 30 effective donors, 1 / sum(w^2) normalised, takes
+equal weights over its donors.
+
+In the Oracle, each sample path's donor is drawn from its half of the
+mixture (the coin v < 0.5 picks FluSurv-NET, unchanged). Shipped, the
+index is floor(u n), u the path's registered uniform. With
+oracle.stage_sd above 0 the index is the inverse of the weights'
+cumulative share at the same u (flubnf.oracle.weighted_index; equal
+weights are floor(u n) bit for bit). The weights are the factor above,
+per state and per half, over that half's donors (the shipped pool:
+every location, seasons strictly earlier than the target's minus the
+excluded ones, within 2 epiweeks of the as-of's epiweek). A half draws
+as registered, exactly O's draw, when the state has no stage, when too
+few of its donors are readable, or when the weights leave under 30
+effective donors, 1 / sum(p^2) normalised (a "fallback"). Every state's
+draw is recorded: weighted, fallback or registered. The record's
+secondary members draw the same way. Everything else is the live
+Oracle: w 0.25 (the geometric blend of the filter's growth and the
+donor's), narrowing 0.7, the replay's floor, the hub rows, the live cap
+(flubnf.tailcap, shrink, 10x the larger of the last week and the
+three-week mean).
+
+
+ARMS
+
+The Oracle, on the weight screen's kept filter samples (84 weeks; no
+refit, oracle_arms.py):
+
+    arm   oracle.stage_sd  oracle.stage_side
+    O     off (0)          -                  the live arm, the comparator
+    S05   0.5              both
+    S1    1                both
+    B05   0.5              below
+    B1    1                below
+
+The Groundhog, full replays (groundhog_arm.py, the base screen's
+run_arm.py with these arms):
+
+    arm   groundhog.stage_sd  groundhog.stage_side
+    G     off (0)             -        the shipped Groundhog, the comparator
+    L05   0.5                 both     the base screen's arm, re-run
+    L1    1                   both     the base screen's arm, re-run
+    LB05  0.5                 below
+    LB1   1                   below
+
+The widths are the base screen's (set there from the donors' stage
+spread, sd 1.4, before any score); no new width is tried.
+
+
+THE CAVEAT
+
+The one-sided arms were proposed after reading the base screen's arms by
+phase on these three seasons. A pass by B05, B1, LB05 or LB1 comes from
+the seasons that suggested it and is weaker evidence than the rule makes
+it look; the report will say so. The rounds after are the test those
+seasons cannot give.
+
+
+THE CODE (in the commit that freezes this file; defaults unchanged)
+
+- Written in a separate worktree of this repository, from origin/dev
+  (30d03124), so the checkout under the running seeding replays stays at
+  f9adb199.
+- Research knobs, off by default: oracle.stage_sd (0 off) and
+  oracle.stage_side, groundhog.stage_side ("both"). In flubnf/oracle.py
+  (weighted_index; mixture_rows and member_for_cell take optional
+  weights), app/core/oracle.py (_stage_inputs, _stage_draw, apply_week
+  reads the knobs), flubnf/analogue.py (LocalPooling.stage_side,
+  stage_trend_factor), app/core/engines/analogue.py, app/core/knobs.py,
+  app/core/runs.py (the run label). With the knobs off every forecast is
+  the shipped one byte for byte and nothing new is recorded.
+- Tests (tests/test_level_screen.py, 16 functions, 19 cases with the
+  parametrised ones; app/tests/test_knobs.py): the weighted draw equal
+  to floor(u n) under equal weights, at a bin's edge too, zero weights
+  never drawn, shares, bad weights refused; the mixture and the member
+  unchanged without weights and weighted with them; the one-sided factor;
+  a one-sided Groundhog forecast that differs from the two-sided; the
+  engine wiring and the label; the registry; apply_week off equal to the
+  shipped member with nothing recorded, on weighted and recorded, the
+  stage inputs equal to their computation by hand, and the fallbacks
+  (each a registered draw).
+- The Oracle's checks (oracle_arms.py). Before the first week: each arm's
+  knobs parse, as the console checks them, to exactly the arm's knobs;
+  flubnf is imported from this repository; the output folder's
+  code.json names this commit and a clean tree (a folder built on
+  another commit stops the run). Every week, before any arm of it is
+  kept: O rebuilt from the kept inputs equals the stored member exactly,
+  its capped quantiles equal the weight screen's stored w0.25-k0.7
+  quantiles exactly, and every stage arm has a draw record for every
+  state. A week that fails stops the build. The pilot week passed.
+- The Groundhog's identity check (identity.py), before any score: all 12
+  pairs, G, L05 and L1 on the three R seasons and N, on this commit
+  equal the base screen's own runs (code c0490d24) quantile for
+  quantile; LB05 and LB1 ran for every season and N, with their knobs
+  and a one-sided stage weight in the recorded form, and differ from
+  L05 and L1. It writes identity.json; anything short stops the screen.
+- score.py refuses to score without the identity pass; when the arms
+  were built on more than one commit, or on a tree that differed from
+  it; when any arm is not on exactly the comparator's cells; when O's
+  weeks are not 30, 27 and 27, or the states not 52; or when an arm
+  scores exactly as its comparator on every cell.
+- run.ps1 refuses a tree that differs from its commit. The runs write
+  to a fresh folder, %USERPROFILE%\flubnf-model-research\
+  level-screen-2026-12\run; the pilot's folder is not reused.
+- The scorer was run before the freeze to test it, in a scratch folder,
+  on stand-ins: first every Oracle arm a copy of O's stored quantiles
+  (all 84 weeks), then the weight screen's published arms under the new
+  arms' names (S05 w0.25-k0.6, S1 w0.25-k0.8, B05 w0.375-k0.7, B1
+  w0.25-k1), with the pilot week's draw records; the base screen's L05
+  and L1 runs under LB05's and LB1's names. So O's, G's, L05's and L1's
+  readings above were printed, and published arms' scores; no new arm's
+  forecast was scored.
+
+
+DATA
+
+The Oracle: the weight screen's replays (repository eab21ba9, the public
+engine, hub 09c96ec8, the live form), 2023-24, 2024-25 and 2025-26, the
+84 scoreable as-of weeks (30, 27, 27), with each week's kept filter
+samples, step arguments and floor inputs
+(%USERPROFILE%\flubnf-model-research\oracle-weight-screen-2026-11\run,
+read only). Truth and baseline: hub 09c96ec8, settled. The 52 states.
+
+The Groundhog: R, every vintage of the three seasons at hub 3a83d410,
+truth that hub's target file, settled; N, round 2026-12-05 (as-of
+11-28) at cdcepi main 9224a267, not scored. The 52 states; the US
+beside.
+
+
+SCORES (score.py, frozen with this file)
+
+- relWIS: the ratio of WIS sums over the FluSight baseline's on the same
+  cells, natural and log scale; 95% coverage, the mean hit. States
+  pooled. The Oracle's cells: app.core.scoring.score_quantiles; the
+  Groundhog's: app.core.groundhog.score_week (stored by run_arm.py).
+- Windows. The Oracle: A, every week; B, reference dates (as-of + 7
+  days) from December 1 of the season's first year. The Groundhog: ALL,
+  every week; ND, as-of dates in November and December.
+- Differences: an arm less its comparator on the cells both scored.
+  Interval: week-cluster bootstrap, as-of weeks resampled with
+  replacement within each season, 2,000 resamples, a fresh numpy
+  default_rng(20261205) for every interval, percentile 95%.
+- Phases, beside the rules: as above, each member's US peak week from
+  its own settled truth; h3 median over truth per state cell (truth at
+  as-of + 28 days), its median over cells. The Oracle's draw records per
+  arm and phase: state half-draws weighted, fallen back, registered.
+
+
+THE ORACLE'S RULE
+
+Leave one season out: for each held-out season, the arm (O included;
+ties to the first in the order O, S05, S1, B05, B1) with the lowest
+window-B h2-h3 natural relWIS on the other two seasons pooled is picked
+and scored on the held-out season. The three held-out seasons joined
+are the composite: the leave-one-season-out estimate of choosing by
+this criterion. The candidate is the arm with the lowest window-B h2-h3
+natural relWIS on the three seasons pooled. The folds need not agree;
+their picks are reported. The candidate replaces the shipped draw when
+it is not O and all four hold:
+  (a) window B, h2-h3, natural relWIS, composite less O: the 95%
+      interval's upper end is below 0;
+  (b) window A, every horizon, natural relWIS, composite less O: the
+      upper end is at or below +0.005;
+  (c) window A, every horizon, log relWIS, composite less O: the point
+      is at or below +0.005;
+  (d) window B, every horizon, the candidate's own 95% coverage is at
+      least O's less 0.010 (O: 0.890; a fixed 0.90 would fail O itself),
+      both on the same cells.
+Otherwise O stays.
+
+Why: the turn falls in window B (the US peaks were 12-30, 02-08 and
+01-03), and h2-h3 is where the donors' growth weighs most; the phase
+itself is known only in hindsight, so it is read beside the rule, not
+in it. (b) and (c) guard the whole season.
+
+
+THE GROUNDHOG'S RULE (the base screen's, with these arms)
+
+Leave one season out: for each held-out season, the arm (G included;
+ties to the first in the order G, L05, L1, LB05, LB1) with the lowest ND
+h2-h3 natural relWIS on the other two seasons pooled is picked and
+scored on the held-out season; the three joined are the composite. The
+candidate is the arm with the lowest ND h2-h3 natural relWIS on the
+three seasons pooled; the folds need not agree. It replaces the shipped
+weighting when it is not G and all four hold:
+  (a) ND, h2-h3, natural relWIS, composite less G: the 95% interval's
+      upper end is below 0;
+  (b) ALL, every horizon, natural relWIS, composite less G: the upper
+      end is at or below +0.005;
+  (c) ALL, every horizon, log relWIS, composite less G: the point is at
+      or below +0.005;
+  (d) ALL, every horizon, the candidate's 95% coverage is at least 0.90.
+Otherwise G stays.
+
+The rule is kept as the base screen froze it, though the phase reading
+suggests the stage weight's gain falls after the turn (December to
+February) more than in ND: changing the window after that reading would
+fit the rule to the result. L05 and L1 failed this rule among ten arms
+on 12-03; with five arms the folds can pick differently, and that result
+stands as it was.
+
+For both members: "replaces" means a recommendation to Ely, who decides
+any change. A change needs the code on the checkout the rounds run from
+(the laptop): a dev-to-main pull request, when Ely asks.
+
+Reported beside the rules, not part of them: every arm on every window,
+by season, by horizon and by phase (the peak phase by season too); the
+Oracle's draw records (weighted, fallen back, registered, by phase); the
+Groundhog's US, and N per arm (the US h3 median over
+the last count and over the US record, the states' weekly growth to h3,
+the states whose h3 median is above their record), as the base screen
+read it.
+
+
+PREDICTIONS
+
+  P1 S1's peak-phase h3 median over truth is at least 0.10 below O's
+     (1.36).
+  P2 B05 and B1 are each within 0.010 of O in the run-up phase (natural
+     relWIS, every horizon), as the pilot week's draws suggest.
+  P3 S05 is worse than O in the run-up phase by more than 0.010.
+  P4 B1 is better than O in the peak phase, by any amount (natural
+     relWIS, every horizon).
+  P5 No Oracle arm passes; (a) is the hard test.
+  P6 LB05 and LB1 are each within 0.010 of G in the run-up phase (L05
+     +0.082 there, L1 +0.033).
+  P7 LB1's peak-phase relWIS is at or below 0.690, at least half of L1's
+     gain there (G 0.733, L1 0.645).
+  P8 On N, LB05's and LB1's US h3 medians are each at most 1.10x L05's
+     and L1's from this screen's own runs (the base screen printed
+     38,287 and 50,032; the identity check makes them the same). The
+     reason is the base screen's account only (round 12-05's states far
+     above the donors' level at epiweek 48); no state's stage at 11-28
+     has been computed: if most states sit at a later stage than most
+     donors, the one side acts nearly as both.
+  P9 No Groundhog arm passes.
+
+
+REVIEW (2026-12-05, before the freeze)
+
+An independent reviewer, given this file and the code but not this
+lane's conclusions, read both, ran the unit tests and synthetic checks,
+and ran no screen script. No result-changing bug: the weighted draw, the
+mixture's uniforms, the one-sided factor's direction, the knobs-off path
+and the stage inputs checked clean, and no truth reaches an arm's build.
+Changed from its findings: a fallback draws as registered (the draft's
+text and its code differed there); equal weights are the registered
+draw bit for bit; the checks on the knobs, the import, the commit, the
+cells and the identity pass; the fallback tally by phase; each rule's
+candidate worded as the pooled pick; P4 and P8 made checkable; the fresh
+run folder.
+
+
+ORDER AND TIME
+
+  1. The code, its tests, the pilot week, the scorer's dry run and the
+     independent review, with its fixes: done 2026-12-05 (UTC).
+  2. The freeze; the commit, pushed to dev.
+  3. The Oracle arms, the three seasons in parallel, and the Groundhog's
+     R and N for the five arms (run.ps1, below-normal priority, beside
+     the seeding replays); the identity checks; the scores. Under two
+     hours.
+  4. The report and the records, by Sunday 2026-12-06 (Arizona), ahead
+     of round 12-12's data on Wednesday 12-09.
+
+
+RECORDS
+
+Frozen with this file: oracle_arms.py (the Oracle arms and their
+identity check), groundhog_arm.py (the Groundhog arms), identity.py (the
+Groundhog's identity check), score.py (the scores and both rules) and
+run.ps1 (the launcher). After the scores, beside it: report.txt,
+README.md with the result, RUNLOG.md, and data/ (every arm's quantiles
+and scored cells, as their size allows). The run folder stays at
+%USERPROFILE%\flubnf-model-research\level-screen-2026-12. Nothing here
+changes a shipped method. Ely decides any change.

@@ -418,7 +418,8 @@ def local_pools_label(extra: dict | None) -> str:
         if cfg.get("ess_floor"):
             parts.append(f"effective-donor floor {float(cfg['ess_floor']):g}")
     if cfg.get("stage_sd"):
-        parts.append(f"stage-matched donors s={float(cfg['stage_sd']):g}")
+        parts.append(f"stage-matched donors s={float(cfg['stage_sd']):g}"
+                     + (" (below only)" if cfg.get("stage_side") == "below" else ""))
     if cfg.get("trend_sd"):
         parts.append(f"trend-matched donors s={float(cfg['trend_sd']):g}")
     if cfg.get("winsor_q"):

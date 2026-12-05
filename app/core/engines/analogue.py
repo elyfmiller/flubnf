@@ -387,7 +387,8 @@ def effective_local_pools(extra, *, dataset: bool = False):
         unknown = set(cfg) - {"own_share", "region_share", "own_site",
                               "anchor_floor", "anchor_weight", "kernel_sd",
                               "ess_floor", "winsor_q", "repair_spikes",
-                              "exclude_weeks", "stage_sd", "trend_sd"}
+                              "exclude_weeks", "stage_sd", "trend_sd",
+                              "stage_side"}
         if unknown:
             raise ValueError(f"local_pools: unknown keys {sorted(unknown)}")
     knob = (extra.get("knobs") or {}).get("groundhog.own_share")
@@ -407,6 +408,10 @@ def effective_local_pools(extra, *, dataset: bool = False):
         got = (extra.get("knobs") or {}).get(f"groundhog.{name}")
         if got is not None:
             cfg = {**(cfg or {}), name: float(got)}
+    # RESEARCH (the level screen): which donors the stage weight reaches
+    side = (extra.get("knobs") or {}).get("groundhog.stage_side")
+    if side is not None:
+        cfg = {**(cfg or {}), "stage_side": str(side)}
     if cfg is None:
         return None
     out = {}
@@ -444,6 +449,13 @@ def effective_local_pools(extra, *, dataset: bool = False):
     for name in ("stage_sd", "trend_sd"):
         if float(cfg.get(name, 0) or 0) > 0:
             out[name] = float(cfg[name])
+    side = str(cfg.get("stage_side") or AN.SHIPPED_STAGE_SIDE)
+    if side not in AN.STAGE_SIDES:
+        raise ValueError(f"local_pools: stage_side must be one of "
+                         f"{AN.STAGE_SIDES}, got {side!r}")
+    # kept only where it acts: a stage weight on, and not the shipped side
+    if side != AN.SHIPPED_STAGE_SIDE and "stage_sd" in out:
+        out["stage_side"] = side
     return out or None                  # nothing weighted: the pooled form
 
 
@@ -489,6 +501,7 @@ def local_args(spec, *, dataset: bool = False, locations_csv=None):
         exclude_weeks=tuple(tuple(w) for w in cfg.get("exclude_weeks", ())),
         stage_sd=float(cfg.get("stage_sd", 0.0) or 0.0),
         trend_sd=float(cfg.get("trend_sd", 0.0) or 0.0),
+        stage_side=str(cfg.get("stage_side") or AN.SHIPPED_STAGE_SIDE),
         region_of=region_of, aux_sites=aux_sites)
 
 
