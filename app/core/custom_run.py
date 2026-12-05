@@ -284,7 +284,12 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
 
     Writes results.json (the console's stored shape plus the dataset's
     record) and the export CSVs. `pf_state` is pipeline._pf_engine_state():
-    the filter runs only when it is 'ready' and the dataset is eligible."""
+    the filter runs only when it is 'ready' and the dataset is eligible;
+    'broken' raises. In a run of both models a raise in the filter's
+    prepare, execute or collect is recorded (outcome "pf_error", each
+    group in the returned failures) and the other model's file is still
+    written; a run of the filter alone, or one whose other model forecasts
+    no group, ends in that raise."""
     from app.core import knobs as K
     from app.core.engines import analogue as an_engine
     from app.core.engines import pf as pf_engine
@@ -307,6 +312,8 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                    drop_same_day=bool(getattr(spec, "drop_same_day", False)))
     fails: dict = {}
     pf_q: dict = {}
+    # the filter's raise when it was contained (below), else None
+    pf_exc = None
     # 1. the plain SIHRS filter: counts with a population, a ready engine
     if spec.engine in ("all", "pf"):
         if not ds.pf_eligible:
@@ -319,25 +326,50 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
         elif pf_state != "ready":
             outcome["pf_skipped"] = "engine venv not installed (Tier A)"
         else:
-            phase("materializing models (BNG network generation)")
-            pf_engine.prepare(spec, workroot)
-            phase(f"filtering {len(names)} group(s) × {spec.replicates} "
-                  "replicate(s)")
-            status = pf_engine.execute(workroot)
-            fails = {k: v for k, v in status.items() if v != "ok"}
-            outcome["pf_cells"] = len(status)
-            outcome["pf_failures"] = fails
-            # fit origins moved back by unreported newest weeks, or
-            # abstentions (prepare's notes; absent when none moved)
-            notes = pf_engine.read_anchor_notes(workroot)
-            if notes:
-                outcome["pf_anchor_notes"] = notes
-            samples = pf_engine.collect(workroot)
-            # a cell collect could not read (pf_status.json) is a failed
-            # fit too: the run record names it with its reason
-            fails.update({k: v for k, v in
-                          pf_engine.collect_failures(workroot).items()
-                          if k not in fails})
+            stage = "prepare"
+            try:
+                phase("materializing models (BNG network generation)")
+                pf_engine.prepare(spec, workroot)
+                phase(f"filtering {len(names)} group(s) × {spec.replicates} "
+                      "replicate(s)")
+                stage = "execute"
+                status = pf_engine.execute(workroot)
+                fails = {k: v for k, v in status.items() if v != "ok"}
+                outcome["pf_cells"] = len(status)
+                outcome["pf_failures"] = fails
+                # fit origins moved back by unreported newest weeks, or
+                # abstentions (prepare's notes; absent when none moved)
+                notes = pf_engine.read_anchor_notes(workroot)
+                if notes:
+                    outcome["pf_anchor_notes"] = notes
+                stage = "collect"
+                samples = pf_engine.collect(workroot)
+                # a cell collect could not read (pf_status.json) is a
+                # failed fit too: the run record names it with its reason
+                fails.update({k: v for k, v in
+                              pf_engine.collect_failures(workroot).items()
+                              if k not in fails})
+            except (Stopped, pf_engine.RunStopped):
+                raise
+            except Exception as e:
+                # a raise in one of the filter's steps costs the filter's
+                # file only, in a run of both models: it is recorded
+                # (pf_error; each group or cell, with the step's reason,
+                # in pf_failures, so the run ends "partial") and the run
+                # goes on to the other model. A run of the filter alone
+                # still ends in the error, and so does a run whose other
+                # model forecasts no group (below). Stop always passes.
+                if spec.engine != "all":
+                    raise
+                pf_exc = e
+                samples = {}
+                outcome["pf_error"] = (
+                    f"{stage}: {str(e) or type(e).__name__}"[:300])
+                fails.update({k: v for k, v in pf_engine.record_stage_failure(
+                                  workroot, stage, e, names,
+                                  tag_of=pf_engine.dataset_tag).items()
+                              if k not in fails})
+                outcome["pf_failures"] = fails
             samples = {n: floor_samples(s, n, spec.forecast_date,
                                         recent=[v for _, v in obs.get(n, [])],
                                         **fkw) if count else s
@@ -361,11 +393,30 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                  "stop": lambda: _check_stop(workroot)}
         if rules:
             an_kw["flags"] = gh_flags
-        an_q = an_engine.run(spec, **an_kw)
+        try:
+            an_q = an_engine.run(spec, **an_kw)
+        except (Stopped, pf_engine.RunStopped):
+            raise
+        except Exception as e:
+            if pf_exc is None:
+                raise
+            # both models failed: the run ends in an error that names the
+            # filter's step and reason first (the run record holds only
+            # the error, cut at 300 characters by the worker, so the
+            # filter's part is cut at 150 to leave room), then the other
+            # model's
+            raise RuntimeError(
+                f"{outcome['pf_error'][:150]}; then the other model failed: "
+                f"{str(e) or type(e).__name__}") from e
         if an_notes:
             outcome["analogue_anchor_notes"] = an_notes
         if count:
             an_q = {n: floor_quantiles(q, **fkw) for n, q in an_q.items()}
+    if pf_exc is not None and not an_q:
+        # the filter's file was lost and the other model forecasts no group
+        # either: no file can be written, so the run ends in the filter's
+        # own error, as it did before the filter was contained
+        raise pf_exc
     if rules:
         try:
             pf_cells = json.loads(
@@ -379,8 +430,12 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                if spec.engine in ("all", m)}
     ran = {m for m in members
            if not (m == "pf" and ("pf_skipped" in outcome))}
+    # a model whose step raised and was contained did not abstain: each of
+    # its groups is named with the reason in pf_failures (and pf_error)
+    failed = {K.MEMBERS[0]} if pf_exc is not None else set()
     outcome["abstained"] = {m: sorted(set(names) - set(members[m]))
-                            for m in ran if set(names) - set(members[m])}
+                            for m in ran - failed
+                            if set(names) - set(members[m])}
     _check_stop(workroot)
     # 3. exports: non-hub names, the dataset's own unit column
     phase("writing the export files")

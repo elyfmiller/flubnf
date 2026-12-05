@@ -1028,6 +1028,12 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
     elif o.get("pf_skipped"):
         rows.append(("PF fits", "none (" + _html.escape(str(o["pf_skipped"]))
                      + ")"))
+    elif o.get("pf_error"):
+        # prepare or execute raised (custom_run contained it), so no fit
+        # was counted or used: the run page's partial-run detail names the
+        # step, reason and groups
+        rows.append(("PF fits",
+                     '<span class="bad">none: the filter failed</span>'))
     for m, names in sorted((o.get("abstained") or {}).items()):
         rows.append((f"{MEMBER_LABELS.get(m, m)} abstained",
                      _html.escape(", ".join(names[:8]))
