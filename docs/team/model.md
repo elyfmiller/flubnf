@@ -13,7 +13,7 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
-- 2026-12-05 (05:30 UTC): THE ORACLE GOES INTO ROUND 2026-12-12 AS
+- 2026-12-05 (05:15 UTC): THE ORACLE GOES INTO ROUND 2026-12-12 AS
   SHIPPED; ITS STAGE WEIGHT IS TRACKED BESIDE IT. Ely's decision
   (Decided), on this lane's recommendation after the level screen, which
   an independent review checked first. The record is
@@ -44,9 +44,9 @@ until 2026-11-09 and on the Windows PC since then.
     reporting, flat or falling in the data for the week ending 12-05
     (Wednesday 12-09). A stage weight in a round still needs the code on
     main (a dev-to-main pull request, when Ely asks).
-  - It runs by hand for now: once a round's folder is in the inbox, and
-    again as the truth comes in. It is not in the Groundhog's Wednesday
-    task.
+  - It runs with the Groundhog's tracking, right after it, in the same
+    Wednesday task (18:00 and 21:00 UTC; Ely's yes, Decided). A round
+    copied into the inbox is rebuilt at the next of those runs.
 
 - 2026-12-05 (04:00 UTC): THE LEVEL SCREEN: STAGE-MATCHED DONORS IN BOTH
   MEMBERS. NEITHER CHANGES UNDER ITS RULE; THE ORACLE'S PICK MISSES BY
@@ -1814,6 +1814,9 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-05 (Ely, to this lane, about 05:15 UTC: "Yes, add it"): the
+  Wednesday tracking task runs the Oracle stage tracker too, right after
+  the Groundhog's, and records both.
 - 2026-12-05 (Ely, to this lane, about 05:00 UTC: "Shipped, track
   S1/S05"), on this lane's recommendation after the level screen: the
   Oracle goes into round 2026-12-12 as shipped, with no stage weight. S05
@@ -2043,7 +2046,7 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
-- 2026-12-05 (05:30 UTC), Submission: round 2026-12-12's Oracle runs as
+- 2026-12-05 (05:15 UTC), Submission: round 2026-12-12's Oracle runs as
   shipped, with no stage weight (Decided). Nothing in the round procedure
   changes. This lane tracks S05 and S1 beside it from each round's own
   run folder (Now; model-oracle-stage-tracking-2026-12). It needs that

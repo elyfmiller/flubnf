@@ -105,7 +105,10 @@ Results:
 
 ## When it runs
 
-By hand for now: `track.ps1` after a round's folder is in the inbox, and
-again as the truth comes in. It is not in the Groundhog's Wednesday task.
-Each run that adds a round or a score is committed with a short entry in
-model.md.
+With the Groundhog's tracking, Wednesdays at 11:00 and 14:00 Arizona time
+(18:00 and 21:00 UTC; a run can start up to about 15 minutes late), right
+after it, as the same scheduled task on this PC. A round copied into the
+inbox is rebuilt at the next of those runs. Each run that adds a round, a
+refusal or a score is committed with a short entry in model.md.
+`track.ps1` can also be run by hand; never at the same time as the
+Groundhog's, since both move the same hub worktree.
