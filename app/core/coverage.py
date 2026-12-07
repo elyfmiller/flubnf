@@ -7,7 +7,8 @@ outcome: pf_failures (prepare, fit and collect), pf_anchor_notes and
 analogue_anchor_notes (a fit origin or anchor moved back by unreported
 newest weeks, an abstention, the Groundhog's "no forecast: newest week
 reads 0"), submission_dropped (a location whose rows failed the checks,
-app/core/submit.write_submission), data_flags (newest weeks a
+app/core/submit.write_submission), submission_partial (a location written
+without one of the horizons 0..3, submit.missing_horizons), data_flags (newest weeks a
 missing-data rule or a per-state choice set aside) and left_out (states
 left out of both files on the Forecast tab, with the reason). Nothing is
 recomputed.
@@ -91,15 +92,21 @@ def file_coverage(outcome: dict, member: str, model_id: str,
 
     {"n": requested locations in the file, "of": requested count,
      "missing": [(location, reason)], "moved": [(location, note)] for
-     locations in the file, "not_requested": hub locations the run did not
-     ask for (0 when unknown)}."""
+     locations in the file, "partial": [(location, reason)] for locations
+     in the file without one of the horizons 0..3 (submission_partial),
+     "not_requested": hub locations the run did not ask for (0 when
+     unknown)}."""
     requested = [str(x) for x in (requested or [])]
     present = {str(x) for x in (present or ())}
     missing = [(loc, missing_reason(outcome, member, model_id, loc))
                for loc in requested if loc not in present]
     moved = [(loc, why) for loc, why in moved_notes(outcome, member).items()
              if loc in present]
+    part = ((outcome.get("submission_partial") or {}).get(model_id)
+            or {})
+    partial = [(loc, str(why)) for loc, why in sorted(part.items())
+               if loc in present] if isinstance(part, dict) else []
     n = sum(1 for loc in requested if loc in present)
     extra = max(0, int(hub_total) - len(requested)) if hub_total else 0
     return {"n": n, "of": len(requested), "missing": missing,
-            "moved": moved, "not_requested": extra}
+            "moved": moved, "partial": partial, "not_requested": extra}

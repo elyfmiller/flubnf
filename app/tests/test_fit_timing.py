@@ -295,8 +295,8 @@ STEPS = ["setting up the run",
          "writing submissions",
          "scoring",
          "writing the weekly report",
-         "writing the results and the archive",
-         "closing the run and pruning its fit folders"]
+         "writing the results",
+         "closing the run, archiving it and pruning its fit folders"]
 
 
 def test_a_console_run_writes_its_steps_beside_its_record(console):

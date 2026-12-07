@@ -1289,6 +1289,26 @@ class Ledger:
             (status, json.dumps(outcome), now, now, run_id))
         self._db.commit()
 
+    def update_outcome(self, run_id: str, changes: dict) -> None:
+        """Set some keys of a closed run's outcome, the rest kept (the
+        archive's answer, recorded after the row closed: the pipeline's
+        step 7). One transaction: a reader sees the outcome before or
+        after, never half of it."""
+        with self._db:
+            r = self._db.execute(
+                "SELECT outcome_json FROM runs WHERE run_id=?",
+                (str(run_id),)).fetchone()
+            if r is None:
+                return
+            try:
+                o = json.loads(r[0] or "{}")
+            except (ValueError, TypeError):
+                o = {}
+            o = o if isinstance(o, dict) else {}
+            o.update(changes or {})
+            self._db.execute("UPDATE runs SET outcome_json=? WHERE run_id=?",
+                             (json.dumps(o), str(run_id)))
+
     #: newest first: created_utc (sub-second), then insertion order, so two
     #: runs opened in the same instant still list in the order they opened
     NEWEST_FIRST = "created_utc DESC, rowid DESC"

@@ -49,7 +49,11 @@
 <div class="out-rp-sup" id="run-supersession">
 {% if sup.by and not sup.shown %}
  {% set to_run %}<a class="btn quiet" href="/runs/{{ sup.by }}">Open run {{ sup.by_when }}</a>{% endset %}
+ {% if sup.one_model %}
+ {{ tips.alert("info", "A run of one model alone is not the week's run: Output shows run " ~ sup.by_when ~ ".", title="Not on Output.", id="run-sup", live="", action=to_run) }}
+ {% else %}
  {{ tips.alert("info", "Output shows run " ~ sup.by_when ~ " instead.", title="Superseded.", id="run-sup", live="", action=to_run) }}
+ {% endif %}
 {% elif sup.shown %}
  {% set to_out %}<a class="btn quiet" href="/output#fc-{{ sup.asof }}">Open Output</a>{% endset %}
  {% set said = "Output shows this run's files." if not sup.by else ("Output shows " ~ (sup.shown | length) ~ " of this run's files; its hub-named files there are from run " ~ sup.by_when ~ ".") %}

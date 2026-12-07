@@ -529,7 +529,13 @@ def test_a_run_that_lost_a_member_keeps_the_archive_that_has_it(
     monkeypatch.setattr(an_engine, "run", gh)
     monkeypatch.setattr(pf_engine, "execute",
                         lambda w: {"Ohio_r0": "FAIL: rc=1", "Utah_r0": "ok"})
+    # the failed fit leaves Ohio out of the Oracle SIHRS file, so the run
+    # is incomplete (its file does not hold every location it asked for)
+    whole = pf_engine.collect
+    monkeypatch.setattr(pf_engine, "collect", lambda w: {
+        loc: s for loc, s in whole(w).items() if loc != "Ohio"})
     first, out, w = _run()
+    assert not ar.read_record(arch)["complete"]
     assert first["status"] == "partial" and out["archived"] == str(arch)
     assert ar.members_of(arch) == {SIHRS, GH}
     monkeypatch.setattr(an_engine, "run", _no_donors)
@@ -567,8 +573,10 @@ def test_the_fewer_members_rule(tmp_path):
     assert ar.held_reason({**mod, "complete": True}, False, hub_names=True,
                           members=one).startswith("this run is not complete")
     assert ar.held_reason(mod, False, hub_names=True, members=two) == ""
+    # completeness before the names (decision D12): an incomplete
+    # hub-named pair does not replace a complete -modified one
     assert ar.held_reason({**mod, "complete": True}, False, hub_names=True,
-                          members=two) == ""      # the names' rule, as before
+                          members=two).startswith("this run is not complete")
     # between kinds the older preferences hold: the week's real-time run
     # replaces a backtest, a whole-set run a part-set one
     assert ar.held_reason({**held, "realtime": False}, False, True, True,
