@@ -379,6 +379,10 @@ def test_update_data_message_carries_the_check(tmp_path, monkeypatch):
             if not l.startswith(f"{NEW},49,")) + "\n")
         return True, "Fast-forward"
     monkeypatch.setattr(data, "pull_hub", pull)
+    # git confirms the clone is level: the file on disk is origin's and
+    # HEAD is origin/main's commit (data.fresh_after_pull)
+    monkeypatch.setattr(data, "_live_blob_stale", lambda: False)
+    monkeypatch.setattr(data, "_head_is_origin", lambda: True)
     ui_state._status.pop("flash", None)
     client.post("/data/pull", follow_redirects=False)
     flash = ui_state._status.get("flash") or ""

@@ -17,6 +17,7 @@ from __future__ import annotations
 import atexit
 import os
 import re
+import shlex
 import signal
 import subprocess
 import threading
@@ -165,31 +166,64 @@ def live_path() -> Path:
     return HUB / LIVE_TARGET
 
 
-def newest_row_week(path) -> Optional[str]:
-    """The newest `date` in one target CSV (YYYY-MM-DD), None when the file
-    is absent or unreadable. Cached on (path, mtime, size): a pull that
+def _read_newest(path) -> tuple:
+    """(newest week, why not) for one target CSV: the newest `date`
+    (YYYY-MM-DD) and "", or None and why the file could not be read; (None,
+    "") when it is absent. Cached on (path, mtime, size): a pull that
     rewrites the file is seen at once."""
     p = Path(path)
     try:
         st = p.stat()
-    except OSError:
-        return None
+    except FileNotFoundError:
+        return None, ""
+    except OSError as e:
+        return None, _short_reason(e)
     key = (str(p), st.st_mtime_ns, st.st_size)
     if key in _live_cache:
         return _live_cache[key]
+    why = ""
     try:
-        d = pd.read_csv(p, usecols=["date"], dtype=str)["date"]
-        newest = str(d.dropna().str[:10].max()) if len(d) else None
-    except Exception:
-        newest = None
+        d = pd.read_csv(p, usecols=["date"], dtype=str)["date"].dropna()
+        newest = str(d.str[:10].max()) if len(d) else None
+        if newest is None:
+            why = "it has no dated rows"
+    except Exception as e:
+        newest, why = None, _short_reason(e)
     _live_cache.clear()                  # one file matters; keep one entry
-    _live_cache[key] = newest
-    return newest
+    _live_cache[key] = (newest, why)
+    return newest, why
+
+
+def _short_reason(e: Exception) -> str:
+    """An exception as one short line: its type and the first line of its
+    message, at most 160 characters."""
+    text = (str(e).strip().splitlines() or [""])[0]
+    line = f"{type(e).__name__}: {text}" if text else type(e).__name__
+    return line if len(line) <= 160 else line[:157] + "..."
+
+
+def newest_row_week(path) -> Optional[str]:
+    """The newest `date` in one target CSV (YYYY-MM-DD), None when the file
+    is absent or cannot be read (read_problem says which)."""
+    return _read_newest(path)[0]
+
+
+def read_problem(path) -> str:
+    """Why a target CSV that is there cannot be read ("ParserError: ...",
+    "it has no dated rows"); "" when it is absent or reads."""
+    return _read_newest(path)[1]
 
 
 def live_newest_week() -> Optional[str]:
     """The newest week the live target file holds (None without one)."""
     return newest_row_week(live_path())
+
+
+def live_read_problem() -> str:
+    """Why the live target file is there but cannot be read, "" when it is
+    absent or reads: an absent file is no data yet, an unreadable one is a
+    fault to say (the Data tab and Update data's notice warn of it)."""
+    return read_problem(live_path())
 
 
 def newest_week() -> Optional[str]:
@@ -260,6 +294,13 @@ def observed_source(asof: str, mode: str = "realtime", *,
                     f"No data for {asof} yet: the hub's target data ends at "
                     f"{lw}. Update data on the Data tab, or forecast from "
                     f"{lw}.") from e
+            why = live_read_problem() if lw is None else ""
+            if why:
+                # a file that is there but unreadable is not "no data yet"
+                raise DataSourceError(
+                    f"No data for {asof}: the hub's target file could not "
+                    f"be read ({why}), and the archive has no {asof} "
+                    "vintage. Update data on the Data tab.") from e
             raise
     return Path(lookup(asof)), "vintage"
 
@@ -399,12 +440,44 @@ def comparators() -> dict:
 
 
 def fresh_after_pull() -> "Freshness":
-    """The clone right after a pull that succeeded: level with origin."""
+    """The clone right after a pull that succeeded, as git reads it: "up
+    to date with origin" only when the target file on disk is the one
+    origin/main holds and HEAD is origin/main's commit; when git says
+    otherwise, or cannot say, the detail says which (_not_level). The
+    commits behind origin are counted as check_freshness counts them, so
+    the card reads a clone that is not level as such, not as one git could
+    not read."""
     local = vintages()
+    latest = local[-1] if local else None
     live = live_newest_week()
-    return Freshness(local[-1] if local else None,
-                     local[-1] if local else None, 0, True,
-                     "up to date with origin", live, live)
+    stale, level = _live_blob_stale(), _head_is_origin()
+    if stale is False and level:
+        return Freshness(latest, latest, 0, True, "up to date with origin",
+                         live, live, False)
+    r, err = _step(["rev-list", "--count", "HEAD..origin/main"], 15)
+    try:
+        behind = int(r.stdout.strip()) if r and r.returncode == 0 else None
+    except ValueError:
+        behind = None
+    detail = (_not_level(stale, level) if behind is not None
+              else "could not compare with origin: "
+              + (_git_fatal_line(r) if r is not None else err))
+    return Freshness(latest, None, behind, False, detail, live, None, stale)
+
+
+def _not_level(stale, level) -> str:
+    """Why a clone is not "up to date with origin", from _live_blob_stale
+    (`stale`) and _head_is_origin (`level`), either of which may be None
+    (unknown); "" when it is up to date."""
+    if stale:
+        return "the target file on disk is not origin's: Update data"
+    if level is False:
+        return "the hub clone's commit is not origin's newest"
+    if stale is None:
+        return "could not compare the target file on disk with origin's"
+    if level is None:
+        return "could not compare the hub clone's commit with origin's"
+    return ""
 
 
 @dataclass
@@ -416,7 +489,9 @@ class Freshness:
     detail: str
     local_live: Optional[str] = None     # the working file's newest week
     remote_live: Optional[str] = None    # origin's target file's newest week
-    tree_stale: bool = False             # the file on disk is not HEAD's
+    #: the file on disk is not origin/main's (_live_blob_stale); None when
+    #: git could not say, which is never "up to date"
+    tree_stale: Optional[bool] = False
     #: after a check that found commits but no new week: the folders
     #: FluBNF reads (HUB_DIRS) whose files those commits change, () for
     #: none; None when not asked or git could not say (_changed_hub_dirs)
@@ -462,6 +537,9 @@ class Freshness:
                                f"{'s' if self.behind != 1 else ''} behind")
         if self.is_fresh:
             return "ok", "up to date"
+        if self.detail.startswith("the hub clone's commit"):
+            # none behind, yet not origin's commit: commits of its own
+            return "warn", "own commits"
         return "warn", "not checked"
 
 
@@ -532,10 +610,8 @@ def _changed_hub_dirs() -> Optional[tuple]:
     origin/main; () for none. Trees only, without rename detection, so a
     partial clone fetches no file for it. None when git could not say."""
     try:
-        r = subprocess.run(
-            ["git", "diff", "--name-only", "--no-renames", "HEAD",
-             "origin/main", "--", *HUB_DIRS],
-            cwd=HUB, capture_output=True, text=True, timeout=30)
+        r = _git(["diff", "--name-only", "--no-renames", "HEAD",
+                  "origin/main", "--", *HUB_DIRS], timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 0:
@@ -561,22 +637,49 @@ def _git_last_line(r) -> str:
     return f"git exited {r.returncode}"
 
 
-def _live_blob_stale() -> bool:
-    """True when the target file on disk is not the blob origin/main holds
-    (False when either cannot be read: unknown is not stale)."""
+def _live_blob_stale() -> Optional[bool]:
+    """Whether the target file on disk is not the blob origin/main holds:
+    True when it differs or is missing from disk, False when it is that
+    blob, None when git could not say (no origin/main file, a file git
+    cannot hash, a timeout). Local: no file is fetched. Unknown is never
+    read as "up to date" (fresh_after_pull, check_freshness)."""
     try:
-        want = subprocess.run(
-            ["git", "rev-parse", f"origin/main:{LIVE_TARGET}"], cwd=HUB,
-            capture_output=True, text=True, timeout=15)
-        have = subprocess.run(
-            ["git", "hash-object", LIVE_TARGET], cwd=HUB,
-            capture_output=True, text=True, timeout=30)
-    except Exception:
-        return False
-    if want.returncode != 0 or have.returncode != 0:
-        return False
-    w, h = want.stdout.strip(), have.stdout.strip()
-    return bool(w and h and w != h)
+        want = _git(["rev-parse", f"origin/main:{LIVE_TARGET}"], timeout=15)
+        if want.returncode != 0 or not (want.stdout or "").strip():
+            return None
+        if not (HUB / LIVE_TARGET).is_file():
+            return True
+        have = _git(["hash-object", "--", LIVE_TARGET], timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    w, h = (want.stdout or "").strip(), (have.stdout or "").strip()
+    if have.returncode != 0 or not h:
+        return None
+    return w != h
+
+
+def _head_is_origin() -> Optional[bool]:
+    """Whether HEAD is origin/main's commit (None when git cannot say)."""
+    try:
+        r = _git(["rev-parse", "HEAD", "origin/main"], timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    ids = (r.stdout or "").split()
+    if r.returncode != 0 or len(ids) != 2:
+        return None
+    return ids[0] == ids[1]
+
+
+def _step(args, timeout):
+    """One read-only step of check_freshness through _git: (result, "")
+    when git ran, (None, why) when it could not (no git, a timeout). Each
+    step has its own, so one that fails never skips another."""
+    try:
+        return _git(args, timeout=timeout), ""
+    except subprocess.TimeoutExpired as e:
+        return None, f"git {args[0]} timed out after {int(e.timeout)} s"
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, _short_reason(e)
 
 
 def check_freshness(fetch: bool = True) -> Freshness:
@@ -589,59 +692,66 @@ def check_freshness(fetch: bool = True) -> Freshness:
     failed to fast-forward the tree leaves last week's file on disk).
     Never pulls -- updating the checkout is an explicit user action, not a
     side effect of looking.
+
+    Each step runs on its own (_step): "fetch failed" only when the fetch
+    did; a count, listing or read of origin's file that fails takes only
+    its own answer away; the file check is local and always runs. "up to
+    date with origin" needs the file on disk to be origin's and HEAD to be
+    origin/main's commit, both read from git (_not_level).
     """
     local = vintages()
     local_latest = local[-1] if local else None
     behind, remote_latest, detail = None, None, ""
-    local_live, remote_live, stale = live_newest_week(), None, False
-    changed = None
+    local_live, remote_live = live_newest_week(), None
+    changed, unread = None, ""
     # no folder to compare: said as such, not as an offline fetch
     why = hub_missing(data=False)
     if why:
         return Freshness(local_latest, None, None, False,
                          f"no hub clone: {why}", local_live)
+    fetched = True
     if fetch:
+        f, err = _step(["fetch", "origin"], 60)
+        if f is None or f.returncode != 0:
+            # a network failure exits nonzero without raising; reading the
+            # stale origin/main would then say "up to date". Offline is
+            # never fresh.
+            detail = f"fetch failed: {_fetch_reason(f) if f else err}"
+            fetched = False
+    if fetched:
+        r, err = _step(["rev-list", "--count", "HEAD..origin/main"], 15)
         try:
-            f = subprocess.run(["git", "fetch", "origin"], cwd=HUB,
-                               capture_output=True, text=True, timeout=60)
-            if f.returncode != 0:
-                # a network failure exits nonzero without raising; reading the
-                # stale origin/main would then say "up to date". Offline is never fresh.
-                detail = f"fetch failed: {_fetch_reason(f)}"
-            else:
-                r = subprocess.run(
-                    ["git", "rev-list", "--count", "HEAD..origin/main"],
-                    cwd=HUB, capture_output=True, text=True, timeout=15)
-                behind = int(r.stdout.strip()) if r.returncode == 0 else None
-                if behind is None:
-                    # no count to compare by: git's reason, unless origin's
-                    # files show newer data anyway (below)
-                    detail = ("could not compare with origin: "
-                              + _git_fatal_line(r))
-                ls = subprocess.run(
-                    ["git", "ls-tree", "-r", "--name-only", "origin/main",
-                     "auxiliary-data/target-data-archive/"],
-                    cwd=HUB, capture_output=True, text=True, timeout=15)
-                # the weeks a pull can bring: origin's archive plus the
-                # shipped snapshots (already local; folded in so the two
-                # lists compare like for like with vintages())
-                remote = sorted(set(l.split("_")[-1].removesuffix(".csv")
-                                    for l in ls.stdout.splitlines()
-                                    if "target-hospital-admissions_" in l)
-                                | set(shipped_weeks()))
-                remote_latest = remote[-1] if remote else None
-                # the live target file moves every week, the archive by
-                # hand: its newest week is the data a real-time run gets
-                sh = subprocess.run(
-                    ["git", "show", f"origin/main:{LIVE_TARGET}"],
-                    cwd=HUB, capture_output=True, text=True, timeout=30)
-                if sh.returncode == 0:
-                    wk = re.findall(r"^\"?(\d{4}-\d{2}-\d{2})", sh.stdout,
-                                    flags=re.M)
-                    remote_live = max(wk) if wk else None
-                stale = _live_blob_stale()
-        except Exception as e:                      # offline is a state, not a crash
-            detail = f"fetch failed: {e}"
+            behind = int(r.stdout.strip()) if r and r.returncode == 0 else None
+        except ValueError:
+            behind = None
+        if behind is None:
+            # no count to compare by: git's reason, unless origin's files
+            # show newer data anyway (below)
+            detail = ("could not compare with origin: "
+                      + (_git_fatal_line(r) if r is not None else err))
+        ls, _err = _step(["ls-tree", "-r", "--name-only", "origin/main",
+                          "auxiliary-data/target-data-archive/"], 15)
+        if ls is not None and ls.returncode == 0:
+            # the weeks a pull can bring: origin's archive plus the
+            # shipped snapshots (already local; folded in so the two
+            # lists compare like for like with vintages())
+            remote = sorted(set(l.split("_")[-1].removesuffix(".csv")
+                                for l in (ls.stdout or "").splitlines()
+                                if "target-hospital-admissions_" in l)
+                            | set(shipped_weeks()))
+            remote_latest = remote[-1] if remote else None
+        # the live target file moves every week, the archive by hand: its
+        # newest week is the data a real-time run gets
+        sh, err = _step(["show", f"origin/main:{LIVE_TARGET}"], 30)
+        if sh is not None and sh.returncode == 0:
+            wk = re.findall(r"^\"?(\d{4}-\d{2}-\d{2})", sh.stdout or "",
+                            flags=re.M)
+            remote_live = max(wk) if wk else None
+        else:
+            unread = "could not read the hub's target file"
+    # local, so never skipped by a step above that failed
+    stale = _live_blob_stale()
+    level = _head_is_origin() if fetched else None
     if remote_live and (not local_live or remote_live > local_live):
         detail = (f"new data through {remote_live} upstream (local "
                   f"{local_live or 'none'}): Update data")
@@ -651,14 +761,13 @@ def check_freshness(fetch: bool = True) -> Freshness:
     elif behind:
         # "no new week" only when origin's file was read to say so
         detail = (f"{behind} commit{'s' if behind != 1 else ''} behind "
-                  "origin" + (", no new week of data" if remote_live else ""))
+                  "origin" + (", no new week of data" if remote_live
+                              else f"; {unread}" if unread else ""))
         # most commits are other teams' forecasts, which the sparse clone
         # never holds: whether they touch what FluBNF reads
         changed = _changed_hub_dirs()
-    elif stale and behind == 0:
-        detail = "the target file on disk is not origin's: Update data"
     elif behind == 0:
-        detail = "up to date with origin"
+        detail = _not_level(stale, level) or "up to date with origin"
     is_fresh = detail == "up to date with origin"
     return Freshness(local_latest, remote_latest, behind, is_fresh, detail,
                      local_live, remote_live, stale, changed)
@@ -867,11 +976,21 @@ def pull_hub() -> tuple:
 def _pull_hub() -> tuple:
     """Explicit update of the hub checkout (the button's second step).
 
-    Fetches origin's main, fast-forwards to it, and makes the files on disk
-    match HEAD (FluBNF never edits the hub, so any difference is a stale
-    tree). Returns (ok, message): ok is git's exit code, the message git's
-    last line plus any repair made, so a fatal line never hides behind a
-    warning."""
+    Fetches origin's main and fast-forwards to it, with the clone put back
+    to HEAD before the merge and after it (git reset --hard HEAD, which
+    keeps the sparse patterns), within the limit decision D17(b) sets
+    (_survey): an edit to a file under the folders FluBNF reads is
+    discarded and named; an edit elsewhere, an untracked file in the way,
+    or commits of the clone's own refuse the update before anything is
+    changed, in words with the command to run. Staged differences never
+    refuse: a HEAD that moved while the index and the files stayed (the
+    state the restore cures) shows as many of them. Nothing here reads a
+    file's contents from git, so a blobless clone fetches only what the
+    restore and the merge write.
+
+    Returns (ok, message): on success git's last line plus each repair,
+    restore and discard; on failure the reason, then after a newline what
+    to do, naming the command."""
     # the hub folder must be the top of its own clone: a missing or plain
     # folder inside another repository (this app's, say) would otherwise
     # pull THAT repository
@@ -902,31 +1021,327 @@ def _pull_hub() -> tuple:
         f = _git(["fetch", "origin", "main"], timeout=300)
         if f.returncode != 0:
             return False, _git_last_line(f)
+        # what the restore and the merge would meet, before either runs:
+        # a refusal leaves the clone as it was
+        seen = _survey()
+        if seen["dirty"]:
+            _restore(seen, notes)
         # --no-stat: the closing diffstat reads every changed file of the
         # whole hub, which a partial clone fetches one by one
         m = _git(["merge", "--ff-only", "--no-stat", "FETCH_HEAD"],
                  timeout=300)
         if m.returncode != 0:
-            return False, _git_last_line(m)
+            raise _Refused(*_merge_words(m))
         verdict = _git_last_line(m)
         # the files must match the ref: a fast-forward that moved HEAD but
         # not the tree leaves last week's file on disk
-        d = _git(["diff", "--quiet", "HEAD"], timeout=120)
-        if d.returncode != 0:
-            _git(["checkout", "--", "."], timeout=300)
-            sc = _git(["config", "--get", "core.sparseCheckout"])
-            if (sc.stdout or "").strip().lower() == "true":
-                _git(["sparse-checkout", "reapply"], timeout=300)
-            notes.append("hub files restored to match the clone")
+        if _differs_from_head():
+            _restore(None, notes)
+            # a reset git could not finish (a file it could not write)
+            # exits 0 too: "restored" only when the files then match
+            if _differs_from_head():
+                notes[:] = [n for n in notes
+                            if not n.startswith("hub files restored")]
+                raise _Refused(
+                    "it moved to the hub's newest commit, but its files "
+                    "still differ from that commit after FluBNF put them "
+                    "back",
+                    f"To see which: {_cmd('status', '--short')}.")
+    except _Refused as r:
+        return False, r.words(notes)
     except subprocess.TimeoutExpired as e:
         # a hung or slow network: _git stopped the command and its locks
         sub, s = e.cmd[3], int(e.timeout)
         took = f"{s // 60} minutes" if s >= 120 else f"{s} seconds"
         why = (" (GitHub sent the hub's files too slowly)"
-               if sub in ("fetch", "merge", "checkout", "sparse-checkout")
+               if sub in ("fetch", "merge", "reset", "sparse-checkout")
                else "")
-        return False, f"git {sub} was stopped after {took}{why}; try again"
+        return False, (f"git {sub} was stopped after {took}{why}; try again"
+                       + _done_so_far(notes))
     except OSError as e:
         # no clone or no git: a failure, said as one
-        return False, f"{type(e).__name__}: {e}"
+        return False, f"{type(e).__name__}: {e}" + _done_so_far(notes)
     return True, " · ".join([verdict] + notes)
+
+
+class _Refused(Exception):
+    """An update that stops in words: `reason`, a clause that follows
+    "Could not update the hub clone: ", and `advice`, sentences naming
+    the command to run (routes/data.py shows both)."""
+
+    def __init__(self, reason: str, advice: str = ""):
+        super().__init__(reason)
+        self.reason, self.advice = reason, advice
+
+    def words(self, notes=()) -> str:
+        advice = " ".join(a for a in (self.advice.strip(),
+                                      _done_so_far(notes).strip()) if a)
+        return self.reason + (f"\n{advice}" if advice else "")
+
+
+def _done_so_far(notes) -> str:
+    """What an update that then failed had already done to the clone (a
+    restore, a discarded edit), as a sentence after a newline; "" when it
+    did nothing worth saying."""
+    done = [n for n in notes if n.startswith(("discarded", "hub files"))]
+    return (f"\nBefore it stopped: {'; '.join(done)}." if done else "")
+
+
+def _cmd(*args) -> str:
+    """A git command in the hub clone as it is typed in a terminal."""
+    if os.name == "nt":
+        def q(a):
+            return f'"{a}"' if (not a or any(c in a for c in ' &()^%"'))\
+                else a
+    else:
+        q = shlex.quote
+    return " ".join(["git", "-C", q(str(HUB))] + [q(a) for a in args])
+
+
+def _listed(paths, n: int = 3) -> str:
+    """Paths in words: "a", "a and b", "a, b and c", "a, b, c and 2 more
+    files"."""
+    shown = list(paths[:n])
+    more = len(paths) - len(shown)
+    if more:
+        shown.append(f"{more} more file{'s' if more != 1 else ''}")
+    if len(shown) < 2:
+        return "".join(shown)
+    return ", ".join(shown[:-1]) + " and " + shown[-1]
+
+
+def _in_hub_dirs(path: str) -> bool:
+    """Whether `path` (relative to the clone) is under the folders FluBNF
+    reads (flubnf.settings.HUB_DIRS)."""
+    return any(path == d or path.startswith(d + "/") for d in HUB_DIRS)
+
+
+def _z(r) -> list:
+    """The paths of a git command run with -z (NUL-separated)."""
+    return [p for p in (r.stdout or "").split("\0") if p]
+
+
+def _checked(r, what: str):
+    """`r` when git succeeded; else a refusal naming what could not be
+    read, git's reason, and the command to look with."""
+    if r.returncode != 0:
+        raise _Refused(f"could not read {what}: {_git_last_line(r)}",
+                       f"To see the clone's state: {_cmd('status')}.")
+    return r
+
+
+#: paths per git command when a list of paths goes on its command line
+_CHUNK = 200
+
+
+def _tree_ids(rev, paths) -> dict:
+    """{path: blob id} of `rev`'s files at, or under, each of `paths`
+    (trees only: no file is fetched); rev None: the index's."""
+    out = {}
+    for i in range(0, len(paths), _CHUNK):
+        part = [":(literal)" + p for p in paths[i:i + _CHUNK]]
+        args = (["ls-tree", "-r", "-z", rev] if rev
+                else ["ls-files", "-s", "-z"])
+        r = _checked(_git(args + ["--"] + part, timeout=120),
+                     f"the files of {rev or 'the index'}")
+        for entry in _z(r):
+            meta, _tab, name = entry.partition("\t")
+            bits = meta.split()
+            if len(bits) == 3 and name:
+                # ls-tree: mode type id; ls-files -s: mode id stage
+                out[name] = bits[2] if rev else bits[1]
+    return out
+
+
+def _file_paths(rev, paths) -> set:
+    """Those of `paths` that `rev` holds as a file (or a link), not as a
+    folder (git ls-tree without -r: the entries themselves, read from the
+    trees only)."""
+    out = set()
+    for i in range(0, len(paths), _CHUNK):
+        part = [":(literal)" + p for p in paths[i:i + _CHUNK]]
+        r = _checked(_git(["ls-tree", "-z", rev, "--"] + part, timeout=120),
+                     f"the files of {rev}")
+        for entry in _z(r):
+            meta, _tab, name = entry.partition("\t")
+            bits = meta.split()
+            if len(bits) == 3 and bits[1] != "tree" and name:
+                out.add(name)
+    return out
+
+
+def _disk_ids(paths) -> dict:
+    """{path: blob id} of the files on disk among `paths` (git
+    hash-object, with the clone's filters: a CRLF copy of an LF blob
+    matches it); a path with no file there is left out."""
+    there = [p for p in paths if (HUB / p).is_file()]
+    out = {}
+    for i in range(0, len(there), _CHUNK):
+        part = there[i:i + _CHUNK]
+        r = _checked(_git(["hash-object", "--"] + part, timeout=120),
+                     "the files on disk")
+        out.update(zip(part, (r.stdout or "").split()))
+    return out
+
+
+def _survey() -> dict:
+    """What putting the clone back to HEAD and fast-forwarding it to
+    FETCH_HEAD would meet, read without changing a file or fetching one
+    (the index's stat cache is refreshed); decision D17(b). Raises
+    _Refused, before anything changes, for:
+
+    - commits of the clone's own that FETCH_HEAD lacks (no fast-forward);
+    - an edit FluBNF would lose outside the folders it reads (HUB_DIRS):
+      a tracked file on disk that differs from the index and is neither
+      HEAD's nor FETCH_HEAD's version (a file an interrupted restore or
+      merge already wrote is not one), or one deleted that both HEAD and
+      FETCH_HEAD have (one the hub deletes is not: an interrupted merge
+      may have deleted it);
+    - an untracked file in the way: one at a path, or a folder's path,
+      that HEAD or FETCH_HEAD holds, or inside a folder whose path one of
+      them holds as a file, and not already that version (git reset
+      --hard overwrites such a file without a word, and git leaves a file
+      unwritten under a folder in the way).
+
+    Staged differences never refuse. Returns {"discard": the edits under
+    HUB_DIRS a restore discards (named in the notice), "staged": whether
+    the index differs from HEAD, "dirty": whether the index or the files
+    differ from HEAD (a restore is needed)}."""
+    for a, b in (("HEAD", "FETCH_HEAD"), ("FETCH_HEAD", "HEAD")):
+        r = _git(["merge-base", "--is-ancestor", a, b], timeout=60)
+        if r.returncode == 0:
+            break
+        if r.returncode != 1:
+            _checked(r, "the clone's commits")
+    else:
+        raise _Refused(
+            "the hub clone has commits of its own that the hub does not "
+            "have, so it cannot move to the hub's newest files",
+            f"To see them: {_cmd('log', '--oneline', 'origin/main..HEAD')}"
+            ". FluBNF never removes commits.")
+    _git(["update-index", "-q", "--refresh"], timeout=300)
+    edits = _z(_checked(_git(["diff-files", "--name-only", "-z"],
+                             timeout=300), "the clone's files"))
+    untracked = _z(_checked(_git(["ls-files", "--others", "-z"],
+                                 timeout=300), "the clone's files"))
+    paths = edits + untracked
+    head = _tree_ids("HEAD", paths) if paths else {}
+    new = _tree_ids("FETCH_HEAD", paths) if paths else {}
+    disk = _disk_ids(paths) if paths else {}
+    # a file whose stat alone is stale (a refresh another git's lock
+    # stopped) holds the index's version: no edit
+    index = _tree_ids(None, edits) if edits else {}
+    edits = [p for p in edits if p not in disk or disk[p] != index.get(p)]
+
+    # the folders holding an untracked file that HEAD or FETCH_HEAD holds
+    # as a file (the hub turns a folder's path into a file's)
+    parents = sorted({p.rsplit("/", i)[0] for p in untracked
+                      for i in range(1, p.count("/") + 1)})
+    as_files = (_file_paths("HEAD", parents)
+                | _file_paths("FETCH_HEAD", parents)) if parents else set()
+
+    def lost(p: str) -> bool:
+        # what a restore or the merge would take from the disk
+        if p not in disk:
+            # a deletion of a file both have; one the hub deletes is gone
+            # either way (or a merge stopped part way deleted it)
+            return p in head and p in new
+        return disk[p] not in (head.get(p), new.get(p))
+
+    def held(p: str) -> bool:
+        # a path, or a folder's path, that HEAD or FETCH_HEAD writes, or a
+        # path under a folder that one of them writes as a file
+        return (any(t == p or t.startswith(p + "/")
+                    for ids in (head, new) for t in ids)
+                or any(p.startswith(f + "/") for f in as_files))
+
+    # an untracked file in the way first: a folder of them where the hub
+    # writes a file also shows as that file deleted, and its cure is to
+    # move them out (a checkout of the file would delete them)
+    way = [p for p in untracked if held(p) and lost(p)]
+    if way:
+        raise _Refused(*_in_the_way(way))
+    gone = [p for p in edits if lost(p)]
+    keep = [p for p in gone if not _in_hub_dirs(p)]
+    if keep:
+        one = len(keep) == 1
+        what = _cmd("checkout", "--", *keep) if len(keep) <= 3 \
+            else _cmd("checkout", "--", ".")
+        raise _Refused(
+            f"{_listed(keep)} {'has an edit' if one else 'have edits'} "
+            "outside the folders FluBNF reads, and Update data does not "
+            f"discard {'it' if one else 'them'}",
+            f"Copy what you want to keep out of the hub folder, then "
+            f"discard {'it' if one else 'them'} in a terminal with "
+            f"{what} and Update data again.")
+    dirty = _git(["diff-index", "--quiet", "HEAD", "--"], timeout=300)
+    if dirty.returncode not in (0, 1):
+        _checked(dirty, "the clone's files")
+    staged = _git(["diff-index", "--cached", "--quiet", "HEAD", "--"],
+                  timeout=300)
+    if staged.returncode not in (0, 1):
+        _checked(staged, "the clone's index")
+    return {"discard": gone, "staged": staged.returncode == 1,
+            "dirty": dirty.returncode == 1 or bool(gone)}
+
+
+def _in_the_way(paths) -> tuple:
+    """(reason, advice) for untracked files the update would write over."""
+    one = len(paths) == 1
+    return (f"{_listed(paths)} {'is' if one else 'are'} in the way: the "
+            f"update writes {'a file' if one else 'files'} there, and "
+            f"{'it is' if one else 'they are'} not part of the hub clone",
+            f"Move {'it' if one else 'them'} out of the hub folder, then "
+            f"Update data again. {_cmd('status', '--short')} lists "
+            "untracked files after ??.")
+
+
+def _differs_from_head() -> bool:
+    """Whether the index or the files differ from HEAD (git diff-index,
+    which compares ids and reads no file from git)."""
+    r = _git(["diff-index", "--quiet", "HEAD", "--"], timeout=300)
+    if r.returncode not in (0, 1):
+        _checked(r, "the clone's files")
+    return r.returncode == 1
+
+
+def _restore(seen, notes: list) -> None:
+    """git reset --hard HEAD (it keeps the sparse patterns) and the notes
+    that say what it did: each discarded edit by name (seen["discard"]);
+    "hub files restored to match the clone" for anything else it put
+    back. seen None: after the merge, nothing was surveyed."""
+    r = _git(["reset", "-q", "--hard", "HEAD"], timeout=300)
+    if r.returncode != 0:
+        raise _Refused(f"could not restore the hub files: "
+                       f"{_git_last_line(r)}",
+                       f"To see the clone's state: {_cmd('status')}.")
+    gone = list((seen or {}).get("discard") or [])
+    if gone:
+        one = len(gone) == 1
+        notes.append(f"discarded {'an edit' if one else 'edits'} to "
+                     f"{_listed(gone)}")
+    if seen is None or seen.get("staged") or not gone:
+        if "hub files restored to match the clone" not in notes:
+            notes.append("hub files restored to match the clone")
+
+
+def _merge_words(m) -> tuple:
+    """(reason, advice) for a fast-forward git refused, from its words."""
+    err = m.stderr or ""
+    if "untracked working tree files would be overwritten" in err:
+        paths = [line.strip() for line in err.splitlines()
+                 if line.startswith("\t") and line.strip()]
+        if paths:
+            return _in_the_way(paths)
+    if "would be overwritten by merge" in err:
+        return ("files in the hub clone changed while it updated",
+                f"To see them: {_cmd('status', '--short')}. To discard "
+                f"them: {_cmd('reset', '--hard', 'HEAD')}, then Update data "
+                "again.")
+    if "fast-forward" in err.lower():
+        return ("the hub clone has commits of its own that the hub does "
+                "not have, so it cannot move to the hub's newest files",
+                f"To see them: {_cmd('log', '--oneline', 'origin/main..HEAD')}"
+                ". FluBNF never removes commits.")
+    return (_git_last_line(m),
+            f"To see the clone's state: {_cmd('status')}.")

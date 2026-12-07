@@ -69,7 +69,11 @@ def _behind(n=46, week="2026-11-21", changed=COMP_DIRS, **kw):
     """A check that found the clone n commits behind origin and no new
     week in the hub's file (the review's case: 46 commits, no new data),
     the commits changing `changed` of the folders FluBNF reads (the
-    round's ensemble and baseline by default; () for none of them)."""
+    round's ensemble and baseline by default; () for none of them).
+    n 0: level, as check_freshness says it once git has confirmed it."""
+    if n == 0:
+        return F(week, week, 0, True, "up to date with origin",
+                 local_live=week, remote_live=week, changed=changed, **kw)
     return F(week, week, n, False,
              f"{n} commits behind origin, no new week of data",
              local_live=week, remote_live=week, changed=changed, **kw)
@@ -168,6 +172,24 @@ def test_up_to_date_when_nothing_flubnf_reads_has_changed():
     # no week to name: the same line without a date
     assert D._hub_outcome(_behind(0, week=None))["text"] == \
         "No new flu data: you are up to date"
+    # level by the count, but git did not confirm the file on disk is
+    # origin's, or HEAD is not origin/main's commit: never "up to date"
+    for detail, said in (
+            ("could not compare the target file on disk with origin's",
+             "No new flu data since Nov 21, but FluBNF could not confirm "
+             "your copy of the flu data is the hub's"),
+            ("the hub clone's commit is not origin's newest",
+             "No new flu data since Nov 21, but the hub clone holds commits "
+             "the hub does not have")):
+        f = F("2026-11-21", "2026-11-21", 0, False, detail,
+              local_live="2026-11-21", remote_live="2026-11-21",
+              tree_stale=None)
+        assert D._hub_outcome(f) == {"state": "warn", "new": False,
+                                     "text": said}
+    # commits that change nothing FluBNF reads, with the file on disk not
+    # confirmed as origin's: not "up to date" either
+    o = D._hub_outcome(_behind(46, changed=(), tree_stale=None))
+    assert o["state"] == "warn" and "up to date" not in o["text"]
 
 
 @pytest.mark.parametrize("why", [

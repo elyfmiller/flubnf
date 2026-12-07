@@ -143,6 +143,12 @@ def _data_context(loc: str = "", vintage: str = "", freshness=None) -> dict:
     ctx["comparators"] = state.data_mod.comparators()
     ctx["comparators_missing"] = [k for k, ok in ctx["comparators"].items()
                                   if not ok]
+    # a target file that is there but cannot be read (absent is no data
+    # yet): the card warns of it, and Update data's notice does too
+    try:
+        ctx["live_problem"] = state.data_mod.live_read_problem()
+    except Exception:
+        ctx["live_problem"] = ""
     # what the last check found, in one plain line (none before a check)
     ctx["hub_outcome"] = _hub_outcome(
         freshness, [] if ctx["hub_absent"] else ctx["comparators_missing"])
@@ -332,7 +338,7 @@ def _hub_outcome(f, missing=()) -> dict | None:
         return {"state": "warn", "new": False,
                 "text": ("Could not read the hub clone: a week in the flu "
                          "data is not a date")}
-    if f.tree_stale:
+    if f.tree_stale:                     # True; None is "git could not say"
         return {"state": "info", "new": True,
                 "text": ("Your copy of the flu data differs from the "
                          "hub's: Update data replaces it")}
@@ -367,7 +373,21 @@ def _hub_outcome(f, missing=()) -> dict | None:
             return {"state": "info", "new": False,
                     "text": (f"{lead}. The hub has {news}; Update data "
                              "brings them in.")}
-    return {"state": "ok", "new": False, "text": f"{lead}: you are up to date"}
+        # commits that change nothing FluBNF reads: up to date for its
+        # data, once git has said the file on disk is origin's
+        if f.tree_stale is False:
+            return {"state": "ok", "new": False,
+                    "text": f"{lead}: you are up to date"}
+    elif f.is_fresh:
+        return {"state": "ok", "new": False, "text": f"{lead}: you are up to date"}
+    # level by the count, but git did not confirm the rest (data._not_level)
+    if (f.detail or "").startswith("the hub clone's commit"):
+        return {"state": "warn", "new": False,
+                "text": (f"{lead}, but the hub clone holds commits the hub "
+                         "does not have")}
+    return {"state": "warn", "new": False,
+            "text": (f"{lead}, but FluBNF could not confirm your copy of "
+                     "the flu data is the hub's")}
 
 
 #: what a change in one of the folders FluBNF reads brings, as the object
@@ -582,11 +602,19 @@ def _pull() -> tuple:
     ok, msg = state.data_mod.pull_hub()
     _invalidate_scans()
     if not ok:
+        # the reason, then (after a newline) what to do, with the command:
+        # both in the notice itself, where the command can be copied
+        reason, _nl, advice = msg.partition("\n")
         msg = ("Could not update the hub clone: "
-               + (msg[:200].rstrip(". ") or "git exited nonzero with no message")
-               + ".")
-        _flash(msg, "error", detail="The local archive is unchanged.")
-        return False, msg + " The local archive is unchanged."
+               + (reason[:300].rstrip(". ")
+                  or "git exited nonzero with no message")
+               + "." + (f" {advice.strip()}" if advice.strip() else ""))
+        # a clone the merge already moved (data._pull_hub's last check)
+        # holds the hub's new files: its archive is not "unchanged"
+        moved = reason.startswith("it moved to the hub's newest commit")
+        tail = "" if moved else "The local archive is unchanged."
+        _flash(msg, "error", detail=tail)
+        return False, msg + (f" {tail}" if tail else "")
     try:
         after = state.data_mod.newest_week()
     except Exception:
@@ -600,11 +628,15 @@ def _pull() -> tuple:
     # a plain lead, never git's own transcript (fast-forward listings, file
     # counts): whether the data moved is what the user needs; then at most
     # one clause that matters, and any repair the pull made
+    # "up to date" only when git says the file on disk is origin's and
+    # HEAD is origin/main's commit (data.fresh_after_pull)
+    fresh = state.data_mod.fresh_after_pull()
     if after and before and after != before:
         was = before[5:] if before[:4] == after[:4] else before
         lead = f"New data: through {after} (was {was})"
     elif after:
-        lead = f"Up to date · data through {after}"
+        lead = (f"Up to date · data through {after}" if fresh.is_fresh
+                else f"Updated · data through {after}")
     else:
         lead = "Updated"
     bits = [lead]
@@ -619,13 +651,35 @@ def _pull() -> tuple:
     if added:
         bits.append(f"{' and '.join(added)} comparator"
                     f"{'s' if len(added) > 1 else ''} added")
-    bits += [n for n in msg.split(" · ")[1:] if "repaired" in n]
-    _flash(" · ".join(bits), "ok")
-    # the pull just matched origin: the page it reloads says so, if it
-    # comes within PULLED_TTL_S
-    _pulled.update(freshness=state.data_mod.fresh_after_pull(),
-                   at=_clock())
+    # every repair the pull made, each restore and each discarded edit
+    # (decision D17: an edit under the folders FluBNF reads is undone and
+    # named); git's own line (the first) is not said
+    notes = msg.split(" · ")[1:]
+    bits += notes
+    kind = "warn" if any(n.startswith("discarded") for n in notes) else "ok"
+    if not fresh.is_fresh:
+        bits.append(_not_level_words(fresh.detail))
+        kind = "warn"
+    # a target file that is there but cannot be read: warned, not refused
+    why = state.data_mod.live_read_problem()
+    if why:
+        bits.append(f"the hub's target file could not be read: {why}")
+        kind = "warn"
+    _flash(" · ".join(bits), kind)
+    # what the pull left, as git reads it: the page it reloads says so, if
+    # it comes within PULLED_TTL_S
+    _pulled.update(freshness=fresh, at=_clock())
     return True, " · ".join(bits)
+
+
+def _not_level_words(detail: str) -> str:
+    """The notice's clause when a pull left the clone not level with
+    origin (data._not_level's detail)."""
+    if detail.startswith("the target file on disk"):
+        return "the target file on disk is still not the hub's"
+    if detail.startswith("the hub clone's commit"):
+        return "the hub clone is not on the hub's newest commit"
+    return "could not confirm the files match the hub's"
 
 
 @router.post("/data/pull")
