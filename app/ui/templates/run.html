@@ -51,6 +51,8 @@
  {% if sup.by %}
  {% set to_run %}<a class="btn quiet" href="/runs/{{ sup.by }}">Open run {{ sup.by_when }}</a>{% endset %}
  {{ tips.alert("info", "A run of one model alone is not the week's run: Output shows run " ~ sup.by_when ~ ".", title="Not on Output.", id="run-sup", live="", action=to_run) }}
+ {% elif sup.on_output %}
+ {{ tips.alert("info", "A run of one model alone is not the week's run: Output shows an archived run's files for its date.", title="Not on Output.", id="run-sup", live="") }}
  {% else %}
  {{ tips.alert("info", "A run of one model alone is not the week's run, so Output shows no files for its date.", title="Not on Output.", id="run-sup", live="") }}
  {% endif %}

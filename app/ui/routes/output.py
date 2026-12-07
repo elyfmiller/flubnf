@@ -1438,8 +1438,10 @@ def run_supersession(run_id: str) -> dict:
     whether the run asked for one model alone, which Output never shows};
     a one-model run always gets an answer, "by" naming the run whose
     files Output shows for its date (hub-named first, else -modified;
-    "" when Output shows none); {} for a run with no hub date (research,
-    own data, still running) or nothing to say."""
+    "" when that run is not known, as for an archive folder without a
+    record), "on_output": whether Output shows any file for the date; {}
+    for a run with no hub date (research, own data, still running) or
+    nothing to say."""
     import json as _json
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, Ledger, is_research
@@ -1482,7 +1484,7 @@ def run_supersession(run_id: str) -> dict:
     return {"shown": shown, "by": other,
             "by_when": _run_when(other) if other else "",
             "ref": _reference_date(asof) or asof, "asof": asof,
-            "one_model": one}
+            "one_model": one, "on_output": bool(order)}
 
 
 def median_table(models: dict) -> dict:

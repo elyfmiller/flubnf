@@ -167,14 +167,15 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    marked as modified there and in Archived weeks, and is archived
    like any other, its files and report under their `-modified` names.
    Which run a week keeps: a later run replaces the one held unless the
-   held run is ahead on the first of these that differs: it wrote files; it was made in the round's own
-   week (a later backtest never replaces it); it covers all 53 locations
-   (a state left out on the Forecast tab counts as covered), complete or
-   not, so a rerun of a few states never replaces a run on all 53; it is
-   complete (each file whole: no location dropped or missing a horizon,
-   and the Oracle SIHRS file holds every location asked for); its files
-   are for more models; its files carry the hub names where the later
-   run's carry the `-modified` ones. The archive holds one run's files;
+   held run is ahead on the first of these that differs: it wrote
+   files; it was made in the round's own week (a later backtest never
+   replaces it); it covers all 53 locations (a state left out on the
+   Forecast tab counts as covered), complete or not, so a rerun of a few
+   states never replaces a run on all 53; it is complete (each file
+   whole: no location dropped or missing a horizon, and the Oracle SIHRS
+   file holds every location asked for); its files are for more models;
+   its files carry the hub names where the later run's carry the
+   `-modified` ones. The archive holds one run's files;
    Output picks each model's file by the same order, judging each file
    by itself, so a week on Output can show one model's file from one run
    and the other model's from another. A run of one model alone is never

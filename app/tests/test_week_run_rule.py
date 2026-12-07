@@ -325,12 +325,23 @@ def test_each_file_is_judged_by_its_own_record(root):
 
 def test_a_rewritten_file_is_read_again(tmp_path):
     """file_locations reads each version of a file once: a file written
-    again is read again; a missing one reads as None."""
+    again (a new modification time, or a new size) is read again; a
+    missing one reads as None."""
+    import os
+    AR._file_locations.cache_clear()
     p = tmp_path / "f.csv"
     p.write_text("location\n39\n")
     assert AR.file_locations(p) == {"Ohio"}
     assert AR.file_locations(p) == {"Ohio"}
+    assert AR._file_locations.cache_info().hits == 1      # read once
+    # the same size, a later modification time
+    st = p.stat()
+    p.write_text("location\n49\n")
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    assert AR.file_locations(p) == {"Utah"}
+    # a new size with the modification time put back
     p.write_text("location\n39\n49\n")
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
     assert AR.file_locations(p) == {"Ohio", "Utah"}
     assert AR.file_locations(tmp_path / "none.csv") is None
 
@@ -387,8 +398,10 @@ def test_a_one_model_rerun_is_not_the_dates_forecast(root):
 
 def test_a_one_model_run_names_the_run_output_shows_or_none(root):
     """11-X2: a one-model run's page names the run Output shows for its
-    date when that run's files carry the -modified names, and says Output
-    shows no files when the one-model run is the date's only run."""
+    date when that run's files carry the -modified names, says Output
+    shows an archived run's files when the archive folder has no record
+    to name its run, and says Output shows no files when the one-model
+    run is the date's only run."""
     from fastapi.testclient import TestClient
     from app.ui import server as srv
     import html
@@ -400,8 +413,21 @@ def test_a_one_model_run_names_the_run_output_shows_or_none(root):
     lone = _run(root, names, {GH: names}, engine="analogue")
     sup = O.run_supersession(lone.name)
     assert sup["one_model"] and sup["shown"] == [] and sup["by"] == ""
+    assert sup["on_output"] is False
     assert ("A run of one model alone is not the week's run, so Output "
             "shows no files for its date.") in page(lone.name)
+    # an archive folder from before records: Output shows its files
+    old = root / "archive" / DATE / "submission" / GH
+    old.mkdir(parents=True)
+    (old / "f.csv").write_text("location\n39\n")
+    ui_shared._invalidate_scans()
+    sup = O.run_supersession(lone.name)
+    assert sup["by"] == "" and sup["on_output"] is True
+    assert ("A run of one model alone is not the week's run: Output shows "
+            "an archived run's files for its date.") in page(lone.name)
+    import shutil
+    shutil.rmtree(root / "archive")
+    ui_shared._invalidate_scans()
     mod = _run(root, names, {OR + "-modified": names,
                              GH + "-modified": names})
     assert _shown() == {OR + "-modified": (mod.name, True),
