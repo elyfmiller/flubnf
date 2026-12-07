@@ -22,14 +22,20 @@ run's folder is gone):
 
 app/state/submitted.json holds, per round: per hub file its path, git
 blob, row count, locations, the horizons it holds per target and location
-("horizons"), and the runs that match it; "runs", the runs that match
-every file the hub holds for the round; "flag" ("none": no run matches a
-file; "split": no one run matches every file; "tie": more than one does)
-with its "note". rank() reads it for the archive and Output: ahead of
-names, completeness and recency, a run that matches every file the hub
-holds for its round ranks 2, one that matches a file 1, any other 0; None
-when the hub holds no file for the round. Among runs of one rank the
-archive's rule decides (archive_record), so a tie goes by decision D12.
+("horizons"), and the runs that match it (a file that cannot be read or
+holds no row matches none, and says why in "unreadable"); "runs", the
+runs that match every file the hub holds for the round; "flag" with its
+"note", weighed over the runs Output and the archive can show for the
+round (made for its as-of date; never a research, own-data or one-model
+run): "none", none of them matches a file; "split", no one of them
+matches every file; "tie", more than one does. rank() reads it for the
+archive and Output: ahead of names, completeness and recency, a run that
+matches every file the hub holds for its round ranks 2, one that matches
+a file 1, any other 0; None when the hub holds no file for the round. Among runs of one rank the archive's
+rule decides (archive_record), so a tie goes by decision D12.
+
+The record protects a week only once the hub holds its file and Update
+data has read it: before that, the archive's rule alone decides.
 """
 from __future__ import annotations
 
@@ -138,7 +144,14 @@ def named(asof) -> list:
     e = week(asof) or {}
     if e.get("runs"):
         return list(e["runs"])
-    out = []
+    return matched(asof)
+
+
+def matched(asof) -> list:
+    """Every run that matches a file the hub holds for an as-of date's
+    round, those that match every file first; [] for none."""
+    e = week(asof) or {}
+    out = list(e.get("runs") or [])
     for f in (e.get("files") or {}).values():
         out += [r for r in (f.get("runs") or []) if r not in out]
     return out
@@ -209,7 +222,7 @@ def _fetch(blobs, timeout: float) -> None:
     from app.core import data as _data
     r = _data._git(["-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q",
                     "origin", "--no-tags", "--no-write-fetch-head",
-                    "--recurse-submodules=no", "--filter=blob:none"]
+                    "--recurse-submodules=no"]
                    + list(blobs), timeout=timeout)
     if r.returncode != 0:
         raise OSError(_data._git_last_line(r) or "git fetch failed")
@@ -242,17 +255,18 @@ def _frame(data):
 
 def matches(hub, run) -> bool:
     """Whether a run's file (a frame) matches a hub file (a frame): the
-    block rule in the module docstring."""
+    block rule in the module docstring. A hub file with no row matches
+    nothing."""
     cols = list(hub.columns)
-    if set(cols) != set(run.columns) or not set(BLOCK) <= set(cols) \
-            or not set(KEY) <= set(cols):
+    if hub.empty or set(cols) != set(run.columns) \
+            or not set(BLOCK) <= set(cols) or not set(KEY) <= set(cols):
         return False
     blocks = hub[BLOCK].drop_duplicates()
     mine = run.merge(blocks, on=BLOCK, how="inner")[cols]
     if len(mine) != len(hub):
         return False
-    a = hub.sort_values(KEY, kind="stable").reset_index(drop=True)
-    b = mine.sort_values(KEY, kind="stable").reset_index(drop=True)
+    a = hub.sort_values(cols, kind="stable").reset_index(drop=True)
+    b = mine.sort_values(cols, kind="stable").reset_index(drop=True)
     return a.equals(b)
 
 
@@ -273,23 +287,28 @@ def sent(hub) -> dict:
             "horizons": hz}
 
 
-def _run_files(app_state: Path, rounds_ids) -> dict:
-    """(round, model id) -> [(run id, path)]: every stored run's file for a
-    hub file, under the hub name or the -modified one; a run's own folder
-    first, an archive folder's copy only when its run's folder lacks it
-    (its run id from archive.json; a folder without one is left out)."""
+def _run_files(app_state: Path, rounds_ids) -> tuple:
+    """({(round, model id): [(run id, path)]}, {run id: folder}): every
+    stored run's file for a hub file, under the hub name and the -modified
+    one; a run's own folder first, an archive folder's copy only when its
+    run's folder lacks it (its run id from archive.json; a folder without
+    one is left out). The folder is the one a run's files were read from."""
     from app.core import archive_record as _ar
     from app.core.knobs import MODIFIED_SUFFIX
     want = set(rounds_ids)
     out: dict = {}
+    where: dict = {}
     seen = set()
 
     def _add(rid, folder: Path):
         for rnd, mid in want:
+            if (rid, rnd, mid) in seen:
+                continue
             for name in (mid, mid + MODIFIED_SUFFIX):
                 p = folder / "submission" / name / f"{rnd}-{name}.csv"
-                if (rid, rnd, mid) not in seen and p.is_file():
+                if p.is_file():
                     seen.add((rid, rnd, mid))
+                    where.setdefault(rid, folder)
                     out.setdefault((rnd, mid), []).append((rid, p))
     wr = Path(app_state) / "workroots"
     for folder in sorted(wr.iterdir()) if wr.is_dir() else []:
@@ -301,25 +320,57 @@ def _run_files(app_state: Path, rounds_ids) -> dict:
             rid = str((_ar.read_record(folder) or {}).get("run_id") or "")
             if rid:
                 _add(rid, folder)
-    return out
+    return out, where
 
 
-def _flag(files: dict, both: list) -> tuple:
-    """(flag, note) for a round: "none", "split" or "tie" (module
-    docstring), ("", "") when one run matches every file."""
+def _shown(folder: Path, asof: str) -> bool:
+    """Whether Output and the archive can show a run read from `folder`
+    (its results.json) for `asof`: a run made for that as-of date, never
+    a research, own-data or one-model run."""
+    from app.core import archive_record as _ar
+    from app.core.runs import is_research
+    res = _ar._read(Path(folder) / "results.json") or {}
+    spec = res.get("spec", "")
+    try:
+        return (str(res.get("forecast_date") or "") == asof and not (
+            res.get("dataset") or res.get("research") or is_research(spec)
+            or _ar.one_model(spec)))
+    except Exception:
+        return False
+
+
+def _flag(files: dict, shown) -> tuple:
+    """(flag, note) for a round, weighed over the runs in `shown` (those
+    Output and the archive can show): "none", "split" or "tie" (module
+    docstring), ("", "") when one such run matches every file."""
+    shown = set(shown)
+    sets = {mid: sorted(set(f["runs"]) & shown) for mid, f in files.items()}
+    both = sorted(set.intersection(*map(set, sets.values()))) if sets else []
     if len(both) == 1:
         return "", ""
     if len(both) > 1:
         return "tie", (f"{len(both)} stored runs match every file the hub "
                        f"holds for this round ({', '.join(both)}); the "
                        "archive's rule picks among them")
-    if not any(f["runs"] for f in files.values()):
-        return "none", ("no stored run's file matches the hub's files for "
-                        "this round")
-    parts = [f"{mid} matches {', '.join(f['runs']) or 'no stored run'}"
-             for mid, f in sorted(files.items())]
+    hidden = sorted({r for f in files.values() for r in f["runs"]} - shown)
+    also = ("" if not hidden else
+            f" ({hidden[0]} does, a run Output never shows for this date: "
+            "research, own-data, one-model or made for another date)"
+            if len(hidden) == 1 else
+            f" ({', '.join(hidden)} do, runs Output never shows for this "
+            "date: research, own-data, one-model or made for another date)")
+    unread = [f"{mid} could not be read: {f['unreadable']}"
+              for mid, f in sorted(files.items()) if f.get("unreadable")]
+    if not any(sets.values()):
+        return "none", ("no stored run Output can show matches the hub's "
+                        "files for this round" + also
+                        + "".join("; " + u for u in unread))
+    parts = [f"{mid} could not be read: {files[mid]['unreadable']}"
+             if files[mid].get("unreadable") else
+             f"{mid} matches {', '.join(sets[mid]) or 'no stored run'}"
+             for mid in sorted(files)]
     return "split", ("no one stored run matches every file the hub holds "
-                     "for this round: " + "; ".join(parts))
+                     "for this round: " + "; ".join(parts) + also)
 
 
 def refresh(timeout: float = 120) -> dict:
@@ -357,10 +408,20 @@ def _refresh(timeout: float, state: dict) -> dict:
     old_cache = prev.get("cache") if isinstance(prev.get("cache"), dict) \
         else {}
     cache: dict = {}
-    runs = _run_files(Path(APP_STATE), listed)
+    runs, where = _run_files(Path(APP_STATE), listed)
     rounds: dict = {}
     for (rnd, mid), (path, blob) in sorted(listed.items()):
-        hub = _frame(raw[blob])
+        e = rounds.setdefault(rnd, {"asof": "", "files": {}})
+        try:
+            hub = _frame(raw[blob])
+            what = sent(hub)
+            if hub.empty:
+                raise ValueError("it holds no row")
+        except Exception as x:      # one file never stops the others
+            e["files"][mid] = {"path": path, "blob": blob, "runs": [],
+                               "unreadable": (str(x) or type(x).__name__)
+                               [:200]}
+            continue
         hit = []
         was = old_cache.get(blob) or {}
         now = cache.setdefault(blob, {})
@@ -375,21 +436,24 @@ def _refresh(timeout: float, state: dict) -> dict:
             if ok is None:
                 try:
                     ok = matches(hub, _frame(p))
+                    now[k] = bool(ok)
                 except Exception:
-                    ok = False      # an unreadable file matches nothing
-            now[k] = bool(ok)
+                    ok = False      # unreadable now: matches nothing, and
+                    #                 is read again next time
+            else:
+                now[k] = bool(ok)
             if ok and rid not in hit:
                 hit.append(rid)
-        e = rounds.setdefault(rnd, {"asof": "", "files": {}})
-        e["files"][mid] = {"path": path, "blob": blob, **sent(hub),
+        e["files"][mid] = {"path": path, "blob": blob, **what,
                            "runs": sorted(hit)}
     for rnd, e in rounds.items():
         # the as-of the round's runs were made from (the frozen join)
         e["asof"] = str((pd.Timestamp(rnd) - pd.Timedelta(days=7)).date())
         sets = [set(f["runs"]) for f in e["files"].values()]
-        both = sorted(set.intersection(*sets)) if sets else []
-        e["runs"] = both
-        e["flag"], e["note"] = _flag(e["files"], both)
+        e["runs"] = sorted(set.intersection(*sets)) if sets else []
+        mine = {r for f in e["files"].values() for r in f["runs"]}
+        e["flag"], e["note"] = _flag(
+            e["files"], {r for r in mine if _shown(where[r], e["asof"])})
     rec = {"version": VERSION, "hub_commit": commit, "ref": REF,
            "made_utc": time.time(), "rounds": rounds, "cache": cache}
     p = record_path()

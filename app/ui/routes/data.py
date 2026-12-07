@@ -693,15 +693,16 @@ def _submitted_notes() -> tuple:
             return [f"NAU's files on the hub could not be read: "
                     f"{str(got.get('error') or '')[:160]}"], True
         return [], False
+    from app.ui import pipeline
+    # held through the archive, so no console run starts meanwhile
     with _engine_lock:
         if _status.get("running"):
             return [], False
-    from app.ui import pipeline
-    try:
-        return pipeline.archive_submitted(), False
-    except Exception as e:
-        return [f"the archive was not checked against the hub's files: "
-                f"{(str(e) or type(e).__name__)[:160]}"], True
+        try:
+            return pipeline.archive_submitted(), False
+        except Exception as e:
+            return [f"the archive was not checked against the hub's files: "
+                    f"{(str(e) or type(e).__name__)[:160]}"], True
 
 
 def _not_level_words(detail: str) -> str:

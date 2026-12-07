@@ -1518,8 +1518,10 @@ def archive_submitted() -> list:
     (archive_record.held_after). A run whose folder is gone, a research
     run and a run of one model alone are never archived, as at a run's
     end. The run's ledger row records the archive's answer. One line per
-    week whose archive changed. Update data calls it once the record is
-    made, never while a console run is on."""
+    week whose archive changed, naming the run it held (and saying so
+    when that run's files were only there, now gone) or that the week had
+    no folder. Update data calls it once the record is made, never while a
+    console run is on."""
     import json as _json
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
@@ -1537,7 +1539,7 @@ def archive_submitted() -> list:
         held = _ar.held_of(APP_STATE / "archive" / asof)
         floor = (held or {}).get("submitted") or 0
         cands = []
-        for rid in _sub.named(asof):
+        for rid in _sub.matched(asof):
             wr = APP_STATE / "workroots" / rid
             res = _ar._read(wr / "results.json") or {}
             spec = res.get("spec", "")
@@ -1554,6 +1556,7 @@ def archive_submitted() -> list:
                 outcome = {}
             cands.append({
                 "run_id": rid, "wr": wr, "submitted": r,
+                "had_error": "archive_error" in outcome,
                 "complete": _ar.run_complete(
                     outcome, spec, wr, status=str(row.get("status") or "")),
                 "full": _ar.full_of(wr), "realtime": _ar.realtime_of(spec),
@@ -1573,9 +1576,16 @@ def archive_submitted() -> list:
             continue
         if ledger is not None:
             try:
-                ledger.update_outcome(best["run_id"], {"archived": got})
+                ledger.update_outcome(best["run_id"], {
+                    "archived": got,
+                    **({"archive_error": ""} if best["had_error"] else {})})
             except Exception:
                 pass
+        old = str((held or {}).get("run_id") or "")
+        was = ("it had no folder" if held is None else
+               f"it held {old}" if old else "it held a run with no record")
+        if old and not (APP_STATE / "workroots" / old).is_dir():
+            was += ", whose files were kept only there"
         notes.append(f"archive {asof} now holds {best['run_id']}, the run "
-                     "the hub's files match")
+                     f"the hub's files match ({was})")
     return notes

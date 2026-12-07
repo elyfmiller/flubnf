@@ -187,7 +187,13 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    the week's run, on Output or in the archive; its files stay on its
    run page. Archived weeks also lists a past week with no archive
    folder (the weeks run with modified settings before such runs were
-   archived) by the run the archive would hold for it.
+   archived) by the run the archive would hold for it. The hub's files
+   protect a week only once the hub holds them and Update data has read
+   them: until then a later run can still replace the run submitted.
+   After that, a later run (a corrected one too) stays on its run page,
+   off Output and out of the archive, until the hub holds its files.
+   Output marks a round whose hub files no stored run matches, match
+   different runs, or match several runs.
    For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).

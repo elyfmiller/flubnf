@@ -150,6 +150,12 @@ def test_a_hub_row_the_run_lacks_or_a_row_it_adds_fails():
     assert not SUB.matches(hf, f)
     # another column set
     assert not SUB.matches(hf, run.drop(columns=["target_end_date"]))
+    # a hub file with no row matches nothing
+    assert not SUB.matches(hf.iloc[:0], run)
+    # rows that share a key compare in any order
+    two = pd.concat([hf, hf.iloc[:1].assign(value="7")])
+    assert SUB.matches(two, pd.concat([run.iloc[:0], hf.iloc[:1]
+                                       .assign(value="7"), run]))
 
 
 # ------------------------------------------------- reading the hub clone
@@ -344,6 +350,53 @@ def test_rounds_no_one_run_matches_are_flagged(hub, root):  # noqa: F811
     assert d["hub"] == {"kind": "neutral",
                         "badge": "several runs match the hub's files",
                         "note": SUB.read()["rounds"][R28]["note"]}
+    html = " ".join(client.get("/output").text.split())
+    assert "several runs match the hub&#39;s files" in html
+    assert "the archive&#39;s rule picks among them" in html
+
+
+def test_an_unreadable_hub_file_stops_only_its_own_round(hub, root):  # noqa: F811
+    """A header-only file and a file without a location column match no
+    run and say why; the other rounds are recorded as before."""
+    src, clone = hub
+    w = _case(root)
+    head = _hubfile(R28, GH).split(b"\n", 1)[0] + b"\n"
+    _publish(src, R07, {m: _hubfile(R07, m) for m in (OR, GH)}, clone)
+    _publish(src, R28, {OR: _hubfile(R28, OR), GH: head}, clone)
+    got = SUB.refresh()
+    assert got["ok"] and got["flagged"] == [(R28, "split")]
+    rec = SUB.read()["rounds"]
+    assert rec[R07]["runs"] == [w[B8].name]
+    assert rec[R28]["files"][GH] == {
+        "path": f"model-output/{GH}/{R28}-{GH}.csv",
+        "blob": rec[R28]["files"][GH]["blob"], "runs": [],
+        "unreadable": "it holds no row"}
+    assert rec[R28]["files"][OR]["runs"] == [w[E27].name]
+    assert f"{GH} could not be read: it holds no row" in rec[R28]["note"]
+    # no location column
+    bad = _df(_hubfile(R28, GH)).drop(columns=["location"])
+    _publish(src, R28, {GH: _csv(bad)}, clone)
+    got = SUB.refresh()
+    assert got["ok"]
+    f = SUB.read()["rounds"][R28]["files"][GH]
+    assert f["runs"] == [] and "location" in f["unreadable"]
+
+
+def test_a_round_only_a_hidden_run_matches_is_flagged(hub, root):  # noqa: F811
+    """The hub holds one file for the round and only a one-model run
+    matches it: Output can show no run that matches, so the round is
+    flagged, and the note names the run Output never shows."""
+    src, clone = hub
+    one = _stored(root, R28, {GH: _runfile(E27, R28, GH)}, engine="analogue")
+    _publish(src, R28, {GH: _hubfile(R28, GH)}, clone)
+    got = SUB.refresh()
+    assert got["flagged"] == [(R28, "none")]
+    e = SUB.read()["rounds"][R28]
+    assert e["runs"] == [one.name] and SUB.rank(A28, one.name) == 2
+    assert e["note"] == (
+        "no stored run Output can show matches the hub's files for this "
+        f"round ({one.name} does, a run Output never shows for this date: "
+        "research, own-data, one-model or made for another date)")
 
 
 def test_a_clone_without_origin_main_or_nau_files_records_nothing(
@@ -452,6 +505,24 @@ def test_a_later_experiment_never_replaces_the_submitted_run(hub, root):  # noqa
     assert O._week_runs()[A28][0] == w[E27]
 
 
+def test_a_tie_follows_step_9_and_the_archive_stays_put(hub, root):  # noqa: F811
+    """Two runs whose files equal the hub's: Output shows the one step
+    9's rule picks (the later, all else equal); Update data never moves
+    the archive between them, whichever it holds."""
+    src, clone = hub
+    files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
+    a = _stored(root, R28, files)
+    b = _stored(root, R28, files)
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["flagged"] == [(R28, "tie")]
+    assert _shown(A28) == {OR + MOD: b.name, GH + MOD: b.name}
+    for first in (a, b):
+        shutil.rmtree(root / "archive" / A28, ignore_errors=True)
+        assert P._archive_run(first, A28)
+        assert P.archive_submitted() == []
+        assert _held(A28) == first.name
+
+
 def test_update_data_puts_the_archive_on_the_submitted_run(hub, root):  # noqa: F811
     """The archive held the later experiment before the hub held the
     files (the two wrong weeks of D13): Update data reads the files, puts
@@ -475,17 +546,34 @@ def test_update_data_puts_the_archive_on_the_submitted_run(hub, root):  # noqa: 
     assert _held(A07) == w[E5].name and _held(A28) == w[F9].name
     assert SUB.read()["rounds"][R28]["runs"] == [w[E27].name]
     ui_state._status["running"] = None
+    # an earlier archive error on the run is cleared once it is archived
+    Ledger().update_outcome(w[E27].name, {"archive_error": "disk full"})
     flash, kind = _press()
     assert (f"archive {A07} now holds {w[B8].name}, the run the hub's "
-            "files match") in flash
+            f"files match (it held {w[E5].name})") in flash
     assert (f"archive {A28} now holds {w[E27].name}, the run the hub's "
-            "files match") in flash
+            f"files match (it held {w[F9].name})") in flash
     assert kind == "ok"
     assert _held(A07) == w[B8].name and _held(A28) == w[E27].name
     row = json.loads(Ledger().row(w[E27].name)["outcome"])
     assert row["archived"] == str(root / "archive" / A28)
+    assert row["archive_error"] == ""
+    assert "archive_error" not in json.loads(
+        Ledger().row(w[B8].name)["outcome"])
     flash, kind = _press()
     assert "now holds" not in flash
+    # a week with no folder gets one; a held run whose own folder is gone
+    # is named as the only copy the archive kept
+    shutil.rmtree(root / "archive" / A28)
+    P._archive_run(w[F9], A28)
+    shutil.rmtree(w[F9])
+    shutil.rmtree(root / "archive" / A07)
+    ui_shared._invalidate_scans()
+    assert P.archive_submitted() == [
+        f"archive {A07} now holds {w[B8].name}, the run the hub's files "
+        "match (it had no folder)",
+        f"archive {A28} now holds {w[E27].name}, the run the hub's files "
+        f"match (it held {w[F9].name}, whose files were kept only there)"]
     # a submitted run whose folder is gone is never archived from the
     # record: the archive keeps what it holds
     shutil.rmtree(root / "archive" / A07)
@@ -513,6 +601,14 @@ def test_a_one_model_or_research_run_is_never_archived_from_the_record(
                                                  other.name]
     assert P.archive_submitted() == []
     assert not (root / "archive" / A28).exists()
+    # a run that matches one file is archived when no run that matches
+    # both can be
+    half = _stored(root, R28, {m: _runfile(F9, R28, m) for m in (OR, GH)})
+    assert SUB.refresh()["flagged"] == [(R28, "split")]
+    assert SUB.rank(A28, half.name) == 1
+    assert P.archive_submitted() == [
+        f"archive {A28} now holds {half.name}, the run the hub's files "
+        "match (it had no folder)"]
 
 
 def test_an_archived_run_whose_folder_is_gone_still_counts(hub, root):  # noqa: F811
