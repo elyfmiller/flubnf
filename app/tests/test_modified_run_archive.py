@@ -29,6 +29,7 @@ such a run: test_newest_run_shown.py).
     and its report and download are that run's, named as an archived
     week's.
 """
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -306,7 +307,9 @@ def test_a_folder_with_no_file_is_held_to_neither_name(tmp_path):
 
 def test_an_older_record_is_hub_named_by_its_folders_files(root):
     """A record from before "hub_names": the folder's own file names say
-    (any CSV under a hub model's name, a retired one included)."""
+    (any CSV under a hub model's name, a retired one included). The older
+    run covered the one state the new run covers, so scope does not
+    decide first."""
     arch = root / "archive" / DATE
     for folder, hub in (("NAU-PF-SIHRS", True), (GH, True),
                         (GH + "-modified", False)):
@@ -317,6 +320,9 @@ def test_an_older_record_is_hub_named_by_its_folders_files(root):
         (arch / "submission" / folder / "f.csv").write_text("x")
         AR._write_json(arch / AR.RECORD, {"run_id": "older",
                                           "complete": True})
+        (arch / "results.json").write_text(json.dumps({"spec": json.dumps(
+            {"engine": "all", "forecast_date": DATE,
+             "locations": ["Ohio"]})}))
         assert AR.hub_named_of(arch) is hub
         mod = _run(root, "modified", knobs=MOD)
         out = P._archive_run(root / "workroots" / mod, DATE)

@@ -102,9 +102,10 @@ def _may_archive() -> bool:
     the pipeline's own archive step (pipeline.py, step 7): it skips a
     one-model run and a research run; every other run reaches
     _archive_run, a vintage run and a run with modified model settings
-    included, whatever its files are named (a run whose files carry the
-    -modified names holds no archive of hub-named files: _archiving_date).
-    A dataset run or replay never reaches it. A run still starting may."""
+    included, whatever its files are named (the step judges a run's scope
+    and completeness before its names, archive_record.held_reason, so
+    names alone never rule an archive out). A dataset run or replay never
+    reaches it. A run still starting may."""
     from app.core.runs import is_research
     running = _status.get("running") or ""
     if not running:
@@ -128,17 +129,14 @@ def _may_archive() -> bool:
 
 def _archiving_date() -> str | None:
     """The forecast date whose report archive the run in progress may be
-    writing: None when it can write none (_may_archive, or the files it has
-    written carry the -modified names and that date's archive holds
-    hub-named files, which the archive step keeps: archive_record.
-    keep_reason, read from the run's files as the step reads them; a run
-    that has written none yet holds it), "" when it may but its date is
-    unknown (every archive is then held)."""
+    writing: None when it can write none (_may_archive), "" when it may
+    but its date is unknown (every archive is then held). Its files'
+    names do not decide: the archive step weighs a run's scope and
+    completeness first (archive_record.held_reason), which only the step
+    knows, so the date is held whatever the files are named."""
     if not _may_archive():
         return None
     import json
-    from app.core.archive_record import files_hub_named, hub_named_of
-    from app.core.runs import APP_STATE
     for w in _live_workroot_ids():
         try:
             raw = Ledger().row(w)["spec"]
@@ -146,9 +144,6 @@ def _archiving_date() -> str | None:
             date = str(spec.get("forecast_date") or "")
         except Exception:                # no row yet, or an odd one
             continue
-        if date and files_hub_named(APP_STATE / "workroots" / w) is False \
-                and hub_named_of(APP_STATE / "archive" / date):
-            return None
         return date
     return ""
 
@@ -507,12 +502,13 @@ def _clearable_workroots() -> list:
 
 def _clearable_run_ids(ledger) -> list:
     """Ledger run ids the clear control may remove: all but the active
-    run's row."""
+    run's row, whatever its status (the pipeline closes the row before
+    it archives the run, then records the archive's answer on it)."""
     live = _status.get("running") or ""
     out = []
     for r in ledger.rows(100_000):
         rid = r.get("run_id") or ""
-        if r.get("status") == "running" and live.endswith(rid) and rid:
+        if rid and live.endswith(rid):
             continue
         out.append(rid)
     return out

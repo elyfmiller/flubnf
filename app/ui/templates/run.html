@@ -47,13 +47,16 @@
 <div class="out-rp-sup" id="run-supersession">{{ tips.alert("info", "This run's files were deleted in Storage.", id="run-deleted", live="") }}</div>
 {% elif sup %}
 <div class="out-rp-sup" id="run-supersession">
-{% if sup.by and not sup.shown %}
+{% if sup.one_model %}
+ {% if sup.by %}
  {% set to_run %}<a class="btn quiet" href="/runs/{{ sup.by }}">Open run {{ sup.by_when }}</a>{% endset %}
- {% if sup.one_model %}
  {{ tips.alert("info", "A run of one model alone is not the week's run: Output shows run " ~ sup.by_when ~ ".", title="Not on Output.", id="run-sup", live="", action=to_run) }}
  {% else %}
- {{ tips.alert("info", "Output shows run " ~ sup.by_when ~ " instead.", title="Superseded.", id="run-sup", live="", action=to_run) }}
+ {{ tips.alert("info", "A run of one model alone is not the week's run, so Output shows no files for its date.", title="Not on Output.", id="run-sup", live="") }}
  {% endif %}
+{% elif sup.by and not sup.shown %}
+ {% set to_run %}<a class="btn quiet" href="/runs/{{ sup.by }}">Open run {{ sup.by_when }}</a>{% endset %}
+ {{ tips.alert("info", "Output shows run " ~ sup.by_when ~ " instead.", title="Superseded.", id="run-sup", live="", action=to_run) }}
 {% elif sup.shown %}
  {% set to_out %}<a class="btn quiet" href="/output#fc-{{ sup.asof }}">Open Output</a>{% endset %}
  {% set said = "Output shows this run's files." if not sup.by else ("Output shows " ~ (sup.shown | length) ~ " of this run's files; its hub-named files there are from run " ~ sup.by_when ~ ".") %}

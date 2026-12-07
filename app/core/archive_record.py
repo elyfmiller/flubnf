@@ -53,6 +53,7 @@ its record says so (modified_of).
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import time
@@ -163,8 +164,8 @@ def scope_of(spec) -> bool:
     locs = list(d.get("locations") or [])
     if not locs:
         return True
-    left = [l for l, st in choices_of(d.get("extra")).items()
-            if str((st or {}).get("choice")) == "omit" and l not in locs]
+    left = [loc for loc, st in choices_of(d.get("extra")).items()
+            if str((st or {}).get("choice")) == "omit" and loc not in locs]
     return full_scope(locs + left)
 
 
@@ -187,9 +188,19 @@ def _member(model_dir: str) -> str:
     return next((m for m in MEMBERS if hub_model_id(m) == base), "")
 
 
-def file_locations(path) -> set | None:
+def file_locations(path) -> frozenset | None:
     """The location names a submission CSV holds, its codes read through
-    the hub's locations table; None when it cannot be read."""
+    the hub's locations table; None when it cannot be read. Each version
+    of a file (its path, size and modification time) is read once."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return _file_locations(str(path), st.st_size, st.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=1024)
+def _file_locations(path: str, _size: int, _mtime_ns: int):
     try:
         import pandas as pd
         from flubnf.settings import load_locations
@@ -199,7 +210,7 @@ def file_locations(path) -> set | None:
         codes = pd.read_csv(path, dtype=str, usecols=["location"]).location
     except Exception:
         return None
-    return {f2n.get(str(c).zfill(2), str(c)) for c in set(codes)}
+    return frozenset(f2n.get(str(c).zfill(2), str(c)) for c in set(codes))
 
 
 def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
@@ -207,11 +218,12 @@ def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
     file alone: no location was dropped from it (submission_dropped), no
     error refused it (submission_errors), no location in it lacks a
     horizon (submission_partial), and the mechanistic member's file at
-    `path` holds every location the run asked for, except those its
-    record says it abstained on (a failed fit leaves its location out of
-    that file; an unreadable file holds none). Another file's problems,
-    and a failed fit elsewhere, do not count. With no `path` (the file is
-    not at hand) the record alone decides."""
+    `path` holds every location the run asked for (a fit that failed
+    leaves its location out of that file, which is then not complete; an
+    unreadable file holds none; the national series counts under any of
+    its spellings, us_national.is_us). Another file's problems do not
+    count. With no `path` (the file is not at hand) the record alone
+    decides."""
     from app.core.knobs import MEMBERS
     o = outcome if isinstance(outcome, dict) else {}
     for key in ("submission_dropped", "submission_errors",
@@ -222,15 +234,15 @@ def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
     if path is None or _member(model_dir) != mech:
         return True
     from app.core.runs import _spec_dict
-    want = [str(l) for l in (_spec_dict(spec).get("locations") or [])]
-    notes = o.get(f"{mech}_anchor_notes") or {}
-    notes = notes if isinstance(notes, dict) else {}
-    want = [l for l in want
-            if not str(notes.get(l) or "").startswith("abstained")]
+    from app.core.us_national import is_us
+
+    def _name(x) -> str:
+        return "US" if is_us(x) else str(x)
+    want = {_name(x) for x in (_spec_dict(spec).get("locations") or [])}
     if not want:
         return True
     have = file_locations(path)
-    return have is not None and set(want) <= have
+    return have is not None and want <= {_name(x) for x in have}
 
 
 def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
@@ -305,6 +317,20 @@ def held_after(candidates):
     return held
 
 
+def full_of(d: Path, rec: dict | None = None) -> bool:
+    """Whether the run an archive folder (or a run's workroot) holds
+    covers the whole hub set, read from the spec its results.json records
+    (scope_of, the archive step's own reading; a record written before
+    that reading counted a state left out by choice as out of scope); the
+    record's word when the folder records no spec, True when it has
+    neither."""
+    spec = (_read(Path(d) / "results.json") or {}).get("spec")
+    if spec:
+        return scope_of(spec)
+    rec = read_record(d) if rec is None else rec
+    return bool((rec or {}).get("full", True))
+
+
 def held_of(d: Path) -> dict | None:
     """What keep_reason weighs of the run the archive in `d` holds, in a
     held_after candidate's keys; None for no folder."""
@@ -314,7 +340,7 @@ def held_of(d: Path) -> dict | None:
     rec = read_record(d) or {}
     return {"run_id": str(rec.get("run_id") or ""),
             "complete": rec.get("complete", True),
-            "full": rec.get("full", True),
+            "full": full_of(d, rec),
             "realtime": realtime_of((_read(d / "results.json") or {})
                                     .get("spec", "")),
             "hub_names": hub_named_of(d),

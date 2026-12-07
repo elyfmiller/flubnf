@@ -277,8 +277,7 @@ def test_a_few_states_rerun_never_replaces_the_whole_set_run(
 def test_each_file_is_judged_by_its_own_record(root):
     """11-L1: a failed replicate whose location is still in the file
     leaves both files complete; a location missing from the mechanistic
-    file marks that file alone incomplete, unless the run abstained on
-    it."""
+    file marks that file alone incomplete, an abstention included."""
     locs = ["Ohio", "Utah", "US"]
     a = _run(root, locs, {OR: locs, GH: locs}, status="partial",
              outcome={"pf_failures": {"Ohio_r1": "FAIL: rc=1"}})
@@ -294,9 +293,18 @@ def test_each_file_is_judged_by_its_own_record(root):
     row = Ledger().row(b.name)
     o = json.loads(row["outcome"])
     assert AR.run_complete(o, row["spec"], b, status="partial") is False
-    # an abstention is the run's choice, not a hole
+    # the plan counts every location asked for: an abstention is a hole
     o["pf_anchor_notes"] = {"Ohio": "abstained: newest week unreported"}
-    assert AR.run_complete(o, row["spec"], b, status="partial") is True
+    assert AR.run_complete(o, row["spec"], b, status="partial") is False
+    # the national series asked for under another of its spellings
+    p = next((a / "submission" / OR).glob("*.csv"))
+    for us in ("United States", "USA", "us"):
+        spec = RunSpec(engine="all", forecast_date=DATE,
+                       locations=["Ohio", "Utah", us]).to_json()
+        assert AR.file_complete({}, OR, spec, p) is True, us
+    spec = RunSpec(engine="all", forecast_date=DATE,
+                   locations=["Ohio", "Utah", "US", "Iowa"]).to_json()
+    assert AR.file_complete({}, OR, spec, p) is False
     # a -modified file is judged by its own name's record
     assert not AR.file_complete(
         {"submission_dropped": {OR + "-modified": {"Ohio": "x"}}},
@@ -313,6 +321,18 @@ def test_each_file_is_judged_by_its_own_record(root):
     assert not AR.run_complete({"oracle": "none"}, row["spec"], a)
     assert not AR.run_complete(dict(good, submission_withheld="x"),
                                row["spec"], a)
+
+
+def test_a_rewritten_file_is_read_again(tmp_path):
+    """file_locations reads each version of a file once: a file written
+    again is read again; a missing one reads as None."""
+    p = tmp_path / "f.csv"
+    p.write_text("location\n39\n")
+    assert AR.file_locations(p) == {"Ohio"}
+    assert AR.file_locations(p) == {"Ohio"}
+    p.write_text("location\n39\n49\n")
+    assert AR.file_locations(p) == {"Ohio", "Utah"}
+    assert AR.file_locations(tmp_path / "none.csv") is None
 
 
 def test_a_location_without_every_horizon_is_recorded(tmp_path):
@@ -363,6 +383,78 @@ def test_a_one_model_rerun_is_not_the_dates_forecast(root):
     page = html.unescape(" ".join(
         TestClient(srv.app).get(f"/runs/{one.name}").text.split()))
     assert "A run of one model alone is not the week's run" in page
+
+
+def test_a_one_model_run_names_the_run_output_shows_or_none(root):
+    """11-X2: a one-model run's page names the run Output shows for its
+    date when that run's files carry the -modified names, and says Output
+    shows no files when the one-model run is the date's only run."""
+    from fastapi.testclient import TestClient
+    from app.ui import server as srv
+    import html
+
+    def page(rid):
+        return html.unescape(" ".join(
+            TestClient(srv.app).get(f"/runs/{rid}").text.split()))
+    names, _ = _hub()
+    lone = _run(root, names, {GH: names}, engine="analogue")
+    sup = O.run_supersession(lone.name)
+    assert sup["one_model"] and sup["shown"] == [] and sup["by"] == ""
+    assert ("A run of one model alone is not the week's run, so Output "
+            "shows no files for its date.") in page(lone.name)
+    mod = _run(root, names, {OR + "-modified": names,
+                             GH + "-modified": names})
+    assert _shown() == {OR + "-modified": (mod.name, True),
+                        GH + "-modified": (mod.name, True)}
+    sup = O.run_supersession(lone.name)
+    assert sup["one_model"] and sup["by"] == mod.name
+    assert (f"Output shows run {O._run_when(mod.name)}."
+            in page(lone.name))
+
+
+def test_an_archive_reads_its_runs_scope_from_the_run(root):
+    """An archive's scope is read from its run's spec (scope_of), not
+    from a record written before Forecast-tab omissions counted as
+    covered; the record's word stands only when the folder has no spec.
+    Output's archive candidates read it the same way."""
+    names, _ = _hub()
+    kept = [n for n in names if n != "Ohio"]
+    choice = {"data_choices": {"week": DATE, "states": {
+        "Ohio": {"issue": "zero", "choice": "omit"}}}}
+    rerun = _run(root, kept, {OR: kept, GH: kept}, extra=choice)
+    assert _archive(rerun) == str(root / "archive" / DATE)
+    arch = root / "archive" / DATE
+    rec = json.loads((arch / AR.RECORD).read_text())
+    (arch / AR.RECORD).write_text(json.dumps(dict(rec, full=False)))
+    assert AR.full_of(arch) is True and AR.held_of(arch)["full"] is True
+    # its workroot gone, Output reads the archive's files
+    import shutil
+    shutil.rmtree(rerun)
+    ui_shared._invalidate_scans()
+    cands, _own = O._hub_candidates(root, Ledger())
+    assert {c["full"] for c in cands if c["asof"] == DATE} == {True}
+    # a few-state run left by an older record as whole: its spec decides
+    few = _run(root, ["Ohio"], {OR: ["Ohio"], GH: ["Ohio"]})
+    assert AR.full_of(few) is False
+    res = json.loads((arch / "results.json").read_text())
+    (arch / "results.json").write_text(json.dumps(
+        {k: v for k, v in res.items() if k != "spec"}))
+    assert AR.full_of(arch) is False            # the record's word
+    (arch / AR.RECORD).write_text(json.dumps(rec))
+    assert AR.full_of(arch) is True
+
+
+def test_clear_never_removes_the_live_runs_closed_row(root):
+    """The pipeline closes the live run's row before it archives the run
+    and records the archive's answer on it afterwards: Clear keeps that
+    row while the run is live, whatever its status."""
+    from app.ui.routes import storage as ui_storage
+    names, _ = _hub()
+    w = _run(root, names, {OR: names, GH: names})
+    ui_state._status["running"] = f"all:{w.name}"
+    assert w.name not in ui_storage._clearable_run_ids(Ledger())
+    ui_state._status["running"] = None
+    assert w.name in ui_storage._clearable_run_ids(Ledger())
 
 
 def test_the_row_closes_before_the_archive_is_written(

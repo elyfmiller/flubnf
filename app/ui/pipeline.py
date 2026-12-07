@@ -1334,7 +1334,8 @@ def _run_all(spec: RunSpec) -> None:
                               {"complete": _complete, "full": _full,
                                "realtime": _rt}))
             # the row closes first and says so; the archive's answer
-            # follows (a run that dies between the two reads "pending")
+            # follows (a run that dies between the two keeps "pending":
+            # the archive folder's own record names the run it holds)
             outcome["archived"] = "pending"
         ledger.close_run(run_id, ended, outcome)
         if _archive is not None:
@@ -1433,7 +1434,7 @@ def _archived_modified(folder: Path) -> bool:
 
 
 def _archive_run(workroot: Path, forecast_date: str,
-                 complete: bool = True, full: bool = True,
+                 complete: bool = True, full: bool | None = None,
                  realtime: bool = True) -> str:
     """Copy the run's deliverables to app/state/archive/<forecast_date>/,
     replacing any earlier archive for the date. Built beside, then swapped:
@@ -1450,10 +1451,13 @@ def _archive_run(workroot: Path, forecast_date: str,
     "kept: <why>". The archive records which run it holds, whether that
     run was made with modified model settings and whether its files carry
     the hub names (archive.json); it keeps -modified files under their
-    -modified names."""
+    -modified names. With `full` not given, the run's scope is read from
+    its own results.json (archive_record.full_of), as the held run's is."""
     import os
     import shutil
     from app.core import archive_record as _ar
+    if full is None:
+        full = _ar.full_of(workroot)
     from app.core.report_v2 import BUNDLE_NAME
     from app.core.runs import APP_STATE
     arch = APP_STATE / "archive" / forecast_date

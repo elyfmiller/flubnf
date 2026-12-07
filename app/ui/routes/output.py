@@ -717,7 +717,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                                                       res.get("spec", ""))
                                        if row is not None
                                        else bool(rec.get("complete", True))),
-                          "full": bool(rec.get("full", True)),
+                          "full": _ar.full_of(d, rec),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
                           "row": row, "spec": res.get("spec", ""), "wr": d})
     _set_order(cands, app_state)
@@ -756,10 +756,11 @@ def _week_runs() -> dict:
     pipeline's archive step would have archived (real-time runs of both
     models, not research, that wrote a weekly report), the one the
     archive would hold had each been archived as it ran
-    (archive_record.held_after: the rule of decision D12, the same as the
-    archive's). A vintage backtest never stands for a week. Weeks run with modified settings
-    before such runs were archived (2026-11-27) have no folder; Output's
-    Archived weeks reaches their reports through this."""
+    (archive_record.held_after: the archive's own rule, decision D12,
+    applied to whole runs as the archive holds them). A vintage backtest
+    never stands for a week. Weeks run with modified settings before such
+    runs were archived (2026-11-27) have no folder; Output's Archived
+    weeks reaches their reports through this."""
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, Ledger, is_research
     archived = set(_archive_dates())
@@ -1435,8 +1436,10 @@ def run_supersession(run_id: str) -> dict:
     folders Output shows from this run, "by": the run whose hub files it
     shows instead ("" when none), "by_when", "ref", "asof", "one_model":
     whether the run asked for one model alone, which Output never shows};
-    {} for a run with no hub date (research, own data, still running) or
-    nothing to say."""
+    a one-model run always gets an answer, "by" naming the run whose
+    files Output shows for its date (hub-named first, else -modified;
+    "" when Output shows none); {} for a run with no hub date (research,
+    own data, still running) or nothing to say."""
     import json as _json
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, Ledger, is_research
@@ -1460,16 +1463,26 @@ def run_supersession(run_id: str) -> dict:
             by.setdefault(c["dir"], []).append(c)
     order = sorted(by, key=lambda k: (_member_order(k), k))
     chosen = {k: _ar.choose(by[k]) for k in order}
-    shown = [k for k in order if chosen[k]["run_id"] == run_id]
-    hub = [k for k in order if k in _registered_model_ids()
-           and chosen[k]["run_id"] and chosen[k]["run_id"] != run_id]
+    one = _ar.one_model(spec)
+    registered = _registered_model_ids()
+    if one:
+        # never on Output (_hub_candidates leaves it out): name the run
+        # Output shows for the date, its hub-named files first
+        order = ([k for k in order if k in registered]
+                 + [k for k in order if k not in registered])
+        shown, hub = [], [k for k in order if chosen[k]["run_id"]
+                          and chosen[k]["run_id"] != run_id]
+    else:
+        shown = [k for k in order if chosen[k]["run_id"] == run_id]
+        hub = [k for k in order if k in registered
+               and chosen[k]["run_id"] and chosen[k]["run_id"] != run_id]
     other = chosen[hub[0]]["run_id"] if hub else ""
-    if not shown and not other:
+    if not shown and not other and not one:
         return {}
     return {"shown": shown, "by": other,
             "by_when": _run_when(other) if other else "",
             "ref": _reference_date(asof) or asof, "asof": asof,
-            "one_model": _ar.one_model(spec)}
+            "one_model": one}
 
 
 def median_table(models: dict) -> dict:
