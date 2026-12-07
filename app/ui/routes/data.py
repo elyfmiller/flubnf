@@ -657,6 +657,12 @@ def _pull() -> tuple:
     notes = msg.split(" · ")[1:]
     bits += notes
     kind = "warn" if any(n.startswith("discarded") for n in notes) else "ok"
+    # the submitted record: the hub's own NAU files and the stored runs
+    # they match, then each week's archive put on that run
+    sub, sub_warn = _submitted_notes()
+    bits += sub
+    if sub_warn:
+        kind = "warn"
     if not fresh.is_fresh:
         bits.append(_not_level_words(fresh.detail))
         kind = "warn"
@@ -670,6 +676,32 @@ def _pull() -> tuple:
     # it comes within PULLED_TTL_S
     _pulled.update(freshness=fresh, at=_clock())
     return True, " · ".join(bits)
+
+
+def _submitted_notes() -> tuple:
+    """After a pull: make the submitted record (app/core/submitted) from
+    the hub's NAU files, then put each week's archive on the run they match
+    (pipeline.archive_submitted), never while a console run is on (the
+    next update does it). (notice clauses, warn): a clause per archive
+    changed; one, a warning, when the hub listed NAU's files but they
+    could not be read or matched. A hub clone FluBNF cannot list them in
+    says nothing: the record and the archive stay as they were."""
+    from app.core import submitted as _sub
+    got = _sub.refresh()
+    if not got.get("ok"):
+        if got.get("listed"):
+            return [f"NAU's files on the hub could not be read: "
+                    f"{str(got.get('error') or '')[:160]}"], True
+        return [], False
+    with _engine_lock:
+        if _status.get("running"):
+            return [], False
+    from app.ui import pipeline
+    try:
+        return pipeline.archive_submitted(), False
+    except Exception as e:
+        return [f"the archive was not checked against the hub's files: "
+                f"{(str(e) or type(e).__name__)[:160]}"], True
 
 
 def _not_level_words(detail: str) -> str:

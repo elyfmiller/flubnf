@@ -1,0 +1,538 @@
+"""The submitted record (app/core/submitted.py; lane 05 M1 (c), lane 01
+C4, What's-next Now 7): which stored run each of NAU's files on the
+FluSight hub came from, read from the hub clone after Update data's fetch,
+and the archive and Output ranking that run first.
+
+  * the lane's case (lanes/05-submission/work3/cmp_hub.out), cut to a few
+    locations (app/tests/fixtures/submitted): round 2026-11-07's files
+    match b8c42f, not the later e5c9d5; round 2026-11-28's match e27e6e,
+    not the later f9f105, whose Groundhog file matches too;
+  * a run matches a hub file block by block (location, target, horizon):
+    a file cut to horizons 0 and 1, for every location or a few, matches
+    its run and the record keeps the horizons sent; a hub row the run
+    lacks, a row the run adds in a block sent, or a value that differs
+    fails;
+  * the record is read with git from a blobless, sparse clone that holds
+    none of NAU's files on disk, and leaves the clone's working tree,
+    index, HEAD and patterns as they were; a round no run matches, one
+    whose files match different runs, and one several runs match are
+    flagged;
+  * the archive rule and Output's pick rank the record first: a later
+    experiment never replaces the submitted run, Output shows the
+    submitted run's files, and Update data puts the archive back on it;
+  * a run records its data file's git blob, and whether it is the hub
+    clone's HEAD file (lane 01 C4).
+"""
+import gzip
+import itertools
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import app.core.runs as runs_mod                               # noqa: E402
+from app.core import archive_record as AR                      # noqa: E402
+from app.core import data                                      # noqa: E402
+from app.core import submitted as SUB                          # noqa: E402
+from app.core.runs import Ledger, RunSpec                      # noqa: E402
+from app.ui import pipeline as P                               # noqa: E402
+from app.ui import shared as ui_shared                         # noqa: E402
+from app.ui import state as ui_state                           # noqa: E402
+from app.ui.routes import output as O                          # noqa: E402
+
+from test_update_data_restore import (                         # noqa: E402
+    _isolated, _press, _snapshot, _write, client, git, hub)    # noqa: F401
+from test_week_run_rule import KINDS                           # noqa: E402
+from test_week_run_rule import _rank as _rank9                 # noqa: E402
+
+FIX = Path(__file__).resolve().parent / "fixtures" / "submitted"
+OR, GH = "NAU_PyBNF-OracleSIHRS", "NAU_PyBNF-GroundHogCGR"
+B8, E5 = "20261104T112932-b8c42f", "20261104T115729-e5c9d5"
+E27, F9 = "20261125T205457-e27e6e", "20261125T221251-f9f105"
+R07, R28 = "2026-11-07", "2026-11-28"
+A07, A28 = "2026-10-31", "2026-11-21"
+MOD = "-modified"
+Q = "wk inc flu hosp"
+
+
+def _hubfile(rnd, mid) -> bytes:
+    return gzip.decompress((FIX / "hub" / f"{rnd}-{mid}.csv.gz")
+                           .read_bytes())
+
+
+def _runfile(rid, rnd, mid) -> bytes:
+    return gzip.decompress((FIX / "runs" / rid / f"{rnd}-{mid}{MOD}.csv.gz")
+                           .read_bytes())
+
+
+def _df(b: bytes):
+    return SUB._frame(b)
+
+
+def _csv(df) -> bytes:
+    return df.to_csv(index=False, lineterminator="\n").encode()
+
+
+# ------------------------------------------------------- the block rule
+
+def test_the_lanes_case_matches_the_runs_it_named():
+    """cmp_hub.out: b8c42f not e5c9d5; e27e6e not f9f105; the 11-28
+    Groundhog file equals both runs'."""
+    for mid in (OR, GH):
+        hub7 = _df(_hubfile(R07, mid))
+        assert SUB.matches(hub7, _df(_runfile(B8, R07, mid)))
+        assert not SUB.matches(hub7, _df(_runfile(E5, R07, mid)))
+    assert SUB.matches(_df(_hubfile(R28, OR)), _df(_runfile(E27, R28, OR)))
+    assert not SUB.matches(_df(_hubfile(R28, OR)),
+                           _df(_runfile(F9, R28, OR)))
+    for rid in (E27, F9):
+        assert SUB.matches(_df(_hubfile(R28, GH)),
+                           _df(_runfile(rid, R28, GH)))
+    # the hub left locations out by hand: the record keeps the list
+    assert SUB.sent(_df(_hubfile(R07, OR)))["locations"] == ["01", "US"]
+    assert SUB.sent(_df(_hubfile(R28, GH)))["locations"] == ["01", "US"]
+
+
+def test_a_file_cut_to_horizons_0_and_1_matches_its_run():
+    """Round 2026-12-05's Groundhog file went in with horizons 0 and 1
+    only: a run's own file cut so matches that run, and the record keeps
+    the horizons sent; the same with two locations kept at all four."""
+    run = _df(_runfile(E27, R28, GH))
+    cut = run[run.horizon.isin(["0", "1"])]
+    assert SUB.matches(cut, run)
+    hz = SUB.sent(cut)["horizons"][Q]
+    assert hz == {loc: [0, 1] for loc in ("01", "12", "72", "US")}
+    keep4 = run.location.isin(["01", "US"]) | run.horizon.isin(["0", "1"])
+    mixed = run[keep4]
+    assert SUB.matches(mixed, run)
+    hz = SUB.sent(mixed)["horizons"][Q]
+    assert hz["01"] == hz["US"] == [0, 1, 2, 3]
+    assert hz["12"] == hz["72"] == [0, 1]
+    # what the cut leaves out is not compared: another run that differs
+    # only at horizon 3 matches the cut file too
+    other = run.copy()
+    other.loc[other.horizon == "3", "value"] = "999999"
+    assert SUB.matches(cut, other)
+    assert not SUB.matches(mixed, other)
+
+
+def test_a_hub_row_the_run_lacks_or_a_row_it_adds_fails():
+    hf = _df(_hubfile(R28, OR))
+    run = _df(_runfile(E27, R28, OR))
+    assert SUB.matches(hf, run)
+    # a hub location the run lacks (cmp_hub skipped it)
+    assert not SUB.matches(hf, run[run.location != "01"])
+    # one row of a block sent
+    one = (run.location == "01") & (run.horizon == "0") \
+        & (run.output_type_id == "0.5")
+    assert not SUB.matches(hf, run[~one])
+    # a row the run adds in a block the hub file holds
+    extra = run[one].assign(output_type_id="0.555")
+    assert not SUB.matches(hf, pd.concat([run, extra]))
+    # a run that differs only at horizon 0, in one value
+    h0 = run.copy()
+    h0.loc[one, "value"] = str(int(h0.loc[one, "value"].iloc[0]) + 1)
+    assert not SUB.matches(hf, h0)
+    # the same text, not the same number: "14" and "14.0" differ
+    f = run.copy()
+    f.loc[one, "value"] = f.loc[one, "value"] + ".0"
+    assert not SUB.matches(hf, f)
+    # another column set
+    assert not SUB.matches(hf, run.drop(columns=["target_end_date"]))
+
+
+# ------------------------------------------------- reading the hub clone
+
+@pytest.fixture()
+def root(tmp_path, monkeypatch):
+    """A state folder of its own, no run on."""
+    st = tmp_path / "state"
+    st.mkdir()
+    monkeypatch.setattr(runs_mod, "APP_STATE", st)
+    ui_state._status["running"] = None
+    ui_shared._invalidate_scans()
+    yield st
+    ui_shared._invalidate_scans()
+
+
+def _names(codes) -> list:
+    from flubnf.settings import load_locations
+    t = load_locations()
+    f2n = dict(zip(t.location.astype(str).str.zfill(2), t.location_name))
+    return [f2n.get(c, c) for c in codes]
+
+
+def _stored(root, rnd, files: dict, suffix=MOD, engine="all", status="ok",
+            outcome=None, research=False) -> Path:
+    """A closed ledger row and its workroot for the round's as-of:
+    `files` maps a hub model id to its CSV's bytes, written under that id
+    plus `suffix`. Its locations are the files'."""
+    time.sleep(1.05)                     # run ids sort by their start second
+    asof = str((pd.Timestamp(rnd) - pd.Timedelta(days=7)).date())
+    codes = sorted({c for b in files.values() for c in _df(b).location})
+    spec = RunSpec(engine=engine, forecast_date=asof,
+                   locations=_names(codes))
+    led = Ledger()
+    rid = led.open_run(spec, Path("pending"), {})
+    w = root / "workroots" / rid
+    for mid, b in files.items():
+        d = w / "submission" / f"{mid}{suffix}"
+        d.mkdir(parents=True)
+        (d / f"{rnd}-{mid}{suffix}.csv").write_bytes(b)
+    (w / "results.json").write_text(json.dumps(
+        {"forecast_date": asof, "spec": spec.to_json(),
+         **({"research": True} if research else {})}))
+    (w / "report.html").write_text("")
+    led.set_workroot(rid, w)
+    led.close_run(rid, status, {"oracle": "flusurv@12345678",
+                                **(outcome or {})})
+    ui_shared._invalidate_scans()
+    return w
+
+
+def _case(root) -> dict:
+    """The lane's four runs, in the order they ran: name -> workroot."""
+    out = {}
+    for key, rnd in ((B8, R07), (E5, R07), (E27, R28), (F9, R28)):
+        out[key] = _stored(root, rnd, {m: _runfile(key, rnd, m)
+                                       for m in (OR, GH)})
+    return out
+
+
+def _publish(src: Path, rnd: str, files: dict, clone: Path) -> None:
+    """The hub merges NAU's files for a round (`files`: model id ->
+    bytes), and the clone's fetch brings origin/main to it."""
+    _write(src, {f"model-output/{m}/{rnd}-{m}.csv": b.decode()
+                 for m, b in files.items()})
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", f"NAU {rnd}")
+    git(clone, "fetch", "-q", "origin", "main")
+
+
+def _held(asof) -> str:
+    return str((AR.read_record(runs_mod.APP_STATE / "archive" / asof)
+                or {}).get("run_id") or "")
+
+
+def _shown(asof) -> dict:
+    (d,) = [x for x in O.forecast_dates()[0] if x["asof"] == asof]
+    return {e["dir"]: e["run_id"] for e in d["files"] + d["modified"]}
+
+
+def test_the_record_is_read_with_git_and_leaves_the_clone_as_it_was(
+        hub, root, monkeypatch):  # noqa: F811
+    src, clone = hub
+    w = _case(root)
+    for rnd in (R07, R28):
+        _publish(src, rnd, {m: _hubfile(rnd, m) for m in (OR, GH)}, clone)
+    before = _snapshot(clone)
+    # none of NAU's files is on disk or in the clone's object store
+    listed = git(clone, "ls-tree", "-r", "origin/main", "--",
+                 f"model-output/{OR}/", f"model-output/{GH}/").split("\n")
+    blobs = [ln.split()[2] for ln in listed if ln]
+    assert len(blobs) == 4
+    gone = subprocess.run(["git", "-C", str(clone), "cat-file",
+                           "--batch-check"], input="\n".join(blobs) + "\n",
+                          capture_output=True, text=True,
+                          env=SUB._git_env()).stdout
+    assert gone.count(" missing") == 4
+    assert not (clone / "model-output" / OR).exists()
+    got = SUB.refresh()
+    assert got == {"ok": True, "rounds": 2, "flagged": [], "listed": True,
+                   "error": ""}
+    rec = SUB.read()
+    r7, r28 = rec["rounds"][R07], rec["rounds"][R28]
+    assert r7["asof"] == A07 and r28["asof"] == A28
+    assert r7["runs"] == [w[B8].name] and r28["runs"] == [w[E27].name]
+    assert r7["files"][OR]["runs"] == r7["files"][GH]["runs"] \
+        == [w[B8].name]
+    assert r28["files"][OR]["runs"] == [w[E27].name]
+    assert r28["files"][GH]["runs"] == sorted([w[E27].name, w[F9].name])
+    assert r7["files"][OR]["locations"] == ["01", "US"]
+    assert r7["files"][GH]["locations"] == ["01", "10", "US"]
+    assert r7["files"][OR]["horizons"][Q]["US"] == [0, 1, 2, 3]
+    assert r7["files"][OR]["path"] == \
+        f"model-output/{OR}/{R07}-{OR}.csv"
+    assert r7["files"][OR]["blob"] in blobs
+    assert r7["flag"] == r28["flag"] == ""
+    assert rec["hub_commit"] == git(clone, "rev-parse",
+                                    "origin/main").strip()
+    # the clone: same HEAD, index, files, untracked files and patterns
+    assert _snapshot(clone) == before
+    assert not (clone / "model-output" / OR).exists()
+    # the rank each reader takes
+    assert SUB.rank(A28, w[E27].name) == 2
+    assert SUB.rank(A28, w[F9].name) == 1
+    assert SUB.rank(A28, w[F9].name, GH + MOD) == 1
+    assert SUB.rank(A28, w[F9].name, OR + MOD) == 0
+    assert SUB.rank(A28, "") == 0
+    assert SUB.rank("2026-12-05", w[E27].name) is None   # no hub file
+    assert SUB.named(A28) == [w[E27].name]
+
+
+def test_a_second_read_compares_only_what_changed(hub, root, monkeypatch):  # noqa: F811
+    src, clone = hub
+    w = _case(root)
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    calls = []
+    real = SUB.matches
+
+    def counted(h, r):
+        calls.append(1)
+        return real(h, r)
+    monkeypatch.setattr(SUB, "matches", counted)
+    assert SUB.refresh()["ok"] and not calls
+    # a run's file written again is compared again
+    p = next((w[F9] / "submission" / f"{OR}{MOD}").glob("*.csv"))
+    p.write_bytes(_hubfile(R28, OR))
+    assert SUB.refresh()["ok"] and len(calls) == 1
+    assert SUB.read()["rounds"][R28]["runs"] == sorted(
+        [w[E27].name, w[F9].name])
+
+
+def test_rounds_no_one_run_matches_are_flagged(hub, root):  # noqa: F811
+    """No run matches a file; the files match different runs; several
+    runs match every file (a tie, which the archive's rule settles)."""
+    src, clone = hub
+    # 11-07: only e5c9d5 is stored, which matches neither file
+    _stored(root, R07, {m: _runfile(E5, R07, m) for m in (OR, GH)})
+    # 11-28: e27e6e's Oracle file in one run, its Groundhog file paired
+    # with f9f105's Oracle file in another
+    a = _stored(root, R28, {OR: _runfile(E27, R28, OR),
+                            GH: _runfile(E5, R07, GH)})
+    b = _stored(root, R28, {OR: _runfile(F9, R28, OR),
+                            GH: _runfile(E27, R28, GH)})
+    for rnd in (R07, R28):
+        _publish(src, rnd, {m: _hubfile(rnd, m) for m in (OR, GH)}, clone)
+    got = SUB.refresh()
+    assert got["flagged"] == [(R07, "none"), (R28, "split")]
+    rec = SUB.read()["rounds"]
+    assert rec[R07]["runs"] == [] and SUB.named(A07) == []
+    assert rec[R28]["runs"] == []
+    assert set(SUB.named(A28)) == {a.name, b.name}
+    assert rec[R28]["note"].startswith(
+        "no one stored run matches every file the hub holds")
+    assert f"{OR} matches {a.name}" in rec[R28]["note"]
+    assert f"{GH} matches {b.name}" in rec[R28]["note"]
+    # Output: each model's file from the run its hub file matches
+    assert _shown(A28) == {OR + MOD: a.name, GH + MOD: b.name}
+    d = [x for x in O.forecast_dates()[0] if x["asof"] == A28][0]
+    assert d["hub"]["kind"] == "warn"
+    html = " ".join(client.get("/output").text.split())
+    assert "the hub&#39;s files match different runs" in html
+    # a tie: a second run whose files equal a's and b's sent rows
+    c = _stored(root, R28, {OR: _runfile(E27, R28, OR),
+                            GH: _runfile(E27, R28, GH)})
+    d2 = _stored(root, R28, {OR: _runfile(E27, R28, OR),
+                             GH: _runfile(F9, R28, GH)})
+    got = SUB.refresh()
+    assert (R28, "tie") in got["flagged"]
+    assert SUB.read()["rounds"][R28]["runs"] == sorted([c.name, d2.name])
+    d = [x for x in O.forecast_dates()[0] if x["asof"] == A28][0]
+    assert d["hub"] == {"kind": "neutral",
+                        "badge": "several runs match the hub's files",
+                        "note": SUB.read()["rounds"][R28]["note"]}
+
+
+def test_a_clone_without_origin_main_or_nau_files_records_nothing(
+        hub, root, monkeypatch):  # noqa: F811
+    """A hub that holds none of NAU's files makes an empty record; a
+    clone FluBNF cannot list them in says so, never raises, and leaves the
+    last record as it was."""
+    src, clone = hub
+    got = SUB.refresh()
+    assert got["ok"] and got["rounds"] == 0
+    assert SUB.read()["rounds"] == {}
+    _case(root)
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["rounds"] == 1
+    kept = SUB.record_path().read_bytes()
+    monkeypatch.setattr(data, "HUB", root / "no-clone")
+    got = SUB.refresh()
+    assert got["ok"] is False and got["listed"] is False and got["error"]
+    assert SUB.record_path().read_bytes() == kept
+    # listed, but a file could not be read
+    monkeypatch.setattr(data, "HUB", clone)
+    monkeypatch.setattr(SUB, "_contents", lambda blobs, timeout: {})
+    got = SUB.refresh()
+    assert got["ok"] is False and got["listed"] is True
+    assert SUB.record_path().read_bytes() == kept
+
+
+# ------------------------------------------------- the archive and Output
+
+#: the record's ranks: none matched, a file matched, every file matched
+RANKS = (0, 1, 2)
+
+
+def _rank10(c) -> tuple:
+    """Step 9's order with the record ahead of it."""
+    return (c["submitted"],) + _rank9(c)
+
+
+def test_every_pair_follows_the_order_with_the_record_first():
+    for (held, hr), (new, nr) in itertools.product(
+            itertools.product(KINDS, RANKS), repeat=2):
+        h = dict(held, run_id="h", submitted=hr)
+        n = dict(new, submitted=nr)
+        why = AR.held_reason(h, new["complete"], new["full"],
+                             new["realtime"], new["hub_names"],
+                             submitted=nr)
+        assert (why == "") == (_rank10(n) >= _rank10(h)), (h, n, why)
+        if why and hr > nr:
+            assert "FluSight hub" in why and why.endswith(" h")
+    # the record silent on either side: step 9's order alone
+    for held, new in itertools.product(KINDS, repeat=2):
+        for hr, nr in ((None, 2), (2, None), (None, None)):
+            why = AR.held_reason(dict(held, run_id="h", submitted=hr),
+                                 new["complete"], new["full"],
+                                 new["realtime"], new["hub_names"],
+                                 submitted=nr)
+            assert (why == "") == (_rank9(new) >= _rank9(held))
+
+
+def test_the_order_the_runs_ran_in_still_does_not_change_the_answer():
+    kinds = [dict(k, submitted=r) for k in KINDS[::3] for r in RANKS]
+    for trio in itertools.product(kinds, repeat=3):
+        runs = [{"run_id": f"20980103T1{i:05d}-x", **k}
+                for i, k in enumerate(trio)]
+        best = max(_rank10(r) for r in runs)
+        want = [r for r in runs if _rank10(r) == best][-1]
+        assert AR.held_after(runs) is want, trio
+    # Output's pick in one folder is the archive's
+    for names in (True, False):
+        folder = [k for k in kinds if k["hub_names"] is names]
+        for trio in itertools.product(folder, repeat=3):
+            runs = [{"run_id": f"20980103T1{i:05d}-x", **k}
+                    for i, k in enumerate(trio)]
+            assert AR.choose(runs) is AR.held_after(runs), trio
+
+
+def test_a_later_experiment_never_replaces_the_submitted_run(hub, root):  # noqa: F811
+    """The hole step 9 left (item 26): e27e6e is archived, the later
+    f9f105 is as complete and on the same set. Before the hub holds the
+    files f9f105 replaces it, on Output and in the archive; once the
+    record names e27e6e, neither, in either order, and Output shows
+    e27e6e's files."""
+    src, clone = hub
+    w = _case(root)
+    assert _shown(A28) == {OR + MOD: w[F9].name, GH + MOD: w[F9].name}
+    assert _shown(A07) == {OR + MOD: w[E5].name, GH + MOD: w[E5].name}
+    for rnd in (R07, R28):
+        _publish(src, rnd, {m: _hubfile(rnd, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    assert _shown(A28) == {OR + MOD: w[E27].name, GH + MOD: w[E27].name}
+    assert _shown(A07) == {OR + MOD: w[B8].name, GH + MOD: w[B8].name}
+    arch = root / "archive" / A28
+    assert P._archive_run(w[E27], A28) == str(arch)
+    out = P._archive_run(w[F9], A28)
+    assert out == ("kept: the FluSight hub's files for this round match "
+                   f"the earlier run, so the archive kept it {w[E27].name}")
+    assert _held(A28) == w[E27].name
+    # the other order: f9f105 held, e27e6e replaces it
+    shutil.rmtree(arch)
+    assert P._archive_run(w[F9], A28) == str(arch)
+    assert P._archive_run(w[E27], A28) == str(arch)
+    assert _held(A28) == w[E27].name
+    # a week with no archive folder stands by the record's run too
+    shutil.rmtree(arch)
+    ui_shared._invalidate_scans()
+    assert O._week_runs()[A28][0] == w[E27]
+
+
+def test_update_data_puts_the_archive_on_the_submitted_run(hub, root):  # noqa: F811
+    """The archive held the later experiment before the hub held the
+    files (the two wrong weeks of D13): Update data reads the files, puts
+    the archive on the run they match, says so, and records it on that
+    run's row; a second press changes nothing. While a console run is on
+    the archive is left for the next press."""
+    src, clone = hub
+    w = _case(root)
+    for k, asof in ((E5, A07), (F9, A28)):
+        assert P._archive_run(w[B8 if k == E5 else E27], asof)
+        assert P._archive_run(w[k], asof)           # the later one wins
+        assert _held(asof) == w[k].name
+    _write(src, {f"model-output/{m}/{rnd}-{m}.csv": _hubfile(rnd, m)
+                 .decode() for rnd in (R07, R28) for m in (OR, GH)})
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "NAU files")
+    ui_state._status["running"] = "run:someone"
+    ui_state._status["phase"] = "fitting"
+    flash, kind = _press()
+    assert "archive" not in flash, flash
+    assert _held(A07) == w[E5].name and _held(A28) == w[F9].name
+    assert SUB.read()["rounds"][R28]["runs"] == [w[E27].name]
+    ui_state._status["running"] = None
+    flash, kind = _press()
+    assert (f"archive {A07} now holds {w[B8].name}, the run the hub's "
+            "files match") in flash
+    assert (f"archive {A28} now holds {w[E27].name}, the run the hub's "
+            "files match") in flash
+    assert kind == "ok"
+    assert _held(A07) == w[B8].name and _held(A28) == w[E27].name
+    row = json.loads(Ledger().row(w[E27].name)["outcome"])
+    assert row["archived"] == str(root / "archive" / A28)
+    flash, kind = _press()
+    assert "now holds" not in flash
+    # a submitted run whose folder is gone is never archived from the
+    # record: the archive keeps what it holds
+    shutil.rmtree(root / "archive" / A07)
+    P._archive_run(w[E5], A07)
+    shutil.rmtree(w[B8])
+    ui_shared._invalidate_scans()
+    assert P.archive_submitted() == []
+    assert _held(A07) == w[E5].name
+
+
+def test_a_one_model_or_research_run_is_never_archived_from_the_record(
+        hub, root):  # noqa: F811
+    src, clone = hub
+    files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
+    one = _stored(root, R28, files, engine="analogue")
+    res = _stored(root, R28, files, research=True)
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["rounds"] == 1
+    assert SUB.read()["rounds"][R28]["runs"] == [one.name, res.name]
+    assert P.archive_submitted() == []
+    assert not (root / "archive" / A28).exists()
+
+
+# ------------------------------------------------- the data file's blob
+
+def test_a_run_records_its_data_files_git_blob(hub, tmp_path, monkeypatch):  # noqa: F811
+    """Lane 01 C4: the pinned copy's blob id, git's own; whether it is
+    the blob HEAD holds at the file's path, and HEAD's commit when it is;
+    "" and False when the file on disk is not HEAD's; only the blob when
+    git cannot answer or the file is not the hub clone's."""
+    src, clone = hub
+    live = clone / data.LIVE_TARGET
+    copy = tmp_path / "copy.csv"
+    shutil.copyfile(live, copy)
+    want = git(clone, "hash-object", "--", str(copy)).strip()
+    assert data.git_blob(copy) == want
+    rec = data.blob_record(copy, live)
+    assert rec == {"git_blob": want, "matches_head": True,
+                   "hub_commit": git(clone, "rev-parse", "HEAD").strip()}
+    copy.write_text(live.read_text() + "2098-12-31,US,US,1,1.0\n")
+    rec = data.blob_record(copy, live)
+    assert rec["matches_head"] is False and rec["hub_commit"] == ""
+    assert rec["git_blob"] == git(clone, "hash-object", "--",
+                                  str(copy)).strip()
+    # a file outside the hub clone (a shipped snapshot)
+    assert data.blob_record(copy, tmp_path / "shipped.csv") == {
+        "git_blob": data.git_blob(copy)}
+
+    def no_git(*a, **k):
+        raise FileNotFoundError("git")
+    monkeypatch.setattr(data, "_git", no_git)
+    assert data.blob_record(copy, live) == {"git_blob": data.git_blob(copy)}
+    assert data.git_blob(tmp_path / "none.csv") == ""

@@ -166,8 +166,13 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    real-time run whatever its settings; a run with modified settings is
    marked as modified there and in Archived weeks, and is archived
    like any other, its files and report under their `-modified` names.
-   Which run a week keeps: a later run replaces the one held unless the
-   held run is ahead on the first of these that differs: it wrote
+   Which run a week keeps: once the hub holds NAU's files for the round
+   (read from the hub clone on each Update data, which also puts the
+   week's archive on that run), the run whose rows equal them stands
+   first, a run that matches every file ahead of one that matches a
+   file. Among those, or while the hub holds no file, a later run
+   replaces the one held unless the held run is ahead on the first of
+   these that differs: it wrote
    files; it was made in the round's own week (a later backtest never
    replaces it); it covers all 53 locations (a state left out on the
    Forecast tab counts as covered), complete or not, so a rerun of a few

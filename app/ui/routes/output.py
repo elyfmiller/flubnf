@@ -663,13 +663,16 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
     for one registered or -modified model: {"asof", "dir", "run_id",
     "path", "complete", "full", "realtime", "row", "spec", "wr", "order"
     (the ledger's (created_utc, rowid) for runs that share a start
-    second)}; research
+    second), "submitted" (the submitted record's rank of the run for that
+    model's hub file, app/core/submitted; None while the hub holds no file
+    for the round)}; research
     runs, one-model runs (never the date's forecast: the archive step
     skips them too, archive_record.one_model) and folders under retired
     names are left out (they stay on disk, on their run page and in
     Storage). Files an archive folder holds count too when their run's
     workroot is gone. Own-data runs: [{"run_id", "res", "wr"}]."""
     from app.core import archive_record as _ar
+    from app.core import submitted as _sub
     from app.core.runs import is_research
     listed = _registered_model_ids() | _modified_model_ids()
     cands, own, seen = [], [], set()
@@ -696,6 +699,8 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                               row, p.parent.name, p, res.get("spec", "")),
                           "full": _ar.scope_of(res.get("spec", "")),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
+                          "submitted": _sub.rank(asof, wr.name,
+                                                 p.parent.name),
                           "row": row, "spec": res.get("spec", ""),
                           "wr": wr})
     for date in shared._archive_dates():
@@ -719,6 +724,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                                        else bool(rec.get("complete", True))),
                           "full": _ar.full_of(d, rec),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
+                          "submitted": _sub.rank(date, rid, p.parent.name),
                           "row": row, "spec": res.get("spec", ""), "wr": d})
     _set_order(cands, app_state)
     return cands, own
@@ -760,8 +766,10 @@ def _week_runs() -> dict:
     applied to whole runs as the archive holds them). A vintage backtest
     never stands for a week. Weeks run with modified settings before such
     runs were archived (2026-11-27) have no folder; Output's Archived
-    weeks reaches their reports through this."""
+    weeks reaches their reports through this. The submitted record
+    weighs first, as in the archive (app/core/submitted)."""
     from app.core import archive_record as _ar
+    from app.core import submitted as _sub
     from app.core.runs import APP_STATE, Ledger, is_research
     archived = set(_archive_dates())
     try:
@@ -787,6 +795,7 @@ def _week_runs() -> dict:
             "full": _ar.scope_of(spec), "realtime": True,
             "hub_names": _ar.files_hub_named(wr),
             "members": _ar.members_of(wr),
+            "submitted": _sub.rank(asof, wr.name),
             "wr": wr, "spec": spec})
     _set_order([c for cs in by.values() for c in cs], APP_STATE)
     return {asof: (c["wr"], c["spec"])
@@ -862,6 +871,7 @@ def forecast_dates(today=None, now=None) -> tuple:
     own: the own-data runs, newest first, with their exports."""
     from app.core import archive_record as _ar
     from app.core import custom_run
+    from app.core import submitted as _sub
     from app.core.runs import APP_STATE, Ledger
     try:
         ledger = Ledger()
@@ -891,6 +901,10 @@ def forecast_dates(today=None, now=None) -> tuple:
                           (first.get("row") or {}).get("outcome"),
                           asof=asof, today=today),
                       "window": status.get("text", ""), "status": status,
+                      # the submitted record's flag for the round
+                      # (app/core/submitted): {} when it names one run or
+                      # the hub holds no file for the round
+                      "hub": _hub_flag(_sub.week(asof)),
                       # the data the shown files' runs read, once each
                       "data_src": list(dict.fromkeys(
                           x for x in (_run_data_source(e["run_id"])
@@ -918,6 +932,22 @@ def forecast_dates(today=None, now=None) -> tuple:
                                       hub=False),
                     "files": exports})
     return dates, own
+
+
+def _hub_flag(e) -> dict:
+    """The Output card's word on a round the submitted record flags
+    (app/core/submitted): {"kind" ("warn", or "neutral" for a tie, whose
+    runs' rows are the same), "badge", "note"}; {} for none."""
+    flag = str((e or {}).get("flag") or "")
+    if not flag:
+        return {}
+    badge = {"none": "no run matches the hub's files",
+             "split": "the hub's files match different runs",
+             "tie": "several runs match the hub's files"}.get(flag, "")
+    if not badge:
+        return {}
+    return {"kind": "neutral" if flag == "tie" else "warn", "badge": badge,
+            "note": str(e.get("note") or "")}
 
 
 def output_stamp() -> dict:
