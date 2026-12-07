@@ -609,8 +609,12 @@ def _pull() -> tuple:
                + (reason[:300].rstrip(". ")
                   or "git exited nonzero with no message")
                + "." + (f" {advice.strip()}" if advice.strip() else ""))
-        _flash(msg, "error", detail="The local archive is unchanged.")
-        return False, msg + " The local archive is unchanged."
+        # a clone the merge already moved (data._pull_hub's last check)
+        # holds the hub's new files: its archive is not "unchanged"
+        moved = reason.startswith("it moved to the hub's newest commit")
+        tail = "" if moved else "The local archive is unchanged."
+        _flash(msg, "error", detail=tail)
+        return False, msg + (f" {tail}" if tail else "")
     try:
         after = state.data_mod.newest_week()
     except Exception:

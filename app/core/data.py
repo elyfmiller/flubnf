@@ -1043,8 +1043,9 @@ def _pull_hub() -> tuple:
                 notes[:] = [n for n in notes
                             if not n.startswith("hub files restored")]
                 raise _Refused(
-                    "its files still differ from its commit after FluBNF "
-                    "put them back",
+                    "it moved to the hub's newest commit, but its files "
+                    "still differ from that commit after FluBNF put them "
+                    "back",
                     f"To see which: {_cmd('status', '--short')}.")
     except _Refused as r:
         return False, r.words(notes)
@@ -1254,6 +1255,12 @@ def _survey() -> dict:
                     for ids in (head, new) for t in ids)
                 or any(p.startswith(f + "/") for f in as_files))
 
+    # an untracked file in the way first: a folder of them where the hub
+    # writes a file also shows as that file deleted, and its cure is to
+    # move them out (a checkout of the file would delete them)
+    way = [p for p in untracked if held(p) and lost(p)]
+    if way:
+        raise _Refused(*_in_the_way(way))
     gone = [p for p in edits if lost(p)]
     keep = [p for p in gone if not _in_hub_dirs(p)]
     if keep:
@@ -1267,9 +1274,6 @@ def _survey() -> dict:
             f"Copy what you want to keep out of the hub folder, then "
             f"discard {'it' if one else 'them'} in a terminal with "
             f"{what} and Update data again.")
-    way = [p for p in untracked if held(p) and lost(p)]
-    if way:
-        raise _Refused(*_in_the_way(way))
     dirty = _git(["diff-index", "--quiet", "HEAD", "--"], timeout=300)
     if dirty.returncode not in (0, 1):
         _checked(dirty, "the clone's files")

@@ -436,26 +436,59 @@ def test_4c_a_folder_or_file_where_the_hub_writes_the_other_refuses(
                              "hub-config/extra is in the way")
     assert kind == "error" and _snapshot(clone) == before
     (clone / "hub-config/extra").unlink()
-    # an untracked folder where the hub adds a file: git would leave the
-    # hub's file unwritten and say nothing
-    (clone / "notes").mkdir()
-    (clone / "notes/mine.txt").write_text("mine\n")
+    # an untracked folder where the hub adds a file, the untracked file
+    # two levels below it: git would leave the hub's file unwritten and
+    # say nothing
+    (clone / "notes/sub").mkdir(parents=True)
+    (clone / "notes/sub/mine.txt").write_text("mine\n")
     _week(src, W0, W1, W2, extra={"notes": "the hub's notes\n"})
     before = _snapshot(clone)
     notice, kind = _press()
     assert notice.startswith("Could not update the hub clone: "
-                             "notes/mine.txt is in the way")
+                             "notes/sub/mine.txt is in the way")
     assert kind == "error" and _snapshot(clone) == before
     # had the survey missed it, the files are checked after the restore,
     # and "restored" is never said of files that still differ
+    real = data._file_paths
     monkeypatch.setattr(data, "_file_paths", lambda rev, paths: set())
-    notice, kind = _press()
+    ui_state._status.pop("flash", None)
+    r = client.post("/data/pull", headers={"Accept": "application/json"})
+    notice = ui_state._status.get("flash")
     assert notice == (
-        "Could not update the hub clone: its files still differ from its "
-        "commit after FluBNF put them back. To see which: "
+        "Could not update the hub clone: it moved to the hub's newest "
+        "commit, but its files still differ from that commit after FluBNF "
+        "put them back. To see which: "
         f"{data._cmd('status', '--short')}.")
-    assert kind == "error"
-    assert (clone / "notes/mine.txt").read_text() == "mine\n"
+    assert ui_state._status.get("flash_kind") == "error"
+    # the new week is in: not said to be unchanged
+    assert r.json()["message"] == notice
+    assert data.live_newest_week() == W2
+    assert (clone / "notes/sub/mine.txt").read_text() == "mine\n"
+    # the next press names the folder's file, not the hub's file it hides
+    # (whose checkout would delete the folder)
+    monkeypatch.setattr(data, "_file_paths", real)
+    before = _snapshot(clone)
+    notice, kind = _press()
+    assert notice.startswith("Could not update the hub clone: "
+                             "notes/sub/mine.txt is in the way")
+    assert _snapshot(clone) == before
+
+
+def test_4d_untracked_files_in_the_hubs_folders_are_not_in_the_way(hub):
+    # untracked files inside folders the hub tracks, and beside a file
+    # whose name begins theirs, never refuse, and are kept
+    src, clone = hub
+    _week(src, W0, W1, extra={"notes": "the hub's notes\n"})
+    mine = ["auxiliary-data/mine.txt", "hub-config/mine.txt",
+            "hub-config/deep/er/mine.txt", "notes2/x", "notesx/y/z"]
+    for p in mine:
+        (clone / p).parent.mkdir(parents=True, exist_ok=True)
+        (clone / p).write_text(f"{p}\n")
+    notice, kind = _press()
+    assert (notice, kind) == (f"New data: through {W1} (was {W0[5:]}) · +1 "
+                              "week", "ok")
+    assert all((clone / p).read_text() == f"{p}\n" for p in mine)
+    assert (clone / "notes").read_text() == "the hub's notes\n"
 
 
 # --------------------------------------------------------------- state 5
