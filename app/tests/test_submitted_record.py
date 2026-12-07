@@ -19,7 +19,10 @@ and the archive and Output ranking that run first.
     flagged;
   * the archive rule and Output's pick rank the record first: a later
     experiment never replaces the submitted run, Output shows the
-    submitted run's files, and Update data puts the archive back on it;
+    submitted run's files (an archived run's too, once its own folder is
+    gone), and Update data puts the archive back on it, never on a
+    research or one-model run or a run of another as-of, and warns when
+    the hub listed NAU's files but they could not be read;
   * a run records its data file's git blob, and whether it is the hub
     clone's HEAD file (lane 01 C4).
 """
@@ -495,15 +498,70 @@ def test_update_data_puts_the_archive_on_the_submitted_run(hub, root):  # noqa: 
 
 def test_a_one_model_or_research_run_is_never_archived_from_the_record(
         hub, root):  # noqa: F811
+    """Nor a run whose results name another as-of date."""
     src, clone = hub
     files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
     one = _stored(root, R28, files, engine="analogue")
     res = _stored(root, R28, files, research=True)
+    other = _stored(root, R28, files)
+    r = json.loads((other / "results.json").read_text())
+    (other / "results.json").write_text(json.dumps(
+        dict(r, forecast_date="2026-11-14")))
     _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
     assert SUB.refresh()["rounds"] == 1
-    assert SUB.read()["rounds"][R28]["runs"] == [one.name, res.name]
+    assert SUB.read()["rounds"][R28]["runs"] == [one.name, res.name,
+                                                 other.name]
     assert P.archive_submitted() == []
     assert not (root / "archive" / A28).exists()
+
+
+def test_an_archived_run_whose_folder_is_gone_still_counts(hub, root):  # noqa: F811
+    """The record reads an archive folder's files when its run's folder is
+    gone (the run id from archive.json), and Output shows them ahead of a
+    later run's; the archive stays on that run."""
+    src, clone = hub
+    w = _case(root)
+    arch = root / "archive" / A28
+    assert P._archive_run(w[E27], A28) == str(arch)
+    shutil.rmtree(w[E27])
+    ui_shared._invalidate_scans()
+    assert _shown(A28) == {OR + MOD: w[F9].name, GH + MOD: w[F9].name}
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    rec = SUB.read()["rounds"][R28]
+    assert rec["runs"] == [w[E27].name]
+    assert rec["files"][GH]["runs"] == sorted([w[E27].name, w[F9].name])
+    ui_shared._invalidate_scans()
+    assert _shown(A28) == {OR + MOD: w[E27].name, GH + MOD: w[E27].name}
+    assert P.archive_submitted() == []
+    assert _held(A28) == w[E27].name
+
+
+def test_update_data_warns_when_the_hubs_files_cannot_be_read(
+        hub, root, monkeypatch):  # noqa: F811
+    """The hub listed NAU's files but they could not be read: Update data
+    says so as a warning and leaves the archive alone; a clone FluBNF
+    cannot list them in says nothing."""
+    src, clone = hub
+    w = _case(root)
+    P._archive_run(w[F9], A28)
+    _write(src, {f"model-output/{m}/{R28}-{m}.csv": _hubfile(R28, m)
+                 .decode() for m in (OR, GH)})
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "NAU files")
+    real = SUB._contents
+    monkeypatch.setattr(SUB, "_contents", lambda blobs, timeout: {})
+    flash, kind = _press()
+    assert "NAU's files on the hub could not be read: the hub clone could " \
+        "not give 2 of NAU's files" in flash, flash
+    assert kind == "warn"
+    assert _held(A28) == w[F9].name and not SUB.record_path().exists()
+    monkeypatch.setattr(SUB, "_contents", real)
+    monkeypatch.setattr(SUB, "hub_files", lambda timeout=60: (_ for _ in ())
+                        .throw(OSError("the hub clone has no origin/main")))
+    flash, kind = _press()
+    assert "NAU" not in flash and "archive" not in flash, flash
+    assert _held(A28) == w[F9].name
 
 
 # ------------------------------------------------- the data file's blob
