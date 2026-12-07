@@ -136,7 +136,8 @@ def _run(root, asof, through=None, observed=None, dataset=None) -> str:
     extra = {"dataset": {"id": "clinics-1", "name": dataset}} if dataset \
         else {}
     led = Ledger()
-    spec = RunSpec(engine="analogue", forecast_date=asof, locations=["Ohio"],
+    # both models: a one-model run never stands for its date on Output
+    spec = RunSpec(engine="all", forecast_date=asof, locations=["Ohio"],
                    extra=extra)
     rid = led.open_run(spec, Path("pending"), {})
     w = root / "workroots" / rid

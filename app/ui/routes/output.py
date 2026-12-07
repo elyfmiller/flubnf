@@ -634,23 +634,28 @@ def _read_json(p: Path):
     return _read(p)
 
 
-def _file_complete(row, model_dir: str) -> bool:
-    """Whether one run's file for a model counts as complete: the run
-    finished ok and wrote the file whole (no location dropped, no error
-    for it). A workroot without a ledger row counts as complete, as an
-    archive from before its record does."""
+def _outcome_of(row) -> dict:
+    """A ledger row's outcome as a dict; {} when unreadable."""
     import json as _json
-    if row is None:
-        return True
-    if row.get("status") != "ok":
-        return False
     try:
-        o = _json.loads(row.get("outcome") or "{}")
+        o = _json.loads((row or {}).get("outcome") or "{}")
     except (ValueError, TypeError):
         o = {}
-    o = o if isinstance(o, dict) else {}
-    return not ((o.get("submission_dropped") or {}).get(model_dir)
-                or (o.get("submission_errors") or {}).get(model_dir))
+    return o if isinstance(o, dict) else {}
+
+
+def _file_complete(row, model_dir: str, path, spec) -> bool:
+    """Whether one run's file for a model counts as complete, judged by
+    that file alone (archive_record.file_complete): the run finished
+    ("ok", or "partial" for a failed fit elsewhere) and the file was
+    written whole. A workroot without a ledger row counts as complete, as
+    an archive from before its record does."""
+    from app.core import archive_record as _ar
+    if row is None:
+        return True
+    if row.get("status") not in ("ok", "partial"):
+        return False
+    return _ar.file_complete(_outcome_of(row), model_dir, spec, path)
 
 
 def _hub_candidates(app_state: Path, ledger) -> tuple:
@@ -659,9 +664,11 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
     "path", "complete", "full", "realtime", "row", "spec", "wr", "order"
     (the ledger's (created_utc, rowid) for runs that share a start
     second)}; research
-    runs and folders under retired names are left out (they stay on disk
-    and in Storage). Files an archive folder holds count too when their
-    run's workroot is gone. Own-data runs: [{"run_id", "res", "wr"}]."""
+    runs, one-model runs (never the date's forecast: the archive step
+    skips them too, archive_record.one_model) and folders under retired
+    names are left out (they stay on disk, on their run page and in
+    Storage). Files an archive folder holds count too when their run's
+    workroot is gone. Own-data runs: [{"run_id", "res", "wr"}]."""
     from app.core import archive_record as _ar
     from app.core.runs import is_research
     listed = _registered_model_ids() | _modified_model_ids()
@@ -674,7 +681,8 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
         if res.get("dataset"):
             own.append({"run_id": wr.name, "res": res, "wr": wr})
             continue
-        if res.get("research") or is_research(res.get("spec", "")):
+        if res.get("research") or is_research(res.get("spec", "")) \
+                or _ar.one_model(res.get("spec", "")):
             continue
         asof = str(res.get("forecast_date") or "")
         row = ledger.row(wr.name) if ledger else None
@@ -684,7 +692,8 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                 continue
             cands.append({"asof": asof, "dir": p.parent.name,
                           "run_id": wr.name, "path": str(p),
-                          "complete": _file_complete(row, p.parent.name),
+                          "complete": _file_complete(
+                              row, p.parent.name, p, res.get("spec", "")),
                           "full": _ar.scope_of(res.get("spec", "")),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
                           "row": row, "spec": res.get("spec", ""),
@@ -696,16 +705,21 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
         if rid and rid in seen:
             continue            # the run's own folder is listed above
         res = _read_json(d / "results.json") or {}
+        row = ledger.row(rid) if (ledger and rid) else None
         for p in sorted(d.glob("submission/*/*.csv")):
             if p.parent.name not in listed:
                 continue
+            # each file by itself when the run's record is there (as for a
+            # workroot's files), else the archive record's word for the run
             cands.append({"asof": date, "dir": p.parent.name,
                           "run_id": rid, "path": str(p),
-                          "complete": bool(rec.get("complete", True)),
-                          "full": bool(rec.get("full", True)),
+                          "complete": (_file_complete(row, p.parent.name, p,
+                                                      res.get("spec", ""))
+                                       if row is not None
+                                       else bool(rec.get("complete", True))),
+                          "full": _ar.full_of(d, rec),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
-                          "row": ledger.row(rid) if (ledger and rid) else None,
-                          "spec": res.get("spec", ""), "wr": d})
+                          "row": row, "spec": res.get("spec", ""), "wr": d})
     _set_order(cands, app_state)
     return cands, own
 
@@ -724,31 +738,16 @@ def _set_order(cands: list, app_state: Path) -> None:
         c["order"] = order.get(c["run_id"], (0.0, 0))
 
 
-def _run_complete(row, wr: Path) -> bool:
+def _run_complete(row, wr: Path, spec) -> bool:
     """Whether a closed run counts as complete the way the pipeline's
-    archive step counts it (pipeline.py, step 7): it finished ok, withheld,
-    dropped and failed no submission, and wrote a file for both models,
-    under the hub name or the -modified one. A workroot without a ledger
-    row counts as complete once both files are there, as _file_complete
-    counts its files."""
-    import json as _json
-    sfx = _knobs.MODIFIED_SUFFIX
-    written = {n[:-len(sfx)] if n.endswith(sfx) else n
-               for n in (p.parent.name
-                         for p in Path(wr).glob("submission/*/*.csv"))}
-    if not _registered_model_ids() <= written:
-        return False
+    archive step counts it (archive_record.run_complete). A workroot
+    without a ledger row counts as complete once both files are there, as
+    _file_complete counts its files."""
+    from app.core import archive_record as _ar
     if row is None:
-        return True
-    if row.get("status") != "ok":
-        return False
-    try:
-        o = _json.loads(row.get("outcome") or "{}")
-    except (ValueError, TypeError):
-        o = {}
-    o = o if isinstance(o, dict) else {}
-    return not (o.get("submission_errors") or o.get("submission_withheld")
-                or o.get("submission_dropped"))
+        return _registered_model_ids() <= _ar.members_of(wr)
+    return _ar.run_complete(_outcome_of(row), spec, wr,
+                            status=str(row.get("status") or ""))
 
 
 def _week_runs() -> dict:
@@ -757,16 +756,13 @@ def _week_runs() -> dict:
     pipeline's archive step would have archived (real-time runs of both
     models, not research, that wrote a weekly report), the one the
     archive would hold had each been archived as it ran
-    (archive_record.held_after: complete, on the whole hub set, the hub
-    names over the -modified ones whatever their completeness, then the
-    newest, never a run that wrote no file over one that did, nor an
-    incomplete one with fewer models' files over one with more). A vintage
-    backtest never stands for a week. Weeks run with modified settings
-    before such runs were archived (2026-11-27) have no folder; Output's
-    Archived weeks reaches their reports through this."""
+    (archive_record.held_after: the archive's own rule, decision D12,
+    applied to whole runs as the archive holds them). A vintage backtest
+    never stands for a week. Weeks run with modified settings before such
+    runs were archived (2026-11-27) have no folder; Output's Archived
+    weeks reaches their reports through this."""
     from app.core import archive_record as _ar
-    from app.core.runs import APP_STATE, Ledger, _spec_dict, is_research
-    from app.core.submit import MODEL_ABBR
+    from app.core.runs import APP_STATE, Ledger, is_research
     archived = set(_archive_dates())
     try:
         ledger = Ledger()
@@ -782,12 +778,12 @@ def _week_runs() -> dict:
         if (not asof or asof in archived or is_research(spec)
                 or not _ar.realtime_of(spec)
                 # a one-model run is never the date's forecast
-                or str(_spec_dict(spec).get("engine") or "all") in MODEL_ABBR
+                or _ar.one_model(spec)
                 or not (wr / "report.html").is_file()):
             continue
         row = ledger.row(wr.name) if ledger else None
         by.setdefault(asof, []).append({
-            "run_id": wr.name, "complete": _run_complete(row, wr),
+            "run_id": wr.name, "complete": _run_complete(row, wr, spec),
             "full": _ar.scope_of(spec), "realtime": True,
             "hub_names": _ar.files_hub_named(wr),
             "members": _ar.members_of(wr),
@@ -1438,9 +1434,14 @@ def run_supersession(run_id: str) -> dict:
     """Whether Output shows this run's files for its date
     (archive_record.choose, as forecast_dates picks): {"shown": the
     folders Output shows from this run, "by": the run whose hub files it
-    shows instead ("" when none), "by_when", "ref", "asof"}; {} for a run
-    with no hub date (research, own data, still running) or nothing to
-    say."""
+    shows instead ("" when none), "by_when", "ref", "asof", "one_model":
+    whether the run asked for one model alone, which Output never shows};
+    a one-model run always gets an answer, "by" naming the run whose
+    files Output shows for its date (hub-named first, else -modified;
+    "" when that run is not known, as for an archive folder without a
+    record), "on_output": whether Output shows any file for the date; {}
+    for a run with no hub date (research, own data, still running) or
+    nothing to say."""
     import json as _json
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, Ledger, is_research
@@ -1464,15 +1465,26 @@ def run_supersession(run_id: str) -> dict:
             by.setdefault(c["dir"], []).append(c)
     order = sorted(by, key=lambda k: (_member_order(k), k))
     chosen = {k: _ar.choose(by[k]) for k in order}
-    shown = [k for k in order if chosen[k]["run_id"] == run_id]
-    hub = [k for k in order if k in _registered_model_ids()
-           and chosen[k]["run_id"] and chosen[k]["run_id"] != run_id]
+    one = _ar.one_model(spec)
+    registered = _registered_model_ids()
+    if one:
+        # never on Output (_hub_candidates leaves it out): name the run
+        # Output shows for the date, its hub-named files first
+        order = ([k for k in order if k in registered]
+                 + [k for k in order if k not in registered])
+        shown, hub = [], [k for k in order if chosen[k]["run_id"]
+                          and chosen[k]["run_id"] != run_id]
+    else:
+        shown = [k for k in order if chosen[k]["run_id"] == run_id]
+        hub = [k for k in order if k in registered
+               and chosen[k]["run_id"] and chosen[k]["run_id"] != run_id]
     other = chosen[hub[0]]["run_id"] if hub else ""
-    if not shown and not other:
+    if not shown and not other and not one:
         return {}
     return {"shown": shown, "by": other,
             "by_when": _run_when(other) if other else "",
-            "ref": _reference_date(asof) or asof, "asof": asof}
+            "ref": _reference_date(asof) or asof, "asof": asof,
+            "one_model": one, "on_output": bool(order)}
 
 
 def median_table(models: dict) -> dict:

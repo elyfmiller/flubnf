@@ -6,9 +6,9 @@ is that date's forecast. Beside its files:
 
   archive.json    {"run_id", "complete", "full", "modified",
                   "hub_names", "archived_utc"}: which run the folder
-                  holds, whether that run finished ok with every requested
-                  submission file written and no submission errors,
-                  whether it covered the whole hub set, whether it was
+                  holds, whether that run was complete (run_complete:
+                  every file it asked for written whole), whether it
+                  covered the whole hub set (scope_of), whether it was
                   made with modified model settings, and whether its files
                   carry the hub names (null when it wrote none; written
                   by _archive_run; absent in
@@ -17,33 +17,43 @@ is that date's forecast. Beside its files:
                   from before modified runs were archived: modified_of and
                   hub_named_of read the folder)
 
-The rule (never a downgrade): a newer run's files replace an earlier
-run's for the same date only when the newer run is complete, or when the
-earlier one is not (unless the files' names decide, below). A run made
-in the round's own week (real-time) is the date's forecast: a later
-backtest of that week (a vintage run) replaces it only when no real-time
-run wrote one. choose() applies it to the runs
-that wrote a file for a date (the Output page shows the chosen run's file
-per model); keep_reason() applies it to the archive folder, and
+The rule (decision D12, 2026-12-01: the most complete run stands, the hub
+names break ties, and a rerun on a few states never replaces a run on all
+53). Only a run of both models that is not research is the date's
+forecast: a one-model run (one_model) and a research run never are. Among
+those, a later run replaces the one held unless the held run is ahead on
+the first of these that differs:
+
+  1. it wrote a submission file (a run that wrote none never replaces one
+     that did);
+  2. it is real-time, made in the round's own week (a backtest of that
+     week, a vintage run, never replaces it, and a real-time run replaces
+     a backtest);
+  3. it covers the whole hub set (scope_of: a state left out on the
+     Forecast tab counts as covered), complete or not;
+  4. it is complete (run_complete, file_complete);
+  5. its files are for more models (members_of; weighed only when one
+     run's models include the other's);
+  6. its files carry the hub names, where the later run's carry the
+     -modified names (hub_named_of).
+
+When none differs, the later run replaces it. choose() applies the rule to
+the runs that wrote a file for a date, one model's folder at a time (the
+Output page shows the chosen run's file per model; within one folder 1, 5
+and 6 never differ); keep_reason() applies it to the archive folder, and
 held_after() to a date's runs in the order they ran (the run a week with
-no archive folder stands by, on Output's Archived weeks). A run's model
-settings play no part: a run made with modified settings is archived by
-the same rule, its files under their own -modified names, and its record
-says so (modified_of). Its files' names do: an archive whose files carry
-the hub names (the files that went to the hub) is never replaced by a
-run whose files carry the -modified names (hub_named_of), and a run whose
-files carry the hub names replaces an archive of -modified files, complete
-or not, unless it is a backtest of a real-time run's week, or covers part
-of the hub set where the archive holds a complete run on all of it
-(held_reason). A run that wrote no file is held to neither name, and
-never replaces an archive that holds files; an incomplete run whose files
-are for fewer models than the archive's (a model's step failed in it)
-does not replace it either, whatever the names, unless it is the
-real-time run of a backtest's week or covers the whole set over a part
-(members_of, held_reason).
+no archive folder stands by, on Output's Archived weeks). The order of
+the runs does not change the answer: held_after() picks the newest of the
+runs ahead of the others, as choose() does, so a backtest archived first
+is replaced by the week's real-time run whatever their completeness (the
+backtest-order hole of What's-next Now 2 is closed). A run's model
+settings play no part beyond 6: a run made with modified settings is
+archived by the same rule, its files under their own -modified names, and
+its record says so (modified_of).
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import time
@@ -142,14 +152,116 @@ def full_scope(locations) -> bool:
 
 
 def scope_of(spec) -> bool:
-    """full_scope() of a recorded spec (a RunSpec dict or its JSON); True
-    when unreadable, as for records from before the rule."""
-    try:
-        d = json.loads(spec) if isinstance(spec, str) else dict(spec or {})
-        locs = d.get("locations")
-    except (ValueError, TypeError):
+    """full_scope() of a run's spec (a RunSpec, its dict or its JSON), the
+    states it left out on the Forecast tab (choice "omit" in
+    extra["data_choices"], app/core/missing.py) counted as covered: a run
+    that left a state out by choice still covers the whole hub set. True
+    when unreadable or when it records no locations, as for records from
+    before the rule."""
+    from app.core.missing import choices_of
+    from app.core.runs import _spec_dict
+    d = _spec_dict(spec)
+    locs = list(d.get("locations") or [])
+    if not locs:
         return True
-    return True if not locs else full_scope(locs)
+    left = [loc for loc, st in choices_of(d.get("extra")).items()
+            if str((st or {}).get("choice")) == "omit" and loc not in locs]
+    return full_scope(locs + left)
+
+
+def one_model(spec) -> bool:
+    """Whether a run's spec (a RunSpec, its dict or its JSON) asked for
+    one model alone: such a run is never the date's forecast, neither in
+    the archive nor on the Output page."""
+    from app.core.runs import _spec_dict
+    from app.core.submit import MODEL_ABBR
+    return str(_spec_dict(spec).get("engine") or "all") in MODEL_ABBR
+
+
+def _member(model_dir: str) -> str:
+    """The member key (knobs.MEMBERS) of a submission folder under its hub
+    name or its -modified one; "" for any other folder."""
+    from app.core.knobs import MEMBERS, MODIFIED_SUFFIX
+    from app.core.submit import hub_model_id
+    base = (model_dir[:-len(MODIFIED_SUFFIX)]
+            if model_dir.endswith(MODIFIED_SUFFIX) else model_dir)
+    return next((m for m in MEMBERS if hub_model_id(m) == base), "")
+
+
+def file_locations(path) -> frozenset | None:
+    """The location names a submission CSV holds, its codes read through
+    the hub's locations table; None when it cannot be read. Each version
+    of a file (its path, size and modification time) is read once."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return _file_locations(str(path), st.st_size, st.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=1024)
+def _file_locations(path: str, _size: int, _mtime_ns: int):
+    try:
+        import pandas as pd
+        from flubnf.settings import load_locations
+        locs = load_locations()
+        f2n = dict(zip(locs.location.astype(str).str.zfill(2),
+                       locs.location_name))
+        codes = pd.read_csv(path, dtype=str, usecols=["location"]).location
+    except Exception:
+        return None
+    return frozenset(f2n.get(str(c).zfill(2), str(c)) for c in set(codes))
+
+
+def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
+    """Whether one run's file for one model is complete, judged by that
+    file alone: no location was dropped from it (submission_dropped), no
+    error refused it (submission_errors), no location in it lacks a
+    horizon (submission_partial), and the mechanistic member's file at
+    `path` holds every location the run asked for (a fit that failed
+    leaves its location out of that file, which is then not complete; an
+    unreadable file holds none; the national series counts under any of
+    its spellings, us_national.is_us). Another file's problems do not
+    count. With no `path` (the file is not at hand) the record alone
+    decides."""
+    from app.core.knobs import MEMBERS
+    o = outcome if isinstance(outcome, dict) else {}
+    for key in ("submission_dropped", "submission_errors",
+                "submission_partial"):
+        if (o.get(key) or {}).get(model_dir):
+            return False
+    mech = MEMBERS[0]
+    if path is None or _member(model_dir) != mech:
+        return True
+    from app.core.runs import _spec_dict
+    from app.core.us_national import is_us
+
+    def _name(x) -> str:
+        return "US" if is_us(x) else str(x)
+    want = {_name(x) for x in (_spec_dict(spec).get("locations") or [])}
+    if not want:
+        return True
+    have = file_locations(path)
+    return have is not None and want <= {_name(x) for x in have}
+
+
+def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
+    """Whether a run is complete, the one reading for the archive step and
+    the Output page: it finished (status "ok", or "partial" for a failed
+    fit or a contained step), applied the Oracle step, withheld no file,
+    wrote a file for both models (under the hub name or the -modified
+    one) and each of its files is complete by itself (file_complete)."""
+    from app.core.knobs import MEMBERS
+    from app.core.runs import oracle_applied
+    from app.core.submit import hub_model_id
+    o = outcome if isinstance(outcome, dict) else {}
+    if status not in ("ok", "partial") or o.get("submission_withheld") \
+            or not oracle_applied(o.get("oracle")):
+        return False
+    files = sorted(Path(folder).glob("submission/*/*.csv"))
+    if not {hub_model_id(m) for m in MEMBERS} <= members_of(folder):
+        return False
+    return all(file_complete(o, p.parent.name, spec, p) for p in files)
 
 
 def realtime_of(spec) -> bool:
@@ -174,32 +286,28 @@ def _newest_last(c):
 
 
 def choose(candidates):
-    """The candidate a date shows: among the real-time runs (all of them
-    when none is), the newest complete one from a run on the whole hub
-    set, then the newest complete one, then the newest. Each candidate is
-    a dict with "run_id", "complete", "full" and "realtime", and may carry
-    "order" (_newest_last). None for none."""
+    """The candidate a date shows (the rule above, for one model's
+    folder): among the real-time runs (all of them when none is), those on
+    the whole hub set (all of them when none is), the complete ones (all
+    of them when none is), the newest. Each candidate is a dict with
+    "run_id", "complete", "full" and "realtime", and may carry "order"
+    (_newest_last). None for none."""
     cands = sorted(candidates or [], key=_newest_last)
     if not cands:
         return None
-    # a backtest of a past week never replaces the run made in that week
-    cands = [c for c in cands if c.get("realtime", True)] or cands
-    done = [c for c in cands if c.get("complete", True)]
-    whole = [c for c in done if c.get("full", True)]
-    return (whole or done or cands)[-1]
+    for key in ("realtime", "full", "complete"):
+        cands = [c for c in cands if c.get(key, True)] or cands
+    return cands[-1]
 
 
 def held_after(candidates):
     """The candidate an archive folder would hold had each run been
     archived as it ran, oldest first (_newest_last): keep_reason's rule
-    applied run by run, so the hub-named files a week sent are never
-    replaced by -modified ones and replace them as held_reason says
-    (complete or not, though not as a backtest of a real-time week, nor on
-    part of the hub set over a complete whole-set run). Each candidate is
-    a dict as choose() takes, with "hub_names" too, files_hub_named of its
-    folder (None: a run that wrote no file is held to neither name, and
-    never replaces one that wrote a file), and may carry "members",
-    members_of its folder. None for none."""
+    applied run by run (held_reason). Each candidate is a dict as choose()
+    takes, with "hub_names" too, files_hub_named of its folder (None: a
+    run that wrote no file), and may carry "members", members_of its
+    folder. The answer does not depend on the order the runs ran in. None
+    for none."""
     held = None
     for c in sorted(candidates or [], key=_newest_last):
         if not held_reason(held, c.get("complete", True),
@@ -207,6 +315,20 @@ def held_after(candidates):
                            c.get("hub_names", True), c.get("members")):
             held = c
     return held
+
+
+def full_of(d: Path, rec: dict | None = None) -> bool:
+    """Whether the run an archive folder (or a run's workroot) holds
+    covers the whole hub set, read from the spec its results.json records
+    (scope_of, the archive step's own reading; a record written before
+    that reading counted a state left out by choice as out of scope); the
+    record's word when the folder records no spec, True when it has
+    neither."""
+    spec = (_read(Path(d) / "results.json") or {}).get("spec")
+    if spec:
+        return scope_of(spec)
+    rec = read_record(d) if rec is None else rec
+    return bool((rec or {}).get("full", True))
 
 
 def held_of(d: Path) -> dict | None:
@@ -218,7 +340,7 @@ def held_of(d: Path) -> dict | None:
     rec = read_record(d) or {}
     return {"run_id": str(rec.get("run_id") or ""),
             "complete": rec.get("complete", True),
-            "full": rec.get("full", True),
+            "full": full_of(d, rec),
             "realtime": realtime_of((_read(d / "results.json") or {})
                                     .get("spec", "")),
             "hub_names": hub_named_of(d),
@@ -238,61 +360,45 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
                 realtime: bool = True, hub_names: bool | None = True,
                 members=None) -> str:
     """Why a new run must NOT replace the `held` one (a held_after
-    candidate; None for none, which any run replaces): the new run is a
-    backtest (vintage) and the held run is real-time, or the new run is
-    incomplete and the held one complete, or it covers part of the hub set
-    and the held one is a whole-set complete run (the rule of choose()),
-    or it wrote no file (`hub_names` None) and the held run did (held
-    "hub_names" True or False), or its files carry the -modified names
-    (`hub_names` False) and the held run's carry the hub names: the files
-    that went to the hub stay.
-    The names come before completeness: a run whose files carry the hub
-    names (`hub_names` True) replaces a held run whose files carry the
-    -modified names (held "hub_names" False), complete or not, unless it
-    is a backtest of a real-time run's week or covers part of the hub set
-    where the held run is a whole-set complete one. A run that wrote no
-    file (`hub_names` None, on either side) is held to neither name.
-    An incomplete run whose files are for fewer models than the held
-    run's (`members`, members_of each folder; a model's step failed in it)
-    does not replace it, whatever the names: the held run's file for that
-    model stays. It still replaces a held backtest when it is real-time,
-    and a held part-set run when it covers the whole set. Not weighed when
-    either side's members are not given. "" when it may."""
+    candidate; None for none, which any run replaces): the rule in the
+    module docstring, item by item. The first item on which the two runs
+    differ decides: the run ahead on it stays (the held one: its reason;
+    the new one: ""). `hub_names` is files_hub_named of the new run's
+    folder (None: it wrote no file); `members` its members_of, not weighed
+    when either side's is not given or neither run's models include the
+    other's. "" when it may."""
     if not held:
         return ""
     rid = held.get("run_id") or ""
     tail = f" {rid}" if rid else ""
-    held_done = held.get("complete", True)
-    if not realtime and held.get("realtime", True):
-        return ("this run is a vintage run of a past week, so the archive "
-                "kept the run made in that week" + tail)
-    whole_kept = not full and held_done and held.get("full", True)
-    # fewer models' files than the held run's (a model's step failed in
-    # this run), weighed between runs of one kind: a real-time run still
-    # replaces a backtest, and a whole-set run a part-set one
+    held_names = held.get("hub_names", True)
+    if (hub_names is None) != (held_names is None):
+        return "" if hub_names is not None else (
+            "this run wrote no submission file, so the archive kept the "
+            "files of the earlier run" + tail)
+    if bool(realtime) != bool(held.get("realtime", True)):
+        return "" if realtime else (
+            "this run is a vintage run of a past week, so the archive "
+            "kept the run made in that week" + tail)
+    if bool(full) != bool(held.get("full", True)):
+        return "" if full else (
+            "this run covers part of the 53 locations, so the archive "
+            "kept the earlier run on all 53" + tail)
+    if bool(complete) != bool(held.get("complete", True)):
+        return "" if complete else (
+            "this run is not complete, so the archive kept the earlier "
+            "complete run" + tail)
     had = held.get("members")
-    fewer = (not complete and members is not None and had is not None
-             and set(members) < set(had)
-             and not (realtime and not held.get("realtime", True))
-             and not (full and not held.get("full", True)))
-    if (hub_names is True and held.get("hub_names", True) is False
-            and not whole_kept and not fewer):
-        return ""
-    if not complete and held_done:
-        return ("this run is not complete, so the archive kept the "
-                "earlier complete run" + tail)
-    if whole_kept:
-        return ("this run covers part of the 53 locations, so the "
-                "archive kept the earlier run on all 53" + tail)
-    if hub_names is None and held.get("hub_names", True) is not None:
-        return ("this run wrote no submission file, so the archive kept "
-                "the files of the earlier run" + tail)
-    if hub_names is False and held.get("hub_names", True):
+    if members is not None and had is not None:
+        mine, theirs = set(members), set(had)
+        if mine < theirs:
+            lost = ", ".join(sorted(theirs - mine))
+            return (f"this run wrote no file for {lost}, so the archive "
+                    "kept the earlier run, which did" + tail)
+        if mine > theirs:
+            return ""
+    if hub_names is False and held_names is True:
         return ("this run's files carry the -modified names, so the "
                 "archive kept the earlier run whose files carry the hub "
                 "names" + tail)
-    if fewer:
-        lost = ", ".join(sorted(set(had) - set(members)))
-        return (f"this run wrote no file for {lost}, so the archive kept "
-                "the earlier run, which did" + tail)
     return ""

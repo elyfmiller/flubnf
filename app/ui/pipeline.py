@@ -1183,21 +1183,26 @@ def _run_all(spec: RunSpec) -> None:
             # bounce) costs that file, never the run; recorded for the run page
             # a location whose rows alone fail the checks is dropped and
             # the file written with the rest (recorded by name, per file)
+            # a location written without one of the horizons 0..3 is
+            # recorded too (submission_partial): its file is not complete
             _dropped: dict = {}
+            _partial: dict = {}
             try:
                 subs[hub_model_id(model) + _suffix] = str(write_submission(
                     rows, model, spec.forecast_date,
                     workroot / "submission",
                     **({"suffix": _suffix} if _suffix else {}),
-                    dropped=_dropped))
+                    dropped=_dropped, partial=_partial))
             except Exception as e:
                 outcome.setdefault("submission_errors", {})[
                     hub_model_id(model) + _suffix] = str(e)[:400]
-            if _dropped:
-                _f2n = {f: n for n, f in n2f.items()}
-                outcome.setdefault("submission_dropped", {})[
-                    hub_model_id(model) + _suffix] = {
-                        _f2n.get(f, f): why for f, why in _dropped.items()}
+            _f2n = {f: n for n, f in n2f.items()}
+            for _key, _got in (("submission_dropped", _dropped),
+                               ("submission_partial", _partial)):
+                if _got:
+                    outcome.setdefault(_key, {})[
+                        hub_model_id(model) + _suffix] = {
+                            _f2n.get(f, f): why for f, why in _got.items()}
         outcome["submissions"] = subs
         if "optional_rows" in outcome:
             outcome["optional_rows"] = {k: v for k, v in
@@ -1253,7 +1258,7 @@ def _run_all(spec: RunSpec) -> None:
         except Exception as e:
             outcome["report_error"] = str(e)[:200]
         # 6. results index for the run page
-        _phase_mark("writing the results and the archive")
+        _phase_mark("writing the results")
         import json as _json
         import numpy as _np
         from app.core import horizons as _hz
@@ -1292,52 +1297,62 @@ def _run_all(spec: RunSpec) -> None:
                    if pf2s_samples else {}),
             })}), encoding="utf-8")
         _os.replace(_tmp, workroot / "results.json")   # readers never see a half-write
-        # 7. forecast archive: one folder per date, latest run wins; a full
-        # run of both models archives whatever its model settings (a
-        # modified run's files keep their -modified names, and never
-        # replace a week's hub-named files); a research run never does
-        # (audit rr-1)
-        if _research:
-            outcome["archived"] = "skipped: research run"
-        elif spec.engine in ("analogue", "pf"):
-            outcome["archived"] = (f"skipped: {'analogue' if spec.engine == 'analogue' else 'Oracle SIHRS'}"
-                                   "-only run is not the date's forecast")
-        else:
-            # no downgrade: only a complete run (finished ok, both files
-            # written whole, no submission error) replaces an archived one,
-            # but hub-named files replace -modified ones (_archive_run)
-            _complete = (not fails
-                         and oracle_applied(outcome.get("oracle"))
-                         and not outcome.get("submission_errors")
-                         and not outcome.get("submission_withheld")
-                         and not outcome.get("submission_dropped")
-                         and {hub_model_id("pf"), hub_model_id("analogue")}
-                         <= _members_written(subs))
-            from app.core.archive_record import full_scope as _full_scope
-            _full = _full_scope(spec.locations)
-            # a backtest of a past week (vintage) never replaces the run
-            # made in that week
-            _rt = (spec.extra or {}).get("mode") != "vintage"
-            try:
-                # the common case keeps the plain call; the rule's flags are
-                # passed only when they differ from the defaults
-                outcome["archived"] = (
-                    _archive_run(workroot, spec.forecast_date)
-                    if _complete and _full and _rt
-                    else _archive_run(workroot, spec.forecast_date,
-                                      complete=_complete, full=_full,
-                                      realtime=_rt))
-            except Exception as e:
-                outcome["archive_error"] = str(e)[:200]
         # the pipeline completed: fit failures make it "partial" (the chips
         # count them); "failed"/"error" are reserved for runs that died
-        _phase_mark("closing the run and pruning its fit folders")
+        _phase_mark("closing the run, archiving it and pruning its fit folders")
         ended = "partial" if fails else "ok"
         # a member's step that raised and was contained (no failed fit
         # need be recorded for it): the run is partial too
         if ended == "ok" and any(outcome.get(k) for k in _STEP_FAILURES):
             ended = "partial"
+        # 7. forecast archive: one folder per date (app/core/archive_record:
+        # the rule, decision D12); a run of both models archives whatever
+        # its model settings (a modified run's files keep their -modified
+        # names); a research run and a one-model run never do (audit rr-1)
+        from app.core import archive_record as _ar
+        _archive = None
+        if _research:
+            outcome["archived"] = "skipped: research run"
+        elif _ar.one_model(spec):
+            outcome["archived"] = (f"skipped: {'analogue' if spec.engine == 'analogue' else 'Oracle SIHRS'}"
+                                   "-only run is not the date's forecast")
+        else:
+            # complete: each file whole by itself (archive_record
+            # .run_complete, the Output page's reading too); full: the
+            # whole hub set, states left out on the Forecast tab counted
+            # in; a backtest of a past week (vintage) never replaces the
+            # run made in that week
+            _complete = _ar.run_complete(outcome, spec, workroot,
+                                         status=ended)
+            _full = _ar.scope_of(spec)
+            _rt = (spec.extra or {}).get("mode") != "vintage"
+            # the common case keeps the plain call; the rule's flags are
+            # passed only when they differ from the defaults
+            _archive = (((workroot, spec.forecast_date), {})
+                        if _complete and _full and _rt
+                        else ((workroot, spec.forecast_date),
+                              {"complete": _complete, "full": _full,
+                               "realtime": _rt}))
+            # the row closes first and says so; the archive's answer
+            # follows (a run that dies between the two keeps "pending":
+            # the archive folder's own record names the run it holds)
+            outcome["archived"] = "pending"
         ledger.close_run(run_id, ended, outcome)
+        if _archive is not None:
+            try:
+                _done = {"archived": _archive_run(*_archive[0],
+                                                  **_archive[1])}
+            except Exception as e:
+                _done = {"archived": "not archived: see archive_error",
+                         "archive_error": str(e)[:200]}
+            outcome.update(_done)
+            try:
+                ledger.update_outcome(run_id, _done)
+            except Exception as e:
+                # the row keeps "pending"; the archive's record names the
+                # run it holds
+                _status["log"].append(f"{run_id}: the archive's answer "
+                                      f"was not recorded ({e})")
         # prune per-cell fit trees once the record is on disk; a run with
         # failures keeps them as evidence. Never fatal.
         if not fails:
@@ -1404,15 +1419,6 @@ def _step_reason(e: BaseException) -> str:
 
 
 # === Forecast archive ===
-def _members_written(subs) -> set:
-    """The hub model ids a run wrote a file for, under either name: its
-    hub name or, for a run with modified model settings, the -modified one
-    (knobs.MODIFIED_SUFFIX), so the archive counts both runs' files alike."""
-    suffix = _knobs.MODIFIED_SUFFIX
-    return {str(m)[:-len(suffix)] if str(m).endswith(suffix) else str(m)
-            for m in (subs or {})}
-
-
 def _archived_modified(folder: Path) -> bool:
     """Whether the run whose files `folder` holds was made with modified
     model settings: its results.json spec says so, else the knobs.json
@@ -1428,31 +1434,30 @@ def _archived_modified(folder: Path) -> bool:
 
 
 def _archive_run(workroot: Path, forecast_date: str,
-                 complete: bool = True, full: bool = True,
+                 complete: bool = True, full: bool | None = None,
                  realtime: bool = True) -> str:
     """Copy the run's deliverables to app/state/archive/<forecast_date>/,
     replacing any earlier archive for the date. Built beside, then swapped:
     a crash mid-copy costs this attempt, never the existing record.
 
-    Never a downgrade (app/core/archive_record.py): an incomplete run
-    (`complete` False) does not replace an archive that holds a complete
-    one, nor a backtest (`realtime` False) one that holds a real-time run,
-    nor a run that wrote no submission file one that holds files, nor a
-    run whose files carry the -modified names one whose files carry the
-    hub names, nor an incomplete run whose files are for fewer models
-    than the archive's (read from the run's own folder); a run whose files
-    carry the hub names replaces one whose files carry the -modified
-    names, complete or not, unless it is a backtest of a real-time run's
-    week, or covers part of the hub set where the archive holds a complete
-    run on all of it. Otherwise nothing is
+    The rule is archive_record's (decision D12): a later run replaces
+    the archive unless the run the archive holds is ahead on the first of
+    these that differs: it wrote a submission file; it is real-time (not
+    a backtest of the week); it covers the whole hub set; it is complete;
+    its files are for more models; its files carry the hub names where
+    the later run's carry the -modified ones (keep_reason, read from the
+    run's own folder). Otherwise nothing is
     copied, the run's files stay in its own folder, and the answer is
     "kept: <why>". The archive records which run it holds, whether that
     run was made with modified model settings and whether its files carry
     the hub names (archive.json); it keeps -modified files under their
-    -modified names."""
+    -modified names. With `full` not given, the run's scope is read from
+    its own results.json (archive_record.full_of), as the held run's is."""
     import os
     import shutil
     from app.core import archive_record as _ar
+    if full is None:
+        full = _ar.full_of(workroot)
     from app.core.report_v2 import BUNDLE_NAME
     from app.core.runs import APP_STATE
     arch = APP_STATE / "archive" / forecast_date

@@ -17,6 +17,7 @@ set were removed in round 8 (FluBNF only writes files; the user uploads
 them): their tests went with them.
 """
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -94,16 +95,20 @@ def test_choose_is_the_newest_complete_else_the_newest():
 
 def test_a_run_on_part_of_the_hub_set_never_replaces_a_whole_set_one():
     """A newer finished run on a few states is not the date's file while a
-    complete run on all 53 exists; it is shown only when nothing else is."""
+    run on all 53 exists, complete or not (decision D12); it is shown only
+    when nothing else is."""
     whole = {"run_id": "20980103T100000-a", "complete": True, "full": True}
     ohio = {"run_id": "20980103T110000-b", "complete": True, "full": False}
     assert AR.choose([whole, ohio]) is whole
     assert AR.choose([ohio]) is ohio
     later = {"run_id": "20980103T120000-c", "complete": True, "full": True}
     assert AR.choose([whole, ohio, later]) is later
-    # an incomplete whole-set run does not beat a complete partial one
+    # a whole-set run beats a run on part of the set, complete or not,
+    # whichever ran first (before D12 the complete partial run won)
     broken = {"run_id": "20980103T130000-d", "complete": False, "full": True}
-    assert AR.choose([ohio, broken]) is ohio
+    assert AR.choose([ohio, broken]) is broken
+    rerun = {"run_id": "20980103T140000-e", "complete": True, "full": False}
+    assert AR.choose([broken, rerun]) is broken
 
 
 def test_full_scope_is_the_52_and_us():
@@ -165,11 +170,18 @@ def test_an_incomplete_run_keeps_the_earlier_complete_archive(root):
 
 def test_an_archive_from_before_the_record_counts_as_complete(root):
     old = root / "archive" / DATE
-    old.mkdir(parents=True)
+    (old / "submission" / "NAU_PyBNF-OracleSIHRS").mkdir(parents=True)
+    (old / "submission" / "NAU_PyBNF-OracleSIHRS" / "f.csv").write_text("")
     (old / "results.json").write_text(json.dumps({"tag": "legacy"}))
     b = _run(root, "B", status="partial")
-    assert P._archive_run(b, DATE, complete=False).startswith("kept:")
+    assert P._archive_run(b, DATE, complete=False).startswith(
+        "kept: this run is not complete")
     assert _held(root) == "legacy"
+    # one that holds no submission file has nothing for Output to show: a
+    # run that wrote files replaces it, complete or not
+    shutil.rmtree(old / "submission")
+    assert P._archive_run(b, DATE, complete=False) == str(old)
+    assert _held(root) == "B"
 
 
 def test_a_marker_left_by_an_earlier_version_neither_locks_nor_shows(root):

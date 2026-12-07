@@ -165,14 +165,22 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    report, Output's report card and the model pages show the newest
    real-time run whatever its settings; a run with modified settings is
    marked as modified there and in Archived weeks, and is archived
-   like any other, its files and report under their `-modified` names,
-   except that a week's archived hub-named files are never replaced by
-   `-modified` ones, and a run with hub-named files replaces an archive
-   of `-modified` files even when it is incomplete (not a backtest of a
-   week whose archive holds the run made in that week, though, nor a run
-   on part of the 53 locations where the archive holds a complete run on
-   all of them). A run that wrote no file never replaces an archive that
-   holds files. Archived weeks also lists a past week with no archive
+   like any other, its files and report under their `-modified` names.
+   Which run a week keeps: a later run replaces the one held unless the
+   held run is ahead on the first of these that differs: it wrote
+   files; it was made in the round's own week (a later backtest never
+   replaces it); it covers all 53 locations (a state left out on the
+   Forecast tab counts as covered), complete or not, so a rerun of a few
+   states never replaces a run on all 53; it is complete (each file
+   whole: no location dropped or missing a horizon, and the Oracle SIHRS
+   file holds every location asked for); its files are for more models;
+   its files carry the hub names where the later run's carry the
+   `-modified` ones. The archive holds one run's files;
+   Output picks each model's file by the same order, judging each file
+   by itself, so a week on Output can show one model's file from one run
+   and the other model's from another. A run of one model alone is never
+   the week's run, on Output or in the archive; its files stay on its
+   run page. Archived weeks also lists a past week with no archive
    folder (the weeks run with modified settings before such runs were
    archived) by the run the archive would hold for it.
    For the authoritative

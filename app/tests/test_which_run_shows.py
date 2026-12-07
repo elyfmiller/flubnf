@@ -119,16 +119,18 @@ def test_the_weeks_archived_report_stays_reachable_beside_a_newer_few_state_run(
 
 def test_a_vintage_run_of_a_past_week_never_replaces_the_run_made_in_that_week(
         root):
-    week = _run(root, "in its week", _all53())
+    # runs of both models: a one-model run is never the date's (11-X2)
+    week = _run(root, "in its week", _all53(), engine="all")
     P._archive_run(root / "workroots" / week, DATE)
-    later = _run(root, "backtest", _all53(), mode="vintage")
+    later = _run(root, "backtest", _all53(), mode="vintage", engine="all")
     assert _shown_file() == "in its week"
     out = P._archive_run(root / "workroots" / later, DATE, realtime=False)
     assert out.startswith("kept: this run is a vintage run of a past week")
     assert AR.read_record(root / "archive" / DATE)["run_id"] == week
     # with no run made in that week, the vintage run is the date's
     other = "2098-01-10"
-    only = _run(root, "only backtest", _all53(), mode="vintage", asof=other)
+    only = _run(root, "only backtest", _all53(), mode="vintage", asof=other,
+                engine="all")
     assert _shown_file(other) == "only backtest"
     assert not P._archive_run(root / "workroots" / only, other,
                               realtime=False).startswith("kept")
@@ -230,14 +232,14 @@ def test_the_models_card_names_the_real_time_run_it_shows(root):
 # ------------------------------------------------------------ Output's words
 
 def test_outputs_words_state_the_rules_it_follows(root):
-    _run(root, "whole", _all53())
+    _run(root, "whole", _all53(), engine="all")
     html = " ".join(client.get("/output").text.split())
     assert "the newest run that finished complete" not in html
     # the rule in the explainer's three lines (G32, OU-10: the long form
     # was the wall of text)
-    assert ("shows the newest complete run's files: all 53 locations first, "
-            "and a run made in the round's own week before a later vintage "
-            "run.") in html
+    assert ("shows each model's file from one run: the round's own week "
+            "first, then all 53 locations, then the newest complete, never "
+            "a one-model run.") in html
     assert "The round open now is outlined" not in html
     # a run writing a date: the badge says so and promises nothing
     led = Ledger()
