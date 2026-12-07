@@ -19,6 +19,7 @@ api_retro_playback, api_retro_mapswap, _season_report)
 """
 from __future__ import annotations
 
+import re
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -574,6 +575,18 @@ def _remember_retro_form(**fields) -> None:
     _last_retro_form.update(fields, knobs=knob_vals)
 
 
+def _season_start_typed(season, season_start) -> str:
+    """The Model settings panel's Season start as the user set it: ""
+    when the box holds what the panel's script fills in by itself
+    (model_settings.js seasonDefault: August 1 of the chosen season's
+    first year), which the browser posts with every run. That value is
+    the replay's default, never a change (the Forecast tab's twin is
+    forms._season_auto)."""
+    ss = _str_field(season_start).strip()
+    m = re.match(r"^(\d{4})-", _str_field(season))
+    return "" if m and ss == f"{m.group(1)}-08-01" else ss
+
+
 def _refused(msg: str, detail: str = "",
              kind: str = "warn") -> RedirectResponse:
     """Flash why a control request did nothing and go back to the index
@@ -678,8 +691,10 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
               mode: str = Form("resume"),
               confirm: str = Form(""),
               # the Model settings panel: knob.<key> fields, or the JSON
-              # record a one-click resume posts; the same-day week's knob
+              # record a one-click resume posts; the same-day week's and
+              # the season start's knobs under their older field names
               drop_same_day: str = Form(""),
+              season_start: str = Form(""),
               knobs: str = Form(""),
               knob_fields: dict = Depends(_knob_form)):
     """Start (or resume) a season replay.
@@ -696,14 +711,19 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
     from app.core import retro
     from app.core.retro import available_seasons
     _invalidate_scans()
+    # the script's own fill is the default: never recorded, never kept
+    # on the form as a typed date
+    season_start = _season_start_typed(season, season_start)
     # every field the panel shows, its older names included (forms.
-    # _knob_panel reads particles, replicates and drop_same_day), so a
-    # refusal never resets a choice the next Run would then replay
+    # _knob_panel reads particles, replicates, drop_same_day and
+    # season_start), so a refusal never resets a choice the next Run
+    # would then replay
     _remember_retro_form(season=season, locations=locations,
                          custom_locations=list(custom_locations),
                          national=national, width=width, engine=engine,
                          particles=particles, replicates=replicates,
                          drop_same_day=drop_same_day,
+                         season_start=season_start,
                          knob_fields=knob_fields, knobs=knobs)
     if not _valid_season(season):
         return _refused("Not started: unrecognized season name.")
@@ -790,6 +810,7 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                 forecast_date=(vints[0] if vints else None),
                 check_dates=tuple(vints[-1:]),
                 legacy={"particles": particles, "replicates": replicates,
+                        "season_start": season_start,
                         **({"drop_same_day": drop_same_day}
                            if _str_field(drop_same_day).strip() else {})})
         except ValueError as e:              # KnobError is a ValueError
