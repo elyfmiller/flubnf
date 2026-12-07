@@ -255,6 +255,22 @@ def test_2_an_edit_under_the_read_folders_is_discarded_and_named(hub):
     assert git(clone, "status", "--porcelain") == ""
 
 
+def test_2c_a_discard_and_a_restore_are_both_said(hub):
+    # state 1 with an edit under the read folders: the edit is named, and
+    # the staged lines are said as restored
+    src, clone = hub
+    _week(src, W0, W1)
+    _move_head(clone)
+    _week(src, W0, W1, W2)
+    edited = "auxiliary-data/locations.csv"
+    (clone / edited).write_text("location,location_name\nUS,Edited\n")
+    notice, kind = _press()
+    assert notice == (f"New data: through {W2} (was {W0[5:]}) · +2 weeks · "
+                      f"discarded an edit to {edited} · hub files restored "
+                      "to match the clone")
+    assert kind == "warn" and git(clone, "status", "--porcelain") == ""
+
+
 def test_2b_staged_edits_never_refuse_and_are_restored(hub):
     src, clone = hub
     _week(src, W0, W1)
@@ -322,6 +338,50 @@ def test_3b_a_file_an_interrupted_restore_wrote_is_not_an_edit(hub):
     assert data.live_newest_week() == W1
 
 
+@pytest.mark.parametrize("which", ["HEAD", "FETCH_HEAD"])
+def test_3c_a_file_that_is_heads_or_the_hubs_newest_is_not_an_edit(
+        hub, which):
+    # outside the folders FluBNF reads, a file on disk that is HEAD's
+    # version (a restore stopped part way) or FETCH_HEAD's (a merge
+    # stopped part way), while the other differs: nothing is lost
+    src, clone = hub
+    _week(src, W0, W1, extra={"README.md": "the hub, revised\n"})
+    if which == "HEAD":
+        _move_head(clone)
+        text = git(clone, "show", "HEAD:README.md")
+    _week(src, W0, W1, W2, extra={"README.md": "the hub, revised again\n"})
+    if which == "FETCH_HEAD":
+        text = (src / "README.md").read_text()
+    (clone / "README.md").write_text(text)
+    assert "README.md" in git(clone, "diff-files", "--name-only").split()
+    notice, kind = _press()
+    assert kind == "ok" and notice.startswith(f"New data: through {W2}")
+    assert git(clone, "status", "--porcelain") == ""
+    assert (clone / "README.md").read_text() == "the hub, revised again\n"
+
+
+def test_3d_a_file_the_hub_deletes_missing_on_disk_is_not_an_edit(hub):
+    # a merge stopped part way had deleted LICENSE, which the hub deletes:
+    # not the user's edit, so nothing refuses
+    src, clone = hub
+    (src / "LICENSE").unlink()
+    _week(src, W0, W1)
+    git(clone, "fetch", "-q", "origin", "main")
+    (clone / "LICENSE").unlink()
+    notice, kind = _press()
+    assert kind == "ok" and notice.startswith(f"New data: through {W1}")
+    assert git(clone, "status", "--porcelain") == ""
+    assert not (clone / "LICENSE").exists()
+    # one both still have, deleted, is an edit and refuses
+    (clone / "README.md").unlink()
+    _week(src, W0, W1, W2)
+    before = _snapshot(clone)
+    notice, kind = _press()
+    assert notice.startswith("Could not update the hub clone: README.md has "
+                             "an edit outside the folders FluBNF reads")
+    assert _snapshot(clone) == before
+
+
 # --------------------------------------------------------------- state 4
 
 def test_4_an_untracked_file_in_the_way_refuses_and_touches_nothing(hub):
@@ -364,6 +424,40 @@ def test_4b_an_untracked_file_the_restore_would_overwrite_refuses(hub):
     assert kind == "ok" and git(clone, "status", "--porcelain") == ""
 
 
+def test_4c_a_folder_or_file_where_the_hub_writes_the_other_refuses(
+        hub, monkeypatch):
+    src, clone = hub
+    # an untracked file where the hub adds a folder
+    _week(src, W0, W1, extra={"hub-config/extra/x.json": "{}\n"})
+    (clone / "hub-config/extra").write_text("mine\n")
+    before = _snapshot(clone)
+    notice, kind = _press()
+    assert notice.startswith("Could not update the hub clone: "
+                             "hub-config/extra is in the way")
+    assert kind == "error" and _snapshot(clone) == before
+    (clone / "hub-config/extra").unlink()
+    # an untracked folder where the hub adds a file: git would leave the
+    # hub's file unwritten and say nothing
+    (clone / "notes").mkdir()
+    (clone / "notes/mine.txt").write_text("mine\n")
+    _week(src, W0, W1, W2, extra={"notes": "the hub's notes\n"})
+    before = _snapshot(clone)
+    notice, kind = _press()
+    assert notice.startswith("Could not update the hub clone: "
+                             "notes/mine.txt is in the way")
+    assert kind == "error" and _snapshot(clone) == before
+    # had the survey missed it, the files are checked after the restore,
+    # and "restored" is never said of files that still differ
+    monkeypatch.setattr(data, "_file_paths", lambda rev, paths: set())
+    notice, kind = _press()
+    assert notice == (
+        "Could not update the hub clone: its files still differ from its "
+        "commit after FluBNF put them back. To see which: "
+        f"{data._cmd('status', '--short')}.")
+    assert kind == "error"
+    assert (clone / "notes/mine.txt").read_text() == "mine\n"
+
+
 # --------------------------------------------------------------- state 5
 
 def test_5_a_clean_clone_fast_forwards_with_no_word_of_a_restore(hub):
@@ -391,6 +485,8 @@ def test_commits_of_the_clones_own_refuse_and_touch_nothing(hub):
     (clone / "README.md").write_text("a local commit\n")
     git(clone, "commit", "-q", "-am", "local")
     _week(src, W0, W1)
+    # an edit a restore would discard survives the refusal too
+    (clone / "auxiliary-data/locations.csv").write_text("mine\n")
     before = _snapshot(clone)
     notice, kind = _press()
     assert notice == (
@@ -400,6 +496,33 @@ def test_commits_of_the_clones_own_refuse_and_touch_nothing(hub):
         f"{data._cmd('log', '--oneline', 'origin/main..HEAD')}. FluBNF never "
         "removes commits.")
     assert kind == "error" and _snapshot(clone) == before
+
+
+def test_a_clone_ahead_of_the_hub_is_said_as_such_after_the_update(
+        hub, monkeypatch):
+    from app.ui.routes.data import _hub_outcome
+    src, clone = hub
+    (clone / "README.md").write_text("a local commit\n")
+    git(clone, "commit", "-q", "-am", "local")
+    notice, kind = _press()
+    assert (notice, kind) == (f"Updated · data through {W0} · the hub clone "
+                              "is not on the hub's newest commit", "warn")
+    # the card after it reads the same, not "Could not read the hub clone"
+    f = data.fresh_after_pull()
+    assert (f.behind, f.is_fresh) == (0, False)
+    assert f.pill() == ("warn", "own commits")
+    line = _hub_outcome(f)
+    assert line["state"] == "warn" and line["text"].endswith(
+        ", but the hub clone holds commits the hub does not have")
+    # level, but git could not compare the file: not confirmed, said so
+    git(clone, "reset", "-q", "--hard", "origin/main")
+    monkeypatch.setattr(data, "_live_blob_stale", lambda: None)
+    f = data.fresh_after_pull()
+    assert (f.behind, f.is_fresh) == (0, False)
+    line = _hub_outcome(f)
+    assert line["state"] == "warn" and line["text"].endswith(
+        ", but FluBNF could not confirm your copy of the flu data is the "
+        "hub's")
 
 
 # ------------------------------------------------- Check for new data
@@ -438,6 +561,40 @@ def test_the_check_says_up_to_date_only_when_the_file_is_origins(
                               "value · hub files restored to match the "
                               "clone", "ok")
     assert data.check_freshness().is_fresh
+
+
+def test_the_checks_other_steps_keep_their_answers(hub, monkeypatch):
+    src, clone = hub
+    real = data._git
+    # commits behind, origin's file not read: counted, and said unread
+    _write(src, {f"model-output/team-a/{W0}-team-a.csv": "revised\n"})
+    git(src, "commit", "-q", "-am", "a team's forecast")
+
+    def slow_show(args, timeout=60):
+        if args[:1] == ["show"]:
+            raise subprocess.TimeoutExpired(args, timeout)
+        return real(args, timeout=timeout)
+    monkeypatch.setattr(data, "_git", slow_show)
+    f = data.check_freshness()
+    assert f.detail == ("1 commit behind origin; could not read the hub's "
+                        "target file")
+    # a fetch that fails: said, and the file on disk still checked
+    (clone / LIVE).write_text(_rows(W0, W1))
+
+    def no_fetch(args, timeout=60):
+        if args[:1] == ["fetch"]:
+            return subprocess.CompletedProcess(args, 128, "",
+                                               "fatal: unable to access")
+        return real(args, timeout=timeout)
+    monkeypatch.setattr(data, "_git", no_fetch)
+    f = data.check_freshness()
+    assert f.detail.startswith("fetch failed") and f.tree_stale is True
+    monkeypatch.setattr(data, "_git", real)
+    # origin's main with no target file: git cannot say, never "fresh"
+    (src / LIVE).unlink()
+    git(src, "commit", "-q", "-am", "no target file")
+    git(clone, "fetch", "-q", "origin")
+    assert data._live_blob_stale() is None
 
 
 def test_an_unreadable_target_file_is_said_not_taken_for_no_data(hub):

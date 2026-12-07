@@ -443,7 +443,10 @@ def fresh_after_pull() -> "Freshness":
     """The clone right after a pull that succeeded, as git reads it: "up
     to date with origin" only when the target file on disk is the one
     origin/main holds and HEAD is origin/main's commit; when git says
-    otherwise, or cannot say, the detail says which (_not_level)."""
+    otherwise, or cannot say, the detail says which (_not_level). The
+    commits behind origin are counted as check_freshness counts them, so
+    the card reads a clone that is not level as such, not as one git could
+    not read."""
     local = vintages()
     latest = local[-1] if local else None
     live = live_newest_week()
@@ -451,8 +454,15 @@ def fresh_after_pull() -> "Freshness":
     if stale is False and level:
         return Freshness(latest, latest, 0, True, "up to date with origin",
                          live, live, False)
-    return Freshness(latest, None, None, False, _not_level(stale, level),
-                     live, None, stale)
+    r, err = _step(["rev-list", "--count", "HEAD..origin/main"], 15)
+    try:
+        behind = int(r.stdout.strip()) if r and r.returncode == 0 else None
+    except ValueError:
+        behind = None
+    detail = (_not_level(stale, level) if behind is not None
+              else "could not compare with origin: "
+              + (_git_fatal_line(r) if r is not None else err))
+    return Freshness(latest, None, behind, False, detail, live, None, stale)
 
 
 def _not_level(stale, level) -> str:
@@ -527,6 +537,9 @@ class Freshness:
                                f"{'s' if self.behind != 1 else ''} behind")
         if self.is_fresh:
             return "ok", "up to date"
+        if self.detail.startswith("the hub clone's commit"):
+            # none behind, yet not origin's commit: commits of its own
+            return "warn", "own commits"
         return "warn", "not checked"
 
 
@@ -1024,6 +1037,15 @@ def _pull_hub() -> tuple:
         # not the tree leaves last week's file on disk
         if _differs_from_head():
             _restore(None, notes)
+            # a reset git could not finish (a file it could not write)
+            # exits 0 too: "restored" only when the files then match
+            if _differs_from_head():
+                notes[:] = [n for n in notes
+                            if not n.startswith("hub files restored")]
+                raise _Refused(
+                    "its files still differ from its commit after FluBNF "
+                    "put them back",
+                    f"To see which: {_cmd('status', '--short')}.")
     except _Refused as r:
         return False, r.words(notes)
     except subprocess.TimeoutExpired as e:
@@ -1130,6 +1152,23 @@ def _tree_ids(rev, paths) -> dict:
     return out
 
 
+def _file_paths(rev, paths) -> set:
+    """Those of `paths` that `rev` holds as a file (or a link), not as a
+    folder (git ls-tree without -r: the entries themselves, read from the
+    trees only)."""
+    out = set()
+    for i in range(0, len(paths), _CHUNK):
+        part = [":(literal)" + p for p in paths[i:i + _CHUNK]]
+        r = _checked(_git(["ls-tree", "-z", rev, "--"] + part, timeout=120),
+                     f"the files of {rev}")
+        for entry in _z(r):
+            meta, _tab, name = entry.partition("\t")
+            bits = meta.split()
+            if len(bits) == 3 and bits[1] != "tree" and name:
+                out.add(name)
+    return out
+
+
 def _disk_ids(paths) -> dict:
     """{path: blob id} of the files on disk among `paths` (git
     hash-object, with the clone's filters: a CRLF copy of an LF blob
@@ -1154,10 +1193,14 @@ def _survey() -> dict:
     - an edit FluBNF would lose outside the folders it reads (HUB_DIRS):
       a tracked file on disk that differs from the index and is neither
       HEAD's nor FETCH_HEAD's version (a file an interrupted restore or
-      merge already wrote is not one), or one deleted that HEAD has;
+      merge already wrote is not one), or one deleted that both HEAD and
+      FETCH_HEAD have (one the hub deletes is not: an interrupted merge
+      may have deleted it);
     - an untracked file in the way: one at a path, or a folder's path,
-      that HEAD or FETCH_HEAD holds, and not already that version (git
-      reset --hard overwrites such a file without a word).
+      that HEAD or FETCH_HEAD holds, or inside a folder whose path one of
+      them holds as a file, and not already that version (git reset
+      --hard overwrites such a file without a word, and git leaves a file
+      unwritten under a folder in the way).
 
     Staged differences never refuse. Returns {"discard": the edits under
     HUB_DIRS a restore discards (named in the notice), "staged": whether
@@ -1189,16 +1232,27 @@ def _survey() -> dict:
     index = _tree_ids(None, edits) if edits else {}
     edits = [p for p in edits if p not in disk or disk[p] != index.get(p)]
 
+    # the folders holding an untracked file that HEAD or FETCH_HEAD holds
+    # as a file (the hub turns a folder's path into a file's)
+    parents = sorted({p.rsplit("/", i)[0] for p in untracked
+                      for i in range(1, p.count("/") + 1)})
+    as_files = (_file_paths("HEAD", parents)
+                | _file_paths("FETCH_HEAD", parents)) if parents else set()
+
     def lost(p: str) -> bool:
         # what a restore or the merge would take from the disk
         if p not in disk:
-            return p in head                # a deletion of a file HEAD has
+            # a deletion of a file both have; one the hub deletes is gone
+            # either way (or a merge stopped part way deleted it)
+            return p in head and p in new
         return disk[p] not in (head.get(p), new.get(p))
 
     def held(p: str) -> bool:
-        # a path, or a folder's path, that HEAD or FETCH_HEAD writes
-        return any(t == p or t.startswith(p + "/")
-                   for ids in (head, new) for t in ids)
+        # a path, or a folder's path, that HEAD or FETCH_HEAD writes, or a
+        # path under a folder that one of them writes as a file
+        return (any(t == p or t.startswith(p + "/")
+                    for ids in (head, new) for t in ids)
+                or any(p.startswith(f + "/") for f in as_files))
 
     gone = [p for p in edits if lost(p)]
     keep = [p for p in gone if not _in_hub_dirs(p)]
