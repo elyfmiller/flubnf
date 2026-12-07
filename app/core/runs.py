@@ -168,6 +168,16 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
     pairs.append(("Groundhog donors", analogue_donors_label(extra)))
     if pf_absent or engine == "analogue":
         pairs.append(("Oracle step", "not run (no PF member ran)"))
+    elif o.get("pf_error"):
+        # contained: the filter's own step raised, so the step had nothing
+        # to work on (pf_error names the step and why)
+        pairs.append(("Oracle step", "not run: the filter failed "
+                                     f"({o['pf_error']})"))
+    elif o.get("oracle") == ORACLE_FAILED:
+        # contained: the run went on without the member (oracle_error)
+        pairs.append(("Oracle step", "failed "
+                                     f"({o.get('oracle_error') or 'no reason recorded'}), "
+                                     "so no file under the member's name"))
     elif pf_pre_step:
         # the filter ran and the run recorded no bank: the step did not
         # exist yet (it records one on every run since)
@@ -532,6 +542,23 @@ HUB_MEMBER_NAMES = {"pf": "Oracle SIHRS", "analogue": "Groundhog"}
 ORACLE_STEP_SINCE = "20260922T195344"
 
 
+#: a console run's outcome["oracle"] when the Oracle step raised and the run
+#: went on without the member (app/ui/pipeline.py): the filter's own sample
+#: is kept, nothing ships under the member's name
+ORACLE_FAILED = "failed"
+
+
+def oracle_applied(value) -> bool:
+    """Whether a recorded Oracle-step value says the step was applied: a
+    run's bank label (outcome and results.json "oracle") or a replay's
+    "applied" (its settings). No value, "none" (the plain filter, a
+    research run, in any wording that starts so) and ORACLE_FAILED are
+    not applied. The one reading of the value for the run pages, the
+    season trees and the pipeline."""
+    v = str(value or "")
+    return bool(v) and v != ORACLE_FAILED and not v.startswith("none")
+
+
 def pf_member_name(outcome: dict, run_id: str = "") -> str:
     """The mechanistic member's name on one run, from its ledger outcome,
     by the season trees' rule (site_build.PF_LABEL_ORACLE and
@@ -539,7 +566,9 @@ def pf_member_name(outcome: dict, run_id: str = "") -> str:
     bank label) or asked for it (oracle_wanted, which the pipeline records
     before the fits: a run that ended between them and the step), the
     filter alone when it ran without it (oracle = none, or a run from
-    before the step: _before_the_step, which `run_id` dates). Any other
+    before the step: _before_the_step, which `run_id` dates) or when the
+    step failed (ORACLE_FAILED: nothing was written under the member's
+    name). Any other
     run (its filter never ran, or it ended in an error after the step came
     in, before recording either) is named for the member it was to run; a
     run on a dataset as the dataset pages name its member
@@ -552,7 +581,7 @@ def pf_member_name(outcome: dict, run_id: str = "") -> str:
         return MEMBER_LABELS["pf"]
     ox = str(o.get("oracle") or "")
     if ox:
-        return PF_LABEL_FILTER if ox.startswith("none") else PF_LABEL_ORACLE
+        return PF_LABEL_ORACLE if oracle_applied(ox) else PF_LABEL_FILTER
     if "oracle_wanted" in o:
         return PF_LABEL_ORACLE if o["oracle_wanted"] else PF_LABEL_FILTER
     return (PF_LABEL_FILTER if _before_the_step(o, run_id)
@@ -999,6 +1028,12 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
     elif o.get("pf_skipped"):
         rows.append(("PF fits", "none (" + _html.escape(str(o["pf_skipped"]))
                      + ")"))
+    elif o.get("pf_error"):
+        # prepare or execute raised (custom_run contained it), so no fit
+        # was counted or used: the run page's partial-run detail names the
+        # step, reason and groups
+        rows.append(("PF fits",
+                     '<span class="bad">none: the filter failed</span>'))
     for m, names in sorted((o.get("abstained") or {}).items()):
         rows.append((f"{MEMBER_LABELS.get(m, m)} abstained",
                      _html.escape(", ".join(names[:8]))

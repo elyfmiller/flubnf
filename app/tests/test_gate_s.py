@@ -265,21 +265,19 @@ def test_the_weekly_form_is_recorded_byte_for_byte(console, monkeypatch):
     """The console's own run of the weekly form (pipeline._run_all, as /run
     schedules it) writes the weekly spec into the ledger byte for byte,
     and the knobs record the weekly run wrote: its outcome's summary and
-    knobs.json. The run is stopped at its first fit, so nothing fits; it
-    ends as an error and leaves the console free."""
+    knobs.json. The run is stopped at its first fit (the console's own
+    Stop, which no step contains), so nothing fits; it ends stopped and
+    leaves the console free."""
     from app.core.engines import pf as pf_engine
     from app.ui import pipeline as ui_pipeline
     from app.ui import state as ui_state
     from app.ui import versions as ui_versions
 
-    class _Stop(Exception):
-        pass
-
     reached = []
 
     def first_fit(spec, workroot):
         reached.append(spec.to_json())
-        raise _Stop("stopped at the first fit")
+        raise pf_engine.RunStopped("stopped at the first fit")
     monkeypatch.setattr(pf_engine, "prepare", first_fit)
     monkeypatch.setattr(pf_engine, "execute",
                         lambda w: pytest.fail("a fit ran"))
@@ -299,8 +297,7 @@ def test_the_weekly_form_is_recorded_byte_for_byte(console, monkeypatch):
     assert row["spec"] == WEEKLY_EXPECTED
     _assert_weekly_settings(row["spec"])
     out = json.loads(row["outcome"])
-    assert row["status"] == "error"
-    assert "stopped at the first fit" in out["error"]
+    assert row["status"] == "stopped" and "error" not in out
     # the knobs record is the one the weekly run wrote, word for word
     weekly = next(x for x in _rows() if x["run_id"] == WEEKLY_ROW)
     assert out["knobs"] == json.loads(weekly["outcome_json"])["knobs"]

@@ -501,19 +501,39 @@ def _check_stop(root: Path) -> None:
         raise SeasonStopped("stop requested")
 
 
+#: told True when a replay starts to wait for Resume and False when it
+#: stops waiting, on the replay's own thread: the console's run marker says
+#: "paused" (app/ui/run_marker.py paused, set by the season worker). An
+#: error in it never reaches the replay.
+ON_HOLD = None
+
+
+def _tell_hold(held: bool) -> None:
+    hook = ON_HOLD
+    if hook is not None:
+        try:
+            hook(held)
+        except Exception:
+            pass
+
+
 def hold_while_paused(root: Path, poll_s: float = PAUSE_POLL_S) -> bool:
     """Block while PAUSE stands (process and sleep guard stay held).
     Returns True if it actually held."""
     if not pause_path(root).exists():
         return False
     _set_paused(root, True)
-    while pause_path(root).exists():
+    _tell_hold(True)
+    try:
+        while pause_path(root).exists():
+            if stop_path(root).exists():
+                raise SeasonStopped("stop requested while paused")
+            _sleep(poll_s)
+        # request_stop clears PAUSE to wake us: re-check STOP before resuming
         if stop_path(root).exists():
             raise SeasonStopped("stop requested while paused")
-        _sleep(poll_s)
-    # request_stop clears PAUSE to wake us: re-check STOP before resuming
-    if stop_path(root).exists():
-        raise SeasonStopped("stop requested while paused")
+    finally:
+        _tell_hold(False)
     _set_paused(root, False)
     return True
 
@@ -742,17 +762,27 @@ def _run_round(root: Path, wd: Path, pending: list, width: int) -> None:
     shards = pf_engine.shard_cells(pending, width)
     procs = _launch_runners(wd, shards, halt)
     flagged = False
-    # deadline = max(2 h floor, pf_engine.budget_seconds(shards)), as the forecast path
-    deadline = time.time() + max(WEEK_TIMEOUT_S,
-                                 pf_engine.budget_seconds(shards))
+    # the forecast path's time budget, in active time (a computer asleep
+    # counts as one poll): the old deadline, max(2 h floor,
+    # pf_engine.budget_seconds), in full; past it the round ends once no
+    # fit has finished for pf_engine.stall_seconds, and at the ceiling
+    # max(2 h, pf_engine.ceiling_seconds) in any case. Then the runners are
+    # killed and the round raises; each finished fit keeps its marker, so
+    # a resumed week refits only the rest
+    watch = pf_engine.BudgetWatch(
+        pending, max(WEEK_TIMEOUT_S, pf_engine.budget_seconds(shards)),
+        max(WEEK_TIMEOUT_S, pf_engine.ceiling_seconds(shards)))
     try:
         while any(p.poll() is None for p in procs):
             if not flagged and (stop_path(root).exists()
                                 or pause_path(root).exists()):
                 halt.touch()          # dispatch no further fits; drain
                 flagged = True
-            if time.time() > deadline:
-                raise RuntimeError("PF runners timed out")
+            over = watch.check(len(cells_done(wd)))
+            if over:
+                raise RuntimeError(
+                    "PF runners timed out: "
+                    + pf_engine.budget_words(watch, over, shards))
             _sleep(FIT_POLL_S)
     except BaseException:
         _kill_runners(procs)
@@ -867,6 +897,10 @@ def run_week(root: Path, season: str, asof: str, locations: list,
     # prepare-stage failures have no marker but count like failed fits
     failed = {**pf_engine.read_prepare_failures(wd), **cells_failed(wd)}
     pf_samples = pf_engine.collect(wd)
+    # a cell collect could not read (pf_status.json) counts like a failed
+    # fit: named in failures.log and the stored week, and no prune
+    failed.update({k: v for k, v in pf_engine.collect_failures(wd).items()
+                   if k not in failed})
     if not pf_samples:
         # nothing to store = a broken engine: refuse rather than store an empty pf
         if failed:

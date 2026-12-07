@@ -36,7 +36,11 @@ files carry the hub names replaces an archive of -modified files, complete
 or not, unless it is a backtest of a real-time run's week, or covers part
 of the hub set where the archive holds a complete run on all of it
 (held_reason). A run that wrote no file is held to neither name, and
-never replaces an archive that holds files.
+never replaces an archive that holds files; an incomplete run whose files
+are for fewer models than the archive's (a model's step failed in it)
+does not replace it either, whatever the names, unless it is the
+real-time run of a backtest's week or covers the whole set over a part
+(members_of, held_reason).
 """
 from __future__ import annotations
 
@@ -90,6 +94,19 @@ def files_hub_named(d: Path):
     if not dirs:
         return None
     return any(not n.endswith(MODIFIED_SUFFIX) for n in dirs)
+
+
+def members_of(d: Path) -> set:
+    """The hub model ids whose submission files a run's or an archive's
+    folder holds, under either name (a -modified file counts for its
+    model), so two runs' files compare alike. Empty when it holds none."""
+    from app.core.knobs import MODIFIED_SUFFIX
+    out = set()
+    for p in Path(d).glob("submission/*/*.csv"):
+        n = p.parent.name
+        out.add(n[:-len(MODIFIED_SUFFIX)] if n.endswith(MODIFIED_SUFFIX)
+                else n)
+    return out
 
 
 def hub_named_of(d: Path) -> bool | None:
@@ -181,12 +198,13 @@ def held_after(candidates):
     part of the hub set over a complete whole-set run). Each candidate is
     a dict as choose() takes, with "hub_names" too, files_hub_named of its
     folder (None: a run that wrote no file is held to neither name, and
-    never replaces one that wrote a file). None for none."""
+    never replaces one that wrote a file), and may carry "members",
+    members_of its folder. None for none."""
     held = None
     for c in sorted(candidates or [], key=_newest_last):
         if not held_reason(held, c.get("complete", True),
                            c.get("full", True), c.get("realtime", True),
-                           c.get("hub_names", True)):
+                           c.get("hub_names", True), c.get("members")):
             held = c
     return held
 
@@ -203,18 +221,22 @@ def held_of(d: Path) -> dict | None:
             "full": rec.get("full", True),
             "realtime": realtime_of((_read(d / "results.json") or {})
                                     .get("spec", "")),
-            "hub_names": hub_named_of(d)}
+            "hub_names": hub_named_of(d),
+            "members": members_of(d)}
 
 
 def keep_reason(d: Path, complete: bool, full: bool = True,
-                realtime: bool = True, hub_names: bool | None = True) -> str:
+                realtime: bool = True, hub_names: bool | None = True,
+                members=None) -> str:
     """Why a new run must NOT replace the archive in `d` ("" when it may):
     held_reason for the run the folder holds (held_of)."""
-    return held_reason(held_of(d), complete, full, realtime, hub_names)
+    return held_reason(held_of(d), complete, full, realtime, hub_names,
+                       members)
 
 
 def held_reason(held: dict | None, complete: bool, full: bool = True,
-                realtime: bool = True, hub_names: bool | None = True) -> str:
+                realtime: bool = True, hub_names: bool | None = True,
+                members=None) -> str:
     """Why a new run must NOT replace the `held` one (a held_after
     candidate; None for none, which any run replaces): the new run is a
     backtest (vintage) and the held run is real-time, or the new run is
@@ -229,8 +251,13 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     -modified names (held "hub_names" False), complete or not, unless it
     is a backtest of a real-time run's week or covers part of the hub set
     where the held run is a whole-set complete one. A run that wrote no
-    file (`hub_names` None, on either side) is held to neither name. ""
-    when it may."""
+    file (`hub_names` None, on either side) is held to neither name.
+    An incomplete run whose files are for fewer models than the held
+    run's (`members`, members_of each folder; a model's step failed in it)
+    does not replace it, whatever the names: the held run's file for that
+    model stays. It still replaces a held backtest when it is real-time,
+    and a held part-set run when it covers the whole set. Not weighed when
+    either side's members are not given. "" when it may."""
     if not held:
         return ""
     rid = held.get("run_id") or ""
@@ -240,8 +267,16 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
         return ("this run is a vintage run of a past week, so the archive "
                 "kept the run made in that week" + tail)
     whole_kept = not full and held_done and held.get("full", True)
+    # fewer models' files than the held run's (a model's step failed in
+    # this run), weighed between runs of one kind: a real-time run still
+    # replaces a backtest, and a whole-set run a part-set one
+    had = held.get("members")
+    fewer = (not complete and members is not None and had is not None
+             and set(members) < set(had)
+             and not (realtime and not held.get("realtime", True))
+             and not (full and not held.get("full", True)))
     if (hub_names is True and held.get("hub_names", True) is False
-            and not whole_kept):
+            and not whole_kept and not fewer):
         return ""
     if not complete and held_done:
         return ("this run is not complete, so the archive kept the "
@@ -256,4 +291,8 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
         return ("this run's files carry the -modified names, so the "
                 "archive kept the earlier run whose files carry the hub "
                 "names" + tail)
+    if fewer:
+        lost = ", ".join(sorted(set(had) - set(members)))
+        return (f"this run wrote no file for {lost}, so the archive kept "
+                "the earlier run, which did" + tail)
     return ""

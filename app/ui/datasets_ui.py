@@ -48,7 +48,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import runs as _runs
 from app.core.runs import GROUNDHOG_OWN_DATA, Ledger
-from app.ui import forms, pipeline, retro_seasons, shared, templating, versions
+from app.ui import (forms, pipeline, retro_seasons, run_marker, shared,
+                   templating, versions)
 from app.ui import forecast_aids as _fa
 from app.ui.dataset_upload import (TOO_MANY_FILES, _LONE, _capped_form,
                                    _files_of, _form_columns, _kind_field,
@@ -1209,24 +1210,32 @@ def _release(guard) -> None:
     ui_state._status["run_label"] = ""
 
 
+@run_marker.marks(
+    "own-data run",
+    label=lambda spec: ((spec.extra or {}).get("dataset") or {}).get("name"))
 def run_worker(spec) -> None:
     """The dataset run: _run_all's claim, ledger, lease and release around
-    custom_run.run (hub-only steps are not in it)."""
-    from app.core import custom_run
-    from app.core.runs import Ledger, lease_workroot, spec_settings
-    ledger = Ledger()
+    custom_run.run (hub-only steps are not in it). Every name the handlers
+    and the finally read is bound before the try and all setup is inside
+    it, so a raise in setup releases the route's "starting" claim."""
+    ledger = None
     run_id = None
     outcome: dict = {}
-    guard = pipeline._sleep_guard()
-    if not ui_state._status.get("started_utc"):
-        ui_state._status["started_utc"] = time.time()
-    ref = (spec.extra or {}).get("dataset") or {}
-    ui_state._status["run_label"] = (
-        f"{spec.forecast_date} · {ref.get('name', '')}"
-        f" · {len(spec.locations)} group{'s' if len(spec.locations) != 1 else ''}")
-    ui_state._status["settings"] = spec_settings(spec)
-    ui_state._status["dataset_id"] = ref.get("id")
+    guard = None
+    ref: dict = {}
     try:
+        ref = (spec.extra or {}).get("dataset") or {}
+        from app.core import custom_run
+        from app.core.runs import Ledger, lease_workroot, spec_settings
+        ledger = Ledger()
+        guard = pipeline._sleep_guard()
+        if not ui_state._status.get("started_utc"):
+            ui_state._status["started_utc"] = time.time()
+        ui_state._status["run_label"] = (
+            f"{spec.forecast_date} · {ref.get('name', '')}"
+            f" · {len(spec.locations)} group{'s' if len(spec.locations) != 1 else ''}")
+        ui_state._status["settings"] = spec_settings(spec)
+        ui_state._status["dataset_id"] = ref.get("id")
         ds = _D().from_spec(spec)
         run_id = ledger.open_run(
             spec, Path("pending"),
@@ -1254,18 +1263,20 @@ def run_worker(spec) -> None:
         ui_state._status["log"].append(
             f"{run_id}: dataset {ref.get('name')} done")
     except Exception as e:
-        from app.core.engines.pf import RunStopped
         if run_id is None:
+            # no ledger row yet (run_id comes from it): the log and a flash
             ui_state._status["log"].append(f"run setup failed: {str(e)[:200]}")
             shared._flash(f"Could not start the run on "
                           f"{ref.get('name', 'the dataset')}: {str(e)[:200]}",
                           "error")
-        elif isinstance(e, (RunStopped, custom_run.Stopped)):
-            ledger.close_run(run_id, "stopped", outcome)
         else:
-            ledger.close_run(run_id, "error",
-                             {"error": str(e)[:300], **outcome})
-            ui_state._status["log"].append(f"{run_id}: ERROR {e}")
+            from app.core.engines.pf import RunStopped
+            if isinstance(e, (RunStopped, custom_run.Stopped)):
+                ledger.close_run(run_id, "stopped", outcome)
+            else:
+                ledger.close_run(run_id, "error",
+                                 {"error": str(e)[:300], **outcome})
+                ui_state._status["log"].append(f"{run_id}: ERROR {e}")
     finally:
         _release(guard)
         ui_state._status.pop("stop_requested", None)
@@ -1568,6 +1579,8 @@ def retro_context(selected: str = "") -> dict:
                          "first": meta.get("first"), "last": meta.get("last"),
                          "done": meta.get("weeks_completed", 0),
                          "total": meta.get("total_weeks", 0),
+                         # the weeks the filter's step raised (contained)
+                         "pf_failed": len(meta.get("pf_errors") or {}),
                          "rels": {m: v for m, v in rels.items()
                                   if v is not None}})
         dates = ds.forecast_dates()
@@ -1703,6 +1716,10 @@ def replay_start(background: BackgroundTasks, dataset: str = Form(...),
                             status_code=303)
 
 
+@run_marker.marks(
+    "dataset replay", ident=lambda ds_id, stamp, *a, **k: stamp,
+    label=lambda *a, **k: str(ui_state._status.get("run_label") or "")
+    .replace(" · queued", ""))
 def replay_worker(ds_id, stamp, weeks, groups, engine, k, extra,
                   **kspec) -> None:
     """One dataset replay (custom_retro.run) holding the engine claim;
@@ -1834,6 +1851,10 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
         "horizons": list(hz.HORIZONS), "summary": summ,
         "abstained": {m: sum(len(v) for v in d.values())
                       for m, d in abst.items()},
+        # the weeks the filter's step raised (custom_retro contained it):
+        # {asof: "<step>: <reason>"}, and the member's name for the badge
+        "pf_errors": meta.get("pf_errors") or {},
+        "pf_name": MEMBER_NAMES[forms._knobs.MEMBERS[0]],
         "member_names": MEMBER_NAMES, "settings": settings,
         "fans_json": templating._script_json(fans),
         "names_json": templating._script_json(MEMBER_NAMES),

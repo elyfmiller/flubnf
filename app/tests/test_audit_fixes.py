@@ -165,13 +165,17 @@ def test_collect_shifts_horizons_by_weeks_dropped(tmp_path):
 
 
 def test_collect_refuses_pre_fix_workroot_with_drop(tmp_path):
-    # a trimmed run whose traj was NOT extended must fail loudly, never
-    # silently relabel the wrong columns
-    import pytest
+    # a trimmed run whose traj was NOT extended is refused by name, never
+    # read at the wrong columns: the cell is recorded as failed and left
+    # out, so it cannot cost the other cells their samples
     from app.core.engines import pf as pf_engine
     wr = _fake_cell(tmp_path, n_obs=3, n_cols=7, k=1)
-    with pytest.raises(RuntimeError, match="did not extend the forecast"):
-        pf_engine.collect(wr)
+    assert "Ohio" not in pf_engine.collect(wr)
+    why = json.loads((wr / "pf_status.json").read_text())["Ohio_r0"]
+    assert why.startswith("FAIL: trajectory ")
+    assert "7 columns, 8 needed for weeks_dropped=1" in why
+    assert "did not extend the forecast" in why
+    assert why.endswith("excluded from assembly")
 
 
 def _gapped(tmp_path, n_cols, k=0):
