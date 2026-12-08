@@ -1,0 +1,156 @@
+THE ORACLE'S TURN AGAINST FLUSIGHT-ENSEMBLE, PAST SEASONS
+Submission lane, NAU_PyBNF. A diagnostic, not a screen: no rule picks a
+setting, and nothing ships from it. Plan written 2026-12-08 before any
+FluSight-ensemble forecast on these weeks was scored or read by this lane;
+revised after an independent plan review (Fable 5.2, the same day, two
+passes), which checked structure only and computed no score. Cells per
+horizon, BEFORE / AT / AFTER: 2023-24 104 / 52 / 208; 2024-25 75 / 52 /
+196; 2025-26 104 / 52 / 208 (the reviewer's structural count). Frozen when committed with
+its sha256; the scoring runs after the freeze.
+
+WHY
+Bill Hlavacek (CDC thread "FluSight Forecasts for 12/5/2026"): "It looks
+like we are predicting a later & larger peak than the ensemble model."
+Ely asked (2026-12-08) for the past seasons' comparison of the Oracle's turn
+with the ensemble's.
+
+WHAT IS ALREADY KNOWN (so the Oracle half is not blind)
+- The live Oracle replays (L) by phase against the US peak, by reference
+  date (Submission notes 12-05 and 12-08): relWIS at the peak (reference
+  date within 1 week of the US peak) 0.844; h3 median over truth 1.36 at the
+  peak, about 0.48-0.52 in the run-up. The 12-08 independent review, by each
+  state's own peak: h3 sum of medians over truth 0.50-0.52 before the peaks,
+  1.35 at origins 1-4 weeks after them.
+- So the windows below were chosen with L's bias by offset known: that L
+  runs high after the peak is close to settled before the run. Only the
+  ensemble's side, and the comparison, are blind.
+- The weight screen (PREREG 0626c2ba): w 0.5 and the filter alone (F) score
+  worse than L over the seasons; at the US peak w 0.5 0.98, F 1.046.
+
+QUESTIONS
+Q1 Around each state's peak, do the Oracle's h2 and h3 forecasts sit above
+   the ensemble's ("later and larger"), and do they score worse, in each of
+   the three seasons?
+Q2 Does the ensemble also overshoot after the peak (a shared difficulty)?
+Q3 (secondary) Does w 0.5 or the filter alone (F) come closer to the
+   ensemble around the peak? Context only: both fail over the season.
+
+DATA
+- Oracle arms: the weight screen's stored quantiles
+  (docs/team/model-oracle-weight-screen-2026-11/data/quantiles.csv.gz, dev):
+  L = w0.25-k0.7 (identical row for row to the seeding screen's L), W05 =
+  w0.5-k0.8 (the weight screen's pick for w 0.5), F. 84 as-of weeks
+  (2023-24 30, 2024-25 27, 2025-26 27), 52 jurisdictions (50 states, DC,
+  PR), horizons 0-3, 23 levels, whole-number quantiles. Reference date =
+  as-of + 7 days.
+- Vintages: the replay for as-of week t read the hub archive's file for t
+  (data through week t as published for the round with reference date
+  t + 7; app/core/data.py vintage_path, data/vintages/manifest.json), the
+  data the ensemble's teams had for that round. The 2024-25 week with
+  reference date 2025-01-25 had no data and no FluSight round (federal
+  communications pause): no replay and no ensemble file, so that season's
+  windows lack one offset in many states (counts by offset reported).
+- FluSight-ensemble: cdcepi/FluSight-forecast-hub at 09c96ec8,
+  model-output/FluSight-ensemble/<reference date>-FluSight-ensemble.csv,
+  for all 84 reference dates; target "wk inc flu hosp", quantile rows,
+  horizons 0-3 (horizon -1 rows, in 33 files, dropped). Not rounded.
+- Truth and baseline: hub 09c96ec8 target-data/target-hospital-admissions.csv
+  (settled) and model-output/FluSight-baseline/ (as in the screens).
+- Cells: state cells (not US) scoreable for all four sources (L, W05, F,
+  FluSight-ensemble), with truth and a baseline forecast; FluSight's cell
+  rule as in docs/team/submission-tools/score_cells.py (6 cells of 17,472
+  have no settled truth).
+
+PHASE
+- Primary: each jurisdiction's own season peak, the target week of its
+  largest settled weekly count in the season (season = Aug 1 to Jul 31 by
+  target week; ties: the first; none found). A cell's season and peak are
+  those of its target week. Offset d = (reference date - peak week) / 7.
+- Sides of the peak (the primary cuts):
+    BEFORE: d = -2, -1
+    AT:     d = 0
+    AFTER:  d = +1 to +4
+  Context: the run-up d <= -3 and the tail d >= +5.
+- Secondary: the US peak week (2023-12-30, 2025-02-08, 2026-01-03), same
+  offsets (2024-25 lacks d = -2 there).
+- Sensitivity (reported, not read as the result):
+  (s1) jurisdiction-seasons with a second peak left out: a week at least 4
+       weeks from the peak week whose count is at least 80% of the peak's
+       and the largest within 2 weeks either side (ties count as largest);
+       30 jurisdiction-seasons (14, 10, 6);
+  (s2) Puerto Rico left out.
+
+MEASURES (each source, by side, by horizon, per season and pooled)
+- relWIS: the source's WIS sum over FluSight-baseline's WIS sum on the same
+  cells; also on the log scale (log(x+1), as score_cells.py).
+- The difference L less ensemble: relWIS(L) - relWIS(ENS) on the same cells
+  = (sum WIS_L - sum WIS_ENS) / sum WIS_baseline; same for log WIS. Interval:
+  a week-cluster bootstrap over reference dates, 2,000 resamples,
+  numpy default_rng(20261208), percentile 95%; each resample recomputes the
+  three sums on the resampled weeks. Pooled: stratified by season. Per
+  season: within the season. Few clusters per season and side (reference
+  weeks): BEFORE 14 / 8 / 6, AT 9 / 7 / 4, AFTER 21 / 11 / 10; the AT
+  per-season intervals are not informative, the others rough.
+- Level ("larger"): sum of medians over sum of truth; median over cells of
+  median / truth (truth > 0); share of cells with truth below the median.
+- Head to head ("larger than the ensemble"): the share of cells where L's
+  median is above the ensemble's, by offset d, at h2 and h3.
+- Timing ("later"): at each d from 0 to +4, the share of cells where each
+  source's own h3 median is above its h0 median (the path still rising
+  after the peak).
+- Coverage: 50% and 95%.
+- Per state: the number of jurisdictions where L's relWIS is above the
+  ensemble's, AFTER side, h3, the three seasons pooled.
+- Also reported: h0-h1, each d from -2 to +4, the run-up, the tail, the
+  US-peak version, the whole season (84 weeks), and the sensitivities.
+
+WHAT WOULD COUNT (descriptive: point estimates per season, with the
+per-season intervals beside them; three seasons cannot support a test)
+- For each side (BEFORE, AT, AFTER) and horizon (h2, h3), the verdict is
+  one of:
+    L WORSE: in all 3 seasons, L's natural-scale relWIS is above the
+             ensemble's;
+    L BETTER: in all 3 seasons, it is below;
+    MIXED: otherwise.
+  (The log scale is reported beside it, not part of the verdict.)
+  The same three-way verdict for level: L HIGHER (L's sum of medians over
+  truth above the ensemble's in all 3), L LOWER, MIXED.
+- "Bill's pattern held in past seasons" when, at AT and AFTER, at h2 and at
+  h3, the level verdict is L HIGHER and the score verdict is L WORSE.
+  "Reversed" when L LOWER and L BETTER at AT and AFTER at both horizons.
+  Otherwise "partial", with the sides and horizons named.
+- Q2, shared: the ensemble's AFTER-side h3 sum of medians over truth is
+  above 1.2 in each of the 3 seasons -> shared; below 1.1 in each -> not
+  shared; otherwise mixed.
+- If Bill's pattern held: it supports the Model lane's work on the turn
+  (the donor paths, the stage weight being tracked), not a change by
+  itself. Any change goes through a Model lane screen and Ely. No decision
+  for round 2026-12-12 follows (Decided 12-05: the Oracle as shipped).
+
+CAVEATS
+- Hindsight: peaks are located with settled truth; no real-time rule is
+  being tested.
+- The Oracle is a replay of a 2026 model whose settings were chosen with
+  these seasons in view; the ensemble was real time. This favors the
+  Oracle. Against that, the windows were chosen knowing where L runs high.
+- The ensemble's members changed between seasons; it is one comparator,
+  not the field.
+- Sum-based measures are led by large states (the top 5 hold about a third
+  of turn-window truth); the per-state count and the median ratio are
+  reported beside them.
+- Whole-number Oracle quantiles against unrounded ensemble quantiles:
+  negligible except in a few small-state cells (15 turn-window h2/h3 cells
+  have truth below 10).
+- Double peaks: in 30 jurisdiction-seasons (the s1 rule) another wave's
+  turn can land in the run-up or the tail (s1 shows whether it matters).
+- Many cuts: only the sides x h2/h3 verdicts above are read as the result.
+
+EXECUTION AND REVIEW
+1. This plan, frozen: committed to the lane branch with its sha256 before
+   any ensemble score is computed.
+2. This lane scores it (docs/team/submission-tools/ score_cells.py and
+   agg.py, plus turn_score.py kept beside the plan).
+3. An independent Fable reviewer implements it from the frozen plan and the
+   data alone, without this lane's numbers or scripts; the two sets of
+   numbers are compared and any difference traced before the reading.
+4. One joint reading to Ely.
