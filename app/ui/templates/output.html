@@ -20,6 +20,14 @@
 {%- if d.status.left and words.endswith(tail) %}{% set words %}{{ words[:words | length - tail | length] }} · <span data-out-left="{{ d.status.deadline }}">{{ d.status.left }}</span>{% endset %}{% endif %}
 <span class="out-bt"{% if d.status.flips %} data-out-flips="{{ d.status.flips | join(' ') }}"{% endif %}>{{ tips.badge(d.status.badge[0], words, id="out-win-" ~ di) }}</span>{% endif %}
 {%- if running_asof and d.asof == running_asof %} <span class="out-bt out-live">{% call tips.badge("pending", "newer run in progress", id="out-live-" ~ di) %}A console run for this date is in progress.{% endcall %}<a href="/forecast">Open Forecast</a></span>{% endif %}
+{#- the submitted record's flag (routes/output._hub_flag): the hub's own
+    files for the round match no stored run, runs that differ by file, or
+    several runs; its "i" says which #}
+{%- if d.hub %} <span class="out-bt uk-badge-pair">{{ tips.badge(d.hub.kind, d.hub.badge, id="out-hub-" ~ di) }}{% call tips.toggletip("out-hub-" ~ di, "the hub's files for " ~ d.ref, title="The hub's files for this round") %}<span class="uk-tt-line">{{ d.hub.note[:1] | upper }}{{ d.hub.note[1:] }}.</span>{% endcall %}</span>{% endif %}
+{#- a run made later than the one the hub's files match, which they do
+    not match (routes/output._newer_run): perhaps a correction not yet on
+    the hub; the link opens its run page, where its files are #}
+{%- if d.newer %} <span class="out-bt out-live">{% call tips.badge("info", "newer run, not on the hub", id="out-newer-" ~ di) %}{% if d.newer.count > 1 %}{{ d.newer.count }} runs for this date were{% else %}A run for this date was{% endif %} made after the one the hub's files match, and not every hub file matches {{ "them" if d.newer.count > 1 else "it" }}. This card stays on the run the hub's files match; {% if d.newer.count > 1 %}the newest one's{% else %}the later run's{% endif %} files are on its run page. If the hub takes them, this card shows that run once Update data has read them.{% endcall %}<a href="/runs/{{ d.newer.run_id }}">Open run {{ d.newer.when }}</a></span>{% endif %}
 {%- endmacro %}
 {# One forecast date as a card (routes/output.forecast_dates): its runs'
    name (shared._run_name: the data they read and the weeks they
@@ -92,7 +100,7 @@
 {# the page's explainer: what the files are and the rules they follow #}
 {% set about %}<strong class="uk-tt-title">Submission files</strong>
 <span class="uk-tt-line">Your forecasts, newest data first, as the hub's CSV files, each checked against the hub's rules before it is written.</span>
-<span class="uk-tt-line">A date run more than once shows each model's file from one run: the round's own week first, then all 53 locations, then the newest complete, never a one-model run. {{ tips.term("modified", "Modified settings") }} write &lt;model&gt;-modified files, not for the hub.</span>
+<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write &lt;model&gt;-modified files, not for the hub.</span>
 <span class="uk-tt-line">The hub takes files from Sunday to Wednesday before the {{ tips.term("reference-date", "reference date") }}, until 11 PM Eastern. FluBNF only writes them; you upload them yourself.</span>
 {% endset %}
 {{ tips.heading("Output", "out-files", about, level=1, rich=True, tip_label="the submission files", cls="out-title") }}

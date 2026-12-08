@@ -720,6 +720,9 @@ def _run_all(spec: RunSpec) -> None:
             _snap = workroot / "observed" / Path(src_path).name
             _snap.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src_path, _snap)
+            # the copy's git blob, and whether it is the hub's HEAD file
+            # (additive keys; data.blob_record never raises)
+            outcome["data_source"].update(_data.blob_record(_snap, src_path))
             src_path = _snap
             _data.pin_source(spec, src_path, src_kind)
         except OSError as e:
@@ -1442,7 +1445,9 @@ def _archive_run(workroot: Path, forecast_date: str,
 
     The rule is archive_record's (decision D12): a later run replaces
     the archive unless the run the archive holds is ahead on the first of
-    these that differs: it wrote a submission file; it is real-time (not
+    these that differs: the hub's own files for the round match it (the
+    submitted record, app/core/submitted; weighed once the hub holds a
+    file for the round); it wrote a submission file; it is real-time (not
     a backtest of the week); it covers the whole hub set; it is complete;
     its files are for more models; its files carry the hub names where
     the later run's carry the -modified ones (keep_reason, read from the
@@ -1473,9 +1478,12 @@ def _archive_run(workroot: Path, forecast_date: str,
             os.replace(old, arch)   # the parked previous archive comes back
     # None: a run that wrote no file is held to neither name, and never
     # replaces an archive that holds files
+    from app.core import submitted as _sub
     keep = _ar.keep_reason(arch, complete, full, realtime,
                            hub_names=_ar.files_hub_named(workroot),
-                           members=_ar.members_of(workroot))
+                           members=_ar.members_of(workroot),
+                           submitted=_sub.rank(forecast_date,
+                                               Path(workroot).name))
     if keep:
         return f"kept: {keep}"
     build.mkdir(parents=True)
@@ -1499,3 +1507,85 @@ def _archive_run(workroot: Path, forecast_date: str,
     if old.exists():
         shutil.rmtree(old, ignore_errors=True)
     return str(arch)
+
+
+def archive_submitted() -> list:
+    """Put each week's archive on the run the hub's own files match, where
+    the submitted record (app/core/submitted) ranks a stored run above the
+    one the archive holds, or the week has no folder: _archive_run, whose
+    rule ranks the record first, with that run's own completeness, scope
+    and mode. Among several such runs the archive's rule picks
+    (archive_record.held_after). A run whose folder is gone, a research
+    run and a run of one model alone are never archived, as at a run's
+    end. The run's ledger row records the archive's answer. One line per
+    week whose archive changed, naming the run it held (and saying so
+    when that run's files were only there, now gone) or that the week had
+    no folder. Update data calls it once the record is made, never while a
+    console run is on."""
+    import json as _json
+    from app.core import archive_record as _ar
+    from app.core import submitted as _sub
+    from app.core.runs import APP_STATE, Ledger, is_research
+    rounds = _sub.read().get("rounds") or {}
+    try:
+        ledger = Ledger()
+    except Exception:
+        ledger = None
+    notes = []
+    for rnd in sorted(rounds):
+        asof = str((rounds[rnd] or {}).get("asof") or "")
+        if not asof:
+            continue
+        held = _ar.held_of(APP_STATE / "archive" / asof)
+        floor = (held or {}).get("submitted") or 0
+        cands = []
+        for rid in _sub.matched(asof):
+            wr = APP_STATE / "workroots" / rid
+            res = _ar._read(wr / "results.json") or {}
+            spec = res.get("spec", "")
+            r = _sub.rank(asof, rid)
+            if (not r or r <= floor or not spec or res.get("dataset")
+                    or res.get("research") or is_research(spec)
+                    or _ar.one_model(spec)
+                    or str(res.get("forecast_date") or "") != asof):
+                continue
+            row = (ledger.row(rid) if ledger else None) or {}
+            try:
+                outcome = _json.loads(row.get("outcome") or "{}")
+            except (ValueError, TypeError):
+                outcome = {}
+            cands.append({
+                "run_id": rid, "wr": wr, "submitted": r,
+                "had_error": "archive_error" in outcome,
+                "complete": _ar.run_complete(
+                    outcome, spec, wr, status=str(row.get("status") or "")),
+                "full": _ar.full_of(wr), "realtime": _ar.realtime_of(spec),
+                "hub_names": _ar.files_hub_named(wr),
+                "members": _ar.members_of(wr)})
+        best = _ar.held_after(cands)
+        if best is None:
+            continue
+        try:
+            got = _archive_run(best["wr"], asof, complete=best["complete"],
+                               realtime=best["realtime"])
+        except Exception as e:
+            notes.append(f"archive {asof} not changed: "
+                         f"{_step_reason(e)[:200]}")
+            continue
+        if got.startswith("kept"):
+            continue
+        if ledger is not None:
+            try:
+                ledger.update_outcome(best["run_id"], {
+                    "archived": got,
+                    **({"archive_error": ""} if best["had_error"] else {})})
+            except Exception:
+                pass
+        old = str((held or {}).get("run_id") or "")
+        was = ("it had no folder" if held is None else
+               f"it held {old}" if old else "it held a run with no record")
+        if old and not (APP_STATE / "workroots" / old).is_dir():
+            was += ", whose files were kept only there"
+        notes.append(f"archive {asof} now holds {best['run_id']}, the run "
+                     f"the hub's files match ({was})")
+    return notes

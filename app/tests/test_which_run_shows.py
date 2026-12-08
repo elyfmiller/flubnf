@@ -237,9 +237,9 @@ def test_outputs_words_state_the_rules_it_follows(root):
     assert "the newest run that finished complete" not in html
     # the rule in the explainer's three lines (G32, OU-10: the long form
     # was the wall of text)
-    assert ("shows each model's file from one run: the round's own week "
-            "first, then all 53 locations, then the newest complete, never "
-            "a one-model run.") in html
+    assert ("Each model's file for a date comes from one run: the one the "
+            "hub's file matches, then the round's own week, all 53 "
+            "locations, the newest complete; never a one-model run.") in html
     assert "The round open now is outlined" not in html
     # a run writing a date: the badge says so and promises nothing
     led = Ledger()

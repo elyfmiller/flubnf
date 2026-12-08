@@ -15,6 +15,7 @@ Constitutional rules enforced here (the lab archive's docs/APP_DESIGN.md):
 from __future__ import annotations
 
 import atexit
+import hashlib
 import os
 import re
 import shlex
@@ -352,6 +353,49 @@ def source_record(path, kind: str) -> dict:
     if commit:
         rec["snapshot_commit"] = commit
     return rec
+
+
+def git_blob(path) -> str:
+    """git's blob id of a file's bytes as they are (what `git hash-object`
+    gives a file git stores unchanged), computed here with no git; ''
+    when unreadable. `git log --find-object=<id>` names the hub commits
+    that held it."""
+    try:
+        b = Path(path).read_bytes()
+    except OSError:
+        return ""
+    return hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest()
+
+
+def blob_record(copy, path) -> dict:
+    """What a run records of the file it pinned (lane 01's C4): "git_blob",
+    the pinned copy's blob id. For a file of the hub clone (`path`), git's
+    own id for it (the clone's attributes, line endings among them,
+    applied), "matches_head", whether that is the blob HEAD holds at the
+    file's path, and "hub_commit", HEAD's commit when it is ("" when not:
+    the file on disk is not HEAD's, so no commit names it). Only
+    "git_blob" when git cannot answer (none installed, a timeout, a path
+    HEAD lacks). Never raises."""
+    out = {"git_blob": git_blob(copy)}
+    try:
+        rel = Path(path).resolve().relative_to(Path(HUB).resolve())
+    except (ValueError, OSError):
+        return out
+    try:
+        h = _git(["hash-object", f"--path={rel.as_posix()}", "--",
+                  str(copy)], timeout=10)
+        r = _git(["rev-parse", "HEAD", f"HEAD:{rel.as_posix()}"],
+                 timeout=10)
+    except Exception:
+        return out
+    ids = (r.stdout or "").split()
+    blob = (h.stdout or "").strip()
+    if h.returncode != 0 or r.returncode != 0 or len(ids) != 2 or not blob:
+        return out
+    out["git_blob"] = blob
+    out["matches_head"] = blob == ids[1]
+    out["hub_commit"] = ids[0] if blob == ids[1] else ""
+    return out
 
 
 def shipped_commit(path) -> str:

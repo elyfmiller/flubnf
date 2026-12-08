@@ -24,6 +24,10 @@ forecast: a one-model run (one_model) and a research run never are. Among
 those, a later run replaces the one held unless the held run is ahead on
 the first of these that differs:
 
+  0. the hub's own files for the round match it (app/core/submitted, the
+     submitted record: a run that matches every file the hub holds is
+     ahead of one that matches a file, which is ahead of any other; not
+     weighed while the hub holds no file for the round);
   1. it wrote a submission file (a run that wrote none never replaces one
      that did);
   2. it is real-time, made in the round's own week (a backtest of that
@@ -40,7 +44,8 @@ the first of these that differs:
 When none differs, the later run replaces it. choose() applies the rule to
 the runs that wrote a file for a date, one model's folder at a time (the
 Output page shows the chosen run's file per model; within one folder 1, 5
-and 6 never differ); keep_reason() applies it to the archive folder, and
+and 6 never differ, and 0 weighs that model's hub file); keep_reason()
+applies it to the archive folder, and
 held_after() to a date's runs in the order they ran (the run a week with
 no archive folder stands by, on Output's Archived weeks). The order of
 the runs does not change the answer: held_after() picks the newest of the
@@ -287,14 +292,20 @@ def _newest_last(c):
 
 def choose(candidates):
     """The candidate a date shows (the rule above, for one model's
-    folder): among the real-time runs (all of them when none is), those on
-    the whole hub set (all of them when none is), the complete ones (all
-    of them when none is), the newest. Each candidate is a dict with
-    "run_id", "complete", "full" and "realtime", and may carry "order"
-    (_newest_last). None for none."""
+    folder): those the submitted record ranks highest (all of them when it
+    is silent), then among them the real-time runs (all of them when none
+    is), those on the whole hub set (all of them when none is), the
+    complete ones (all of them when none is), the newest. Each candidate
+    is a dict with "run_id", "complete", "full" and "realtime", and may
+    carry "order" (_newest_last) and "submitted" (submitted.rank for its
+    folder; None or absent: the record is silent). None for none."""
     cands = sorted(candidates or [], key=_newest_last)
     if not cands:
         return None
+    ranks = [c.get("submitted") for c in cands
+             if c.get("submitted") is not None]
+    if ranks:
+        cands = [c for c in cands if c.get("submitted") == max(ranks)]
     for key in ("realtime", "full", "complete"):
         cands = [c for c in cands if c.get(key, True)] or cands
     return cands[-1]
@@ -306,13 +317,14 @@ def held_after(candidates):
     applied run by run (held_reason). Each candidate is a dict as choose()
     takes, with "hub_names" too, files_hub_named of its folder (None: a
     run that wrote no file), and may carry "members", members_of its
-    folder. The answer does not depend on the order the runs ran in. None
-    for none."""
+    folder, and "submitted", submitted.rank of the whole run. The answer
+    does not depend on the order the runs ran in. None for none."""
     held = None
     for c in sorted(candidates or [], key=_newest_last):
         if not held_reason(held, c.get("complete", True),
                            c.get("full", True), c.get("realtime", True),
-                           c.get("hub_names", True), c.get("members")):
+                           c.get("hub_names", True), c.get("members"),
+                           c.get("submitted")):
             held = c
     return held
 
@@ -333,37 +345,43 @@ def full_of(d: Path, rec: dict | None = None) -> bool:
 
 def held_of(d: Path) -> dict | None:
     """What keep_reason weighs of the run the archive in `d` holds, in a
-    held_after candidate's keys; None for no folder."""
+    held_after candidate's keys; None for no folder. Its "submitted" is
+    the submitted record's rank of that run for the folder's date."""
+    from app.core import submitted as _sub
     d = Path(d)
     if not d.is_dir():
         return None
     rec = read_record(d) or {}
-    return {"run_id": str(rec.get("run_id") or ""),
+    rid = str(rec.get("run_id") or "")
+    return {"run_id": rid,
             "complete": rec.get("complete", True),
             "full": full_of(d, rec),
             "realtime": realtime_of((_read(d / "results.json") or {})
                                     .get("spec", "")),
             "hub_names": hub_named_of(d),
-            "members": members_of(d)}
+            "members": members_of(d),
+            "submitted": _sub.rank(d.name, rid)}
 
 
 def keep_reason(d: Path, complete: bool, full: bool = True,
                 realtime: bool = True, hub_names: bool | None = True,
-                members=None) -> str:
+                members=None, submitted: int | None = None) -> str:
     """Why a new run must NOT replace the archive in `d` ("" when it may):
     held_reason for the run the folder holds (held_of)."""
     return held_reason(held_of(d), complete, full, realtime, hub_names,
-                       members)
+                       members, submitted)
 
 
 def held_reason(held: dict | None, complete: bool, full: bool = True,
                 realtime: bool = True, hub_names: bool | None = True,
-                members=None) -> str:
+                members=None, submitted: int | None = None) -> str:
     """Why a new run must NOT replace the `held` one (a held_after
     candidate; None for none, which any run replaces): the rule in the
     module docstring, item by item. The first item on which the two runs
     differ decides: the run ahead on it stays (the held one: its reason;
-    the new one: ""). `hub_names` is files_hub_named of the new run's
+    the new one: ""). `submitted` is the submitted record's rank of the
+    new run (submitted.rank), weighed only when it and the held run's are
+    both given; `hub_names` is files_hub_named of the new run's
     folder (None: it wrote no file); `members` its members_of, not weighed
     when either side's is not given or neither run's models include the
     other's. "" when it may."""
@@ -371,6 +389,14 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
         return ""
     rid = held.get("run_id") or ""
     tail = f" {rid}" if rid else ""
+    had = held.get("submitted")
+    if submitted is not None and had is not None and submitted != had:
+        if submitted > had:
+            return ""
+        return (("the FluSight hub's files for this round match the "
+                 "earlier run, so the archive kept it" if had == 2 else
+                 "a FluSight hub file for this round matches the earlier "
+                 "run, so the archive kept it") + tail)
     held_names = held.get("hub_names", True)
     if (hub_names is None) != (held_names is None):
         return "" if hub_names is not None else (
