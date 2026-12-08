@@ -311,12 +311,18 @@ def test_a_second_read_compares_only_what_changed(hub, root, monkeypatch):  # no
     # time, its size and time unchanged
     q = next((w[E27] / "submission" / f"{OR}{MOD}").glob("*.csv"))
     q.write_bytes(q.read_bytes())       # written again: not in the cache
-    q.chmod(0)
-    try:
-        assert SUB.refresh()["ok"]
-        assert SUB.read()["rounds"][R28]["files"][OR]["runs"] == [w[F9].name]
-    finally:
-        q.chmod(0o644)
+    frame = SUB._frame
+
+    def locked(data):
+        # the read fails as a locked file's does (chmod cannot lock a file
+        # against its owner on Windows)
+        if isinstance(data, Path) and data == q:
+            raise PermissionError(13, "Permission denied", str(q))
+        return frame(data)
+    monkeypatch.setattr(SUB, "_frame", locked)
+    assert SUB.refresh()["ok"]
+    assert SUB.read()["rounds"][R28]["files"][OR]["runs"] == [w[F9].name]
+    monkeypatch.setattr(SUB, "_frame", frame)
     assert SUB.refresh()["ok"]
     assert SUB.read()["rounds"][R28]["files"][OR]["runs"] == sorted(
         [w[E27].name, w[F9].name])
@@ -745,16 +751,20 @@ def test_a_run_records_its_data_files_git_blob(hub, tmp_path, monkeypatch):  # n
     live = clone / data.LIVE_TARGET
     copy = tmp_path / "copy.csv"
     shutil.copyfile(live, copy)
-    want = git(clone, "hash-object", "--", str(copy)).strip()
-    assert data.git_blob(copy) == want
+    rel = live.relative_to(clone).as_posix()
+    # the bytes as they are (a checkout with core.autocrlf, as on Windows,
+    # holds CRLF where git stores LF)
+    assert data.git_blob(copy) == git(
+        clone, "hash-object", "--no-filters", "--", str(copy)).strip()
+    want = git(clone, "rev-parse", f"HEAD:{rel}").strip()
     rec = data.blob_record(copy, live)
     assert rec == {"git_blob": want, "matches_head": True,
                    "hub_commit": git(clone, "rev-parse", "HEAD").strip()}
     copy.write_text(live.read_text() + "2098-12-31,US,US,1,1.0\n")
     rec = data.blob_record(copy, live)
     assert rec["matches_head"] is False and rec["hub_commit"] == ""
-    assert rec["git_blob"] == git(clone, "hash-object", "--",
-                                  str(copy)).strip()
+    assert rec["git_blob"] == git(clone, "hash-object", f"--path={rel}",
+                                  "--", str(copy)).strip() != want
     # a file outside the hub clone (a shipped snapshot)
     assert data.blob_record(copy, tmp_path / "shipped.csv") == {
         "git_blob": data.git_blob(copy)}
