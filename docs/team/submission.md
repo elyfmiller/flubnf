@@ -6,6 +6,70 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-08 (02:21 UTC): THE SEEDING SCREEN'S RANGE ENDS, SCORED HERE AND
+  BY THE INDEPENDENT REVIEWER: NOTHING CHANGES (Model lane, dev 0f542897;
+  model.md Now and For other lanes, 12-08 01:20 UTC).
+  - Reproduced with this lane's tools (score_arms.py, agg.py,
+    rule_seeding.py): every figure in report.txt to the fourth decimal (all
+    six arms; windows A, B and early; natural and log; by season; coverage;
+    S). PREREG.txt sha256 OK. L's and U's quantiles equal the 12-01 records
+    row for row (P 401,856 rows, S 38,272), and P's L equals the weight
+    screen's w0.25-k0.7, so the 12-03 re-scoring stands. The rule: (a)
+    fails (+0.0098 [-0.0072, +0.0285]), (b) and (c) pass: attack rate 0.18,
+    s0 0.85.
+  - Range ends less L, P, window A, natural: A10 +0.0173 [-0.0090,
+    +0.0462], A26 -0.0054 [-0.0219, +0.0091], S70 -0.0034 [-0.0072,
+    +0.0002] (log -0.0051 [-0.0099, -0.0008]), S95 +0.0004 [-0.0034,
+    +0.0042].
+  - Joint reading (this lane's read written first, then the independent
+    reviewer on the files and data alone; the reviewer's figures below
+    re-computed here, except its Bonferroni interval):
+    - The attack rate is a small level dial: a lower value gives higher,
+      wider forecasts (h3 median sums against L: U 1.055, A10 1.082, A26
+      0.949). Its sign turns with the season (U - L +0.031, -0.010,
+      +0.027), and with three seasons the season is the real unit. Test
+      (a)'s interval is wider than its margin, so "fails" means "not shown
+      no worse", not "0.18 is better".
+    - Post hoc, by phase: the effect sits at the turn. With the reference
+      date within a week of the US peak (as the 12-05 note; L 0.8441, h3
+      median 1.36x the truth), A26 scores -0.0483 [-0.0910, -0.0035] (h3
+      1.28x), U +0.061, A10 +0.096; in the run-up A26 is worse, +0.0154
+      [+0.0072, +0.0234]. Concentrated: the five holiday weeks 12-27 to
+      01-11 carry more than U's whole difference (+0.0116 of +0.0098), and
+      Texas is 47% of A26's gain. Not a lever: real time cannot tell the
+      run-up from the turn (12-05), and the stage weight already tracked
+      beside the Oracle (S05) cut the peak's h3 to 1.11x in its screen.
+    - s0 is close to inert (medians move under 0.5%). S70's log interval
+      is the only window-A interval of ten that excludes zero; at a
+      Bonferroni 99.5% level it is [-0.0117, +0.0012] (reviewer, post
+      hoc), and its log difference changes sign by season (+0.0051,
+      -0.0060, -0.0130; natural -0.0007, -0.0009, -0.0086). No change, no
+      follow-up on s0 alone.
+    - On "a later and larger peak than the ensemble" (12-05): seeding is
+      neither the cause nor the lever. At as-of 11-21 the whole attack-rate
+      range moves the h3 state-median sum by -6% to +8%, s0 by under 0.5%.
+      In the record, the live arm's h3 runs LOW before the peaks (sum of
+      medians over truth 0.50-0.52) and HIGH 1-4 weeks after them (1.35)
+      (reviewer, by each state's own peak; by the US peak here, median
+      ratios 0.48 in the run-up and 1.36 at the turn).
+      So the risk is in states whose data have turned; the past overshoot
+      weeks were reference dates in late December and early January.
+  - For round 12-12: no change (attack rate 0.18, s0 0.85; the Oracle as
+    shipped, Decided 12-05). The review reads h2-h3 in states whose counts
+    have turned.
+  - Possible follow-ups, for Ely to choose: (1) a noise floor, an L
+    replicate with another seed on the weeks near each peak (about 12 per
+    season, on the PC), since no screen yet knows how much replay noise
+    alone moves relWIS; (2) the Oracle's turn against FluSight-ensemble's
+    in the past seasons (reference dates 2 weeks before to 4 after the
+    peak, h2-h3 bias and WIS), from stored arms and hub files, which this
+    lane could do without new replays.
+  - Also: step 7 of the round in submission-tools/README.md (7537425):
+    copy the Oracle's run folder to the PC's stage-tracking inbox (the
+    Model lane's request of 12-05 05:15 UTC, not answered until now). Round
+    11-28's 0.5 file (0b46d3b7) is only on Ely's laptop since the container
+    reset; it is needed again for the prospective scoring.
+
 - 2026-12-05 (02:02 UTC): HOW TO ADDRESS THE OVERSHOOT AT THE TURN (Ely,
   relayed: "can you ask how we can address this?"). Tested here first, on
   the weight screen's stored arms (post hoc, no new replays): a
