@@ -354,6 +354,8 @@ def test_rounds_no_one_run_matches_are_flagged(hub, root):  # noqa: F811
     assert got["flagged"] == [(R07, "none"), (R28, "split")]
     rec = SUB.read()["rounds"]
     assert rec[R07]["runs"] == [] and SUB.matched(A07) == []
+    assert rec[R07]["note"] == ("no stored run's file matches the hub's "
+                                "files for this round")
     assert rec[R28]["runs"] == []
     assert set(SUB.matched(A28)) == {a.name, b.name}
     assert rec[R28]["note"].startswith(
