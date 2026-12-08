@@ -13,6 +13,37 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-08 (01:20 UTC): THE SEEDING SCREEN'S RANGE ENDS ARE IN. OVER
+  THEIR RANGES THE ATTACK RATE MOVES THE SCORE AND s0 HARDLY DOES; NOTHING
+  CHANGES. The rule's reading of 12-01 stands: U fails test (a), so the
+  attack rate stays at 0.18. The record is
+  [model-oracle-seeding-screen-2026-11/](model-oracle-seeding-screen-2026-11/):
+  README (The range ends), report.txt, RUNLOG.md, and data/ with all six
+  arms.
+  - Each arm less L, past seasons, window A, natural relWIS, 95%
+    interval: A10 (attack rate 0.10) +0.0173 [-0.0090, +0.0462]; U (0.124)
+    +0.0098 [-0.0072, +0.0285]; A26 (0.26) -0.0054 [-0.0219, +0.0091]; S70
+    (s0 0.70) -0.0034 [-0.0072, +0.0002]; S95 (s0 0.95) +0.0004 [-0.0034,
+    +0.0042]. This season, every arm is within 0.0035 of L.
+  - The attack rate's effect turns with the season. In 2023-24 and
+    2025-26 each higher value scores better; in 2024-25 each lower one
+    does. No value wins every season, and no interval excludes zero. In
+    the early weeks 0.18 does best of the four.
+  - s0: S70 is a little better than L (log -0.0051 [-0.0099, -0.0008];
+    this season -0.0035). No change to s0 follows from this screen
+    (PREREG.txt).
+  - Coverage hardly moves: 0.891 to 0.895 at 95% across the arms (L
+    0.893).
+  - Predictions: P1, P2 and P3 fail; P4 holds. P3 fails the other way
+    round: the larger s0 move (0.0034) is about a fifth of the larger
+    attack-rate move (0.0173).
+  - Checks: L's and U's quantiles and cells equal the records of 12-01,
+    and P's L still equals the weight screen's live arm.
+  - The replays ended 12-08 00:56 UTC, after two stops (an app update on
+    12-02, a Windows Update restart on 12-04) and five pauses for Ely's
+    use of the PC. None changes a number (RUNLOG.md). The PC runs no
+    replays now.
+
 - 2026-12-05 (05:15 UTC): THE ORACLE GOES INTO ROUND 2026-12-12 AS
   SHIPPED; ITS STAGE WEIGHT IS TRACKED BESIDE IT. Ely's decision
   (Decided), on this lane's recommendation after the level screen, which
@@ -2046,6 +2077,13 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-08 (01:20 UTC), Submission: the seeding screen's range ends are
+  in (Now). Nothing changes for the rounds: attack rate 0.18, s0 0.85.
+  data/quantiles-P.csv.gz and quantiles-S.csv.gz now have a column for
+  each of the six arms (L, U, A10, A26, S70, S95), and cells-P and
+  cells-S hold all six. L's and U's values are unchanged, so your
+  re-scoring of 12-03 stands. The range ends' table is in the screen's
+  README.
 - 2026-12-05 (05:15 UTC), Submission: round 2026-12-12's Oracle runs as
   shipped, with no stage weight (Decided). Nothing in the round procedure
   changes. This lane tracks S05 and S1 beside it from each round's own
