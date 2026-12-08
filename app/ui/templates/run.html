@@ -42,8 +42,10 @@
    (archive_record.choose), folder by folder for every folder the run
    wrote, -modified ones included (routes/output.run_supersession): a run
    Output passes over names the run it shows instead (each folder's, when
-   they differ); a run it shows in part says how many of its files and
-   whose the others are; a run it shows whole says so. The heading names
+   they differ), and says when the hub's file matches it; a run it shows
+   in part says how many of its files and whose the others are; a run it
+   shows whole says so; each names whose the date's other files are, where
+   nothing else does. The heading names
    the weeks, so the alert does not again. The rule it picks by is in
    Output's "i" #}
 {% set sup = run_supersession(run_id) if (status != "running" and not dataset and not files_deleted) else {} %}
@@ -61,29 +63,39 @@
  {{ tips.alert("info", "A run of one model alone is not the week's run, so Output shows no files for its date.", title="Not on Output.", id="run-sup", live="") }}
  {% endif %}
 {% else %}
- {#- each folder Output shows another run's file for, in words, and one
+ {#- each folder Output shows another run's file for, in words (with
+     whether the hub's file matches it: the submitted record), and one
      button per run named (a run not known, as an archive folder without
      a record, is named so and has none) #}
- {% set whose = namespace(words=[], ids=[], runs=[]) %}
+ {% set whose = namespace(words=[], ids=[], runs=[], hub=true) %}
  {% for o in sup.others %}
-  {% set whose.words = whose.words + ["the " ~ o.dir ~ " file there is " ~ (("from run " ~ o.when) if o.run_id else "an archived run's")] %}
+  {% set whose.words = whose.words + ["the " ~ o.dir ~ " file there is " ~ (("from run " ~ o.when ~ (", which the hub's file matches" if o.hub else "")) if o.run_id else "an archived run's")] %}
+  {% if not o.hub %}{% set whose.hub = false %}{% endif %}
   {% if o.run_id and o.run_id not in whose.ids %}{% set whose.ids = whose.ids + [o.run_id] %}{% set whose.runs = whose.runs + [(o.run_id, o.when)] %}{% endif %}
  {% endfor %}
- {#- a run that wrote -modified files only: whose hub-named files Output
-     shows beside them, as this notice said before it read every folder #}
- {% set hub_said = ("; the hub-named files there are from run " ~ sup.hub_by_when) if sup.hub_by else "" %}
+ {#- the date's other files no sentence names: a folder this run did not
+     write, and beside -modified files the hub-named ones, as this notice
+     said before it read every folder #}
+ {% set said = namespace(words=[]) %}
+ {% for a in sup.also %}
+  {% set said.words = said.words + [("the " ~ a.dir ~ " file there is from run " ~ a.when) if a.dir else ("the hub-named files there are from run " ~ a.when)] %}
+ {% endfor %}
+ {% set also_said = ("; " ~ said.words | join("; ")) if said.words else "" %}
  {% set to_runs %}{% for rid, when in whose.runs %}<a class="btn quiet" href="/runs/{{ rid }}">Open run {{ when }}</a>{% endfor %}{% endset %}
+ {#- passed over for the run the hub's files match, the run was not
+     superseded: nothing came after it #}
  {% if not sup.shown and sup.by %}
  {% set to_run %}<a class="btn quiet" href="/runs/{{ sup.by }}">Open run {{ sup.by_when }}</a>{% endset %}
- {{ tips.alert("info", "Output shows run " ~ sup.by_when ~ " instead" ~ hub_said ~ ".", title="Superseded.", id="run-sup", live="", action=to_run) }}
+ {% set matched = ((", which the hub's file matches" if (sup.others | length) == 1 else ", which the hub's files match") if sup.by_hub else "") %}
+ {{ tips.alert("info", "Output shows run " ~ sup.by_when ~ " instead" ~ matched ~ also_said ~ ".", title=("Not on Output." if sup.by_hub else "Superseded."), id="run-sup", live="", action=to_run) }}
  {% elif not sup.shown and sup.others %}
- {{ tips.alert("info", "Output shows other runs' files instead: " ~ whose.words | join("; ") ~ hub_said ~ ".", title="Superseded.", id="run-sup", live="", action=to_runs) }}
+ {{ tips.alert("info", "Output shows other runs' files instead: " ~ whose.words | join("; ") ~ also_said ~ ".", title=("Not on Output." if whose.hub else "Superseded."), id="run-sup", live="", action=to_runs) }}
  {% elif sup.shown and not sup.others %}
  {% set to_out %}<a class="btn quiet" href="/output#fc-{{ sup.asof }}">Open Output</a>{% endset %}
- {{ tips.alert("ok", "Output shows this run's files" ~ hub_said ~ ".", id="run-sup", live="", action=to_out) }}
+ {{ tips.alert("ok", "Output shows this run's file" ~ ("" if (sup.mine | length) == 1 else "s") ~ also_said ~ ".", id="run-sup", live="", action=to_out) }}
  {% elif sup.shown %}
  {% set to_out %}<a class="btn quiet" href="/output#fc-{{ sup.asof }}">Open Output</a>{{ to_runs }}{% endset %}
- {{ tips.alert("info", "Output shows " ~ (sup.shown | length) ~ " of this run's " ~ (sup.mine | length) ~ " files: " ~ whose.words | join("; ") ~ hub_said ~ ".", id="run-sup", live="", action=to_out) }}
+ {{ tips.alert("info", "Output shows " ~ (sup.shown | length) ~ " of this run's " ~ (sup.mine | length) ~ " files: " ~ whose.words | join("; ") ~ also_said ~ ".", id="run-sup", live="", action=to_out) }}
  {% endif %}
 {% endif %}
 </div>
@@ -205,7 +217,8 @@
  {% if s.submittable or s.modified %}{% set fi = loop.index %}
  {% set tag %}{% if s.modified and not s.submittable and not modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="run-sub-mod-" ~ fi) }}</span>{% elif s.settings_modified and not modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings · hub names by override", id="run-sub-mod-" ~ fi) }}</span>{% endif %}{% endset %}
  {% set status %}{% if s.check_head %}{{ fr.checks(s.check_ok, s.check_head, s.problems, "run-chk-" ~ fi, flags=s.flags or [], flag_state=s.flag_state or "warn", name=s.name) }}{% endif %}
- {% if s.cov %}<div class="out-cov">{{ covm.line(s.cov) }}</div>{% endif %}{% endset %}
+ {% if s.cov %}<div class="out-cov">{{ covm.line(s.cov) }}</div>{% endif %}
+ {% if s.hub_line %}<div class="out-cov out-hub">{{ s.hub_line }}</div>{% endif %}{% endset %}
  {{ fr.filerow(s.model, s.name, s.path, tag=tag, status=status, validate=(validator_command(s.path) if s.submittable else "")) }}
  {% endif %}
 {% endfor %}

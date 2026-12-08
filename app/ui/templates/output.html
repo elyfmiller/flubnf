@@ -54,7 +54,8 @@
  {% set tag %}{% if f.settings_modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings · hub names by override", id="out-mod-" ~ fi) }}</span>{% endif %}{% endset %}
  {% set run %}{% if f.run_id %}{{ fr.runref(f.run_id, f.run_when, not f.complete, id="out-inc-" ~ fi) }}{% endif %}{% endset %}
  {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
- {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}{% endset %}
+ {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}
+ {% if f.hub_line %}<div class="out-cov out-hub">{{ f.hub_line }}</div>{% endif %}{% endset %}
  {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status, primary=(d.status.state == "due"), validate=f.validate) }}
  {% endfor %}
  {% for f in d.modified %}{% set fi = di ~ "-m" ~ loop.index %}
@@ -64,7 +65,8 @@
  {% set tag %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="out-mod-" ~ fi) }}</span>{% endset %}
  {% set run %}{% if f.run_id %}{{ fr.runref(f.run_id, f.run_when, not f.complete, id="out-inc-" ~ fi) }}{% endif %}{% endset %}
  {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
- {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}{% endset %}
+ {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}
+ {% if f.hub_line %}<div class="out-cov out-hub">{{ f.hub_line }}</div>{% endif %}{% endset %}
  {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status) }}
  {% endfor %}
 </div>
@@ -106,7 +108,7 @@
 {# the page's explainer: what the files are and the rules they follow #}
 {% set about %}<strong class="uk-tt-title">Submission files</strong>
 <span class="uk-tt-line">Your forecasts, newest data first, as the hub's CSV files, each checked against the hub's rules before it is written.</span>
-<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write &lt;model&gt;-modified files: their contents are checked as the hub checks a file; their name is not a hub name.</span>
+<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write files named &lt;model&gt;-modified, not a hub name.</span>
 <span class="uk-tt-line">The hub takes files from Sunday to Wednesday before the {{ tips.term("reference-date", "reference date") }}, until 11 PM Eastern. FluBNF only writes them; you upload them yourself.</span>
 {% endset %}
 {{ tips.heading("Output", "out-files", about, level=1, rich=True, tip_label="the submission files", cls="out-title") }}

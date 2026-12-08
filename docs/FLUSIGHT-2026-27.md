@@ -202,7 +202,10 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    hub name; a hub-named file from a run made with modified settings
    (the hub names by override) is marked so. A run's page says how many
    of its files Output shows, and whose file Output shows for each of
-   the others. The weekly report calls each file "this run's file".
+   the others. A file the hub's file matches says, on Output and its
+   run's page, what the hub holds of it: how many of its locations, and
+   the horizons left out. The weekly report calls each file "this run's
+   file": it is written before the hub holds anything.
    For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).

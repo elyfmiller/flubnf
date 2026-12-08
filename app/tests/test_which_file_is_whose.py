@@ -13,6 +13,9 @@ line).
     say it, on its run page;
   * a -modified file's contents are checked as the hub checks a file,
     under its hub name, and the badge says the name is not a hub name;
+  * a file the hub's file matches (the submitted record) says what the
+    hub holds of it, on Output and its run's page: how many of its
+    locations, and the horizons left out;
   * the weekly report calls each file "this run's file", never the
     submitted one; Output's "i" and the Methods glossary no longer call a
     -modified file "not for the hub".
@@ -33,8 +36,8 @@ from app.ui import shared as ui_shared                         # noqa: E402
 from app.ui.routes import output as O                          # noqa: E402
 
 from test_submitted_record import (                            # noqa: E402
-    A07, A28, B8, E5, E27, F9, GH, MOD, OR, R07, R28, _df, _publish,
-    _runfile, _shown, _stored, client, root)                   # noqa: F401
+    A07, A28, B8, E5, E27, F9, GH, MOD, OR, R07, R28, _csv, _df, _hubfile,
+    _publish, _runfile, _shown, _stored, client, root)         # noqa: F401
 from test_update_data_restore import hub                       # noqa: E402,F401
 
 
@@ -88,12 +91,12 @@ def test_a_run_output_shows_in_part_says_how_many_and_whose(
     assert sa["mine"] == [OR + MOD, GH + MOD]
     assert sa["shown"] == [OR + MOD]
     assert sa["others"] == [{"dir": GH + MOD, "run_id": b.name,
-                             "when": O._run_when(b.name)}]
+                             "when": O._run_when(b.name), "hub": True}]
     assert sa["by"] == b.name
     html = _sup_html(a.name)
     assert ("Output shows 1 of this run&#39;s 2 files: the "
-            f"{GH}{MOD} file there is from run {O._run_when(b.name)}.") \
-        in html
+            f"{GH}{MOD} file there is from run {O._run_when(b.name)}, "
+            "which the hub&#39;s file matches.") in html
     assert "Output shows this run&#39;s files." not in html
     assert "Superseded." not in html and "submitted" not in html
     assert f'href="/output#fc-{A28}"' in html
@@ -101,8 +104,8 @@ def test_a_run_output_shows_in_part_says_how_many_and_whose(
     # b's page the other way round
     hb = _sup_html(b.name)
     assert ("Output shows 1 of this run&#39;s 2 files: the "
-            f"{OR}{MOD} file there is from run {O._run_when(a.name)}.") \
-        in hb
+            f"{OR}{MOD} file there is from run {O._run_when(a.name)}, "
+            "which the hub&#39;s file matches.") in hb
 
 
 def test_each_folder_names_its_own_run_when_they_differ(
@@ -118,11 +121,14 @@ def test_each_folder_names_its_own_run_when_they_differ(
     assert [(o["dir"], o["run_id"]) for o in sup["others"]] == [
         (OR + MOD, a.name), (GH + MOD, b.name)]
     html = _sup_html(c.name)
-    assert "Superseded." in html
+    # Output passes c over for the runs the hub's files match, which came
+    # after nothing: "Not on Output", never "Superseded" (review L1)
+    assert "Not on Output." in html and "Superseded." not in html
     assert ("Output shows other runs&#39; files instead: the "
-            f"{OR}{MOD} file there is from run {O._run_when(a.name)}; the "
-            f"{GH}{MOD} file there is from run {O._run_when(b.name)}.") \
-        in html
+            f"{OR}{MOD} file there is from run {O._run_when(a.name)}, "
+            "which the hub&#39;s file matches; the "
+            f"{GH}{MOD} file there is from run {O._run_when(b.name)}, "
+            "which the hub&#39;s file matches.") in html
     assert html.count('class="btn quiet" href="/runs/') == 2
 
 
@@ -160,11 +166,12 @@ def test_a_modified_runs_page_still_names_the_hub_named_files_run(root):  # noqa
     m = _stored(root, R28, {k: _runfile(E27, R28, k) for k in (OR, GH)})
     sup = O.run_supersession(m.name)
     assert sup["shown"] == [OR + MOD, GH + MOD] and sup["others"] == []
-    assert sup["hub_by"] == h.name
+    assert sup["also"] == [{"dir": "", "run_id": h.name,
+                            "when": O._run_when(h.name)}]
     html = _sup_html(m.name)
     assert ("Output shows this run&#39;s files; the hub-named files there "
             f"are from run {O._run_when(h.name)}.") in html
-    assert O.run_supersession(h.name)["hub_by"] == ""
+    assert O.run_supersession(h.name)["also"] == []
     assert "Output shows this run&#39;s files." in _sup_html(h.name)
     # a later -modified run Output passes over names both
     n = _stored(root, R28, {k: _runfile(E5, R07, k) for k in (OR, GH)},
@@ -198,7 +205,8 @@ def test_an_archived_runs_file_of_unknown_run_is_named_so(root):  # noqa: F811
     ui_shared._invalidate_scans()
     sup = O.run_supersession(a.name)
     assert sup["shown"] == [GH + MOD], sup
-    assert sup["others"] == [{"dir": OR + MOD, "run_id": "", "when": ""}]
+    assert sup["others"] == [{"dir": OR + MOD, "run_id": "", "when": "",
+                              "hub": False}]
     assert sup["by"] == ""
     html = _sup_html(a.name)
     assert (f"the {OR}{MOD} file there is an archived run&#39;s.") in html
@@ -364,6 +372,9 @@ def test_output_and_the_run_page_check_a_modified_files_contents(root):  # noqa:
         .split("</div>", 1)[0]
     assert "fails hub checks" in line
     assert f"{p.name}: Contents fail " in line
+    # the problem is the contents', the name's clause after it
+    assert ". The name is not a hub name" in line
+    assert "; the name is not a hub name:" not in line
 
 
 def test_a_kept_result_from_before_is_checked_again_under_the_hub_name(
@@ -384,6 +395,148 @@ def test_a_kept_result_from_before_is_checked_again_under_the_hub_name(
     assert O._check_summary(str(p)) is s           # now kept
 
 
+def test_a_run_passed_over_for_the_hubs_run_is_not_called_superseded(
+        hub, root):  # noqa: F811
+    """Review L1: a later run Output passes over because the hub's files
+    match an earlier one (f9f105 beside e27e6e on the state) was not
+    superseded: "Not on Output", and the run it shows is the one the
+    hub's files match. Before the hub's files the earlier run is
+    superseded by the later one."""
+    src, clone = hub
+    e = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
+    f = _stored(root, R28, {m: _runfile(F9, R28, m) for m in (OR, GH)})
+    he = _sup_html(e.name)
+    assert "Superseded." in he
+    assert f"Output shows run {O._run_when(f.name)} instead." in he
+    _publish(src, R28, {OR: _hubfile(R28, OR), GH: _hubfile(R28, GH)},
+             clone)
+    assert SUB.refresh()["ok"]
+    assert _shown(A28) == {OR + MOD: e.name, GH + MOD: e.name}
+    sup = O.run_supersession(f.name)
+    assert sup["by"] == e.name and sup["by_hub"]
+    hf = _sup_html(f.name)
+    assert "Not on Output." in hf and "Superseded." not in hf
+    assert (f"Output shows run {O._run_when(e.name)} instead, which the "
+            "hub&#39;s files match.") in hf
+    assert "Output shows this run&#39;s files." in _sup_html(e.name)
+
+
+def test_hub_named_files_from_two_runs_are_each_named(root):  # noqa: F811
+    """Review L3: beside a -modified run Output shows whole, hub-named
+    files from two runs are each named (the clause vanished when they
+    differed)."""
+    a = _stored(root, R28, {OR: _runfile(E27, R28, OR)}, suffix="")
+    b = _stored(root, R28, {GH: _runfile(E27, R28, GH)}, suffix="")
+    m = _stored(root, R28, {k: _runfile(E27, R28, k) for k in (OR, GH)})
+    sup = O.run_supersession(m.name)
+    assert sup["shown"] == [OR + MOD, GH + MOD] and sup["others"] == []
+    assert [(x["dir"], x["run_id"]) for x in sup["also"]] == [
+        (OR, a.name), (GH, b.name)]
+    assert (f"Output shows this run&#39;s files; the {OR} file there is "
+            f"from run {O._run_when(a.name)}; the {GH} file there is from "
+            f"run {O._run_when(b.name)}.") in _sup_html(m.name)
+    # a hub-named run is told whose the date's other hub-named file is,
+    # never about the -modified files beside them
+    assert [(x["dir"], x["run_id"])
+            for x in O.run_supersession(a.name)["also"]] == [(GH, b.name)]
+
+
+def test_a_run_that_wrote_one_file_names_the_dates_other(root):  # noqa: F811
+    """Review L4: a whole-set run whose Groundhog file is missing (a
+    failed member) and which Output shows says whose Groundhog file the
+    date shows."""
+    x = _stored(root, R28, {OR: _runfile(E27, R28, OR)})
+    y = _stored(root, R28, {GH: _runfile(E27, R28, GH)})
+    sx = O.run_supersession(x.name)
+    assert sx["mine"] == [OR + MOD] and sx["shown"] == [OR + MOD]
+    assert [(z["dir"], z["run_id"]) for z in sx["also"]] == [
+        (GH + MOD, y.name)]
+    assert (f"Output shows this run&#39;s file; the {GH}{MOD} file there "
+            f"is from run {O._run_when(y.name)}.") in _sup_html(x.name)
+    assert (f"Output shows this run&#39;s file; the {OR}{MOD} file there "
+            f"is from run {O._run_when(x.name)}.") in _sup_html(y.name)
+
+
+def test_a_file_the_hubs_file_matches_says_what_the_hub_holds(
+        hub, root):  # noqa: F811
+    """Review M1, the plan's correction: where the submitted record names
+    the run, its file says what the hub holds of it, on Output and the
+    run's page: how many of its locations, and the horizons left out
+    (never missing from the run's file). A file the hub's file does not
+    match says nothing."""
+    src, clone = hub
+    e = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
+    f = _stored(root, R28, {m: _runfile(F9, R28, m) for m in (OR, GH)})
+    (d,) = [x for x in O.forecast_dates()[0] if x["asof"] == A28]
+    assert [x["hub_line"] for x in d["modified"]] == ["", ""]
+    # the Groundhog file sent: 01 and US at every horizon, 12 at horizons
+    # 0 and 1, 72 left out
+    gh = _df(_runfile(E27, R28, GH))
+    keep = gh.location.isin(["01", "US"]) | gh.horizon.isin(["0", "1"])
+    gh = gh[keep & (gh.location != "72")]
+    _publish(src, R28, {OR: _runfile(E27, R28, OR), GH: _csv(gh)}, clone)
+    assert SUB.refresh()["ok"]
+    (d,) = [x for x in O.forecast_dates()[0] if x["asof"] == A28]
+    assert {x["dir"]: (x["run_id"], x["hub_line"]) for x in d["modified"]} \
+        == {OR + MOD: (e.name, "On the hub, under the hub name: all 4 of "
+                               "this file's locations"),
+            GH + MOD: (e.name, "On the hub, under the hub name: 3 of this "
+                               "file's 4 locations; horizons 2 and 3 left "
+                               "out on 1 of them")}
+    html = " ".join(client.get("/output").text.split())
+    card = html.split(f'id="fc-{A28}"', 1)[1]
+    assert ("3 of this file&#39;s 4 locations; horizons 2 and 3 left out "
+            "on 1 of them") in card
+    assert "missing" not in card.split("On the hub", 1)[1].split("</div>")[0]
+    page = " ".join(client.get(f"/runs/{e.name}").text.split())
+    subs = page.split('class="card fc-subs"', 1)[1]
+    assert subs.count("On the hub, under the hub name:") == 2
+    # f's Groundhog file equals e's on every block the hub holds; its
+    # Oracle file does not
+    page = " ".join(client.get(f"/runs/{f.name}").text.split())
+    subs = page.split('class="card fc-subs"', 1)[1]
+    assert subs.count("On the hub") == 1
+    assert O._hub_line(next((f / "submission" / (OR + MOD)).glob("*.csv")),
+                       f.name) == ""
+    # a hub-named file says it plainly: every horizon on all its
+    # locations; horizons 0 and 1 alone on every location (round
+    # 2026-12-05's Groundhog file)
+    n = _stored(root, R07, {m: _runfile(B8, R07, m) for m in (OR, GH)},
+                suffix="")
+    gh = _df(_runfile(B8, R07, GH))
+    _publish(src, R07, {OR: _runfile(B8, R07, OR),
+                        GH: _csv(gh[gh.horizon.isin(["0", "1"])])}, clone)
+    assert SUB.refresh()["ok"]
+    assert O._hub_line(next((n / "submission" / OR).glob("*.csv")),
+                       n.name) == "On the hub: all 4 of this file's locations"
+    assert O._hub_line(next((n / "submission" / GH).glob("*.csv")),
+                       n.name) == ("On the hub: all 4 of this file's "
+                                   "locations; horizons 2 and 3 left out on "
+                                   "all of them")
+
+
+def test_a_file_renamed_to_its_hub_name_in_a_modified_folder_reads_as_one(
+        root):  # noqa: F811
+    """Review L2: a -modified folder's file renamed in place to the hub
+    name by hand is checked under that name, as in the hub's folder: it
+    passes, as a hub-named file (no failure for the folder it sits in)."""
+    w = _stored(root, R28, {OR: _runfile(E27, R28, OR)})
+    p = next((w / "submission" / (OR + MOD)).glob("*.csv"))
+    q = p.with_name(f"{R28}-{OR}.csv")
+    p.rename(q)
+    ui_shared._invalidate_scans()
+    assert O._as_hub_name(q) == q.name
+    s = O._check_summary(str(q))
+    assert s["ok"] and s["as_name"] is None, s
+    assert O._check_summary(str(q)) == s                 # kept, read back
+    (d,) = [x for x in O.forecast_dates()[0] if x["asof"] == A28]
+    (f,) = d["modified"]
+    assert f["name"] == q.name and f["check_head"] == "Passes the hub's checks"
+    page = " ".join(client.get(f"/runs/{w.name}").text.split())
+    subs = page.split('class="card fc-subs"', 1)[1]
+    assert "Passes the hub&#39;s checks" in subs and "Fails" not in subs
+
+
 # ------------------------------------------------------------ the words
 
 def test_output_and_methods_no_longer_call_a_modified_file_not_for_the_hub(
@@ -391,8 +544,7 @@ def test_output_and_methods_no_longer_call_a_modified_file_not_for_the_hub(
     _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
     html = " ".join(client.get("/output").text.split())
     assert "not for the hub" not in html
-    assert ("-modified files: their contents are checked as the hub checks "
-            "a file; their name is not a hub name.") in html
+    assert "files named &lt;model&gt;-modified, not a hub name." in html
     methods = " ".join(client.get("/methods").text.split())
     assert "a record not for the hub" not in methods
     assert ("A hub run&#39;s files are then named &lt;hub id&gt;-modified, "

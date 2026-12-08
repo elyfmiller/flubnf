@@ -118,6 +118,17 @@ def _base(model_dir: str) -> str:
             if model_dir.endswith(MODIFIED_SUFFIX) else model_dir)
 
 
+def held(rnd: str, model_dir: str) -> dict | None:
+    """The record's entry for the hub's file of a submission folder's model
+    (its -modified suffix dropped) in a round (the reference date a file's
+    name begins with): its locations, horizons and the runs that match it;
+    None when the hub holds no such file (or no record was made)."""
+    e = (read().get("rounds") or {}).get(str(rnd))
+    files = (e.get("files") or {}) if isinstance(e, dict) else {}
+    f = files.get(_base(str(model_dir)))
+    return f if isinstance(f, dict) else None
+
+
 def rank(asof, run_id, model_dir: str | None = None) -> int | None:
     """How the record ranks a run for its as-of date: 2 when it matches
     every file the hub holds for the round, 1 when it matches one (with
