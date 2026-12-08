@@ -731,7 +731,7 @@ def run_page(request: Request, run_id: str):
             unreadable = True
         if not isinstance(res, dict):
             res, unreadable = {}, True
-    subs = output_routes._submission_files(w)
+    subs = output_routes._submission_files(w, run_id)
     report = (w / "report.html").name if (w / "report.html").is_file() else None
     status, err, spec_json = "", "", ""
     o = {}

@@ -49,17 +49,24 @@
  {% if d.name.round %}<p class="uk-run-sub out-round">{{ d.name.round }}</p>{% endif %}
  {% if facts.items %}{{ tips.meta(facts.items) }}{% endif %}
  {% for f in d.files %}{% set fi = di ~ "-" ~ loop.index %}
+ {# a hub-named file from a run made with modified settings (the hub
+    names by override, routes/output._file_entry) says both facts #}
+ {% set tag %}{% if f.settings_modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings · hub names by override", id="out-mod-" ~ fi) }}</span>{% endif %}{% endset %}
  {% set run %}{% if f.run_id %}{{ fr.runref(f.run_id, f.run_when, not f.complete, id="out-inc-" ~ fi) }}{% endif %}{% endset %}
  {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
- {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}{% endset %}
- {{ fr.filerow(f.model, f.name, f.path, run=run, status=status, primary=(d.status.state == "due"), validate=f.validate) }}
+ {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}
+ {% if f.hub_line %}<div class="out-cov out-hub">{{ f.hub_line }}</div>{% endif %}{% endset %}
+ {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status, primary=(d.status.state == "due"), validate=f.validate) }}
  {% endfor %}
  {% for f in d.modified %}{% set fi = di ~ "-m" ~ loop.index %}
  {# one badge for both facts: modified settings, so a non-hub name (the
-    page's "i" says what such a file is for) #}
+    page's "i" says what such a file is); its checks are of its contents
+    under the hub name, and their badge says the name is not a hub name #}
  {% set tag %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="out-mod-" ~ fi) }}</span>{% endset %}
  {% set run %}{% if f.run_id %}{{ fr.runref(f.run_id, f.run_when, not f.complete, id="out-inc-" ~ fi) }}{% endif %}{% endset %}
- {% set status %}{% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}{% endset %}
+ {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
+ {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}
+ {% if f.hub_line %}<div class="out-cov out-hub">{{ f.hub_line }}</div>{% endif %}{% endset %}
  {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status) }}
  {% endfor %}
 </div>
@@ -70,13 +77,14 @@
    checks. The run pages hold the rest (each model's run, coverage, Show
    in folder). #}
 {% macro dayline(d, di) -%}
-{% set bad = d.files | selectattr("check") | rejectattr("check.ok") | list %}
-{% set high = d.files | selectattr("check") | selectattr("check.ok") | selectattr("check.warn") | list %}
+{#- a -modified file's checks are of its contents (_file_entry), named so in the tips #}
+{% set bad = (d.files + d.modified) | selectattr("check") | rejectattr("check.ok") | list %}
+{% set high = (d.files + d.modified) | selectattr("check") | selectattr("check.ok") | selectattr("check.warn") | list %}
 <div class="out-line" id="fc-{{ d.asof }}">
  <span class="out-line-id"><span class="out-line-name"><strong class="out-line-ref">{{ d.name.text or ("Forecast " ~ d.ref) }}</strong>{% if d.name.round %}<span class="uk-run-sub">{{ d.name.round }}</span>{% endif %}</span>{{ winbadge(d, di) }}</span>
  <span class="out-line-dl">
  {%- for f in d.files + d.modified %}
-  <a class="btn quiet out-dl" href="/output/download?path={{ f.path | urlencode }}" download="{{ f.name }}" aria-label="Download {{ f.name }}" title="{{ f.name }}">{{ tips.icon("download") }} {{ f.model.split("-", 1)[-1] }}{% if f.modified %} (modified){% endif %}</a>
+  <a class="btn quiet out-dl" href="/output/download?path={{ f.path | urlencode }}" download="{{ f.name }}" aria-label="Download {{ f.name }}" title="{{ f.name }}">{{ tips.icon("download") }} {{ f.model.split("-", 1)[-1] }}{% if f.modified %} (modified){% elif f.settings_modified %} (modified settings){% endif %}</a>
  {%- endfor %}
  {#- failing checks as the cards say them: the badge and an "i" listing each problem (_filerow) #}
  {%- if bad %} <span class="out-bt uk-badge-pair">{{ tips.badge("error", "fails hub checks", id="out-lchk-" ~ di) }}{% call tips.toggletip("out-lchk-" ~ di, "the hub check problems", title="Fails hub checks") %}{% for f in bad %}<span class="uk-tt-line">{{ f.name }}: {{ f.check.text }}.</span>{% endfor %}{% endcall %}</span>{% endif %}
@@ -100,7 +108,7 @@
 {# the page's explainer: what the files are and the rules they follow #}
 {% set about %}<strong class="uk-tt-title">Submission files</strong>
 <span class="uk-tt-line">Your forecasts, newest data first, as the hub's CSV files, each checked against the hub's rules before it is written.</span>
-<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write &lt;model&gt;-modified files, not for the hub.</span>
+<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write files named &lt;model&gt;-modified, not a hub name.</span>
 <span class="uk-tt-line">The hub takes files from Sunday to Wednesday before the {{ tips.term("reference-date", "reference date") }}, until 11 PM Eastern. FluBNF only writes them; you upload them yourself.</span>
 {% endset %}
 {{ tips.heading("Output", "out-files", about, level=1, rich=True, tip_label="the submission files", cls="out-title") }}

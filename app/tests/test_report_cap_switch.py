@@ -65,8 +65,11 @@ def test_one_legend_line_explains_the_tail_figures(tmp_path):
     assert "a multiple of the average of the last three weeks of data" in words
     assert "before the cap" in words
     assert f"red above {G.TAIL_X:.0f}×" in words
-    assert ("→ marks the same figure in the submitted file, after the "
+    assert ("→ marks the same figure in this run's file, after the "
             "cap.") in words
+    # the file this run wrote, never "the submitted file": the report
+    # cannot know what the hub took
+    assert "submitted" not in words
     # it sits in the first page's legend row, after the model keys
     head = grid[grid.index('<div class="g-head"'):]
     head = head[:head.index('<div class="g-cells">')]
@@ -97,7 +100,7 @@ def test_each_figure_is_spelled_out_for_assistive_tech(tmp_path):
     # recent level 22 (the last three weeks 21, 22, 23): 46 is 2.1x, the
     # file's 30 is 1.4x
     pf_words = (f"97.5% at h3 = 2.1× the last three weeks&#x27; average "
-                f"({pf_name}), submitted 1.4×")
+                f"({pf_name}), this run&#x27;s file 1.4×")
     assert f'<span class="uk-sr">{pf_words}</span>' in tail
     assert (f"the last three weeks&#x27; average ({an_name})</span>") in tail
     assert '<span class="g-tail-l" aria-hidden="true">h3 97.5%</span>' in tail
@@ -108,7 +111,7 @@ def test_each_figure_is_spelled_out_for_assistive_tech(tmp_path):
     # above the red line, the words say so
     w = G.tail_words("analogue", 24.0, True, 11.0)
     assert w == (f"97.5% at h3 = 24× the last three weeks' average "
-                 f"({an_name}), above 15×, submitted 11×")
+                 f"({an_name}), above 15×, this run's file 11×")
 
 
 def test_a_ratio_just_under_ten_prints_as_ten():
@@ -119,7 +122,8 @@ def test_a_ratio_just_under_ten_prints_as_ten():
 
 def test_one_report_wide_switch_and_no_pair_on_any_card(tmp_path):
     """The kit's segmented switch, once, in the report's controls, labelled
-    Charts, Submitted pressed; no card or detail carries a pair."""
+    Charts, This run's file pressed; no card or detail carries a
+    pair."""
     html = _capped(tmp_path)
     assert html.count('data-ba-all="s"') == 1
     assert html.count('data-ba-all="b"') == 1
@@ -127,11 +131,15 @@ def test_one_report_wide_switch_and_no_pair_on_any_card(tmp_path):
     controls = _section(html, '<div class="rp-controls">',
                         '<nav class="rp-jump"')
     sw = controls[controls.index('id="capswitch"'):]
-    assert re.search(r'data-ba-all="s" aria-pressed="true"[^>]*>Submitted<', sw)
+    assert re.search(r'data-ba-all="s" aria-pressed="true" '
+                     r'title="the file this run wrote, after the cap">'
+                     r'This run&#x27;s file<', sw)
     assert re.search(r'data-ba-all="b" aria-pressed="false"[^>]*>Before cap<',
                      sw)
     assert '<span class="rp-lbl" aria-hidden="true">Charts</span>' in controls
-    assert 'role="group" aria-label="Charts: the submitted file' in sw
+    assert ('role="group" aria-label="Charts: this run&#x27;s file, or '
+            'each model&#x27;s own forecast before the cap"') in sw
+    assert "ubmitted" not in sw and "went to the hub" not in sw
     assert "data-ba-key" not in html and 'class="uk-seg g-ba"' not in html
     # the per-card switch's rules are gone with it
     assert ".g-ba{" not in G.grid_css() and ".g-ba >" not in G.grid_css()
@@ -155,7 +163,7 @@ def test_only_a_changed_card_carries_the_link_with_its_figures(tmp_path):
     assert line, oh
     pf_name = G._SHORT["pf"]
     assert line.group(1) == (
-        "Shown before the cap. h3 97.5%, before → submitted: "
+        "Shown before the cap. h3 97.5%, before → this run's file: "
         f"{pf_name} 46 → 30 (2.1× → 1.4×).")
     assert "<button" not in al and "g-capline" not in al
     assert "data-ba" not in al and "data-cap" not in al
@@ -178,7 +186,7 @@ def test_the_line_prints_the_before_figure_as_the_card_does(tmp_path):
     assert '<span class="g-tail-over" aria-hidden="true">15.2×</span>' in card
     assert '<span class="g-tail-f" aria-hidden="true">→13×' in card
     pf_name = G._SHORT["pf"]
-    want = ("Shown before the cap. h3 97.5%, before → submitted: "
+    want = ("Shown before the cap. h3 97.5%, before → this run's file: "
             f"{pf_name} 334 → 286 (15.2× → 13×).")
     detail = _section(html, '<section class="state" id="st-OH"')
     for where, uid in ((card, "OH"), (detail, "st-OH")):
