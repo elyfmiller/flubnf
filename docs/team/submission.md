@@ -6,6 +6,46 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-08 (16:08 UTC): THE ORACLE'S TURN AGAINST FLUSIGHT-ENSEMBLE,
+  2023-24 TO 2025-26 (Ely: "go ahead with the ensemble turn comparison",
+  with the plan and the execution each reviewed independently by Fable).
+  Folder: docs/team/submission-turn-vs-ensemble-2026-12/ (README has the
+  tables).
+  - Process: plan written, reviewed by an independent Fable reviewer in two
+    structural passes (no score computed), revised, frozen in 8512d99
+    (PLAN.txt sha256 f77c8ad9...) before any ensemble score. Scored here
+    and, separately, by a second Fable reviewer from the plan and data
+    alone: every figure both reported is equal. The post hoc WIS split
+    was computed by both too, with the same result.
+  - Result: PARTIAL. At and after each state's peak, L (the live Oracle
+    replay) scores worse than FluSight-ensemble at h2 and h3 in every
+    season (AT h3 1.119 against 0.779, +0.339 [+0.201, +0.466]; AFTER h3
+    0.493 against 0.437, +0.056 [+0.016, +0.105]; worse in 41 of 52
+    jurisdictions after the peak). Its level is not consistently higher
+    (MIXED): above the ensemble's in 2023-24, below it after the peak in
+    2024-25 and 2025-26. The ensemble overshoots after the peak too
+    (SHARED: AFTER h3 level 1.22, 1.40, 1.51). The Oracle turns a little
+    later: its h3 median is still above its h0 median in 45% of states at
+    the peak week against 33%, and in 22% against 15% a week later.
+  - Before the peak the order reverses: in the run-up L is better and
+    higher at h2 and h3 in every season (h3 0.672 against 0.852); both run
+    low there, the ensemble lower. Whole season: L 0.671, ENS 0.694.
+  - Post hoc, why: width. L's 95% intervals are 1.3 to 2.6 times as wide
+    as the ensemble's. Dispersion is most of the gap at the peak (h3 0.592
+    against 0.325) and more than all of it after the peak, where L
+    overpredicts less (0.181 against 0.215). The same width cuts
+    underprediction before the peak.
+  - Joint reading: on Bill's note, overshooting medians after the peak
+    are shared; the Oracle's own traits are a wider upper range and a turn
+    about a week later, which helped in the run-up and cost in the rounds
+    whose four weeks straddle the peak (largest gap: d -1, h3, 1.469
+    against 0.998). Evening out the weight does not help (w 0.5 is worse
+    at and after the peak). Round 12-12: no change (Decided 12-05); the
+    review reads the h2-h3 upper ranges where counts have flattened. For
+    the Model lane's turn work: whether the stage weight or the donor
+    weighting narrows the upper range near the peak without losing the
+    run-up.
+
 - 2026-12-08 (02:21 UTC): THE SEEDING SCREEN'S RANGE ENDS, SCORED HERE AND
   BY THE INDEPENDENT REVIEWER: NOTHING CHANGES (Model lane, dev 0f542897;
   model.md Now and For other lanes, 12-08 01:20 UTC).

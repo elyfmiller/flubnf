@@ -1,0 +1,570 @@
+common cells per source 17466; reference weeks 84; locations 52; sources ['ENS', 'F', 'L', 'W05']
+double-peak jurisdiction-seasons (s1), scored seasons: 30 [('2023-24', '05'), ('2023-24', '09'), ('2023-24', '15'), ('2023-24', '18'), ('2023-24', '21'), ('2023-24', '25'), ('2023-24', '27'), ('2023-24', '29'), ('2023-24', '33'), ('2023-24', '39'), ('2023-24', '46'), ('2023-24', '48'), ('2023-24', '50'), ('2023-24', '54'), ('2024-25', '01'), ('2024-25', '02'), ('2024-25', '06'), ('2024-25', '08'), ('2024-25', '10'), ('2024-25', '13'), ('2024-25', '22'), ('2024-25', '41'), ('2024-25', '47'), ('2024-25', '56'), ('2025-26', '01'), ('2025-26', '04'), ('2025-26', '05'), ('2025-26', '12'), ('2025-26', '28'), ('2025-26', '54')]
+
+==== OWN PEAK
+h3 cells per offset and season:
+season  2023-24  2024-25  2025-26
+d                                
+-2           52       32       52
+-1           52       43       52
+ 0           52       52       52
+ 1           52       52       52
+ 2           52       51       52
+ 3           52       42       52
+ 4           52       51       52
+
+-- OWN PEAK | BEFORE | h2
+  2023-24 n  104 wk 14 | L 0.472/0.482 lvl 0.86 medr 0.76 below 0.22 c95 0.97 | ENS 0.650/0.653 lvl 0.64 medr 0.59 below 0.09 c95 0.83 | W05 0.517/0.533 lvl 0.90 medr 0.75 below 0.28 c95 0.97 | F 0.713/0.742 lvl 0.99 medr 0.69 below 0.36 c95 0.93
+          L-ENS natural -0.1783 [-0.3033, +0.0801]  log -0.1708 [-0.2799, +0.0496]
+  2024-25 n   75 wk  8 | L 1.048/1.164 lvl 0.38 medr 0.33 below 0.01 c95 0.71 | ENS 1.113/0.965 lvl 0.44 medr 0.43 below 0.01 c95 0.27 | W05 1.108/1.299 lvl 0.35 medr 0.31 below 0.01 c95 0.72 | F 1.261/1.617 lvl 0.26 medr 0.21 below 0.00 c95 0.67
+          L-ENS natural -0.0655 [-0.1475, +0.0258]  log +0.1994 [+0.0400, +0.3623]
+  2025-26 n  104 wk  6 | L 0.577/0.562 lvl 0.57 medr 0.46 below 0.12 c95 0.78 | ENS 0.622/0.551 lvl 0.53 medr 0.51 below 0.10 c95 0.57 | W05 0.587/0.547 lvl 0.67 medr 0.52 below 0.23 c95 0.75 | F 0.717/0.574 lvl 0.85 medr 0.61 below 0.28 c95 0.73
+          L-ENS natural -0.0450 [-0.1689, +0.1986]  log +0.0108 [-0.0404, +0.1642]
+  pooled  n  283 wk 28 | L 0.716/0.689 lvl 0.55 medr 0.51 below 0.13 c95 0.83 | ENS 0.792/0.681 lvl 0.52 medr 0.52 below 0.07 c95 0.58 | W05 0.749/0.729 lvl 0.59 medr 0.51 below 0.19 c95 0.82 | F 0.899/0.877 lvl 0.65 medr 0.47 below 0.23 c95 0.79
+          L-ENS natural -0.0762 [-0.1430, +0.0059]  log +0.0085 [-0.0773, +0.1252]
+  VERDICT score: L BETTER; level: MIXED
+
+-- OWN PEAK | BEFORE | h3
+  2023-24 n  104 wk 14 | L 0.871/0.654 lvl 1.14 medr 1.01 below 0.50 c95 1.00 | ENS 0.680/0.663 lvl 0.78 medr 0.75 below 0.22 c95 0.94 | W05 1.080/0.772 lvl 1.27 medr 0.96 below 0.48 c95 0.99 | F 1.586/1.200 lvl 1.44 medr 0.78 below 0.46 c95 0.95
+          L-ENS natural +0.1905 [-0.1165, +0.7584]  log -0.0094 [-0.1912, +0.3240]
+  2024-25 n   75 wk  8 | L 1.264/1.446 lvl 0.41 medr 0.37 below 0.03 c95 0.80 | ENS 1.276/1.075 lvl 0.47 medr 0.48 below 0.01 c95 0.48 | W05 1.386/1.695 lvl 0.37 medr 0.33 below 0.04 c95 0.75 | F 1.744/2.402 lvl 0.23 medr 0.17 below 0.01 c95 0.68
+          L-ENS natural -0.0118 [-0.1566, +0.1594]  log +0.3711 [+0.1729, +0.5579]
+  2025-26 n  104 wk  6 | L 0.677/0.588 lvl 0.82 medr 0.67 below 0.30 c95 0.97 | ENS 0.615/0.516 lvl 0.73 medr 0.64 below 0.25 c95 0.87 | W05 0.857/0.616 lvl 1.09 medr 0.76 below 0.40 c95 0.96 | F 1.226/0.741 lvl 1.37 medr 0.93 below 0.50 c95 0.88
+          L-ENS natural +0.0619 [-0.1420, +0.6645]  log +0.0719 [-0.0105, +0.3103]
+  pooled  n  283 wk 28 | L 0.918/0.816 lvl 0.72 medr 0.67 below 0.30 c95 0.94 | ENS 0.859/0.692 lvl 0.63 medr 0.61 below 0.18 c95 0.79 | W05 1.084/0.923 lvl 0.83 medr 0.68 below 0.34 c95 0.92 | F 1.474/1.271 lvl 0.91 medr 0.51 below 0.36 c95 0.86
+          L-ENS natural +0.0599 [-0.0659, +0.2534]  log +0.1237 [+0.0135, +0.3038]
+  VERDICT score: MIXED; level: MIXED
+
+-- OWN PEAK | BEFORE | h0
+  2023-24 n  104 wk 14 | L 0.496/0.555 lvl 0.85 medr 0.86 below 0.24 c95 0.95 | ENS 0.662/0.690 lvl 0.76 medr 0.76 below 0.07 c95 0.75 | W05 0.508/0.571 lvl 0.85 medr 0.85 below 0.24 c95 0.95 | F 0.540/0.616 lvl 0.86 medr 0.84 below 0.28 c95 0.97
+          L-ENS natural -0.1658 [-0.2021, -0.0945]  log -0.1355 [-0.1766, +0.0068]
+  2024-25 n   75 wk  8 | L 0.974/1.069 lvl 0.56 medr 0.54 below 0.03 c95 0.71 | ENS 0.908/0.800 lvl 0.64 medr 0.63 below 0.03 c95 0.41 | W05 0.977/1.085 lvl 0.55 medr 0.53 below 0.03 c95 0.76 | F 0.987/1.118 lvl 0.53 medr 0.50 below 0.03 c95 0.85
+          L-ENS natural +0.0658 [+0.0203, +0.0927]  log +0.2682 [+0.2149, +0.3070]
+  2025-26 n  104 wk  6 | L 0.583/0.585 lvl 0.64 medr 0.62 below 0.00 c95 0.73 | ENS 0.550/0.550 lvl 0.66 medr 0.61 below 0.01 c95 0.66 | W05 0.569/0.582 lvl 0.65 medr 0.64 below 0.01 c95 0.68 | F 0.546/0.577 lvl 0.69 medr 0.67 below 0.06 c95 0.63
+          L-ENS natural +0.0337 [-0.0278, +0.1386]  log +0.0351 [+0.0082, +0.1431]
+  pooled  n  283 wk 28 | L 0.724/0.715 lvl 0.65 medr 0.66 below 0.10 c95 0.81 | ENS 0.709/0.653 lvl 0.67 medr 0.69 below 0.04 c95 0.63 | W05 0.721/0.722 lvl 0.65 medr 0.67 below 0.10 c95 0.80 | F 0.720/0.740 lvl 0.66 medr 0.68 below 0.13 c95 0.82
+          L-ENS natural +0.0151 [-0.0415, +0.0611]  log +0.0618 [-0.0028, +0.1530]
+  VERDICT score: MIXED; level: MIXED
+
+-- OWN PEAK | BEFORE | h1
+  2023-24 n  104 wk 14 | L 0.419/0.471 lvl 0.76 medr 0.73 below 0.12 c95 0.95 | ENS 0.649/0.657 lvl 0.63 medr 0.59 below 0.02 c95 0.66 | W05 0.437/0.500 lvl 0.77 medr 0.70 below 0.14 c95 0.95 | F 0.513/0.596 lvl 0.81 medr 0.69 below 0.24 c95 0.95
+          L-ENS natural -0.2299 [-0.2756, -0.1225]  log -0.1865 [-0.2510, -0.0227]
+  2024-25 n   75 wk  8 | L 0.977/1.074 lvl 0.42 medr 0.39 below 0.00 c95 0.61 | ENS 1.001/0.885 lvl 0.49 medr 0.48 below 0.00 c95 0.17 | W05 1.008/1.148 lvl 0.40 medr 0.36 below 0.00 c95 0.63 | F 1.059/1.277 lvl 0.35 medr 0.28 below 0.00 c95 0.64
+          L-ENS natural -0.0242 [-0.0932, +0.0128]  log +0.1890 [+0.1099, +0.2642]
+  2025-26 n  104 wk  6 | L 0.579/0.576 lvl 0.51 medr 0.44 below 0.01 c95 0.62 | ENS 0.603/0.565 lvl 0.51 medr 0.47 below 0.00 c95 0.45 | W05 0.554/0.557 lvl 0.55 medr 0.46 below 0.02 c95 0.60 | F 0.561/0.531 lvl 0.65 medr 0.52 below 0.13 c95 0.63
+          L-ENS natural -0.0245 [-0.1305, +0.0421]  log +0.0108 [-0.0167, +0.0820]
+  pooled  n  283 wk 28 | L 0.687/0.675 lvl 0.53 medr 0.51 below 0.05 c95 0.74 | ENS 0.747/0.670 lvl 0.53 medr 0.52 below 0.01 c95 0.46 | W05 0.688/0.692 lvl 0.54 medr 0.52 below 0.06 c95 0.73 | F 0.722/0.736 lvl 0.56 medr 0.50 below 0.14 c95 0.75
+          L-ENS natural -0.0605 [-0.1230, -0.0142]  log +0.0051 [-0.0610, +0.0907]
+  VERDICT score: L BETTER; level: MIXED
+
+-- OWN PEAK | AT | h2
+  2023-24 n   52 wk  9 | L 2.074/1.396 lvl 1.57 medr 1.43 below 0.79 c95 1.00 | ENS 1.459/1.136 lvl 1.39 medr 1.28 below 0.81 c95 1.00 | W05 2.502/1.591 lvl 1.69 medr 1.60 below 0.77 c95 0.98 | F 2.753/1.851 lvl 1.66 medr 1.28 below 0.65 c95 0.96
+          L-ENS natural +0.6150 [+0.1390, +0.8078]  log +0.2597 [-0.0212, +0.4668]
+  2024-25 n   52 wk  7 | L 1.043/1.467 lvl 0.79 medr 0.81 below 0.19 c95 0.98 | ENS 0.674/0.924 lvl 0.89 medr 0.88 below 0.29 c95 1.00 | W05 1.210/1.794 lvl 0.74 medr 0.71 below 0.13 c95 0.98 | F 1.572/2.781 lvl 0.55 medr 0.48 below 0.04 c95 0.98
+          L-ENS natural +0.3695 [+0.2880, +0.4256]  log +0.5436 [+0.3791, +0.7095]
+  2025-26 n   52 wk  4 | L 1.623/1.200 lvl 1.74 medr 1.75 below 0.92 c95 0.96 | ENS 1.261/1.050 lvl 1.60 medr 1.65 below 0.90 c95 0.85 | W05 2.350/1.549 lvl 2.11 medr 2.16 below 0.94 c95 0.85 | F 2.571/1.585 lvl 2.10 medr 1.57 below 0.77 c95 0.88
+          L-ENS natural +0.3622 [+0.0248, +0.7175]  log +0.1501 [+0.1099, +0.4083]
+  pooled  n  156 wk 20 | L 1.461/1.324 lvl 1.22 medr 1.17 below 0.63 c95 0.98 | ENS 1.052/1.044 lvl 1.20 medr 1.17 below 0.67 c95 0.95 | W05 1.904/1.622 lvl 1.32 medr 1.23 below 0.62 c95 0.94 | F 2.189/1.960 lvl 1.22 medr 0.93 below 0.49 c95 0.94
+          L-ENS natural +0.4089 [+0.3210, +0.5391]  log +0.2798 [+0.1637, +0.4782]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | AT | h3
+  2023-24 n   52 wk  9 | L 2.177/1.465 lvl 1.86 medr 1.88 below 0.83 c95 1.00 | ENS 1.366/1.137 lvl 1.55 medr 1.59 below 0.83 c95 0.98 | W05 2.851/1.755 lvl 2.13 medr 1.98 below 0.81 c95 0.96 | F 2.732/1.865 lvl 1.92 medr 1.37 below 0.58 c95 0.92
+          L-ENS natural +0.8111 [+0.2667, +0.9910]  log +0.3279 [+0.0732, +0.4507]
+  2024-25 n   52 wk  7 | L 0.523/0.877 lvl 0.90 medr 0.89 below 0.33 c95 1.00 | ENS 0.328/0.514 lvl 1.03 medr 0.98 below 0.48 c95 1.00 | W05 0.592/1.098 lvl 0.82 medr 0.76 below 0.27 c95 1.00 | F 0.754/2.005 lvl 0.50 medr 0.39 below 0.02 c95 0.98
+          L-ENS natural +0.1946 [+0.1138, +0.2829]  log +0.3625 [+0.1441, +0.6671]
+  2025-26 n   52 wk  4 | L 1.508/1.146 lvl 2.45 medr 2.20 below 0.96 c95 0.94 | ENS 1.148/1.025 lvl 2.14 medr 2.15 below 0.96 c95 0.83 | W05 2.401/1.559 lvl 3.32 medr 3.08 below 0.96 c95 0.77 | F 1.872/1.241 lvl 2.67 medr 1.52 below 0.71 c95 0.88
+          L-ENS natural +0.3602 [-0.0672, +0.4234]  log +0.1219 [+0.0233, +0.4072]
+  pooled  n  156 wk 20 | L 1.119/1.151 lvl 1.52 medr 1.49 below 0.71 c95 0.98 | ENS 0.779/0.906 lvl 1.44 medr 1.39 below 0.76 c95 0.94 | W05 1.583/1.476 lvl 1.77 medr 1.49 below 0.68 c95 0.91 | F 1.443/1.624 lvl 1.39 medr 0.88 below 0.44 c95 0.93
+          L-ENS natural +0.3394 [+0.2006, +0.4664]  log +0.2449 [+0.1376, +0.4237]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | AT | h0
+  2023-24 n   52 wk  9 | L 0.571/0.617 lvl 0.89 medr 0.84 below 0.23 c95 0.98 | ENS 0.640/0.682 lvl 0.85 medr 0.80 below 0.13 c95 0.81 | W05 0.593/0.639 lvl 0.90 medr 0.82 below 0.23 c95 0.98 | F 0.648/0.687 lvl 0.92 medr 0.81 below 0.27 c95 1.00
+          L-ENS natural -0.0695 [-0.1795, +0.1142]  log -0.0655 [-0.1459, +0.1028]
+  2024-25 n   52 wk  7 | L 1.023/1.091 lvl 0.64 medr 0.61 below 0.00 c95 0.90 | ENS 0.955/0.939 lvl 0.71 medr 0.70 below 0.00 c95 0.60 | W05 1.042/1.120 lvl 0.63 medr 0.60 below 0.00 c95 0.94 | F 1.079/1.177 lvl 0.61 medr 0.58 below 0.00 c95 0.96
+          L-ENS natural +0.0676 [-0.0342, +0.2359]  log +0.1521 [+0.0653, +0.2418]
+  2025-26 n   52 wk  4 | L 0.543/0.540 lvl 0.82 medr 0.84 below 0.19 c95 0.92 | ENS 0.459/0.466 lvl 0.83 medr 0.85 below 0.12 c95 0.88 | W05 0.537/0.537 lvl 0.84 medr 0.86 below 0.27 c95 0.94 | F 0.582/0.576 lvl 0.90 medr 0.91 below 0.38 c95 0.92
+          L-ENS natural +0.0847 [+0.0595, +0.2404]  log +0.0744 [+0.0255, +0.2415]
+  pooled  n  156 wk 20 | L 0.761/0.753 lvl 0.75 medr 0.74 below 0.14 c95 0.94 | ENS 0.707/0.690 lvl 0.78 medr 0.78 below 0.08 c95 0.76 | W05 0.771/0.768 lvl 0.75 medr 0.76 below 0.17 c95 0.96 | F 0.813/0.816 lvl 0.76 medr 0.76 below 0.22 c95 0.96
+          L-ENS natural +0.0543 [-0.0057, +0.1418]  log +0.0629 [+0.0037, +0.1436]
+  VERDICT score: MIXED; level: MIXED
+
+-- OWN PEAK | AT | h1
+  2023-24 n   52 wk  9 | L 1.525/1.055 lvl 1.18 medr 1.14 below 0.62 c95 1.00 | ENS 1.130/0.918 lvl 1.08 medr 1.02 below 0.56 c95 0.98 | W05 1.737/1.167 lvl 1.22 medr 1.18 below 0.63 c95 1.00 | F 2.170/1.476 lvl 1.24 medr 1.12 below 0.60 c95 0.98
+          L-ENS natural +0.3948 [-0.0994, +0.5504]  log +0.1369 [-0.1521, +0.2113]
+  2024-25 n   52 wk  7 | L 1.291/1.396 lvl 0.68 medr 0.67 below 0.12 c95 0.98 | ENS 1.035/1.028 lvl 0.77 medr 0.79 below 0.13 c95 0.77 | W05 1.420/1.576 lvl 0.65 medr 0.61 below 0.10 c95 0.98 | F 1.653/1.978 lvl 0.57 medr 0.49 below 0.08 c95 0.98
+          L-ENS natural +0.2560 [+0.0953, +0.4694]  log +0.3682 [+0.2040, +0.4904]
+  2025-26 n   52 wk  4 | L 1.100/1.087 lvl 1.13 medr 1.19 below 0.65 c95 0.98 | ENS 0.831/0.810 lvl 1.10 medr 1.19 below 0.71 c95 0.96 | W05 1.383/1.297 lvl 1.25 medr 1.27 below 0.71 c95 0.94 | F 1.887/1.678 lvl 1.36 medr 1.24 below 0.62 c95 0.92
+          L-ENS natural +0.2689 [+0.0660, +0.6388]  log +0.2771 [+0.0851, +0.5019]
+  pooled  n  156 wk 20 | L 1.244/1.192 lvl 0.92 medr 0.95 below 0.46 c95 0.99 | ENS 0.965/0.920 lvl 0.93 medr 0.97 below 0.47 c95 0.90 | W05 1.445/1.364 lvl 0.95 medr 0.97 below 0.48 c95 0.97 | F 1.811/1.733 lvl 0.95 medr 0.89 below 0.43 c95 0.96
+          L-ENS natural +0.2787 [+0.1287, +0.5037]  log +0.2719 [+0.1541, +0.3873]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | AFTER | h2
+  2023-24 n  208 wk 21 | L 0.825/0.758 lvl 1.38 medr 1.30 below 0.70 c95 0.97 | ENS 0.741/0.749 lvl 1.26 medr 1.27 below 0.69 c95 0.94 | W05 0.888/0.820 lvl 1.35 medr 1.20 below 0.61 c95 0.97 | F 0.797/0.948 lvl 1.10 medr 0.91 below 0.44 c95 0.95
+          L-ENS natural +0.0833 [+0.0059, +0.1470]  log +0.0091 [-0.0307, +0.0621]
+  2024-25 n  196 wk 11 | L 0.337/0.511 lvl 1.14 medr 1.16 below 0.63 c95 0.97 | ENS 0.311/0.418 lvl 1.26 medr 1.26 below 0.72 c95 0.98 | W05 0.329/0.561 lvl 1.02 medr 1.01 below 0.51 c95 0.95 | F 0.343/0.737 lvl 0.77 medr 0.70 below 0.20 c95 0.93
+          L-ENS natural +0.0264 [-0.0028, +0.0684]  log +0.0924 [+0.0151, +0.2497]
+  2025-26 n  208 wk 10 | L 0.717/0.847 lvl 1.38 medr 1.19 below 0.58 c95 0.84 | ENS 0.688/0.711 lvl 1.53 medr 1.48 below 0.72 c95 0.86 | W05 0.812/1.020 lvl 1.36 medr 0.99 below 0.49 c95 0.78 | F 0.679/1.268 lvl 0.96 medr 0.61 below 0.35 c95 0.76
+          L-ENS natural +0.0292 [-0.0638, +0.1981]  log +0.1362 [-0.0633, +0.4532]
+  pooled  n  612 wk 42 | L 0.540/0.702 lvl 1.27 medr 1.22 below 0.64 c95 0.92 | ENS 0.504/0.616 lvl 1.34 medr 1.32 below 0.71 c95 0.92 | W05 0.578/0.801 lvl 1.20 medr 1.05 below 0.54 c95 0.90 | F 0.526/0.991 lvl 0.91 medr 0.73 below 0.33 c95 0.88
+          L-ENS natural +0.0358 [-0.0015, +0.0824]  log +0.0863 [+0.0057, +0.1972]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | AFTER | h3
+  2023-24 n  208 wk 21 | L 0.791/0.719 lvl 1.47 medr 1.39 below 0.68 c95 0.98 | ENS 0.621/0.692 lvl 1.22 medr 1.33 below 0.67 c95 0.96 | W05 0.883/0.801 lvl 1.46 medr 1.25 below 0.60 c95 0.94 | F 0.694/0.959 lvl 1.02 medr 0.78 below 0.38 c95 0.92
+          L-ENS natural +0.1699 [+0.0349, +0.2481]  log +0.0261 [-0.0557, +0.0832]
+  2024-25 n  196 wk 11 | L 0.282/0.446 lvl 1.26 medr 1.32 below 0.70 c95 0.97 | ENS 0.266/0.388 lvl 1.40 medr 1.41 below 0.74 c95 0.98 | W05 0.261/0.480 lvl 1.10 medr 1.09 below 0.57 c95 0.96 | F 0.246/0.656 lvl 0.70 medr 0.62 below 0.16 c95 0.92
+          L-ENS natural +0.0155 [-0.0080, +0.0531]  log +0.0580 [-0.0020, +0.1942]
+  2025-26 n  208 wk 10 | L 0.722/0.864 lvl 1.36 medr 1.16 below 0.56 c95 0.88 | ENS 0.650/0.694 lvl 1.51 medr 1.54 below 0.67 c95 0.85 | W05 0.859/1.096 lvl 1.37 medr 0.89 below 0.45 c95 0.76 | F 0.625/1.393 lvl 0.73 medr 0.41 below 0.27 c95 0.68
+          L-ENS natural +0.0722 [-0.0252, +0.2350]  log +0.1699 [-0.0293, +0.4912]
+  pooled  n  612 wk 42 | L 0.493/0.658 lvl 1.35 medr 1.26 below 0.65 c95 0.94 | ENS 0.437/0.571 lvl 1.39 medr 1.40 below 0.69 c95 0.93 | W05 0.537/0.772 lvl 1.28 medr 1.09 below 0.54 c95 0.89 | F 0.429/0.985 lvl 0.79 medr 0.61 below 0.27 c95 0.84
+          L-ENS natural +0.0557 [+0.0155, +0.1054]  log +0.0877 [+0.0109, +0.1899]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | AFTER | h0
+  2023-24 n  208 wk 21 | L 0.905/0.864 lvl 1.10 medr 1.08 below 0.62 c95 0.96 | ENS 0.874/0.833 lvl 1.09 medr 1.11 below 0.68 c95 0.96 | W05 0.931/0.895 lvl 1.09 medr 1.06 below 0.59 c95 0.98 | F 1.011/0.980 lvl 1.07 medr 1.01 below 0.52 c95 0.99
+          L-ENS natural +0.0306 [-0.0146, +0.0900]  log +0.0313 [-0.0111, +0.0925]
+  2024-25 n  196 wk 11 | L 0.866/1.031 lvl 0.90 medr 0.89 below 0.23 c95 0.94 | ENS 0.649/0.698 lvl 1.00 medr 0.98 below 0.44 c95 0.94 | W05 0.936/1.109 lvl 0.88 medr 0.87 below 0.20 c95 0.95 | F 1.079/1.265 lvl 0.84 medr 0.83 below 0.15 c95 0.98
+          L-ENS natural +0.2167 [+0.1249, +0.3289]  log +0.3333 [+0.1523, +0.5361]
+  2025-26 n  208 wk 10 | L 0.816/1.031 lvl 1.06 medr 0.96 below 0.48 c95 0.90 | ENS 0.733/0.752 lvl 1.15 medr 1.12 below 0.64 c95 0.99 | W05 0.849/1.102 lvl 1.04 medr 0.94 below 0.43 c95 0.91 | F 0.938/1.248 lvl 1.03 medr 0.87 below 0.37 c95 0.92
+          L-ENS natural +0.0830 [-0.0545, +0.4466]  log +0.2790 [-0.0245, +0.6332]
+  pooled  n  612 wk 42 | L 0.854/0.978 lvl 0.99 medr 0.97 below 0.45 c95 0.94 | ENS 0.724/0.761 lvl 1.06 medr 1.06 below 0.59 c95 0.96 | W05 0.901/1.039 lvl 0.97 medr 0.95 below 0.41 c95 0.95 | F 1.011/1.169 lvl 0.94 medr 0.90 below 0.35 c95 0.96
+          L-ENS natural +0.1300 [+0.0489, +0.2405]  log +0.2172 [+0.0897, +0.3692]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | AFTER | h1
+  2023-24 n  208 wk 21 | L 0.876/0.823 lvl 1.26 medr 1.23 below 0.65 c95 0.95 | ENS 0.841/0.824 lvl 1.21 medr 1.23 below 0.68 c95 0.96 | W05 0.919/0.872 lvl 1.23 medr 1.17 below 0.62 c95 0.97 | F 0.928/0.982 lvl 1.13 medr 0.99 below 0.50 c95 0.98
+          L-ENS natural +0.0356 [-0.0116, +0.0779]  log -0.0014 [-0.0306, +0.0522]
+  2024-25 n  196 wk 11 | L 0.454/0.664 lvl 1.02 medr 1.02 below 0.52 c95 0.95 | ENS 0.397/0.497 lvl 1.13 medr 1.10 below 0.65 c95 0.95 | W05 0.472/0.742 lvl 0.94 medr 0.92 below 0.42 c95 0.95 | F 0.538/0.926 lvl 0.82 medr 0.78 below 0.20 c95 0.94
+          L-ENS natural +0.0568 [+0.0194, +0.1134]  log +0.1672 [+0.0544, +0.3574]
+  2025-26 n  208 wk 10 | L 0.744/0.881 lvl 1.29 medr 1.10 below 0.58 c95 0.83 | ENS 0.716/0.729 lvl 1.41 medr 1.31 below 0.72 c95 0.87 | W05 0.805/1.008 lvl 1.26 medr 1.00 below 0.50 c95 0.82 | F 0.792/1.225 lvl 1.09 medr 0.77 below 0.38 c95 0.82
+          L-ENS natural +0.0275 [-0.0644, +0.2684]  log +0.1521 [-0.0666, +0.5107]
+  pooled  n  612 wk 42 | L 0.630/0.795 lvl 1.15 medr 1.10 below 0.58 c95 0.91 | ENS 0.587/0.682 lvl 1.23 medr 1.21 below 0.68 c95 0.93 | W05 0.668/0.884 lvl 1.10 medr 1.02 below 0.51 c95 0.91 | F 0.695/1.060 lvl 0.97 medr 0.82 below 0.36 c95 0.92
+          L-ENS natural +0.0426 [-0.0025, +0.1037]  log +0.1134 [+0.0188, +0.2430]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK | RUNUP | h2
+  2023-24 n  567 wk 21 | L 0.580/0.594 lvl 0.94 medr 0.86 below 0.36 c95 0.96 | ENS 0.760/0.665 lvl 0.64 medr 0.61 below 0.21 c95 0.87 | W05 0.629/0.640 lvl 0.98 medr 0.82 below 0.37 c95 0.96 | F 0.880/0.733 lvl 1.25 medr 0.94 below 0.46 c95 0.94
+          L-ENS natural -0.1796 [-0.2505, -0.0521]  log -0.0703 [-0.1462, +0.0045]
+  2024-25 n  403 wk 10 | L 0.737/0.776 lvl 0.49 medr 0.39 below 0.13 c95 0.80 | ENS 0.853/0.700 lvl 0.48 medr 0.43 below 0.10 c95 0.50 | W05 0.746/0.809 lvl 0.55 medr 0.40 below 0.17 c95 0.78 | F 0.831/0.882 lvl 0.66 medr 0.42 below 0.23 c95 0.80
+          L-ENS natural -0.1155 [-0.1722, -0.0266]  log +0.0759 [+0.0334, +0.1356]
+  2025-26 n  226 wk 10 | L 0.609/0.572 lvl 0.63 medr 0.52 below 0.15 c95 0.73 | ENS 0.752/0.596 lvl 0.48 medr 0.41 below 0.07 c95 0.67 | W05 0.610/0.583 lvl 0.72 medr 0.55 below 0.20 c95 0.72 | F 0.771/0.602 lvl 1.16 medr 0.70 below 0.38 c95 0.69
+          L-ENS natural -0.1430 [-0.2039, -0.0288]  log -0.0244 [-0.0494, +0.0381]
+  pooled  n 1196 wk 41 | L 0.679/0.660 lvl 0.61 medr 0.62 below 0.24 c95 0.86 | ENS 0.813/0.661 lvl 0.51 medr 0.51 below 0.14 c95 0.71 | W05 0.693/0.692 lvl 0.68 medr 0.62 below 0.27 c95 0.85 | F 0.825/0.759 lvl 0.89 medr 0.70 below 0.36 c95 0.85
+          L-ENS natural -0.1331 [-0.1739, -0.0768]  log -0.0016 [-0.0366, +0.0345]
+  VERDICT score: L BETTER; level: L HIGHER
+
+-- OWN PEAK | RUNUP | h3
+  2023-24 n  567 wk 21 | L 0.560/0.567 lvl 0.88 medr 0.73 below 0.30 c95 0.96 | ENS 0.790/0.683 lvl 0.52 medr 0.49 below 0.15 c95 0.79 | W05 0.618/0.620 lvl 0.95 medr 0.71 below 0.31 c95 0.95 | F 0.987/0.723 lvl 1.45 medr 0.86 below 0.45 c95 0.94
+          L-ENS natural -0.2294 [-0.3076, -0.0637]  log -0.1166 [-0.1967, -0.0309]
+  2024-25 n  403 wk 10 | L 0.738/0.791 lvl 0.39 medr 0.30 below 0.06 c95 0.72 | ENS 0.907/0.727 lvl 0.36 medr 0.32 below 0.03 c95 0.36 | W05 0.734/0.813 lvl 0.48 medr 0.33 below 0.11 c95 0.72 | F 0.844/0.921 lvl 0.58 medr 0.29 below 0.20 c95 0.70
+          L-ENS natural -0.1692 [-0.1980, -0.1360]  log +0.0645 [+0.0466, +0.0886]
+  2025-26 n  226 wk 10 | L 0.609/0.573 lvl 0.51 medr 0.38 below 0.11 c95 0.64 | ENS 0.780/0.611 lvl 0.37 medr 0.29 below 0.04 c95 0.46 | W05 0.584/0.570 lvl 0.63 medr 0.42 below 0.17 c95 0.64 | F 0.752/0.543 lvl 1.27 medr 0.63 below 0.38 c95 0.66
+          L-ENS natural -0.1713 [-0.2114, -0.0577]  log -0.0379 [-0.0654, +0.0275]
+  pooled  n 1196 wk 41 | L 0.672/0.655 lvl 0.52 medr 0.49 below 0.18 c95 0.82 | ENS 0.852/0.681 lvl 0.40 medr 0.39 below 0.09 c95 0.58 | W05 0.673/0.682 lvl 0.61 medr 0.51 below 0.22 c95 0.82 | F 0.843/0.753 lvl 0.92 medr 0.61 below 0.35 c95 0.81
+          L-ENS natural -0.1801 [-0.2104, -0.1451]  log -0.0261 [-0.0648, +0.0128]
+  VERDICT score: L BETTER; level: L HIGHER
+
+-- OWN PEAK | RUNUP | h0
+  2023-24 n  567 wk 21 | L 0.731/0.771 lvl 0.99 medr 1.00 below 0.47 c95 0.92 | ENS 0.759/0.738 lvl 0.87 medr 0.86 below 0.35 c95 0.94 | W05 0.751/0.781 lvl 1.00 medr 1.00 below 0.47 c95 0.94 | F 0.811/0.819 lvl 1.02 medr 1.00 below 0.47 c95 0.91
+          L-ENS natural -0.0279 [-0.0895, +0.0448]  log +0.0330 [-0.0093, +0.0783]
+  2024-25 n  403 wk 10 | L 0.683/0.791 lvl 0.76 medr 0.71 below 0.24 c95 0.89 | ENS 0.800/0.729 lvl 0.76 medr 0.73 below 0.25 c95 0.72 | W05 0.689/0.807 lvl 0.77 medr 0.72 below 0.24 c95 0.90 | F 0.727/0.852 lvl 0.81 medr 0.73 below 0.27 c95 0.88
+          L-ENS natural -0.1175 [-0.1872, +0.0082]  log +0.0621 [-0.0136, +0.1508]
+  2025-26 n  226 wk 10 | L 0.618/0.694 lvl 0.90 medr 0.81 below 0.30 c95 0.81 | ENS 0.616/0.619 lvl 0.81 medr 0.74 below 0.15 c95 0.93 | W05 0.635/0.705 lvl 0.92 medr 0.81 below 0.31 c95 0.82 | F 0.682/0.777 lvl 0.97 medr 0.84 below 0.33 c95 0.72
+          L-ENS natural +0.0016 [-0.0609, +0.1223]  log +0.0745 [+0.0304, +0.1363]
+  pooled  n 1196 wk 41 | L 0.680/0.762 lvl 0.84 medr 0.86 below 0.36 c95 0.89 | ENS 0.765/0.709 lvl 0.79 medr 0.79 below 0.28 c95 0.86 | W05 0.690/0.775 lvl 0.85 medr 0.87 below 0.36 c95 0.90 | F 0.734/0.823 lvl 0.88 medr 0.88 below 0.38 c95 0.87
+          L-ENS natural -0.0848 [-0.1442, +0.0081]  log +0.0534 [+0.0165, +0.0932]
+  VERDICT score: MIXED; level: MIXED
+
+-- OWN PEAK | RUNUP | h1
+  2023-24 n  567 wk 21 | L 0.638/0.664 lvl 0.98 medr 0.94 below 0.43 c95 0.94 | ENS 0.743/0.681 lvl 0.76 medr 0.74 below 0.27 c95 0.91 | W05 0.676/0.695 lvl 1.00 medr 0.94 below 0.43 c95 0.94 | F 0.823/0.766 lvl 1.11 medr 1.00 below 0.49 c95 0.92
+          L-ENS natural -0.1044 [-0.1464, -0.0544]  log -0.0172 [-0.0719, +0.0374]
+  2024-25 n  403 wk 10 | L 0.733/0.781 lvl 0.62 medr 0.53 below 0.21 c95 0.86 | ENS 0.821/0.705 lvl 0.62 medr 0.57 below 0.18 c95 0.63 | W05 0.747/0.814 lvl 0.66 medr 0.54 below 0.23 c95 0.86 | F 0.804/0.867 lvl 0.74 medr 0.56 below 0.26 c95 0.83
+          L-ENS natural -0.0880 [-0.1541, +0.0370]  log +0.0758 [+0.0254, +0.1478]
+  2025-26 n  226 wk 10 | L 0.608/0.614 lvl 0.79 medr 0.66 below 0.24 c95 0.80 | ENS 0.678/0.589 lvl 0.66 medr 0.55 below 0.09 c95 0.85 | W05 0.630/0.635 lvl 0.85 medr 0.68 below 0.26 c95 0.78 | F 0.756/0.683 lvl 1.09 medr 0.77 below 0.36 c95 0.72
+          L-ENS natural -0.0702 [-0.1194, +0.0486]  log +0.0250 [-0.0079, +0.0901]
+  pooled  n 1196 wk 41 | L 0.694/0.699 lvl 0.73 medr 0.75 below 0.32 c95 0.88 | ENS 0.781/0.669 lvl 0.66 medr 0.65 below 0.21 c95 0.81 | W05 0.713/0.729 lvl 0.77 medr 0.76 below 0.33 c95 0.88 | F 0.798/0.787 lvl 0.88 medr 0.81 below 0.39 c95 0.85
+          L-ENS natural -0.0873 [-0.1344, -0.0145]  log +0.0298 [+0.0009, +0.0610]
+  VERDICT score: L BETTER; level: MIXED
+
+-- OWN PEAK | TAIL | h2
+  2023-24 n  627 wk 23 | L 0.597/0.730 lvl 1.01 medr 1.02 below 0.53 c95 0.91 | ENS 0.656/0.788 lvl 1.05 medr 1.16 below 0.63 c95 0.96 | W05 0.641/0.761 lvl 0.95 medr 1.00 below 0.50 c95 0.93 | F 0.763/0.846 lvl 0.86 medr 0.94 below 0.46 c95 0.93
+          L-ENS natural -0.0589 [-0.0794, -0.0360]  log -0.0584 [-0.0979, -0.0207]
+  2024-25 n  678 wk 18 | L 0.355/0.580 lvl 0.88 medr 0.84 below 0.35 c95 0.93 | ENS 0.350/0.526 lvl 1.00 medr 1.00 below 0.47 c95 0.99 | W05 0.380/0.648 lvl 0.76 medr 0.73 below 0.26 c95 0.92 | F 0.455/0.774 lvl 0.63 medr 0.57 below 0.17 c95 0.90
+          L-ENS natural +0.0056 [-0.0205, +0.0437]  log +0.0539 [+0.0256, +0.0853]
+  2025-26 n  814 wk 17 | L 0.646/0.732 lvl 0.86 medr 0.80 below 0.38 c95 0.89 | ENS 0.542/0.587 lvl 0.97 medr 0.98 below 0.46 c95 0.99 | W05 0.736/0.800 lvl 0.80 medr 0.75 below 0.35 c95 0.87 | F 0.900/0.944 lvl 0.71 medr 0.63 below 0.29 c95 0.86
+          L-ENS natural +0.1045 [+0.0322, +0.1951]  log +0.1454 [+0.0729, +0.2244]
+  pooled  n 2119 wk 58 | L 0.512/0.679 lvl 0.91 medr 0.90 below 0.41 c95 0.91 | ENS 0.488/0.618 lvl 1.01 medr 1.01 below 0.51 c95 0.98 | W05 0.563/0.738 lvl 0.84 medr 0.82 below 0.36 c95 0.90 | F 0.679/0.860 lvl 0.73 medr 0.69 below 0.30 c95 0.90
+          L-ENS natural +0.0236 [-0.0037, +0.0586]  log +0.0610 [+0.0245, +0.0987]
+  VERDICT score: MIXED; level: L LOWER
+
+-- OWN PEAK | TAIL | h3
+  2023-24 n  625 wk 23 | L 0.509/0.685 lvl 1.02 medr 1.07 below 0.55 c95 0.91 | ENS 0.580/0.772 lvl 1.11 medr 1.28 below 0.71 c95 0.94 | W05 0.548/0.717 lvl 0.95 medr 1.01 below 0.52 c95 0.92 | F 0.662/0.801 lvl 0.84 medr 0.94 below 0.48 c95 0.92
+          L-ENS natural -0.0710 [-0.1018, -0.0355]  log -0.0868 [-0.1310, -0.0370]
+  2024-25 n  678 wk 18 | L 0.291/0.523 lvl 0.87 medr 0.80 below 0.34 c95 0.95 | ENS 0.290/0.489 lvl 1.00 medr 0.96 below 0.44 c95 0.99 | W05 0.311/0.599 lvl 0.71 medr 0.65 below 0.24 c95 0.93 | F 0.378/0.741 lvl 0.56 medr 0.50 below 0.16 c95 0.90
+          L-ENS natural +0.0011 [-0.0192, +0.0313]  log +0.0338 [+0.0070, +0.0658]
+  2025-26 n  814 wk 17 | L 0.508/0.684 lvl 0.89 medr 0.76 below 0.39 c95 0.91 | ENS 0.436/0.536 lvl 1.04 medr 1.00 below 0.49 c95 0.99 | W05 0.585/0.758 lvl 0.81 medr 0.67 below 0.35 c95 0.87 | F 0.722/0.910 lvl 0.71 medr 0.54 below 0.29 c95 0.85
+          L-ENS natural +0.0721 [+0.0210, +0.1387]  log +0.1478 [+0.0719, +0.2300]
+  pooled  n 2117 wk 58 | L 0.417/0.629 lvl 0.93 medr 0.89 below 0.42 c95 0.92 | ENS 0.410/0.582 lvl 1.05 medr 1.06 below 0.54 c95 0.98 | W05 0.461/0.692 lvl 0.83 medr 0.79 below 0.37 c95 0.91 | F 0.564/0.822 lvl 0.71 medr 0.63 below 0.30 c95 0.89
+          L-ENS natural +0.0078 [-0.0122, +0.0318]  log +0.0462 [+0.0074, +0.0880]
+  VERDICT score: MIXED; level: L LOWER
+
+-- OWN PEAK | TAIL | h0
+  2023-24 n  629 wk 23 | L 0.859/0.839 lvl 0.95 medr 0.98 below 0.47 c95 0.94 | ENS 0.848/0.791 lvl 0.97 medr 1.01 below 0.51 c95 0.99 | W05 0.894/0.855 lvl 0.94 medr 0.97 below 0.45 c95 0.96 | F 0.975/0.899 lvl 0.92 medr 0.95 below 0.42 c95 0.98
+          L-ENS natural +0.0116 [-0.0190, +0.0488]  log +0.0477 [+0.0111, +0.0902]
+  2024-25 n  678 wk 18 | L 0.845/0.913 lvl 0.83 medr 0.83 below 0.24 c95 0.88 | ENS 0.673/0.723 lvl 0.94 medr 0.94 below 0.41 c95 0.98 | W05 0.898/0.946 lvl 0.81 medr 0.80 below 0.21 c95 0.91 | F 1.005/1.016 lvl 0.76 medr 0.76 below 0.19 c95 0.94
+          L-ENS natural +0.1717 [+0.1124, +0.2634]  log +0.1898 [+0.1556, +0.2391]
+  2025-26 n  814 wk 17 | L 1.029/0.935 lvl 0.84 medr 0.83 below 0.31 c95 0.85 | ENS 0.809/0.748 lvl 0.92 medr 0.95 below 0.41 c95 0.98 | W05 1.066/0.952 lvl 0.82 medr 0.82 below 0.29 c95 0.88 | F 1.140/0.992 lvl 0.80 medr 0.79 below 0.28 c95 0.92
+          L-ENS natural +0.2198 [+0.1056, +0.3170]  log +0.1871 [+0.1173, +0.2719]
+  pooled  n 2121 wk 58 | L 0.917/0.904 lvl 0.87 medr 0.88 below 0.34 c95 0.89 | ENS 0.768/0.750 lvl 0.94 medr 0.97 below 0.44 c95 0.98 | W05 0.960/0.927 lvl 0.85 medr 0.86 below 0.31 c95 0.91 | F 1.048/0.978 lvl 0.82 medr 0.82 below 0.29 c95 0.94
+          L-ENS natural +0.1493 [+0.1035, +0.1986]  log +0.1546 [+0.1219, +0.1932]
+  VERDICT score: L WORSE; level: L LOWER
+
+-- OWN PEAK | TAIL | h1
+  2023-24 n  629 wk 23 | L 0.699/0.781 lvl 0.99 medr 1.03 below 0.53 c95 0.92 | ENS 0.741/0.793 lvl 1.00 medr 1.08 below 0.59 c95 0.97 | W05 0.744/0.807 lvl 0.95 medr 0.99 below 0.49 c95 0.93 | F 0.861/0.879 lvl 0.89 medr 0.94 below 0.45 c95 0.95
+          L-ENS natural -0.0418 [-0.0634, -0.0181]  log -0.0119 [-0.0358, +0.0225]
+  2024-25 n  678 wk 18 | L 0.479/0.691 lvl 0.87 medr 0.85 below 0.32 c95 0.91 | ENS 0.446/0.595 lvl 0.97 medr 0.96 below 0.44 c95 0.99 | W05 0.517/0.750 lvl 0.79 medr 0.78 below 0.24 c95 0.90 | F 0.607/0.859 lvl 0.70 medr 0.67 below 0.18 c95 0.91
+          L-ENS natural +0.0330 [-0.0005, +0.0866]  log +0.0955 [+0.0620, +0.1355]
+  2025-26 n  814 wk 17 | L 0.802/0.825 lvl 0.84 medr 0.82 below 0.34 c95 0.84 | ENS 0.663/0.665 lvl 0.93 medr 0.96 below 0.44 c95 0.98 | W05 0.883/0.875 lvl 0.80 medr 0.78 below 0.31 c95 0.85 | F 1.034/0.978 lvl 0.74 medr 0.71 below 0.28 c95 0.87
+          L-ENS natural +0.1386 [+0.0446, +0.2390]  log +0.1605 [+0.0870, +0.2469]
+  pooled  n 2121 wk 58 | L 0.644/0.768 lvl 0.90 medr 0.91 below 0.39 c95 0.89 | ENS 0.591/0.673 lvl 0.97 medr 1.00 below 0.49 c95 0.98 | W05 0.698/0.815 lvl 0.84 medr 0.85 below 0.34 c95 0.89 | F 0.816/0.912 lvl 0.77 medr 0.76 below 0.30 c95 0.91
+          L-ENS natural +0.0522 [+0.0164, +0.0925]  log +0.0950 [+0.0603, +0.1353]
+  VERDICT score: MIXED; level: L LOWER
+
+-- OWN PEAK | verdicts (score; level)
+  BEFORE h2: L BETTER; MIXED
+  BEFORE h3: MIXED; MIXED
+  BEFORE h0: MIXED; MIXED
+  BEFORE h1: L BETTER; MIXED
+  AT     h2: L WORSE; MIXED
+  AT     h3: L WORSE; MIXED
+  AT     h0: MIXED; MIXED
+  AT     h1: L WORSE; MIXED
+  AFTER  h2: L WORSE; MIXED
+  AFTER  h3: L WORSE; MIXED
+  AFTER  h0: L WORSE; MIXED
+  AFTER  h1: L WORSE; MIXED
+  RUNUP  h2: L BETTER; L HIGHER
+  RUNUP  h3: L BETTER; L HIGHER
+  RUNUP  h0: MIXED; MIXED
+  RUNUP  h1: L BETTER; MIXED
+  TAIL   h2: MIXED; L LOWER
+  TAIL   h3: MIXED; L LOWER
+  TAIL   h0: L WORSE; L LOWER
+  TAIL   h1: MIXED; L LOWER
+  OVERALL (AT and AFTER, h2 and h3): PARTIAL
+  Q2: ENS AFTER h3 level by season [1.223, 1.398, 1.506] -> SHARED
+
+-- OWN PEAK | by offset: share L median > ENS median (h2, h3); share h3 median > h0 median (L, ENS, W05, F)
+  d -2 n3  136: L>ENS h2 0.57 h3 0.61 | rising L 0.67 ENS 0.66 W05 0.64 F 0.51
+  d -1 n3  147: L>ENS h2 0.51 h3 0.51 | rising L 0.54 ENS 0.53 W05 0.54 F 0.37
+  d +0 n3  156: L>ENS h2 0.53 h3 0.53 | rising L 0.45 ENS 0.33 W05 0.49 F 0.21
+  d +1 n3  156: L>ENS h2 0.47 h3 0.55 | rising L 0.22 ENS 0.15 W05 0.35 F 0.07
+  d +2 n3  155: L>ENS h2 0.28 h3 0.37 | rising L 0.05 ENS 0.03 W05 0.06 F 0.02
+  d +3 n3  146: L>ENS h2 0.20 h3 0.27 | rising L 0.01 ENS 0.00 W05 0.01 F 0.00
+  d +4 n3  155: L>ENS h2 0.26 h3 0.27 | rising L 0.01 ENS 0.00 W05 0.01 F 0.00
+
+-- per state, AFTER h3 pooled: L relWIS above ENS in 41 of 52 jurisdictions
+
+==== US PEAK
+h3 cells per offset and season:
+season  2023-24  2024-25  2025-26
+d_us                             
+-2           52        0       52
+-1           52       52       52
+ 0           52       52       52
+ 1           52       52       52
+ 2           52       52       52
+ 3           52       52       52
+ 4           52       52       52
+
+-- US PEAK | BEFORE | h2
+  2023-24 n  104 wk  2 | L 0.397/0.386 lvl 0.83 medr 0.79 below 0.24 c95 0.96 | ENS 0.601/0.564 lvl 0.59 medr 0.57 below 0.05 c95 0.71 | W05 0.428/0.405 lvl 0.88 medr 0.77 below 0.29 c95 0.96 | F 0.600/0.514 lvl 1.03 medr 0.73 below 0.39 c95 0.95
+          L-ENS natural -0.2038 [-0.2912, -0.0611]  log -0.1776 [-0.2354, -0.0848]
+  2024-25 n   52 wk  1 | L 1.183/1.575 lvl 0.47 medr 0.37 below 0.02 c95 0.69 | ENS 1.105/1.109 lvl 0.59 medr 0.51 below 0.08 c95 0.48 | W05 1.298/1.873 lvl 0.42 medr 0.33 below 0.02 c95 0.63 | F 1.568/2.529 lvl 0.30 medr 0.18 below 0.00 c95 0.56
+          L-ENS natural +0.0781 [+0.0781, +0.0781]  log +0.4653 [+0.4653, +0.4653]
+  2025-26 n  104 wk  2 | L 0.598/0.543 lvl 0.65 medr 0.54 below 0.20 c95 0.85 | ENS 0.590/0.503 lvl 0.63 medr 0.55 below 0.17 c95 0.67 | W05 0.618/0.527 lvl 0.77 medr 0.64 below 0.32 c95 0.81 | F 0.815/0.571 lvl 1.01 medr 0.78 below 0.38 c95 0.78
+          L-ENS natural +0.0076 [-0.0547, +0.2242]  log +0.0406 [+0.0018, +0.1558]
+  pooled  n  260 wk  5 | L 0.656/0.600 lvl 0.64 medr 0.63 below 0.18 c95 0.86 | ENS 0.694/0.598 lvl 0.61 medr 0.57 below 0.10 c95 0.65 | W05 0.698/0.634 lvl 0.70 medr 0.61 below 0.25 c95 0.83 | F 0.902/0.775 lvl 0.80 medr 0.59 below 0.31 c95 0.80
+          L-ENS natural -0.0379 [-0.0962, +0.0850]  log +0.0021 [-0.0460, +0.0983]
+  VERDICT score: MIXED; level: MIXED
+
+-- US PEAK | BEFORE | h3
+  2023-24 n  104 wk  2 | L 0.640/0.448 lvl 1.10 medr 1.01 below 0.50 c95 0.99 | ENS 0.584/0.523 lvl 0.70 medr 0.67 below 0.13 c95 0.87 | W05 0.777/0.500 lvl 1.23 medr 0.96 below 0.48 c95 0.99 | F 1.257/0.738 lvl 1.56 medr 0.96 below 0.49 c95 0.98
+          L-ENS natural +0.0565 [-0.1360, +0.5124]  log -0.0749 [-0.1828, +0.1473]
+  2024-25 n   52 wk  1 | L 1.090/1.731 lvl 0.50 medr 0.40 below 0.08 c95 0.73 | ENS 0.990/1.182 lvl 0.64 medr 0.55 below 0.15 c95 0.62 | W05 1.228/2.189 lvl 0.43 medr 0.31 below 0.06 c95 0.67 | F 1.595/3.311 lvl 0.25 medr 0.15 below 0.00 c95 0.56
+          L-ENS natural +0.1001 [+0.1001, +0.1001]  log +0.5493 [+0.5493, +0.5493]
+  2025-26 n  104 wk  2 | L 0.827/0.609 lvl 0.99 medr 0.81 below 0.39 c95 0.99 | ENS 0.654/0.496 lvl 0.92 medr 0.80 below 0.35 c95 0.95 | W05 1.093/0.656 lvl 1.32 medr 1.04 below 0.52 c95 0.98 | F 1.723/0.822 lvl 1.79 medr 1.27 below 0.60 c95 0.88
+          L-ENS natural +0.1728 [+0.0395, +0.5630]  log +0.1125 [+0.0521, +0.2890]
+  pooled  n  260 wk  5 | L 0.840/0.688 lvl 0.87 medr 0.80 below 0.37 c95 0.94 | ENS 0.721/0.597 lvl 0.77 medr 0.67 below 0.22 c95 0.85 | W05 1.034/0.790 lvl 1.02 medr 0.86 below 0.41 c95 0.92 | F 1.551/1.111 lvl 1.24 medr 0.72 below 0.43 c95 0.86
+          L-ENS natural +0.1192 [-0.0036, +0.3669]  log +0.0909 [+0.0025, +0.2813]
+  VERDICT score: L WORSE; level: MIXED
+
+-- US PEAK | AT | h2
+  2023-24 n   52 wk  1 | L 2.066/1.291 lvl 1.49 medr 1.38 below 0.83 c95 1.00 | ENS 1.333/0.888 lvl 1.30 medr 1.16 below 0.73 c95 1.00 | W05 2.527/1.557 lvl 1.64 medr 1.58 below 0.81 c95 0.98 | F 3.142/2.055 lvl 1.77 medr 1.46 below 0.75 c95 0.94
+          L-ENS natural +0.7331 [+0.7331, +0.7331]  log +0.4029 [+0.4029, +0.4029]
+  2024-25 n   52 wk  1 | L 0.705/1.139 lvl 0.81 medr 0.69 below 0.23 c95 0.92 | ENS 0.629/0.803 lvl 0.90 medr 0.77 below 0.31 c95 0.88 | W05 0.752/1.358 lvl 0.74 medr 0.60 below 0.23 c95 0.92 | F 0.849/1.836 lvl 0.56 medr 0.40 below 0.15 c95 0.88
+          L-ENS natural +0.0760 [+0.0760, +0.0760]  log +0.3353 [+0.3353, +0.3353]
+  2025-26 n   52 wk  1 | L 1.359/1.173 lvl 2.24 medr 2.10 below 0.98 c95 0.88 | ENS 1.115/1.059 lvl 2.01 medr 2.00 below 0.98 c95 0.75 | W05 1.927/1.511 lvl 2.77 medr 2.53 below 0.98 c95 0.73 | F 2.039/1.539 lvl 2.86 medr 1.93 below 0.88 c95 0.81
+          L-ENS natural +0.2439 [+0.2439, +0.2439]  log +0.1136 [+0.1136, +0.1136]
+  pooled  n  156 wk  3 | L 1.101/1.188 lvl 1.33 medr 1.35 below 0.68 c95 0.94 | ENS 0.894/0.930 lvl 1.28 medr 1.28 below 0.67 c95 0.88 | W05 1.400/1.468 lvl 1.47 medr 1.50 below 0.67 c95 0.88 | F 1.552/1.761 lvl 1.42 medr 1.18 below 0.60 c95 0.88
+          L-ENS natural +0.2065 [+0.2065, +0.2065]  log +0.2573 [+0.2573, +0.2573]
+  VERDICT score: L WORSE; level: MIXED
+
+-- US PEAK | AT | h3
+  2023-24 n   52 wk  1 | L 2.797/1.625 lvl 1.87 medr 1.66 below 0.85 c95 0.98 | ENS 1.643/1.138 lvl 1.53 medr 1.47 below 0.88 c95 0.96 | W05 3.747/2.030 lvl 2.21 medr 2.09 below 0.85 c95 0.92 | F 4.299/2.431 lvl 2.34 medr 1.84 below 0.73 c95 0.90
+          L-ENS natural +1.1545 [+1.1545, +1.1545]  log +0.4864 [+0.4864, +0.4864]
+  2024-25 n   52 wk  1 | L 0.555/0.955 lvl 0.89 medr 0.79 below 0.29 c95 0.94 | ENS 0.436/0.603 lvl 0.98 medr 0.94 below 0.40 c95 0.90 | W05 0.593/1.202 lvl 0.80 medr 0.66 below 0.25 c95 0.90 | F 0.675/1.836 lvl 0.49 medr 0.36 below 0.08 c95 0.87
+          L-ENS natural +0.1187 [+0.1187, +0.1187]  log +0.3522 [+0.3522, +0.3522]
+  2025-26 n   52 wk  1 | L 1.294/1.059 lvl 2.67 medr 2.47 below 0.98 c95 0.90 | ENS 0.991/0.954 lvl 2.28 medr 2.28 below 0.98 c95 0.75 | W05 2.052/1.433 lvl 3.69 medr 3.54 below 0.98 c95 0.67 | F 1.668/1.146 lvl 3.21 medr 1.70 below 0.79 c95 0.85
+          L-ENS natural +0.3034 [+0.3034, +0.3034]  log +0.1050 [+0.1050, +0.1050]
+  pooled  n  156 wk  3 | L 1.061/1.145 lvl 1.59 medr 1.53 below 0.71 c95 0.94 | ENS 0.776/0.878 lvl 1.45 medr 1.47 below 0.76 c95 0.87 | W05 1.486/1.484 lvl 1.88 medr 1.85 below 0.69 c95 0.83 | F 1.406/1.645 lvl 1.63 medr 1.08 below 0.53 c95 0.87
+          L-ENS natural +0.2846 [+0.2846, +0.2846]  log +0.2672 [+0.2672, +0.2672]
+  VERDICT score: L WORSE; level: MIXED
+
+-- US PEAK | AFTER | h2
+  2023-24 n  208 wk  4 | L 0.979/0.902 lvl 1.34 medr 1.24 below 0.63 c95 0.96 | ENS 0.910/0.915 lvl 1.24 medr 1.18 below 0.65 c95 0.92 | W05 1.096/1.026 lvl 1.36 medr 1.10 below 0.56 c95 0.95 | F 1.070/1.285 lvl 1.16 medr 0.87 below 0.42 c95 0.92
+          L-ENS natural +0.0685 [-0.0557, +0.1376]  log -0.0126 [-0.0607, +0.0386]
+  2024-25 n  208 wk  4 | L 0.358/0.529 lvl 1.05 medr 1.05 below 0.55 c95 0.98 | ENS 0.326/0.454 lvl 1.17 medr 1.17 below 0.67 c95 0.99 | W05 0.364/0.615 lvl 0.94 medr 0.91 below 0.40 c95 0.97 | F 0.404/0.846 lvl 0.71 medr 0.63 below 0.12 c95 0.96
+          L-ENS natural +0.0316 [-0.0069, +0.0626]  log +0.0745 [+0.0349, +0.1248]
+  2025-26 n  208 wk  4 | L 0.773/0.930 lvl 1.10 medr 0.95 below 0.46 c95 0.82 | ENS 0.720/0.746 lvl 1.27 medr 1.27 below 0.60 c95 0.86 | W05 0.873/1.127 lvl 1.06 medr 0.78 below 0.40 c95 0.77 | F 0.841/1.449 lvl 0.79 medr 0.43 below 0.28 c95 0.71
+          L-ENS natural +0.0531 [-0.0542, +0.2915]  log +0.1840 [-0.0519, +0.5370]
+  pooled  n  624 wk 12 | L 0.606/0.784 lvl 1.14 medr 1.07 below 0.55 c95 0.92 | ENS 0.561/0.688 lvl 1.22 medr 1.19 below 0.64 c95 0.92 | W05 0.663/0.924 lvl 1.08 medr 0.94 below 0.46 c95 0.90 | F 0.667/1.198 lvl 0.84 medr 0.63 below 0.28 c95 0.86
+          L-ENS natural +0.0452 [-0.0022, +0.1019]  log +0.0960 [-0.0050, +0.2109]
+  VERDICT score: L WORSE; level: MIXED
+
+-- US PEAK | AFTER | h3
+  2023-24 n  208 wk  4 | L 0.980/0.922 lvl 1.37 medr 1.20 below 0.59 c95 0.98 | ENS 0.806/0.889 lvl 1.14 medr 1.12 below 0.57 c95 0.94 | W05 1.155/1.094 lvl 1.42 medr 1.09 below 0.52 c95 0.94 | F 1.036/1.440 lvl 1.06 medr 0.63 below 0.35 c95 0.89
+          L-ENS natural +0.1740 [-0.0576, +0.3022]  log +0.0328 [-0.0923, +0.1019]
+  2024-25 n  208 wk  4 | L 0.276/0.426 lvl 1.19 medr 1.17 below 0.62 c95 1.00 | ENS 0.261/0.383 lvl 1.33 medr 1.32 below 0.72 c95 0.99 | W05 0.265/0.485 lvl 1.03 medr 1.00 below 0.50 c95 0.99 | F 0.265/0.686 lvl 0.66 medr 0.56 below 0.11 c95 0.96
+          L-ENS natural +0.0156 [-0.0177, +0.0473]  log +0.0422 [+0.0068, +0.0879]
+  2025-26 n  208 wk  4 | L 0.781/0.954 lvl 1.05 medr 0.80 below 0.44 c95 0.87 | ENS 0.688/0.730 lvl 1.21 medr 1.17 below 0.55 c95 0.85 | W05 0.922/1.228 lvl 1.03 medr 0.60 below 0.34 c95 0.76 | F 0.861/1.648 lvl 0.63 medr 0.28 below 0.20 c95 0.63
+          L-ENS natural +0.0935 [-0.0138, +0.3504]  log +0.2246 [-0.0123, +0.6263]
+  pooled  n  624 wk 12 | L 0.540/0.729 lvl 1.19 medr 1.12 below 0.55 c95 0.95 | ENS 0.476/0.624 lvl 1.24 medr 1.21 below 0.61 c95 0.93 | W05 0.604/0.890 lvl 1.14 medr 0.93 below 0.46 c95 0.90 | F 0.567/1.203 lvl 0.76 medr 0.53 below 0.22 c95 0.83
+          L-ENS natural +0.0637 [+0.0144, +0.1129]  log +0.1045 [+0.0144, +0.2127]
+  VERDICT score: L WORSE; level: MIXED
+
+-- US PEAK | verdicts (score; level)
+  BEFORE h2: MIXED; MIXED
+  BEFORE h3: L WORSE; MIXED
+  AT     h2: L WORSE; MIXED
+  AT     h3: L WORSE; MIXED
+  AFTER  h2: L WORSE; MIXED
+  AFTER  h3: L WORSE; MIXED
+  OVERALL (AT and AFTER, h2 and h3): PARTIAL
+  Q2: ENS AFTER h3 level by season [1.145, 1.332, 1.213] -> MIXED
+
+-- US PEAK | by offset: share L median > ENS median (h2, h3); share h3 median > h0 median (L, ENS, W05, F)
+  d -2 n3  104: L>ENS h2 0.70 h3 0.71 | rising L 0.99 ENS 0.95 W05 0.96 F 0.76
+  d -1 n3  156: L>ENS h2 0.52 h3 0.53 | rising L 0.62 ENS 0.56 W05 0.61 F 0.45
+  d +0 n3  156: L>ENS h2 0.56 h3 0.59 | rising L 0.54 ENS 0.40 W05 0.58 F 0.30
+  d +1 n3  156: L>ENS h2 0.40 h3 0.44 | rising L 0.28 ENS 0.29 W05 0.39 F 0.15
+  d +2 n3  156: L>ENS h2 0.26 h3 0.31 | rising L 0.10 ENS 0.12 W05 0.15 F 0.06
+  d +3 n3  156: L>ENS h2 0.25 h3 0.34 | rising L 0.01 ENS 0.01 W05 0.02 F 0.02
+  d +4 n3  156: L>ENS h2 0.26 h3 0.30 | rising L 0.01 ENS 0.00 W05 0.01 F 0.02
+
+==== OWN PEAK, s1 (double peaks out)
+h3 cells per offset and season:
+season  2023-24  2024-25  2025-26
+d                                
+-2           38       25       46
+-1           38       36       46
+ 0           38       42       46
+ 1           38       42       46
+ 2           38       41       46
+ 3           38       36       46
+ 4           38       41       46
+
+-- OWN PEAK, s1 (double peaks out) | BEFORE | h2
+  2023-24 n   76 wk 12 | L 0.444/0.447 lvl 0.85 medr 0.80 below 0.24 c95 0.96 | ENS 0.624/0.615 lvl 0.62 medr 0.58 below 0.05 c95 0.76 | W05 0.483/0.488 lvl 0.90 medr 0.81 below 0.29 c95 0.96 | F 0.676/0.673 lvl 1.01 medr 0.73 below 0.38 c95 0.91
+          L-ENS natural -0.1795 [-0.2880, +0.0424]  log -0.1683 [-0.2818, +0.1166]
+  2024-25 n   61 wk  8 | L 1.036/1.204 lvl 0.37 medr 0.33 below 0.02 c95 0.72 | ENS 1.098/0.973 lvl 0.44 medr 0.44 below 0.02 c95 0.28 | W05 1.098/1.358 lvl 0.34 medr 0.30 below 0.02 c95 0.72 | F 1.238/1.706 lvl 0.26 medr 0.21 below 0.00 c95 0.67
+          L-ENS natural -0.0613 [-0.1419, +0.0225]  log +0.2303 [+0.0885, +0.3834]
+  2025-26 n   92 wk  6 | L 0.569/0.563 lvl 0.57 medr 0.46 below 0.12 c95 0.78 | ENS 0.627/0.554 lvl 0.52 medr 0.51 below 0.10 c95 0.55 | W05 0.574/0.548 lvl 0.68 medr 0.51 below 0.24 c95 0.75 | F 0.691/0.575 lvl 0.86 medr 0.59 below 0.27 c95 0.73
+          L-ENS natural -0.0579 [-0.1763, +0.1928]  log +0.0092 [-0.0408, +0.1554]
+  pooled  n  229 wk 26 | L 0.704/0.682 lvl 0.54 medr 0.51 below 0.13 c95 0.83 | ENS 0.784/0.668 lvl 0.51 medr 0.51 below 0.06 c95 0.55 | W05 0.734/0.721 lvl 0.59 medr 0.50 below 0.20 c95 0.81 | F 0.871/0.864 lvl 0.65 medr 0.46 below 0.24 c95 0.77
+          L-ENS natural -0.0796 [-0.1488, -0.0007]  log +0.0143 [-0.0783, +0.1336]
+  VERDICT score: L BETTER; level: MIXED
+
+-- OWN PEAK, s1 (double peaks out) | BEFORE | h3
+  2023-24 n   76 wk 12 | L 0.832/0.600 lvl 1.19 medr 1.06 below 0.55 c95 1.00 | ENS 0.610/0.595 lvl 0.79 medr 0.77 below 0.22 c95 0.93 | W05 1.030/0.700 lvl 1.34 medr 1.11 below 0.53 c95 0.99 | F 1.548/1.084 lvl 1.57 medr 0.97 below 0.50 c95 0.95
+          L-ENS natural +0.2219 [-0.0522, +0.8910]  log +0.0044 [-0.1834, +0.3973]
+  2024-25 n   61 wk  8 | L 1.232/1.491 lvl 0.40 medr 0.38 below 0.03 c95 0.80 | ENS 1.230/1.084 lvl 0.48 medr 0.50 below 0.02 c95 0.48 | W05 1.353/1.771 lvl 0.37 medr 0.33 below 0.03 c95 0.75 | F 1.669/2.520 lvl 0.22 medr 0.17 below 0.00 c95 0.70
+          L-ENS natural +0.0017 [-0.1357, +0.1765]  log +0.4064 [+0.1993, +0.6051]
+  2025-26 n   92 wk  6 | L 0.670/0.594 lvl 0.84 medr 0.69 below 0.33 c95 0.97 | ENS 0.614/0.521 lvl 0.73 medr 0.63 below 0.25 c95 0.86 | W05 0.855/0.623 lvl 1.13 medr 0.76 below 0.41 c95 0.97 | F 1.189/0.733 lvl 1.41 medr 0.84 below 0.49 c95 0.89
+          L-ENS natural +0.0559 [-0.1479, +0.6743]  log +0.0728 [-0.0140, +0.2993]
+  pooled  n  229 wk 26 | L 0.898/0.806 lvl 0.72 medr 0.66 below 0.32 c95 0.93 | ENS 0.834/0.672 lvl 0.63 medr 0.62 below 0.18 c95 0.78 | W05 1.063/0.911 lvl 0.84 medr 0.68 below 0.35 c95 0.92 | F 1.421/1.242 lvl 0.93 medr 0.50 below 0.36 c95 0.86
+          L-ENS natural +0.0644 [-0.0575, +0.2578]  log +0.1334 [+0.0160, +0.3246]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s1 (double peaks out) | AT | h2
+  2023-24 n   38 wk  7 | L 2.020/1.401 lvl 1.69 medr 1.65 below 0.84 c95 1.00 | ENS 1.365/1.089 lvl 1.49 medr 1.42 below 0.87 c95 1.00 | W05 2.396/1.571 lvl 1.82 medr 1.74 below 0.82 c95 1.00 | F 2.577/1.763 lvl 1.76 medr 1.32 below 0.68 c95 0.97
+          L-ENS natural +0.6546 [+0.2391, +0.8417]  log +0.3121 [-0.0217, +0.5352]
+  2024-25 n   42 wk  7 | L 1.155/1.528 lvl 0.77 medr 0.74 below 0.19 c95 0.98 | ENS 0.717/0.953 lvl 0.88 medr 0.86 below 0.26 c95 1.00 | W05 1.344/1.883 lvl 0.71 medr 0.69 below 0.14 c95 0.98 | F 1.704/2.926 lvl 0.54 medr 0.46 below 0.02 c95 0.98
+          L-ENS natural +0.4380 [+0.2970, +0.6824]  log +0.5753 [+0.4072, +0.7600]
+  2025-26 n   46 wk  4 | L 1.584/1.171 lvl 1.78 medr 1.76 below 0.91 c95 0.98 | ENS 1.224/1.033 lvl 1.63 medr 1.78 below 0.89 c95 0.85 | W05 2.292/1.495 lvl 2.17 medr 2.16 below 0.93 c95 0.85 | F 2.436/1.464 lvl 2.10 medr 1.48 below 0.74 c95 0.89
+          L-ENS natural +0.3596 [+0.0231, +0.6816]  log +0.1374 [+0.1011, +0.3860]
+  pooled  n  126 wk 18 | L 1.487/1.316 lvl 1.24 medr 1.22 below 0.65 c95 0.98 | ENS 1.050/1.030 lvl 1.21 medr 1.19 below 0.67 c95 0.94 | W05 1.941/1.606 lvl 1.34 medr 1.34 below 0.63 c95 0.94 | F 2.174/1.884 lvl 1.22 medr 0.93 below 0.48 c95 0.94
+          L-ENS natural +0.4375 [+0.3388, +0.6133]  log +0.2861 [+0.1657, +0.5196]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s1 (double peaks out) | AT | h3
+  2023-24 n   38 wk  7 | L 2.116/1.526 lvl 2.09 medr 2.04 below 0.84 c95 1.00 | ENS 1.314/1.131 lvl 1.73 medr 1.71 below 0.84 c95 0.97 | W05 2.716/1.804 lvl 2.38 medr 2.49 below 0.84 c95 0.95 | F 2.547/1.870 lvl 2.10 medr 1.60 below 0.61 c95 0.92
+          L-ENS natural +0.8011 [+0.3603, +0.9939]  log +0.3954 [+0.1698, +0.4961]
+  2024-25 n   42 wk  7 | L 0.566/0.886 lvl 0.87 medr 0.87 below 0.31 c95 1.00 | ENS 0.330/0.503 lvl 1.01 medr 0.99 below 0.50 c95 1.00 | W05 0.654/1.135 lvl 0.79 medr 0.73 below 0.24 c95 1.00 | F 0.817/2.086 lvl 0.48 medr 0.37 below 0.02 c95 0.98
+          L-ENS natural +0.2361 [+0.1574, +0.3001]  log +0.3829 [+0.2036, +0.6188]
+  2025-26 n   46 wk  4 | L 1.472/1.106 lvl 2.60 medr 2.30 below 0.96 c95 0.93 | ENS 1.115/1.002 lvl 2.25 medr 2.19 below 0.96 c95 0.80 | W05 2.334/1.481 lvl 3.52 medr 3.08 below 0.96 c95 0.74 | F 1.735/1.120 lvl 2.72 medr 1.41 below 0.67 c95 0.89
+          L-ENS natural +0.3564 [-0.0775, +0.3923]  log +0.1041 [+0.0232, +0.3445]
+  pooled  n  126 wk 18 | L 1.146/1.146 lvl 1.58 medr 1.56 below 0.71 c95 0.98 | ENS 0.786/0.899 lvl 1.49 medr 1.46 below 0.77 c95 0.92 | W05 1.625/1.465 lvl 1.85 medr 1.79 below 0.68 c95 0.89 | F 1.426/1.555 lvl 1.41 medr 0.88 below 0.44 c95 0.93
+          L-ENS natural +0.3595 [+0.2304, +0.4773]  log +0.2474 [+0.1444, +0.4471]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s1 (double peaks out) | AFTER | h2
+  2023-24 n  152 wk 18 | L 0.791/0.750 lvl 1.53 medr 1.36 below 0.72 c95 0.96 | ENS 0.686/0.716 lvl 1.40 medr 1.32 below 0.72 c95 0.94 | W05 0.838/0.801 lvl 1.50 medr 1.27 below 0.62 c95 0.96 | F 0.707/0.910 lvl 1.19 medr 0.87 below 0.43 c95 0.95
+          L-ENS natural +0.1043 [+0.0613, +0.1606]  log +0.0338 [-0.0090, +0.1021]
+  2024-25 n  160 wk 11 | L 0.317/0.469 lvl 1.14 medr 1.19 below 0.68 c95 0.97 | ENS 0.293/0.381 lvl 1.28 medr 1.29 below 0.77 c95 0.99 | W05 0.310/0.510 lvl 1.02 medr 1.03 below 0.54 c95 0.96 | F 0.326/0.657 lvl 0.77 medr 0.71 below 0.19 c95 0.95
+          L-ENS natural +0.0243 [-0.0064, +0.0723]  log +0.0883 [+0.0073, +0.2697]
+  2025-26 n  184 wk 10 | L 0.665/0.781 lvl 1.52 medr 1.23 below 0.60 c95 0.84 | ENS 0.648/0.688 lvl 1.69 medr 1.52 below 0.74 c95 0.86 | W05 0.749/0.937 lvl 1.49 medr 1.00 below 0.50 c95 0.79 | F 0.578/1.161 lvl 1.00 medr 0.61 below 0.34 c95 0.77
+          L-ENS natural +0.0167 [-0.0805, +0.1921]  log +0.0924 [-0.0758, +0.3987]
+  pooled  n  496 wk 39 | L 0.508/0.659 lvl 1.34 medr 1.25 below 0.67 c95 0.92 | ENS 0.475/0.582 lvl 1.43 medr 1.38 below 0.74 c95 0.93 | W05 0.541/0.748 lvl 1.26 medr 1.08 below 0.55 c95 0.90 | F 0.470/0.916 lvl 0.93 medr 0.73 below 0.32 c95 0.88
+          L-ENS natural +0.0328 [-0.0067, +0.0790]  log +0.0768 [-0.0022, +0.1796]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s1 (double peaks out) | AFTER | h3
+  2023-24 n  152 wk 18 | L 0.767/0.720 lvl 1.66 medr 1.43 below 0.70 c95 0.98 | ENS 0.574/0.657 lvl 1.37 medr 1.31 below 0.67 c95 0.95 | W05 0.842/0.791 lvl 1.64 medr 1.26 below 0.61 c95 0.94 | F 0.609/0.919 lvl 1.09 medr 0.73 below 0.36 c95 0.93
+          L-ENS natural +0.1938 [+0.0838, +0.2692]  log +0.0632 [-0.0179, +0.1290]
+  2024-25 n  160 wk 11 | L 0.265/0.416 lvl 1.29 medr 1.39 below 0.76 c95 0.97 | ENS 0.254/0.362 lvl 1.45 medr 1.48 below 0.80 c95 0.99 | W05 0.245/0.439 lvl 1.11 medr 1.15 below 0.62 c95 0.96 | F 0.224/0.570 lvl 0.72 medr 0.67 below 0.17 c95 0.94
+          L-ENS natural +0.0112 [-0.0118, +0.0539]  log +0.0535 [-0.0088, +0.2030]
+  2025-26 n  184 wk 10 | L 0.662/0.794 lvl 1.55 medr 1.19 below 0.59 c95 0.89 | ENS 0.609/0.670 lvl 1.71 medr 1.57 below 0.70 c95 0.85 | W05 0.783/1.009 lvl 1.54 medr 0.91 below 0.46 c95 0.77 | F 0.505/1.275 lvl 0.74 medr 0.41 below 0.27 c95 0.70
+          L-ENS natural +0.0539 [-0.0484, +0.2273]  log +0.1244 [-0.0426, +0.4341]
+  pooled  n  496 wk 39 | L 0.462/0.621 lvl 1.46 medr 1.35 below 0.68 c95 0.94 | ENS 0.412/0.540 lvl 1.52 medr 1.45 below 0.72 c95 0.93 | W05 0.501/0.724 lvl 1.37 medr 1.11 below 0.56 c95 0.88 | F 0.367/0.903 lvl 0.81 medr 0.60 below 0.27 c95 0.84
+          L-ENS natural +0.0501 [+0.0072, +0.1031]  log +0.0811 [+0.0084, +0.1812]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s1 (double peaks out) | verdicts (score; level)
+  BEFORE h2: L BETTER; MIXED
+  BEFORE h3: L WORSE; MIXED
+  AT     h2: L WORSE; MIXED
+  AT     h3: L WORSE; MIXED
+  AFTER  h2: L WORSE; MIXED
+  AFTER  h3: L WORSE; MIXED
+  OVERALL (AT and AFTER, h2 and h3): PARTIAL
+  Q2: ENS AFTER h3 level by season [1.375, 1.454, 1.708] -> SHARED
+
+-- OWN PEAK, s1 (double peaks out) | by offset: share L median > ENS median (h2, h3); share h3 median > h0 median (L, ENS, W05, F)
+  d -2 n3  109: L>ENS h2 0.54 h3 0.59 | rising L 0.69 ENS 0.70 W05 0.66 F 0.51
+  d -1 n3  120: L>ENS h2 0.50 h3 0.51 | rising L 0.57 ENS 0.53 W05 0.57 F 0.37
+  d +0 n3  126: L>ENS h2 0.54 h3 0.52 | rising L 0.48 ENS 0.33 W05 0.52 F 0.20
+  d +1 n3  126: L>ENS h2 0.48 h3 0.55 | rising L 0.21 ENS 0.16 W05 0.34 F 0.06
+  d +2 n3  125: L>ENS h2 0.29 h3 0.37 | rising L 0.06 ENS 0.02 W05 0.06 F 0.02
+  d +3 n3  120: L>ENS h2 0.20 h3 0.28 | rising L 0.01 ENS 0.00 W05 0.01 F 0.00
+  d +4 n3  125: L>ENS h2 0.27 h3 0.27 | rising L 0.02 ENS 0.00 W05 0.01 F 0.00
+
+==== OWN PEAK, s2 (PR out)
+h3 cells per offset and season:
+season  2023-24  2024-25  2025-26
+d                                
+-2           51       31       51
+-1           51       42       51
+ 0           51       51       51
+ 1           51       51       51
+ 2           51       51       51
+ 3           51       41       51
+ 4           51       50       51
+
+-- OWN PEAK, s2 (PR out) | BEFORE | h2
+  2023-24 n  102 wk 12 | L 0.471/0.481 lvl 0.85 medr 0.76 below 0.22 c95 0.97 | ENS 0.649/0.650 lvl 0.64 medr 0.59 below 0.09 c95 0.82 | W05 0.516/0.532 lvl 0.90 medr 0.75 below 0.27 c95 0.97 | F 0.712/0.740 lvl 0.99 medr 0.69 below 0.35 c95 0.93
+          L-ENS natural -0.1780 [-0.3015, +0.1175]  log -0.1682 [-0.2772, +0.0841]
+  2024-25 n   73 wk  7 | L 1.047/1.143 lvl 0.38 medr 0.34 below 0.01 c95 0.73 | ENS 1.124/1.008 lvl 0.45 medr 0.43 below 0.01 c95 0.27 | W05 1.110/1.284 lvl 0.36 medr 0.31 below 0.01 c95 0.74 | F 1.273/1.642 lvl 0.27 medr 0.21 below 0.00 c95 0.68
+          L-ENS natural -0.0777 [-0.1592, +0.0041]  log +0.1352 [-0.0034, +0.2557]
+  2025-26 n  102 wk  6 | L 0.576/0.561 lvl 0.57 medr 0.45 below 0.12 c95 0.77 | ENS 0.622/0.550 lvl 0.53 medr 0.49 below 0.10 c95 0.56 | W05 0.586/0.546 lvl 0.67 medr 0.51 below 0.24 c95 0.75 | F 0.716/0.570 lvl 0.85 medr 0.62 below 0.28 c95 0.73
+          L-ENS natural -0.0453 [-0.1689, +0.1986]  log +0.0107 [-0.0403, +0.1636]
+  pooled  n  277 wk 25 | L 0.709/0.670 lvl 0.56 medr 0.51 below 0.13 c95 0.83 | ENS 0.790/0.681 lvl 0.52 medr 0.51 below 0.07 c95 0.58 | W05 0.743/0.708 lvl 0.60 medr 0.51 below 0.19 c95 0.83 | F 0.896/0.858 lvl 0.65 medr 0.47 below 0.23 c95 0.79
+          L-ENS natural -0.0804 [-0.1560, -0.0021]  log -0.0110 [-0.0961, +0.0965]
+  VERDICT score: L BETTER; level: MIXED
+
+-- OWN PEAK, s2 (PR out) | BEFORE | h3
+  2023-24 n  102 wk 12 | L 0.868/0.650 lvl 1.14 medr 1.01 below 0.50 c95 1.00 | ENS 0.679/0.659 lvl 0.78 medr 0.76 below 0.23 c95 0.94 | W05 1.078/0.769 lvl 1.27 medr 0.96 below 0.48 c95 0.99 | F 1.583/1.196 lvl 1.44 medr 0.78 below 0.46 c95 0.95
+          L-ENS natural +0.1890 [-0.1056, +0.8148]  log -0.0090 [-0.1879, +0.3495]
+  2024-25 n   73 wk  7 | L 1.271/1.444 lvl 0.41 medr 0.38 below 0.03 c95 0.82 | ENS 1.295/1.148 lvl 0.48 medr 0.50 below 0.01 c95 0.49 | W05 1.399/1.708 lvl 0.38 medr 0.35 below 0.04 c95 0.77 | F 1.776/2.528 lvl 0.23 medr 0.17 below 0.01 c95 0.70
+          L-ENS natural -0.0248 [-0.1728, +0.1371]  log +0.2959 [+0.1001, +0.4476]
+  2025-26 n  102 wk  6 | L 0.676/0.587 lvl 0.83 medr 0.66 below 0.30 c95 0.97 | ENS 0.615/0.515 lvl 0.73 medr 0.63 below 0.25 c95 0.86 | W05 0.857/0.614 lvl 1.10 medr 0.77 below 0.41 c95 0.96 | F 1.225/0.736 lvl 1.38 medr 1.04 below 0.51 c95 0.88
+          L-ENS natural +0.0611 [-0.1420, +0.6681]  log +0.0711 [-0.0105, +0.3099]
+  pooled  n  277 wk 25 | L 0.914/0.792 lvl 0.72 medr 0.66 below 0.30 c95 0.94 | ENS 0.858/0.694 lvl 0.64 medr 0.61 below 0.18 c95 0.79 | W05 1.082/0.897 lvl 0.84 medr 0.68 below 0.34 c95 0.92 | F 1.479/1.255 lvl 0.92 medr 0.52 below 0.36 c95 0.86
+          L-ENS natural +0.0560 [-0.0734, +0.2437]  log +0.0984 [-0.0128, +0.2646]
+  VERDICT score: MIXED; level: MIXED
+
+-- OWN PEAK, s2 (PR out) | AT | h2
+  2023-24 n   51 wk  8 | L 2.086/1.413 lvl 1.57 medr 1.45 below 0.80 c95 1.00 | ENS 1.463/1.140 lvl 1.39 medr 1.30 below 0.82 c95 1.00 | W05 2.518/1.610 lvl 1.70 medr 1.60 below 0.78 c95 0.98 | F 2.768/1.866 lvl 1.67 medr 1.29 below 0.67 c95 0.96
+          L-ENS natural +0.6225 [+0.1634, +0.8166]  log +0.2729 [+0.0002, +0.4863]
+  2024-25 n   51 wk  6 | L 1.102/1.561 lvl 0.79 medr 0.81 below 0.18 c95 0.98 | ENS 0.713/0.984 lvl 0.89 medr 0.88 below 0.27 c95 1.00 | W05 1.281/1.912 lvl 0.73 medr 0.70 below 0.14 c95 0.98 | F 1.667/2.967 lvl 0.55 medr 0.47 below 0.04 c95 0.98
+          L-ENS natural +0.3891 [+0.3321, +0.4393]  log +0.5772 [+0.4637, +0.7322]
+  2025-26 n   51 wk  4 | L 1.622/1.197 lvl 1.75 medr 1.75 below 0.92 c95 0.96 | ENS 1.258/1.046 lvl 1.60 medr 1.72 below 0.90 c95 0.84 | W05 2.351/1.548 lvl 2.12 medr 2.19 below 0.94 c95 0.84 | F 2.573/1.584 lvl 2.11 medr 1.63 below 0.76 c95 0.88
+          L-ENS natural +0.3643 [+0.0248, +0.7175]  log +0.1516 [+0.1114, +0.4083]
+  pooled  n  153 wk 18 | L 1.496/1.347 lvl 1.22 medr 1.19 below 0.63 c95 0.98 | ENS 1.077/1.059 lvl 1.20 medr 1.17 below 0.67 c95 0.95 | W05 1.954/1.652 lvl 1.33 medr 1.24 below 0.62 c95 0.93 | F 2.246/1.993 lvl 1.23 medr 0.93 below 0.49 c95 0.94
+          L-ENS natural +0.4198 [+0.3363, +0.5592]  log +0.2879 [+0.1710, +0.4962]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s2 (PR out) | AT | h3
+  2023-24 n   51 wk  8 | L 2.171/1.456 lvl 1.87 medr 1.88 below 0.82 c95 1.00 | ENS 1.367/1.138 lvl 1.56 medr 1.59 below 0.84 c95 0.98 | W05 2.850/1.751 lvl 2.14 medr 1.98 below 0.80 c95 0.96 | F 2.732/1.861 lvl 1.92 medr 1.45 below 0.59 c95 0.92
+          L-ENS natural +0.8045 [+0.2339, +0.9911]  log +0.3182 [+0.0450, +0.4432]
+  2024-25 n   51 wk  6 | L 0.540/0.923 lvl 0.89 medr 0.88 below 0.31 c95 1.00 | ENS 0.332/0.528 lvl 1.02 medr 0.97 below 0.47 c95 1.00 | W05 0.615/1.161 lvl 0.82 medr 0.76 below 0.27 c95 1.00 | F 0.785/2.125 lvl 0.50 medr 0.38 below 0.02 c95 0.98
+          L-ENS natural +0.2079 [+0.1346, +0.2984]  log +0.3958 [+0.1879, +0.7015]
+  2025-26 n   51 wk  4 | L 1.511/1.149 lvl 2.46 medr 2.24 below 0.96 c95 0.94 | ENS 1.146/1.022 lvl 2.15 medr 2.17 below 0.96 c95 0.82 | W05 2.410/1.565 lvl 3.34 medr 3.08 below 0.96 c95 0.76 | F 1.879/1.246 lvl 2.69 medr 1.62 below 0.71 c95 0.88
+          L-ENS natural +0.3653 [-0.0672, +0.4234]  log +0.1273 [+0.0233, +0.4072]
+  pooled  n  153 wk 18 | L 1.140/1.168 lvl 1.53 medr 1.49 below 0.70 c95 0.98 | ENS 0.790/0.916 lvl 1.44 medr 1.38 below 0.76 c95 0.93 | W05 1.618/1.503 lvl 1.78 medr 1.49 below 0.68 c95 0.91 | F 1.476/1.653 lvl 1.39 medr 0.89 below 0.44 c95 0.93
+          L-ENS natural +0.3501 [+0.2218, +0.4857]  log +0.2522 [+0.1472, +0.4402]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s2 (PR out) | AFTER | h2
+  2023-24 n  204 wk 19 | L 0.813/0.741 lvl 1.37 medr 1.28 below 0.69 c95 0.97 | ENS 0.741/0.748 lvl 1.25 medr 1.26 below 0.69 c95 0.94 | W05 0.881/0.811 lvl 1.35 medr 1.17 below 0.60 c95 0.97 | F 0.796/0.951 lvl 1.10 medr 0.87 below 0.43 c95 0.95
+          L-ENS natural +0.0725 [-0.0121, +0.1294]  log -0.0064 [-0.0488, +0.0307]
+  2024-25 n  193 wk 11 | L 0.331/0.473 lvl 1.14 medr 1.16 below 0.64 c95 0.98 | ENS 0.310/0.424 lvl 1.26 medr 1.26 below 0.73 c95 0.98 | W05 0.323/0.519 lvl 1.02 medr 1.01 below 0.51 c95 0.96 | F 0.338/0.704 lvl 0.77 medr 0.70 below 0.20 c95 0.94
+          L-ENS natural +0.0211 [-0.0076, +0.0577]  log +0.0490 [-0.0014, +0.1461]
+  2025-26 n  204 wk 10 | L 0.718/0.851 lvl 1.38 medr 1.16 below 0.57 c95 0.83 | ENS 0.687/0.711 lvl 1.53 medr 1.48 below 0.71 c95 0.86 | W05 0.814/1.025 lvl 1.36 medr 0.96 below 0.48 c95 0.78 | F 0.680/1.277 lvl 0.95 medr 0.60 below 0.34 c95 0.75
+          L-ENS natural +0.0306 [-0.0633, +0.2028]  log +0.1397 [-0.0620, +0.4628]
+  pooled  n  601 wk 40 | L 0.537/0.688 lvl 1.27 medr 1.21 below 0.63 c95 0.93 | ENS 0.505/0.620 lvl 1.34 medr 1.31 below 0.71 c95 0.92 | W05 0.577/0.789 lvl 1.20 medr 1.04 below 0.53 c95 0.90 | F 0.525/0.987 lvl 0.91 medr 0.73 below 0.33 c95 0.88
+          L-ENS natural +0.0321 [-0.0052, +0.0768]  log +0.0682 [-0.0131, +0.1694]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s2 (PR out) | AFTER | h3
+  2023-24 n  204 wk 19 | L 0.775/0.699 lvl 1.45 medr 1.36 below 0.67 c95 0.99 | ENS 0.619/0.690 lvl 1.22 medr 1.32 below 0.66 c95 0.96 | W05 0.874/0.790 lvl 1.45 medr 1.24 below 0.59 c95 0.95 | F 0.692/0.964 lvl 1.01 medr 0.76 below 0.36 c95 0.92
+          L-ENS natural +0.1554 [+0.0064, +0.2310]  log +0.0081 [-0.0796, +0.0614]
+  2024-25 n  193 wk 11 | L 0.277/0.415 lvl 1.26 medr 1.32 below 0.70 c95 0.98 | ENS 0.265/0.388 lvl 1.40 medr 1.41 below 0.75 c95 0.98 | W05 0.256/0.445 lvl 1.10 medr 1.09 below 0.58 c95 0.97 | F 0.242/0.627 lvl 0.70 medr 0.62 below 0.16 c95 0.93
+          L-ENS natural +0.0115 [-0.0102, +0.0453]  log +0.0267 [-0.0126, +0.1154]
+  2025-26 n  204 wk 10 | L 0.723/0.866 lvl 1.36 medr 1.16 below 0.56 c95 0.88 | ENS 0.649/0.693 lvl 1.50 medr 1.52 below 0.67 c95 0.85 | W05 0.860/1.101 lvl 1.37 medr 0.87 below 0.44 c95 0.75 | F 0.625/1.401 lvl 0.72 medr 0.39 below 0.26 c95 0.67
+          L-ENS natural +0.0739 [-0.0238, +0.2364]  log +0.1735 [-0.0272, +0.4998]
+  pooled  n  601 wk 40 | L 0.489/0.644 lvl 1.34 medr 1.25 below 0.64 c95 0.95 | ENS 0.437/0.572 lvl 1.39 medr 1.40 below 0.69 c95 0.93 | W05 0.535/0.760 lvl 1.28 medr 1.07 below 0.54 c95 0.89 | F 0.428/0.980 lvl 0.79 medr 0.60 below 0.26 c95 0.84
+          L-ENS natural +0.0521 [+0.0130, +0.1005]  log +0.0723 [-0.0039, +0.1733]
+  VERDICT score: L WORSE; level: MIXED
+
+-- OWN PEAK, s2 (PR out) | verdicts (score; level)
+  BEFORE h2: L BETTER; MIXED
+  BEFORE h3: MIXED; MIXED
+  AT     h2: L WORSE; MIXED
+  AT     h3: L WORSE; MIXED
+  AFTER  h2: L WORSE; MIXED
+  AFTER  h3: L WORSE; MIXED
+  OVERALL (AT and AFTER, h2 and h3): PARTIAL
+  Q2: ENS AFTER h3 level by season [1.218, 1.402, 1.505] -> SHARED
+
+-- OWN PEAK, s2 (PR out) | by offset: share L median > ENS median (h2, h3); share h3 median > h0 median (L, ENS, W05, F)
+  d -2 n3  133: L>ENS h2 0.57 h3 0.61 | rising L 0.67 ENS 0.66 W05 0.64 F 0.51
+  d -1 n3  144: L>ENS h2 0.51 h3 0.51 | rising L 0.55 ENS 0.53 W05 0.55 F 0.38
+  d +0 n3  153: L>ENS h2 0.54 h3 0.53 | rising L 0.45 ENS 0.33 W05 0.50 F 0.21
+  d +1 n3  153: L>ENS h2 0.46 h3 0.55 | rising L 0.22 ENS 0.14 W05 0.35 F 0.07
+  d +2 n3  153: L>ENS h2 0.28 h3 0.37 | rising L 0.04 ENS 0.03 W05 0.05 F 0.02
+  d +3 n3  143: L>ENS h2 0.20 h3 0.27 | rising L 0.00 ENS 0.00 W05 0.00 F 0.00
+  d +4 n3  152: L>ENS h2 0.26 h3 0.27 | rising L 0.01 ENS 0.00 W05 0.00 F 0.00
+
+==== WHOLE SEASON (all 84 weeks), h0-h3 together and h3
+  h[0, 1, 2, 3] 2023-24 L 0.685 lvl 1.04 | ENS 0.739 lvl 0.91 | W05 0.750 lvl 1.06 | F 0.891 lvl 1.09
+  h[0, 1, 2, 3] 2024-25 L 0.654 lvl 0.69 | ENS 0.688 lvl 0.74 | W05 0.671 lvl 0.67 | F 0.751 lvl 0.64
+  h[0, 1, 2, 3] 2025-26 L 0.688 lvl 0.89 | ENS 0.676 lvl 0.89 | W05 0.758 lvl 0.94 | F 0.823 lvl 1.00
+  h[0, 1, 2, 3] pooled  L 0.671 lvl 0.83 | ENS 0.694 lvl 0.82 | W05 0.714 lvl 0.84 | F 0.800 lvl 0.85
+  h[3] 2023-24 L 0.682 lvl 1.10 | ENS 0.718 lvl 0.86 | W05 0.778 lvl 1.16 | F 0.974 lvl 1.28
+  h[3] 2024-25 L 0.585 lvl 0.59 | ENS 0.658 lvl 0.63 | W05 0.591 lvl 0.59 | F 0.681 lvl 0.54
+  h[3] 2025-26 L 0.677 lvl 0.90 | ENS 0.687 lvl 0.86 | W05 0.787 lvl 1.04 | F 0.843 lvl 1.17
+  h[3] pooled  L 0.631 lvl 0.80 | ENS 0.678 lvl 0.75 | W05 0.686 lvl 0.86 | F 0.783 lvl 0.90

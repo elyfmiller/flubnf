@@ -101,8 +101,9 @@ def main(data, out):
     L = allc[allc.source == "L"]
     print(f"common cells per source {len(L)}; reference weeks {L.reference_date.nunique()}; "
           f"locations {L.location.nunique()}; sources {sorted(allc.source.unique())}")
-    print(f"double-peak jurisdiction-seasons (s1): {len(second)} "
-          f"{sorted(s for s in second if s[1] != 'US')}")
+    sc = set(L.season)
+    s1 = sorted(s for s in second if s[0] in sc and s[1] != "US")
+    print(f"double-peak jurisdiction-seasons (s1), scored seasons: {len(s1)} {s1}")
     report(allc, "d", "OWN PEAK")
     report(allc, "d_us", "US PEAK", brief=True)
     report(allc[~allc.double], "d", "OWN PEAK, s1 (double peaks out)", brief=True)

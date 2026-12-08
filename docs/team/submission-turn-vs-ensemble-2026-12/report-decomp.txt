@@ -1,0 +1,30 @@
+BEFORE h2
+  2023-24 L disp 0.280 over 0.020 under 0.172 (sum 0.472) w95/truth 2.22 | ENS disp 0.139 over 0.003 under 0.509 (sum 0.650) w95/truth 1.00
+  2024-25 L disp 0.157 over 0.000 under 0.890 (sum 1.048) w95/truth 1.42 | ENS disp 0.102 over 0.000 under 1.010 (sum 1.113) w95/truth 0.66
+  2025-26 L disp 0.141 over 0.007 under 0.428 (sum 0.577) w95/truth 1.62 | ENS disp 0.090 over 0.002 under 0.530 (sum 0.622) w95/truth 0.97
+  pooled  L disp 0.172 over 0.007 under 0.537 (sum 0.716) w95/truth 1.67 | ENS disp 0.103 over 0.002 under 0.688 (sum 0.792) w95/truth 0.85
+BEFORE h3
+  2023-24 L disp 0.619 over 0.151 under 0.101 (sum 0.871) w95/truth 3.75 | ENS disp 0.265 over 0.026 under 0.390 (sum 0.680) w95/truth 1.45
+  2024-25 L disp 0.261 over 0.000 under 1.002 (sum 1.264) w95/truth 1.92 | ENS disp 0.164 over 0.000 under 1.112 (sum 1.276) w95/truth 0.84
+  2025-26 L disp 0.320 over 0.077 under 0.280 (sum 0.677) w95/truth 3.05 | ENS disp 0.180 over 0.057 under 0.379 (sum 0.615) w95/truth 1.48
+  pooled  L disp 0.355 over 0.064 under 0.500 (sum 0.918) w95/truth 2.74 | ENS disp 0.190 over 0.031 under 0.637 (sum 0.859) w95/truth 1.21
+AT h2
+  2023-24 L disp 1.018 over 1.003 under 0.053 (sum 2.074) w95/truth 3.95 | ENS disp 0.629 over 0.743 under 0.088 (sum 1.459) w95/truth 2.04
+  2024-25 L disp 0.674 over 0.025 under 0.345 (sum 1.043) w95/truth 2.74 | ENS disp 0.434 over 0.035 under 0.205 (sum 0.674) w95/truth 1.25
+  2025-26 L disp 0.760 over 0.855 under 0.009 (sum 1.623) w95/truth 4.77 | ENS disp 0.441 over 0.816 under 0.004 (sum 1.261) w95/truth 2.48
+  pooled  L disp 0.769 over 0.537 under 0.156 (sum 1.461) w95/truth 3.57 | ENS disp 0.470 over 0.480 under 0.102 (sum 1.052) w95/truth 1.76
+AT h3
+  2023-24 L disp 1.102 over 1.059 under 0.016 (sum 2.177) w95/truth 5.97 | ENS disp 0.605 over 0.732 under 0.029 (sum 1.366) w95/truth 2.70
+  2024-25 L disp 0.392 over 0.022 under 0.108 (sum 0.523) w95/truth 3.86 | ENS disp 0.243 over 0.043 under 0.042 (sum 0.328) w95/truth 1.68
+  2025-26 L disp 0.669 over 0.837 under 0.002 (sum 1.508) w95/truth 8.66 | ENS disp 0.332 over 0.815 under 0.001 (sum 1.148) w95/truth 3.57
+  pooled  L disp 0.592 over 0.471 under 0.055 (sum 1.119) w95/truth 5.61 | ENS disp 0.325 over 0.430 under 0.025 (sum 0.779) w95/truth 2.41
+AFTER h2
+  2023-24 L disp 0.389 over 0.385 under 0.051 (sum 0.825) w95/truth 3.20 | ENS disp 0.299 over 0.340 under 0.103 (sum 0.741) w95/truth 2.10
+  2024-25 L disp 0.207 over 0.079 under 0.052 (sum 0.337) w95/truth 3.25 | ENS disp 0.154 over 0.130 under 0.027 (sum 0.311) w95/truth 1.92
+  2025-26 L disp 0.238 over 0.315 under 0.164 (sum 0.717) w95/truth 3.61 | ENS disp 0.207 over 0.399 under 0.082 (sum 0.688) w95/truth 2.80
+  pooled  L disp 0.245 over 0.205 under 0.090 (sum 0.540) w95/truth 3.35 | ENS disp 0.194 over 0.254 under 0.057 (sum 0.504) w95/truth 2.23
+AFTER h3
+  2023-24 L disp 0.402 over 0.343 under 0.046 (sum 0.791) w95/truth 4.45 | ENS disp 0.277 over 0.244 under 0.100 (sum 0.621) w95/truth 2.50
+  2024-25 L disp 0.167 over 0.079 under 0.036 (sum 0.282) w95/truth 4.44 | ENS disp 0.118 over 0.128 under 0.021 (sum 0.266) w95/truth 2.50
+  2025-26 L disp 0.258 over 0.282 under 0.182 (sum 0.722) w95/truth 4.62 | ENS disp 0.209 over 0.354 under 0.088 (sum 0.650) w95/truth 3.14
+  pooled  L disp 0.230 over 0.181 under 0.082 (sum 0.493) w95/truth 4.50 | ENS disp 0.169 over 0.215 under 0.053 (sum 0.437) w95/truth 2.71
