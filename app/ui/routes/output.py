@@ -905,6 +905,11 @@ def forecast_dates(today=None, now=None) -> tuple:
                       # (app/core/submitted): {} when it names one run or
                       # the hub holds no file for the round
                       "hub": _hub_flag(_sub.week(asof)),
+                      # a run made later than the one the hub's files
+                      # match, which they do not (_newer_run): {} for none
+                      "newer": _newer_run(
+                          asof, [c for cs in by[asof].values() for c in cs],
+                          chosen),
                       # the data the shown files' runs read, once each
                       "data_src": list(dict.fromkeys(
                           x for x in (_run_data_source(e["run_id"])
@@ -932,6 +937,39 @@ def forecast_dates(today=None, now=None) -> tuple:
                                       hub=False),
                     "files": exports})
     return dates, own
+
+
+def _newer_run(asof: str, cands: list, chosen: list) -> dict:
+    """The newest run made for a date after the run the hub's files match
+    that the card shows, whose files the hub's do not all match (it may be
+    a correction not yet on the hub): {"run_id", "when", "count" (how many
+    such runs)}; {} for none, or when the card shows no run the hub's
+    files match (the record is silent, or flags the round). A run counts
+    when it was made in the round's own week, wrote a complete file and
+    has a run page (an archive folder's run whose workroot is gone has
+    none); a run the card already shows a file of never counts."""
+    from app.core import archive_record as _ar
+    from app.core import submitted as _sub
+    hub = [c for c in chosen if (c.get("submitted") or 0) > 0]
+    if not hub:
+        return {}
+    last = _ar._newest_last(max(hub, key=_ar._newest_last))
+    shown = {c["run_id"] for c in chosen if c.get("run_id")}
+    later = {}
+    for c in cands:
+        rid = c.get("run_id") or ""
+        if (rid and rid not in shown and c.get("realtime")
+                and c.get("complete")
+                # a workroot's file, not an archive folder's (its folder
+                # is named by its run)
+                and Path(c["wr"]).name == rid
+                and _ar._newest_last(c) > last
+                and _sub.rank(asof, rid) != 2):
+            later[rid] = c
+    if not later:
+        return {}
+    rid = max(later.values(), key=_ar._newest_last)["run_id"]
+    return {"run_id": rid, "when": _run_when(rid), "count": len(later)}
 
 
 def _hub_flag(e) -> dict:

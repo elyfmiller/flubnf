@@ -180,15 +180,17 @@ def _names(codes) -> list:
 
 
 def _stored(root, rnd, files: dict, suffix=MOD, engine="all", status="ok",
-            outcome=None, research=False, dataset=False) -> Path:
+            outcome=None, research=False, dataset=False,
+            locations=None) -> Path:
     """A closed ledger row and its workroot for the round's as-of:
     `files` maps a hub model id to its CSV's bytes, written under that id
-    plus `suffix`. Its locations are the files'."""
+    plus `suffix`. Its locations are `locations` (names), else the
+    files'."""
     time.sleep(1.05)                     # run ids sort by their start second
     asof = str((pd.Timestamp(rnd) - pd.Timedelta(days=7)).date())
     codes = sorted({c for b in files.values() for c in _df(b).location})
     spec = RunSpec(engine=engine, forecast_date=asof,
-                   locations=_names(codes))
+                   locations=list(locations or _names(codes)))
     led = Ledger()
     rid = led.open_run(spec, Path("pending"), {})
     w = root / "workroots" / rid
@@ -580,6 +582,139 @@ def test_a_tie_follows_step_9_and_the_archive_stays_put(hub, root):  # noqa: F81
         assert P._archive_run(first, A28)
         assert P.archive_submitted() == []
         assert _held(A28) == first.name
+
+
+def _newer(asof) -> dict:
+    (d,) = [x for x in O.forecast_dates()[0] if x["asof"] == asof]
+    return d["newer"]
+
+
+def _every() -> list:
+    """Every location's name: a run on the whole hub set."""
+    from flubnf.settings import load_locations
+    return list(load_locations().location_name)
+
+
+def _cut(b: bytes, few) -> bytes:
+    """A file's rows for the locations `few`."""
+    d = _df(b)
+    return _csv(d[d.location.isin(few)])
+
+
+def _vintage(w: Path) -> None:
+    """Make a stored run a vintage backtest (archive_record.realtime_of)."""
+    f = w / "results.json"
+    r = json.loads(f.read_text())
+    spec = json.loads(r["spec"]) if isinstance(r["spec"], str) \
+        else dict(r["spec"])
+    spec.setdefault("extra", {})["mode"] = "vintage"
+    r["spec"] = json.dumps(spec)
+    f.write_text(json.dumps(r))
+    ui_shared._invalidate_scans()
+
+
+def test_the_card_names_a_later_run_the_hubs_files_do_not_match(
+        hub, root):  # noqa: F811
+    """Decision CORRECTED (c): once the card shows the run the hub's
+    files match, it names the newest real-time run made after it whose
+    files the hub's do not all match, with a link to its run page; never
+    a run that failed, one the card already shows, or one with no run
+    page."""
+    src, clone = hub
+    w = _case(root)
+    # 11-07 again on the whole hub set, then a rerun of two states, which
+    # step 9's rule never shows over it
+    full = _stored(root, R07, {m: _runfile(E5, R07, m) for m in (OR, GH)},
+                   locations=_every())
+    _stored(root, R07, {m: _cut(_runfile(E5, R07, m), ["01", "12"])
+                        for m in (OR, GH)})
+    # the record is silent: the card shows step 9's run, names none
+    assert _shown(A07) == {OR + MOD: full.name, GH + MOD: full.name}
+    assert _newer(A28) == {} and _newer(A07) == {}
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    assert _shown(A28) == {OR + MOD: w[E27].name, GH + MOD: w[E27].name}
+    assert _newer(A28) == {"run_id": w[F9].name, "count": 1,
+                           "when": O._run_when(w[F9].name)}
+    assert _newer(A07) == {}            # the hub holds no file for 11-07
+    html = " ".join(client.get("/output").text.split())
+    assert "newer run, not on the hub" in html
+    assert (f'<a href="/runs/{w[F9].name}">Open run '
+            f'{O._run_when(w[F9].name)}</a>') in html
+    assert ("A run for this date was made after the one the hub's files "
+            "match, and the hub's files do not match it. This card keeps "
+            "the files the hub holds; that run's files are on its run "
+            "page. Once the hub holds them and Update data has read them, "
+            "this card shows that run.") in html
+    # a later run that failed is not named; one that finished is, the
+    # newest first
+    _stored(root, R28, {m: _runfile(B8, R07, m) for m in (OR, GH)},
+            status="failed")
+    assert _newer(A28)["run_id"] == w[F9].name
+    k = _stored(root, R28, {m: _runfile(E5, R07, m) for m in (OR, GH)})
+    assert _newer(A28) == {"run_id": k.name, "count": 2,
+                           "when": O._run_when(k.name)}
+    html = " ".join(client.get("/output").text.split())
+    assert ("2 runs for this date were made after the one the hub's "
+            "files match, and the hub's files do not match them. This card "
+            "keeps the files the hub holds; the newest one's files are on "
+            "its run page.") in html
+    assert f'href="/runs/{k.name}"' in html
+    # a later copy of the hub's rows is the card's run: nothing after it
+    t = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
+    assert SUB.refresh()["flagged"] == [(R28, "tie")]
+    assert _shown(A28) == {OR + MOD: t.name, GH + MOD: t.name}
+    assert _newer(A28) == {}
+    html = " ".join(client.get("/output").text.split())
+    assert "newer run, not on the hub" not in html
+
+
+def test_a_later_run_with_no_run_page_is_not_named(hub, root):  # noqa: F811
+    """The archive held f9f105 before the hub's files came, and its
+    workroot is gone: the card shows e27e6e and names no run, since
+    f9f105 has no run page to open."""
+    src, clone = hub
+    w = _case(root)
+    arch = root / "archive" / A28
+    assert P._archive_run(w[F9], A28) == str(arch)
+    shutil.rmtree(w[F9])
+    ui_shared._invalidate_scans()
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    assert _shown(A28) == {OR + MOD: w[E27].name, GH + MOD: w[E27].name}
+    assert _newer(A28) == {}
+
+
+def test_a_later_run_on_the_hub_or_on_the_card_is_not_named(
+        hub, root):  # noqa: F811
+    """The hub holds e27e6e's rows for two states. A later rerun of those
+    states matches every file: it is on the hub, and not named; nor is a
+    later vintage backtest, or a later run whose files the card already
+    shows (under the hub's names, beside the -modified files the hub's
+    match)."""
+    src, clone = hub
+    few = ["01", "12"]
+    a = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)},
+                locations=_every())
+    f = _stored(root, R28, {m: _runfile(F9, R28, m) for m in (OR, GH)},
+                locations=_every())
+    s = _stored(root, R28, {m: _cut(_runfile(E27, R28, m), few)
+                            for m in (OR, GH)})
+    v = _stored(root, R28, {m: _runfile(E5, R07, m) for m in (OR, GH)})
+    _vintage(v)
+    _publish(src, R28, {m: _cut(_runfile(E27, R28, m), few)
+                        for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    assert SUB.rank(A28, s.name) == 2 and SUB.rank(A28, f.name) == 1
+    assert SUB.rank(A28, v.name) == 0
+    assert _shown(A28) == {OR + MOD: a.name, GH + MOD: a.name}
+    assert _newer(A28) == {"run_id": f.name, "count": 1,
+                           "when": O._run_when(f.name)}
+    c = _stored(root, R28, {m: _runfile(E5, R07, m) for m in (OR, GH)},
+                suffix="")
+    assert _shown(A28) == {OR + MOD: a.name, GH + MOD: a.name,
+                           OR: c.name, GH: c.name}
+    assert _newer(A28)["run_id"] == f.name
 
 
 def test_update_data_puts_the_archive_on_the_submitted_run(hub, root):  # noqa: F811
