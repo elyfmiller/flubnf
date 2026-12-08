@@ -943,7 +943,8 @@ def _hub_flag(e) -> dict:
         return {}
     badge = {"none": "no run matches the hub's files",
              "split": "the hub's files match different runs",
-             "tie": "several runs match the hub's files"}.get(flag, "")
+             "tie": "several runs match the hub's files",
+             "unread": "a hub file could not be read"}.get(flag, "")
     if not badge:
         return {}
     return {"kind": "neutral" if flag == "tie" else "warn", "badge": badge,

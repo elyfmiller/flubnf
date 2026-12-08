@@ -190,10 +190,11 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    archived) by the run the archive would hold for it. The hub's files
    protect a week only once the hub holds them and Update data has read
    them: until then a later run can still replace the run submitted.
-   After that, a later run (a corrected one too) stays on its run page,
-   off Output and out of the archive, until the hub holds its files.
-   Output marks a round whose hub files no stored run matches, match
-   different runs, or match several runs.
+   After that, while a stored run matches the hub's files, a later run
+   (a corrected one too) stays on its run page, off Output and out of
+   the archive, until the hub holds its files and Update data has read
+   them. Output marks a round whose hub files no stored run matches,
+   match different runs, match several runs, or could not be read.
    For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).

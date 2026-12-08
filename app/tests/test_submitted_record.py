@@ -180,7 +180,7 @@ def _names(codes) -> list:
 
 
 def _stored(root, rnd, files: dict, suffix=MOD, engine="all", status="ok",
-            outcome=None, research=False) -> Path:
+            outcome=None, research=False, dataset=False) -> Path:
     """A closed ledger row and its workroot for the round's as-of:
     `files` maps a hub model id to its CSV's bytes, written under that id
     plus `suffix`. Its locations are the files'."""
@@ -198,7 +198,8 @@ def _stored(root, rnd, files: dict, suffix=MOD, engine="all", status="ok",
         (d / f"{rnd}-{mid}{suffix}.csv").write_bytes(b)
     (w / "results.json").write_text(json.dumps(
         {"forecast_date": asof, "spec": spec.to_json(),
-         **({"research": True} if research else {})}))
+         **({"research": True} if research else {}),
+         **({"dataset": {"name": "own"}} if dataset else {})}))
     (w / "report.html").write_text("")
     led.set_workroot(rid, w)
     led.close_run(rid, status, {"oracle": "flusurv@12345678",
@@ -284,7 +285,7 @@ def test_the_record_is_read_with_git_and_leaves_the_clone_as_it_was(
     assert SUB.rank(A28, w[F9].name, OR + MOD) == 0
     assert SUB.rank(A28, "") == 0
     assert SUB.rank("2026-12-05", w[E27].name) is None   # no hub file
-    assert SUB.named(A28) == [w[E27].name]
+    assert SUB.matched(A28) == [w[E27].name, w[F9].name]
 
 
 def test_a_second_read_compares_only_what_changed(hub, root, monkeypatch):  # noqa: F811
@@ -306,6 +307,33 @@ def test_a_second_read_compares_only_what_changed(hub, root, monkeypatch):  # no
     assert SUB.refresh()["ok"] and len(calls) == 1
     assert SUB.read()["rounds"][R28]["runs"] == sorted(
         [w[E27].name, w[F9].name])
+    # a file that cannot be read matches nothing, and is read again next
+    # time, its size and time unchanged
+    q = next((w[E27] / "submission" / f"{OR}{MOD}").glob("*.csv"))
+    q.write_bytes(q.read_bytes())       # written again: not in the cache
+    q.chmod(0)
+    try:
+        assert SUB.refresh()["ok"]
+        assert SUB.read()["rounds"][R28]["files"][OR]["runs"] == [w[F9].name]
+    finally:
+        q.chmod(0o644)
+    assert SUB.refresh()["ok"]
+    assert SUB.read()["rounds"][R28]["files"][OR]["runs"] == sorted(
+        [w[E27].name, w[F9].name])
+
+
+def test_a_folder_is_read_under_one_name(hub, root):  # noqa: F811
+    """A run writes its file under one name: where a folder holds both,
+    the hub name is read, and the -modified file is not compared."""
+    src, clone = hub
+    w = _stored(root, R28, {GH: _runfile(E27, R28, GH)})
+    d = w / "submission" / GH
+    d.mkdir()
+    (d / f"{R28}-{GH}.csv").write_bytes(_runfile(E5, R07, GH))
+    _publish(src, R28, {GH: _hubfile(R28, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    assert SUB.read()["rounds"][R28]["files"][GH]["runs"] == []
+    assert SUB.rank(A28, w.name, GH + MOD) == 0
 
 
 def test_rounds_no_one_run_matches_are_flagged(hub, root):  # noqa: F811
@@ -325,9 +353,9 @@ def test_rounds_no_one_run_matches_are_flagged(hub, root):  # noqa: F811
     got = SUB.refresh()
     assert got["flagged"] == [(R07, "none"), (R28, "split")]
     rec = SUB.read()["rounds"]
-    assert rec[R07]["runs"] == [] and SUB.named(A07) == []
+    assert rec[R07]["runs"] == [] and SUB.matched(A07) == []
     assert rec[R28]["runs"] == []
-    assert set(SUB.named(A28)) == {a.name, b.name}
+    assert set(SUB.matched(A28)) == {a.name, b.name}
     assert rec[R28]["note"].startswith(
         "no one stored run matches every file the hub holds")
     assert f"{OR} matches {a.name}" in rec[R28]["note"]
@@ -364,7 +392,7 @@ def test_an_unreadable_hub_file_stops_only_its_own_round(hub, root):  # noqa: F8
     _publish(src, R07, {m: _hubfile(R07, m) for m in (OR, GH)}, clone)
     _publish(src, R28, {OR: _hubfile(R28, OR), GH: head}, clone)
     got = SUB.refresh()
-    assert got["ok"] and got["flagged"] == [(R28, "split")]
+    assert got["ok"] and got["flagged"] == [(R28, "unread")]
     rec = SUB.read()["rounds"]
     assert rec[R07]["runs"] == [w[B8].name]
     assert rec[R28]["files"][GH] == {
@@ -372,7 +400,13 @@ def test_an_unreadable_hub_file_stops_only_its_own_round(hub, root):  # noqa: F8
         "blob": rec[R28]["files"][GH]["blob"], "runs": [],
         "unreadable": "it holds no row"}
     assert rec[R28]["files"][OR]["runs"] == [w[E27].name]
-    assert f"{GH} could not be read: it holds no row" in rec[R28]["note"]
+    assert rec[R28]["note"] == (
+        "a hub file for this round could not be read: "
+        f"{GH} could not be read: it holds no row; "
+        f"{OR} matches {w[E27].name}")
+    d = [x for x in O.forecast_dates()[0] if x["asof"] == A28][0]
+    assert d["hub"]["badge"] == "a hub file could not be read"
+    assert d["hub"]["kind"] == "warn"
     # no location column
     bad = _df(_hubfile(R28, GH)).drop(columns=["location"])
     _publish(src, R28, {GH: _csv(bad)}, clone)
@@ -380,6 +414,12 @@ def test_an_unreadable_hub_file_stops_only_its_own_round(hub, root):  # noqa: F8
     assert got["ok"]
     f = SUB.read()["rounds"][R28]["files"][GH]
     assert f["runs"] == [] and "location" in f["unreadable"]
+    # every file of a round unreadable: both named
+    _publish(src, R07, {m: b"" for m in (OR, GH)}, clone)
+    assert (R07, "unread") in SUB.refresh()["flagged"]
+    note = SUB.read()["rounds"][R07]["note"]
+    assert f"{GH} could not be read" in note and \
+        f"{OR} could not be read" in note
 
 
 def test_a_round_only_a_hidden_run_matches_is_flagged(hub, root):  # noqa: F811
@@ -395,8 +435,19 @@ def test_a_round_only_a_hidden_run_matches_is_flagged(hub, root):  # noqa: F811
     assert e["runs"] == [one.name] and SUB.rank(A28, one.name) == 2
     assert e["note"] == (
         "no stored run Output can show matches the hub's files for this "
-        f"round ({one.name} does, a run Output never shows for this date: "
-        "research, own-data, one-model or made for another date)")
+        f"round: {GH} matches no run Output shows ({one.name} does, a run "
+        "Output never shows here)")
+    # an own-data run too; a whole run that matches the Groundhog file
+    # only, once the hub holds the Oracle file as well: each run is named
+    # beside the file it matches
+    own = _stored(root, R28, {GH: _runfile(E27, R28, GH)}, dataset=True)
+    half = _stored(root, R28, {m: _runfile(F9, R28, m) for m in (OR, GH)})
+    _publish(src, R28, {OR: _hubfile(R28, OR)}, clone)
+    assert SUB.refresh()["flagged"] == [(R28, "split")]
+    assert SUB.read()["rounds"][R28]["note"] == (
+        "no one stored run matches every file the hub holds for this "
+        f"round: {GH} matches {half.name} ({one.name}, {own.name} do, "
+        f"runs Output never shows here); {OR} matches no run Output shows")
 
 
 def test_a_clone_without_origin_main_or_nau_files_records_nothing(
@@ -574,6 +625,14 @@ def test_update_data_puts_the_archive_on_the_submitted_run(hub, root):  # noqa: 
         "match (it had no folder)",
         f"archive {A28} now holds {w[E27].name}, the run the hub's files "
         f"match (it held {w[F9].name}, whose files were kept only there)"]
+    # an archive folder whose record names no run
+    rec_p = root / "archive" / A28 / "archive.json"
+    held = json.loads(rec_p.read_text())
+    held.pop("run_id")
+    rec_p.write_text(json.dumps(held))
+    assert P.archive_submitted() == [
+        f"archive {A28} now holds {w[E27].name}, the run the hub's files "
+        "match (it held a run with no record)"]
     # a submitted run whose folder is gone is never archived from the
     # record: the archive keeps what it holds
     shutil.rmtree(root / "archive" / A07)
@@ -631,6 +690,19 @@ def test_an_archived_run_whose_folder_is_gone_still_counts(hub, root):  # noqa: 
     assert _shown(A28) == {OR + MOD: w[E27].name, GH + MOD: w[E27].name}
     assert P.archive_submitted() == []
     assert _held(A28) == w[E27].name
+
+
+def test_a_run_folder_without_its_results_reads_the_archives(hub, root):  # noqa: F811
+    """The archive holds e27e6e; its own folder kept its files but lost
+    its results.json: the archive folder's says what run it is, so the
+    round is not flagged."""
+    src, clone = hub
+    w = _case(root)
+    assert P._archive_run(w[E27], A28)
+    (w[E27] / "results.json").unlink()
+    _publish(src, R28, {m: _hubfile(R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["flagged"] == []
+    assert SUB.read()["rounds"][R28]["runs"] == [w[E27].name]
 
 
 def test_update_data_warns_when_the_hubs_files_cannot_be_read(

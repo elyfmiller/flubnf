@@ -9,8 +9,8 @@ The sparse clone leaves those folders out and is never widened: the files
 a partial clone lacks are fetched by their ids in one request, which
 writes no file of the clone's working tree. Each hub file is compared,
 block by block, with every stored run's file for its round, under the hub
-name or the -modified one (a run's own folder, or an archive folder whose
-run's folder is gone):
+name or else the -modified one (a run writes one; a run's own folder, or
+an archive folder whose run's folder is gone):
 
   a block is one location, target and horizon. A run matches a hub file
   when every hub row equals the run's row with the same reference date,
@@ -27,12 +27,13 @@ holds no row matches none, and says why in "unreadable"); "runs", the
 runs that match every file the hub holds for the round; "flag" with its
 "note", weighed over the runs Output and the archive can show for the
 round (made for its as-of date; never a research, own-data or one-model
-run): "none", none of them matches a file; "split", no one of them
-matches every file; "tie", more than one does. rank() reads it for the
-archive and Output: ahead of names, completeness and recency, a run that
-matches every file the hub holds for its round ranks 2, one that matches
-a file 1, any other 0; None when the hub holds no file for the round. Among runs of one rank the archive's
-rule decides (archive_record), so a tie goes by decision D12.
+run): "unread", a hub file could not be read; "none", none of them
+matches a file; "split", no one of them matches every file; "tie", more
+than one does. rank() reads it for the archive and Output: ahead of
+names, completeness and recency, a run that matches every file the hub
+holds for its round ranks 2, one that matches a file 1, any other 0; None
+when the hub holds no file for the round. Among runs of one rank the
+archive's rule decides (archive_record), so a tie goes by decision D12.
 
 The record protects a week only once the hub holds its file and Update
 data has read it: before that, the archive's rule alone decides.
@@ -135,16 +136,6 @@ def rank(asof, run_id, model_dir: str | None = None) -> int | None:
     if model_dir is None:
         return int(any(rid in (f.get("runs") or []) for f in files.values()))
     return int(rid in ((files.get(_base(model_dir)) or {}).get("runs") or []))
-
-
-def named(asof) -> list:
-    """The runs the record names for an as-of date, best first: those that
-    match every file the hub holds, else those that match one; [] for
-    none."""
-    e = week(asof) or {}
-    if e.get("runs"):
-        return list(e["runs"])
-    return matched(asof)
 
 
 def matched(asof) -> list:
@@ -289,10 +280,12 @@ def sent(hub) -> dict:
 
 def _run_files(app_state: Path, rounds_ids) -> tuple:
     """({(round, model id): [(run id, path)]}, {run id: folder}): every
-    stored run's file for a hub file, under the hub name and the -modified
-    one; a run's own folder first, an archive folder's copy only when its
-    run's folder lacks it (its run id from archive.json; a folder without
-    one is left out). The folder is the one a run's files were read from."""
+    stored run's file for a hub file, under the hub name or else the
+    -modified one (a run writes one); a run's own folder first, an archive
+    folder's copy only when its run's folder lacks it (its run id from
+    archive.json; a folder without one is left out). The folder is where
+    the run's results.json is read from: its own, or its archive folder
+    when its own has none."""
     from app.core import archive_record as _ar
     from app.core.knobs import MODIFIED_SUFFIX
     want = set(rounds_ids)
@@ -310,6 +303,7 @@ def _run_files(app_state: Path, rounds_ids) -> tuple:
                     seen.add((rid, rnd, mid))
                     where.setdefault(rid, folder)
                     out.setdefault((rnd, mid), []).append((rid, p))
+                    break
     wr = Path(app_state) / "workroots"
     for folder in sorted(wr.iterdir()) if wr.is_dir() else []:
         if folder.is_dir():
@@ -320,6 +314,9 @@ def _run_files(app_state: Path, rounds_ids) -> tuple:
             rid = str((_ar.read_record(folder) or {}).get("run_id") or "")
             if rid:
                 _add(rid, folder)
+                if rid in where and not (where[rid] / "results.json") \
+                        .is_file():
+                    where[rid] = folder
     return out, where
 
 
@@ -341,8 +338,10 @@ def _shown(folder: Path, asof: str) -> bool:
 
 def _flag(files: dict, shown) -> tuple:
     """(flag, note) for a round, weighed over the runs in `shown` (those
-    Output and the archive can show): "none", "split" or "tie" (module
-    docstring), ("", "") when one such run matches every file."""
+    Output and the archive can show): "unread", "none", "split" or "tie"
+    (module docstring), ("", "") when one such run matches every file.
+    The note says, file by file, which runs match it, and names a run
+    that matches but Output never shows beside the file it matches."""
     shown = set(shown)
     sets = {mid: sorted(set(f["runs"]) & shown) for mid, f in files.items()}
     both = sorted(set.intersection(*map(set, sets.values()))) if sets else []
@@ -352,25 +351,30 @@ def _flag(files: dict, shown) -> tuple:
         return "tie", (f"{len(both)} stored runs match every file the hub "
                        f"holds for this round ({', '.join(both)}); the "
                        "archive's rule picks among them")
-    hidden = sorted({r for f in files.values() for r in f["runs"]} - shown)
-    also = ("" if not hidden else
-            f" ({hidden[0]} does, a run Output never shows for this date: "
-            "research, own-data, one-model or made for another date)"
-            if len(hidden) == 1 else
-            f" ({', '.join(hidden)} do, runs Output never shows for this "
-            "date: research, own-data, one-model or made for another date)")
-    unread = [f"{mid} could not be read: {f['unreadable']}"
-              for mid, f in sorted(files.items()) if f.get("unreadable")]
+
+    def part(mid):
+        f = files[mid]
+        if f.get("unreadable"):
+            return f"{mid} could not be read: {f['unreadable']}"
+        hidden = sorted(set(f["runs"]) - shown)
+        out = f"{mid} matches {', '.join(sets[mid]) or 'no run Output shows'}"
+        if len(hidden) == 1:
+            out += f" ({hidden[0]} does, a run Output never shows here)"
+        elif hidden:
+            out += f" ({', '.join(hidden)} do, runs Output never shows here)"
+        return out
+    parts = "; ".join(part(mid) for mid in sorted(files))
+    if any(f.get("unreadable") for f in files.values()):
+        return "unread", ("a hub file for this round could not be read: "
+                          + parts)
+    if not any(f["runs"] for f in files.values()):
+        return "none", ("no stored run's file matches the hub's files for "
+                        "this round")
     if not any(sets.values()):
         return "none", ("no stored run Output can show matches the hub's "
-                        "files for this round" + also
-                        + "".join("; " + u for u in unread))
-    parts = [f"{mid} could not be read: {files[mid]['unreadable']}"
-             if files[mid].get("unreadable") else
-             f"{mid} matches {', '.join(sets[mid]) or 'no stored run'}"
-             for mid in sorted(files)]
+                        "files for this round: " + parts)
     return "split", ("no one stored run matches every file the hub holds "
-                     "for this round: " + "; ".join(parts) + also)
+                     "for this round: " + parts)
 
 
 def refresh(timeout: float = 120) -> dict:
