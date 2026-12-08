@@ -618,8 +618,7 @@ def test_the_card_names_a_later_run_the_hubs_files_do_not_match(
     """Decision CORRECTED (c): once the card shows the run the hub's
     files match, it names the newest real-time run made after it whose
     files the hub's do not all match, with a link to its run page; never
-    a run that failed, one the card already shows, or one with no run
-    page."""
+    a run that failed or one the card already shows."""
     src, clone = hub
     w = _case(root)
     # 11-07 again on the whole hub set, then a rerun of two states, which
@@ -642,10 +641,10 @@ def test_the_card_names_a_later_run_the_hubs_files_do_not_match(
     assert (f'<a href="/runs/{w[F9].name}">Open run '
             f'{O._run_when(w[F9].name)}</a>') in html
     assert ("A run for this date was made after the one the hub's files "
-            "match, and the hub's files do not match it. This card keeps "
-            "the files the hub holds; that run's files are on its run "
-            "page. Once the hub holds them and Update data has read them, "
-            "this card shows that run.") in html
+            "match, and not every hub file matches it. This card stays on "
+            "the run the hub's files match; the later run's files are on "
+            "its run page. If the hub takes them, this card shows that run "
+            "once Update data has read them.") in html
     # a later run that failed is not named; one that finished is, the
     # newest first
     _stored(root, R28, {m: _runfile(B8, R07, m) for m in (OR, GH)},
@@ -656,9 +655,9 @@ def test_the_card_names_a_later_run_the_hubs_files_do_not_match(
                            "when": O._run_when(k.name)}
     html = " ".join(client.get("/output").text.split())
     assert ("2 runs for this date were made after the one the hub's "
-            "files match, and the hub's files do not match them. This card "
-            "keeps the files the hub holds; the newest one's files are on "
-            "its run page.") in html
+            "files match, and not every hub file matches them. This card "
+            "stays on the run the hub's files match; the newest one's "
+            "files are on its run page.") in html
     assert f'href="/runs/{k.name}"' in html
     # a later copy of the hub's rows is the card's run: nothing after it
     t = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
@@ -669,10 +668,34 @@ def test_the_card_names_a_later_run_the_hubs_files_do_not_match(
     assert "newer run, not on the hub" not in html
 
 
-def test_a_later_run_with_no_run_page_is_not_named(hub, root):  # noqa: F811
+def test_a_split_rounds_card_counts_from_its_newest_hub_run(
+        hub, root):  # noqa: F811
+    """The hub's Oracle file matches x, its Groundhog file y, made later:
+    the card shows each, and names only a run made after y (w, made
+    between them, is older than a file the hub holds)."""
+    src, clone = hub
+    x = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
+    w = _stored(root, R28, {m: _runfile(E5, R07, m) for m in (OR, GH)})
+    y = _stored(root, R28, {OR: _runfile(F9, R28, OR),
+                            GH: _runfile(B8, R07, GH)})
+    _publish(src, R28, {OR: _runfile(E27, R28, OR),
+                        GH: _runfile(B8, R07, GH)}, clone)
+    assert SUB.refresh()["flagged"] == [(R28, "split")]
+    assert SUB.rank(A28, w.name) == 0
+    assert _shown(A28) == {OR + MOD: x.name, GH + MOD: y.name}
+    assert _newer(A28) == {}
+    z = _stored(root, R28, {m: _runfile(E5, R07, m) for m in (OR, GH)})
+    assert _shown(A28) == {OR + MOD: x.name, GH + MOD: y.name}
+    assert _newer(A28) == {"run_id": z.name, "count": 1,
+                           "when": O._run_when(z.name)}
+
+
+def test_a_later_run_only_an_archive_folder_holds_is_not_named(
+        hub, root):  # noqa: F811
     """The archive held f9f105 before the hub's files came, and its
     workroot is gone: the card shows e27e6e and names no run, since
-    f9f105 has no run page to open."""
+    f9f105's files live only in the archive folder, which Update data
+    moves onto e27e6e."""
     src, clone = hub
     w = _case(root)
     arch = root / "archive" / A28

@@ -27,7 +27,7 @@
 {#- a run made later than the one the hub's files match, which they do
     not match (routes/output._newer_run): perhaps a correction not yet on
     the hub; the link opens its run page, where its files are #}
-{%- if d.newer %} <span class="out-bt out-live">{% call tips.badge("info", "newer run, not on the hub", id="out-newer-" ~ di) %}{% if d.newer.count > 1 %}{{ d.newer.count }} runs for this date were{% else %}A run for this date was{% endif %} made after the one the hub's files match, and the hub's files do not match {{ "them" if d.newer.count > 1 else "it" }}. This card keeps the files the hub holds; {% if d.newer.count > 1 %}the newest one's{% else %}that run's{% endif %} files are on its run page. Once the hub holds them and Update data has read them, this card shows that run.{% endcall %}<a href="/runs/{{ d.newer.run_id }}">Open run {{ d.newer.when }}</a></span>{% endif %}
+{%- if d.newer %} <span class="out-bt out-live">{% call tips.badge("info", "newer run, not on the hub", id="out-newer-" ~ di) %}{% if d.newer.count > 1 %}{{ d.newer.count }} runs for this date were{% else %}A run for this date was{% endif %} made after the one the hub's files match, and not every hub file matches {{ "them" if d.newer.count > 1 else "it" }}. This card stays on the run the hub's files match; {% if d.newer.count > 1 %}the newest one's{% else %}the later run's{% endif %} files are on its run page. If the hub takes them, this card shows that run once Update data has read them.{% endcall %}<a href="/runs/{{ d.newer.run_id }}">Open run {{ d.newer.when }}</a></span>{% endif %}
 {%- endmacro %}
 {# One forecast date as a card (routes/output.forecast_dates): its runs'
    name (shared._run_name: the data they read and the weeks they
