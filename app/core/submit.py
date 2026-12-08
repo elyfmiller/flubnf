@@ -22,6 +22,7 @@ Hub facts (model-metadata/README.md):
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Iterable
 
@@ -87,6 +88,21 @@ def hub_model_id(model: str) -> str:
             f"unregistered model {model!r}: hub identity comes from "
             f"model-metadata/, and the registered keys are "
             f"{sorted(MODEL_ABBR)}") from None
+
+
+def hub_file_name(name: str) -> str:
+    """The hub name of a <hub id>-modified file's name (a modified run's
+    export, knobs.MODIFIED_SUFFIX): "<date>-<hub id>-modified.csv" ->
+    "<date>-<hub id>.csv"; "" for any other name, a hub name included."""
+    from app.core.knobs import MODIFIED_SUFFIX
+    for k in MODEL_ABBR:
+        mid = hub_model_id(k)
+        tail = f"-{mid}{MODIFIED_SUFFIX}.csv"
+        head = str(name)[:-len(tail)]
+        if str(name).endswith(tail) and re.fullmatch(r"\d{4}-\d{2}-\d{2}",
+                                                     head):
+            return f"{head}-{mid}.csv"
+    return ""
 
 
 def hub_reference_date(asof) -> pd.Timestamp:
@@ -240,8 +256,11 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
     as-of the rows were built from. A name/`reference_date` mismatch is
     fatal here, before the hub rejects it. `suffix` (knobs.MODIFIED_SUFFIX
     for a run with modified model settings) makes the directory and file
-    a NON-hub name, so such a file can never pass for the registered
-    model.
+    a NON-hub name, so such a file's name can never pass for the
+    registered model's. Its contents pass the same checks as a hub-named
+    file's (_hub_gate skips only the name checks), and Output checks them
+    again under the hub name (hub_file_name; hubcheck.summary's
+    `as_name`).
 
     Partial files: a defect confined to one location's rows (validate's
     per-location defects, or a hub check that fails on that location's

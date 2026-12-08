@@ -85,7 +85,7 @@ def model_fan(qd: dict, times: list) -> dict | None:
 
 
 def submitted_fans(folder) -> dict:
-    """What went to the hub: the run's submitted CSVs beside its report
+    """This run's files: the CSVs it wrote, beside its report
     (submission/<hub id>[-suffix]/, in the workroot and the archive alike),
     after the whole output stage, the upper-tail cap included, as model ->
     location key ("US" or the abbreviation) -> target date -> {level:
@@ -457,8 +457,8 @@ def tail_key(when: str = "the last target week",
     (cap_settings): the figures are over the level it multiplies, each
     drawn member's (`models`) named where they differ, red above its n;
     None: over the last three weeks' average, red above TAIL_X."""
-    arrow = (' <b class="g-tail-f">\u2192</b> marks the same figure in the '
-             "submitted file, after the cap." if capped else "")
+    arrow = (' <b class="g-tail-f">\u2192</b> marks the same figure in '
+             "this run's file, after the cap." if capped else "")
     head = ('<p class="g-tailkey"><b>h3 97.5%</b> is the top of each '
             "model's 95% range for the last forecast week (h3, ending "
             f"{_html.escape(when)})")
@@ -555,8 +555,8 @@ def panel_label(panel: dict, cap: dict | None = None) -> str:
         bits.append(f"{_SHORT[m]} 4-week-ahead 97.5% quantile "
                     f"{x:.1f} times {of}"
                     + (f", above {_line(cap):g}" if over else "")
-                    + (f", {filed:.1f} as submitted" if filed is not None
-                       else ""))
+                    + (f", {filed:.1f} in this run's file"
+                       if filed is not None else ""))
     fl = flags(panel)
     if fl:
         bits.append("flagged: " + "; ".join(why for _w, why in fl))
@@ -721,7 +721,8 @@ def _latest(p: dict) -> str:
 def tail_words(m: str, x: float, over: bool, filed,
                cap: dict | None = None) -> str:
     """One model's figure spelled out (M-E12's form): "97.5% at h3 = 24x
-    the last three weeks' average (name), above 15x, submitted 11x", the
+    the last three weeks' average (name), above 15x, this run's file
+    11x", the
     model's own figure as the token beside the name prints it
     (_tail_times: 15.2x above 15x, 14.6x below). `cap`: the run's own cap
     (cap_settings): the figure is over the level that member's cap
@@ -731,7 +732,8 @@ def tail_words(m: str, x: float, over: bool, filed,
     return (f"97.5% at h3 = {_tail_times(x, over, line)} "
             f"{_LEVEL_SHORT[_level_of(cap, m)]} ({_SHORT.get(m, m)})"
             + (f", above {_x(line)}" if over else "")
-            + (f", submitted {_times(filed)}" if filed is not None else ""))
+            + (f", this run's file {_times(filed)}" if filed is not None
+               else ""))
 
 
 def _tail(p: dict, colors: dict, cap: dict | None = None) -> str:
@@ -770,15 +772,18 @@ def _tail(p: dict, colors: dict, cap: dict | None = None) -> str:
 
 def cap_switch() -> str:
     """The report-wide switch (the kit's segmented switch): every chart
-    shows the submitted file (as it opens) or each model's own forecast
+    shows this run's file (as it opens) or each model's own forecast
     before the upper-tail cap (Ely, 2026-10-28: to review how much the
     output stage moves the width). report_v2's handler moves every
-    location's charts and detail parts."""
+    location's charts and detail parts. The file is the one this run
+    wrote, never called the one sent: the report cannot know what the
+    hub took (app/core/submitted records that, on Output)."""
     return ('<span class="uk-seg" id="capswitch" role="group" '
-            'aria-label="Charts: the submitted file, or each model&#x27;s '
+            'aria-label="Charts: this run&#x27;s file, or each model&#x27;s '
             'own forecast before the cap">'
             '<button type="button" data-ba-all="s" aria-pressed="true" '
-            'title="what went to the hub">Submitted</button>'
+            'title="the file this run wrote, after the cap">'
+            'This run&#x27;s file</button>'
             '<button type="button" data-ba-all="b" aria-pressed="false" '
             'title="each model&#x27;s own forecast, before the upper-tail '
             'cap">Before cap</button></span>')
@@ -829,7 +834,8 @@ def cap_parts(panel: dict, uid: str, cap: dict | None = None) -> tuple:
             + (f'<span class="uk-sr"> to {where}</span>' if where else "")
             + "</button>")
     line = (f'<p class="g-capline" id="{lid}" data-cap-line="{key}" hidden>'
-            "Shown before the cap. h3 97.5%, before \u2192 submitted: "
+            "Shown before the cap. h3 97.5%, before \u2192 this run's "
+            "file: "
             + _html.escape("; ".join(bits)) + ".</p>")
     return link, line
 

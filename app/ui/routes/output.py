@@ -116,22 +116,27 @@ def _submission_files(d: Path) -> list:
     (_legacy_label), never downloadable (the hub would reject the old name).
     A modified run's <hub id>-modified files are downloadable exports
     (`modified`), not submissions. In Output's order (_member_order: the
-    Oracle SIHRS first); a submittable file carries its hub checks as
-    Output's rows do ("check_head", "problems")."""
+    Oracle SIHRS first); a submittable or -modified file carries its hub
+    checks as Output's rows do ("check_head", "problems"; a -modified
+    file's contents, under its hub name). A hub-named file of a run made
+    with modified settings (the hub names by override) is
+    `settings_modified` (_folder_modified)."""
     ok = _registered_model_ids()
     mod = _modified_model_ids()
     out = []
     files = sorted(Path(d).glob("submission/*/*.csv"),
                    key=lambda p: (_member_order(p.parent.name), str(p)))
+    changed = _folder_modified(Path(d)) if files else False
     for p in files:
         name = p.parent.name
         entry = {"model": name, "name": p.name, "path": str(p),
                  "submittable": name in ok, "modified": name in mod,
+                 "settings_modified": name in ok and changed,
                  "archived": False}
         if name not in ok and name not in mod:
             entry["model"], _same = _legacy_label(name, Path(d))
             entry["archived"] = True
-        elif name in ok:
+        else:
             try:
                 s = _check_summary(str(p))
                 entry["check_head"] = _check_head(s)
@@ -143,6 +148,20 @@ def _submission_files(d: Path) -> list:
                 pass
         out.append(entry)
     return out
+
+
+def _folder_modified(d: Path) -> bool:
+    """Whether the run whose files a folder holds was made with modified
+    model settings: a workroot by its results.json spec
+    (runs.is_modified), an archive folder by its record
+    (archive_record.modified_of)."""
+    from app.core import archive_record as _ar
+    from app.core.runs import APP_STATE, is_modified
+    d = Path(d)
+    if d.parent == Path(APP_STATE) / "archive":
+        return _ar.modified_of(d)
+    res = _read_json(d / "results.json") or {}
+    return is_modified(res.get("spec", ""))
 
 
 def _member_of(dir_name: str) -> str:
@@ -491,14 +510,27 @@ def _keep_checks() -> None:
                 pass
 
 
+def _as_hub_name(path) -> str:
+    """The hub name a <hub id>-modified file is checked under
+    (submit.hub_file_name): its contents as the hub would check them, its
+    own name aside; "" for a file in any other folder."""
+    from app.core.submit import hub_file_name
+    p = Path(path)
+    if p.parent.name not in _modified_model_ids():
+        return ""
+    return hub_file_name(p.name)
+
+
 def _check_summary(path: str) -> dict:
     """hubcheck.summary of one file, cached per file version (on disk too)
     and per population share: a result judged against another share than
     the one in force now (the hub clone's validations.yml moved with a hub
     update, while the console ran or since the result was kept) is checked
-    again."""
+    again. A <hub id>-modified file is checked under its hub name
+    (_as_hub_name; the summary's "as_name" says so)."""
     from app.core import hubcheck
     _read_checks()
+    as_name = _as_hub_name(path) or None
     try:
         st = Path(path).stat()
         key = (str(path), st.st_mtime_ns, st.st_size)
@@ -509,11 +541,13 @@ def _check_summary(path: str) -> dict:
             e = _CHECKED.get(key[0])
         # only a round's file carries flags: an unreadable file or a
         # record never depends on the share
-        if e is not None and e[:2] == key[1:] and (
+        if e is not None and e[:2] == key[1:] \
+                and e[2].get("as_name") == as_name and (
                 not e[2].get("round")
                 or e[2].get("share_basis") == _share_basis()):
             return e[2]
-    s = hubcheck.summary(path)
+    s = (hubcheck.summary(path, as_name=as_name) if as_name
+         else hubcheck.summary(path))
     if key:
         with _CHECKED_LOCK:
             _CHECKED.pop(key[0], None)      # its older version; newest last
@@ -537,7 +571,20 @@ def _share_basis():
 
 
 def _check_head(s: dict) -> str:
-    """A check summary in a few words (the Output page's badge)."""
+    """A check summary in a few words (the Output page's badge). A
+    <hub id>-modified file's (checked under its hub name, "as_name") speaks
+    of its contents and says that its name is not a hub name."""
+    if s.get("as_name"):
+        n = _flag_count(s)
+        if s["ok"] and n:
+            head = (f"Contents above the hub's population limit in {n} "
+                    f"location{'s' if n != 1 else ''}")
+        elif s["ok"]:
+            head = "Contents pass the hub's checks"
+        else:
+            n = len(s["problems"])
+            head = f"Contents fail {n} hub check{'s' if n != 1 else ''}"
+        return head + "; the name is not a hub name"
     if s["ok"]:
         n = _flag_count(s)
         if n:
@@ -665,7 +712,9 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
     (the ledger's (created_utc, rowid) for runs that share a start
     second), "submitted" (the submitted record's rank of the run for that
     model's hub file, app/core/submitted; None while the hub holds no file
-    for the round)}; research
+    for the round), "settings_modified" (the run was made with modified
+    model settings: runs.is_modified of its spec, an archive folder's
+    record by archive_record.modified_of)}; research
     runs, one-model runs (never the date's forecast: the archive step
     skips them too, archive_record.one_model) and folders under retired
     names are left out (they stay on disk, on their run page and in
@@ -673,7 +722,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
     workroot is gone. Own-data runs: [{"run_id", "res", "wr"}]."""
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
-    from app.core.runs import is_research
+    from app.core.runs import is_modified, is_research
     listed = _registered_model_ids() | _modified_model_ids()
     cands, own, seen = [], [], set()
     for f in shared._workroot_results():
@@ -690,6 +739,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
         asof = str(res.get("forecast_date") or "")
         row = ledger.row(wr.name) if ledger else None
         seen.add(wr.name)
+        changed = is_modified(res.get("spec", ""))
         for p in sorted(wr.glob("submission/*/*.csv")):
             if p.parent.name not in listed or not asof:
                 continue
@@ -701,6 +751,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                           "realtime": _ar.realtime_of(res.get("spec", "")),
                           "submitted": _sub.rank(asof, wr.name,
                                                  p.parent.name),
+                          "settings_modified": changed,
                           "row": row, "spec": res.get("spec", ""),
                           "wr": wr})
     for date in shared._archive_dates():
@@ -711,6 +762,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
             continue            # the run's own folder is listed above
         res = _read_json(d / "results.json") or {}
         row = ledger.row(rid) if (ledger and rid) else None
+        changed = _ar.modified_of(d)
         for p in sorted(d.glob("submission/*/*.csv")):
             if p.parent.name not in listed:
                 continue
@@ -725,6 +777,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                           "full": _ar.full_of(d, rec),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
                           "submitted": _sub.rank(date, rid, p.parent.name),
+                          "settings_modified": changed,
                           "row": row, "spec": res.get("spec", ""), "wr": d})
     _set_order(cands, app_state)
     return cands, own
@@ -829,7 +882,10 @@ def _run_when(run_id: str) -> str:
 
 
 def _file_entry(c: dict) -> dict:
-    """A chosen candidate as the page shows it."""
+    """A chosen candidate as the page shows it: a -modified file's checks
+    are of its contents under its hub name (_check_summary); a hub-named
+    file of a run made with modified settings (the hub names by override)
+    is "settings_modified"."""
     import json as _json
     name = c["dir"]
     modified = name in _modified_model_ids()
@@ -837,15 +893,16 @@ def _file_entry(c: dict) -> dict:
          "dir": name, "name": Path(c["path"]).name, "path": c["path"],
          "modified": modified, "run_id": c["run_id"],
          "run_when": _run_when(c["run_id"]),
+         "settings_modified": bool(c.get("settings_modified"))
+         and not modified,
          "complete": c["complete"]}
-    if not modified:
-        e["check"] = _check_line(c["path"])
-        # the badge's words, and every problem for its tip (the one-line
-        # text holds only the first)
-        s = _check_summary(c["path"])
-        e["check_head"], e["problems"] = _check_head(s), list(s["problems"])
-        e["flags"] = _flag_lines(s)
-        e["flag_state"] = _flag_state(Path(c["path"]).name[:10])
+    e["check"] = _check_line(c["path"])
+    # the badge's words, and every problem for its tip (the one-line text
+    # holds only the first)
+    s = _check_summary(c["path"])
+    e["check_head"], e["problems"] = _check_head(s), list(s["problems"])
+    e["flags"] = _flag_lines(s)
+    e["flag_state"] = _flag_state(Path(c["path"]).name[:10])
     try:
         o = _json.loads((c.get("row") or {}).get("outcome") or "{}")
     except (ValueError, TypeError):
@@ -1503,16 +1560,24 @@ def _running_run() -> tuple:
 
 def run_supersession(run_id: str) -> dict:
     """Whether Output shows this run's files for its date
-    (archive_record.choose, as forecast_dates picks): {"shown": the
-    folders Output shows from this run, "by": the run whose hub files it
-    shows instead ("" when none), "by_when", "ref", "asof", "one_model":
-    whether the run asked for one model alone, which Output never shows};
-    a one-model run always gets an answer, "by" naming the run whose
-    files Output shows for its date (hub-named first, else -modified;
-    "" when that run is not known, as for an archive folder without a
-    record), "on_output": whether Output shows any file for the date; {}
-    for a run with no hub date (research, own data, still running) or
-    nothing to say."""
+    (archive_record.choose, as forecast_dates picks), judged folder by
+    folder for every folder the run wrote that Output lists, -modified
+    ones included: {"mine": those folders, in Output's order; "shown": the
+    ones Output shows from this run; "others": for each of the rest,
+    {"dir", "run_id" (the run whose file Output shows there; "" when it is
+    not known, as for an archive folder without a record), "when"}; "by":
+    the one run Output shows instead, when every other folder names the
+    same known run, or, for a run Output lists no file of (it wrote none),
+    the run whose files Output shows for the date (hub-named first, else
+    -modified); "" otherwise; "hub_by": for a run that wrote -modified
+    files only, the one run whose hub-named files Output shows beside
+    them, when no other key names it ("" otherwise), "hub_by_when";
+    "by_when", "ref", "asof", "one_model":
+    whether the run asked for one model alone, which Output never shows,
+    "on_output": whether Output shows any file for the date}. A one-model
+    run always gets an answer, "by" as for a run with no file. {} for a
+    run with no hub date (research, own data, still running) or nothing
+    to say."""
     import json as _json
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, Ledger, is_research
@@ -1538,21 +1603,37 @@ def run_supersession(run_id: str) -> dict:
     chosen = {k: _ar.choose(by[k]) for k in order}
     one = _ar.one_model(spec)
     registered = _registered_model_ids()
-    if one:
-        # never on Output (_hub_candidates leaves it out): name the run
-        # Output shows for the date, its hub-named files first
-        order = ([k for k in order if k in registered]
-                 + [k for k in order if k not in registered])
-        shown, hub = [], [k for k in order if chosen[k]["run_id"]
-                          and chosen[k]["run_id"] != run_id]
+    # the folders this run wrote that Output lists (a one-model run's are
+    # never listed: _hub_candidates leaves it out)
+    mine = [] if one else [k for k in order
+                           if any(c["run_id"] == run_id for c in by[k])]
+    shown = [k for k in mine if chosen[k]["run_id"] == run_id]
+    others = [{"dir": k, "run_id": chosen[k]["run_id"],
+               "when": _run_when(chosen[k]["run_id"])}
+              for k in mine if chosen[k]["run_id"] != run_id]
+    if mine:
+        ids = {o["run_id"] for o in others}
+        other = ids.pop() if len(ids) == 1 else ""
     else:
-        shown = [k for k in order if chosen[k]["run_id"] == run_id]
-        hub = [k for k in order if k in registered
-               and chosen[k]["run_id"] and chosen[k]["run_id"] != run_id]
-    other = chosen[hub[0]]["run_id"] if hub else ""
-    if not shown and not other and not one:
+        # a run Output lists no file of: name the run Output shows for the
+        # date, its hub-named files first
+        hub = [k for k in ([k for k in order if k in registered]
+                           + [k for k in order if k not in registered])
+               if chosen[k]["run_id"] and chosen[k]["run_id"] != run_id]
+        other = chosen[hub[0]]["run_id"] if hub else ""
+    # a run that wrote -modified files only: the one run whose hub-named
+    # files Output shows beside them, when no sentence names it already
+    hub_by = ""
+    if mine and not any(k in registered for k in mine):
+        hubs = {chosen[k]["run_id"] for k in order if k in registered}
+        named = {o["run_id"] for o in others} | {other, run_id}
+        if len(hubs) == 1 and not hubs & named and "" not in hubs:
+            hub_by = hubs.pop()
+    if not shown and not others and not other and not one:
         return {}
-    return {"shown": shown, "by": other,
+    return {"mine": mine, "shown": shown, "others": others, "by": other,
+            "hub_by": hub_by,
+            "hub_by_when": _run_when(hub_by) if hub_by else "",
             "by_when": _run_when(other) if other else "",
             "ref": _reference_date(asof) or asof, "asof": asof,
             "one_model": one, "on_output": bool(order)}

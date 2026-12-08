@@ -239,7 +239,7 @@ def test_the_legend_says_which_line_in_three_forms(tmp_path):
     Per-member levels: each drawn member's level, by name."""
     head = ("h3 97.5% is the top of each model's 95% range for the last "
             "forecast week (h3, ending Dec 19)")
-    arrow = " → marks the same figure in the submitted file, after the cap."
+    arrow = " → marks the same figure in this run's file, after the cap."
     assert _words(G.tail_key("Dec 19")) == (
         f"{head}, as a multiple of the average of the last three weeks of "
         "data; red above 15×.")
@@ -333,14 +333,14 @@ def test_a_capped_report_reads_red_and_arrows_at_its_own_cap(tmp_path):
     assert '<span class="g-tail-f" aria-hidden="true">→10×</span>' in oh
     assert '<span class="g-tail-over" aria-hidden="true">12×</span>' in al
     assert '<span class="g-tail-f" aria-hidden="true">→10×</span>' in al
-    want = ("Shown before the cap. h3 97.5%, before → submitted: "
+    want = ("Shown before the cap. h3 97.5%, before → this run's file: "
             f"{PF} 900 → 600 (15× → 10×).")
     detail = _cut(page, '<section class="state" id="st-OH"', "</section>")
     assert _capline(oh, "OH") == want and _capline(detail, "st-OH") == want
     label = html.unescape(re.search(r'<svg class="g-svg"[^>]*aria-label="'
                                     r'([^"]*)"', oh).group(1))
     assert (f"{PF} 4-week-ahead 97.5% quantile 15.0 times the cap's level, "
-            "above 10, 10.0 as submitted") in label
+            "above 10, 10.0 in this run's file") in label
     # the United States: its panel, the feature under the map, its detail
     feat = _cut(page, 'id="us-feature"', "</aside>")
     nat = _cut(page, '<section class="state" id="st-US"', "</section>")
@@ -348,7 +348,7 @@ def test_a_capped_report_reads_red_and_arrows_at_its_own_cap(tmp_path):
         assert ('<span class="g-tail-over" aria-hidden="true">12×</span>'
                 in where)
         assert '<span class="g-tail-f" aria-hidden="true">→10×</span>' in where
-    us_want = ("Shown before the cap. h3 97.5%, before → submitted: "
+    us_want = ("Shown before the cap. h3 97.5%, before → this run's file: "
                f"{PF} 276 → 230 (12× → 10×).")
     assert _capline(feat, "US-feature") == us_want
     assert _capline(nat, "st-US") == us_want
@@ -363,7 +363,7 @@ def test_a_capped_report_reads_red_and_arrows_at_its_own_cap(tmp_path):
         "week (h3, ending Jan 31), before the cap, as a multiple of the "
         "larger of the last week and the average of the last three weeks, "
         "the level the run's cap multiplies; red above 10×, the run's cap. "
-        "→ marks the same figure in the submitted file, after the cap.")
+        "→ marks the same figure in this run's file, after the cap.")
     assert page.count('class="g-tailkey"') == 1
 
 
@@ -387,7 +387,7 @@ def test_an_uncapped_run_reads_as_before(tmp_path):
     assert '<span class="g-tail-over" aria-hidden="true">30×</span>' in oh
     assert '<span class="g-tail-f" aria-hidden="true">→20×</span>' in oh
     assert _capline(oh, "OH") == (
-        "Shown before the cap. h3 97.5%, before → submitted: "
+        "Shown before the cap. h3 97.5%, before → this run's file: "
         f"{PF} 900 → 600 (30× → 20×).")
     assert "times the recent level, above 15" in html.unescape(oh)
     key = _words(_cut(page, '<p class="g-tailkey">', "</p>"))
@@ -395,7 +395,7 @@ def test_an_uncapped_run_reads_as_before(tmp_path):
         "h3 97.5% is the top of each model's 95% range for the last forecast "
         "week (h3, ending Jan 31), as a multiple of the average of the last "
         "three weeks of data, before the cap; red above 15×. → marks the "
-        "same figure in the submitted file, after the cap.")
+        "same figure in this run's file, after the cap.")
 
 
 # ------------------------------------------- the cap as the run recorded it

@@ -197,6 +197,12 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    the round's own week, with a complete file) and links its run page.
    Output marks a round whose hub files no stored run matches, match
    different runs, match several runs, or could not be read.
+   Output and the run pages check a `-modified` file's contents as the
+   hub checks a file, under its hub name, and say that its name is not a
+   hub name; a hub-named file from a run made with modified settings
+   (the hub names by override) is marked so. A run's page says how many
+   of its files Output shows, and whose file Output shows for each of
+   the others. The weekly report calls each file "this run's file".
    For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).
