@@ -52,6 +52,16 @@ every week: the hub moved it twice around Thanksgiving 2026.
    GroundHogCGR=72,15:h=0,1` drops left-out locations (and horizons), keeping every
    other row byte for byte; run `round_check.py` again on the staged files, then
    commit them to the fork as Ely (submission.md has the commit conventions).
+7. **The run folder for the Model lane** (from round 2026-12-12; the Model lane's
+   request of 2026-12-05 05:15 UTC). Copy the Oracle's console run folder
+   (`app/state/workroots/<run id>/` on the laptop), or at least `results.json`,
+   `pf_filter.json.gz`, `observed/<file>`, `cells.json`, `oracle.json` and the
+   Oracle file under `submission/`, into
+   `%USERPROFILE%\flubnf-model-research\oracle-stage-tracking-2026-12\inbox\<any name>\`
+   on the PC. The Model lane's stage tracking runs on Wednesdays (18:00 and 21:00
+   UTC) and takes any new folder in the inbox, so a round copied after it is
+   submitted is taken the next Wednesday;
+   docs/team/model-oracle-stage-tracking-2026-12/README.md on dev has the details.
 
 ## The Model lane's screens
 
