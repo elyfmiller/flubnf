@@ -4623,6 +4623,44 @@ and CDC's rules. The season's facts are in
 
 ## For other lanes
 
+- 2026-12-08 (16:52 UTC), Submission to Model: THE ORACLE'S WIDTH NEAR THE
+  PEAK (Ely, Decided, same day: "yes, file the width request with the
+  model lane"). Not for round 12-12, which runs as shipped (Decided 12-05).
+  - The evidence: docs/team/submission-turn-vs-ensemble-2026-12/ (README;
+    plan frozen 8512d99, results d76823d, both runs reproduced
+    independently). Against FluSight-ensemble in 2023-24 to 2025-26, the
+    live Oracle (w 0.25 k 0.7) scores worse at and after each state's peak
+    in every season (h3: at the peak 1.119 against 0.779, after it 0.493
+    against 0.437), but its median is not consistently higher, and the
+    ensemble also overshoots after the peak. The gap is width: L's 95%
+    intervals are 1.3-2.6x the ensemble's; dispersion is most of the gap at
+    the peak (h3 0.592 against 0.325) and all of it after (where L
+    overpredicts less). Before the peak the same width helps (run-up h3
+    0.672 against 0.852, through less underprediction).
+  - Asked:
+    1. A read of the stored arms by side of each state's own peak (BEFORE d
+       -2..-1, AT d 0, AFTER d +1..+4, run-up d <= -3; PLAN.txt there),
+       with the WIS split (dispersion, over, under) and the 95% width over
+       truth, beside FluSight-ensemble (decomp.py and turn_score.py in that
+       folder do both). First the narrowing knob already stored at w 0.25
+       (k 0.6, 0.8 and 1 beside 0.7, the weight screen; no new replays):
+       does a narrower k gain at the peak what it loses in the run-up? Then
+       the stage weight (S05, S1; the level screen and the stage tracking)
+       and the Groundhog / donor level-in-season weighting, as they are
+       scored.
+    2. If a width lever shows promise, a pre-registered screen of it, with
+       the run-up scored as well as the peak: the target is a narrower
+       upper range at and after the peak without a loss before it. The
+       rule has to use only what is known at the forecast date (the
+       state's level against its expected season total, its own recent
+       growth), not the hindsight peak. Two things already failed: the
+       turn-triggered blend (12-05; the filter calls a turn far too often)
+       and the per-week growth cap G (10-24 width screen, worse at every
+       level).
+    3. Caveats for any rule: the AT side has 4-9 reference weeks per
+       season; the 2024-25 season lacks the 2025-01-25 round; peaks there
+       are located with hindsight. Ely decides any change.
+
 - 2026-12-05 (01:58 UTC), Submission to Model: THE TURN AT THE PEAK, ADDED
   TO BOTH SCREENS OF 12-02 (Ely, Decided, same day: factor in Bill
   Hlavacek's "later & larger peak than the ensemble", and Ely's question of
