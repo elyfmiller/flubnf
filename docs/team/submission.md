@@ -6,6 +6,53 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-09 (22:40 UTC): ROUND 2026-12-12 COMMITTED TO THE FORK, FOR
+  ELY'S PULL REQUEST (hub README: files by 11 PM ET). elyfmiller/
+  flusight-forecast-hub FluBNF_submission at 8658f75c, one commit on
+  cdcepi main 73120d82 (a fast-forward), as Ely, no trailers.
+  - Oracle 53a7c5f8... (47 locations, 4,324 rows): the weight 0.25 run
+    (70c83a55...) without ID, LA, PR, UT (reporting collapses), TN (h3
+    median 1.70x its record, 2.35x the field; 97.5% 5.0x the record) and MS
+    (flat counts at 65% reporting; 1.29x the record); Hawaii's 92 rows from
+    the weight 0.75 run (3776a940...; 32, 27, 23, 19 against 81, 65, 53, 41).
+  - Groundhog 9d2fa3b7... (21 locations, 966 rows): horizons 0-1 only, in
+    AZ, WY, SD, IN, IL, OH, NM, CO, AR, RI, TN, VT, MT, IA, WV, MN, KS, KY,
+    WI, MO, AK (first-report growth >= 1.3, reporting held); no US row.
+  - Checks on the committed files: hub check GREEN, no population flag,
+    gate PASS, red flag none (Oracle h3 97.5% at most 10.0x the last week;
+    Groundhog h1 at most 4.8x), last week inside the h0 band (47 of 47, 21
+    of 21); flat or higher fails only Hawaii, by design (falling; passes
+    the phase check). Member table not run: no other NAU team's file for
+    12-12 in cdcepi main or open pull requests at review time.
+  - Review: this lane's read (round-2026-12-12/lane_review.md, scratchpad),
+    an independent Fable review (files, data, checks; not the lane's
+    notes), joint recommendation; Ely chose option B (the joint 46 plus
+    Hawaii at 0.75). Field at review: 47 teams; US h0 median 25,229, h3
+    25,930; the Oracle's US h3 47,267 (1.82x, 39th of 41).
+  - Weight options (Ely ran 0.25, 0.75, 1.00 for all locations): 0.25 kept
+    on the past-season evidence (0.75 worse in every season, +0.123; heavier
+    weights worse still the week before and of a peak). Mix and match (a
+    heavier-weight row where 0.25 looks too high), back-tested post hoc on
+    the weight screen's stored arms by this lane and reproduced
+    independently by Fable: in the 96 past location-weeks where 0.25's h3
+    median overshot the record to date, relWIS 0.863 (0.25), 1.606 (0.75),
+    2.652 (1.00), 1.153 (filter alone), 0.25 best in every season; where the
+    data fell two weeks and 0.25 still rose (16), 0.578 / 0.679 / 0.748 /
+    0.669. A whole file mixed on the first set scores worse (0.703 at 0.75,
+    0.748 at 1.00, 0.684 F) than unmixed (0.671); leaving those cells out
+    scores better (0.663). Hawaii at 0.75 is a one-state exception (Ely),
+    to be scored with the 0.75 and 1.00 files as the truth comes in.
+  - Time-of-season rules (Ely: some locations may fail flat or higher at
+    this time of season; red flags should depend on it): proposal and
+    check in round-2026-12-12/PROPOSITIONS.md and phase_check.py
+    (scratchpad), reviewed by Fable twice; reported beside the standing
+    rule this round. Past state-weeks Nov-Jan: four weeks on, the count was
+    below the last week in 20% of run-up weeks, about 53% near the top, 80%
+    past the peak. Coverage (75% evaluation rule): Oracle 96.9% of the
+    season's state targets with this round, Groundhog 84.6%; if CDC scores
+    from 11-21 only, the Groundhog would sit near 64%, so thin Groundhog
+    rounds cannot continue.
+
 - 2026-12-09 (19:08 UTC): ROUND 2026-12-12, THE TURN WATCH ON THE DATA
   THROUGH 12-05 (hub a55e0bf8, released about 16:45 UTC; Ely asked for where
   the data sit in the uncertain window). Method written and reviewed before the
@@ -4384,6 +4431,13 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-09 (22:40 UTC), Ely: round 2026-12-12 goes in as option B: the
+  Oracle at weight 0.25 without ID, LA, MS, PR, TN, UT, with Hawaii from the
+  weight 0.75 run ("B, go ahead and commit to the fork"); the Groundhog
+  horizons 0-1 in 21 states. The time-of-season flat rule is reported
+  beside the standing rule (not adopted); mix and match is not used beyond
+  Hawaii.
 
 - 2026-12-05 (01:58 UTC), Ely (relayed from another session, with Bill
   Hlavacek's note that NAU_PyBNF forecasts a later and larger peak than the
