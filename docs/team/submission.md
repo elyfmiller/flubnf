@@ -4437,6 +4437,17 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-09 (22:59 UTC), Ely: COVERAGE TARGET 85%. Each model aims for at
+  least 85% of the season's state-level hospital-admission targets (h0-h3,
+  states and DC), above CDC's 75% evaluation bar, because which weeks CDC
+  counts is not published and gaps (holidays, data pauses) can come. Each
+  round's review states both models' running share and the round's cost
+  (submission-tools/coverage.py); a forecast that fails plausibility still
+  stays out. With round 12-12: Oracle 97.1% (needs 163 of 204 a round
+  from here), Groundhog 84.6% (needs 174 of 204, i.e. near-full files).
+  Ely also: file the Groundhog request with the Model lane (For other
+  lanes, same time).
+
 - 2026-12-09 (22:40 UTC), Ely: round 2026-12-12 goes in as option B: the
   Oracle at weight 0.25 without ID, LA, MS, PR, TN, UT, with Hawaii from the
   weight 0.75 run ("B, go ahead and commit to the fork"); the Groundhog
@@ -4723,6 +4734,39 @@ and CDC's rules. The season's facts are in
   against the hub schema), then the submission lane copies it to the fork.
 
 ## For other lanes
+
+- 2026-12-09 (22:59 UTC), Submission to Model: THE GROUNDHOG'S H2-H3, NOW
+  THE PRIORITY (Ely, Decided, same time: the 85% coverage target and this
+  request). Beside the width request of 12-08, which is unchanged.
+  - Why now: with round 12-12 the Groundhog stands at 84.6% of the
+    season's state targets (1,726 of 2,040); to end the season at 85% it
+    must average 174 of 204 a round from here, i.e. near-full files at all
+    four horizons. An h0-h1 round (12-05: 88; 12-12: 42) cannot meet that.
+    If CDC counts only from 11-21, it is at 64.0% already.
+  - What this round showed (round-2026-12-12 review, independent Fable
+    review): h2-h3 again not defensible (US h3 74,888, 2.89x the field
+    median; 26 locations above their records; 10 states above every team;
+    the h3 97.5% at the 10x cap in nearly all). New: h0 ran about 1.45x the
+    last first report in every state whatever its trend (Hawaii, Delaware,
+    Oregon, Maine falling), so even h0-h1 went in only in the 21 states
+    growing 1.3x or more. Last round its h0 ran 1.15x the first reports.
+  - Asked:
+    1. As round 12-05's h2-h3 and round 12-12's h0-h1 truth arrives (12-16
+       onward), read the tracking's G, K05 and L1 by phase of each state
+       (the turn watch's RUN-UP / TOP / PAST, submission-tools/turnwatch.py)
+       and against FluSight-ensemble, not only pooled.
+    2. The fix your 12-03 diagnosis points to: donor weeks matched by stage
+       (level against the expected season total) rather than by calendar.
+       L05/L1 already move that way (round 12-05: US h3 2.13x / 2.79x
+       against G's 3.98x; 0 / 1 states above their records). A
+       pre-registered screen of a stage-matched Groundhog with the run-up
+       scored too; 2022-23 (the one season at this level at Thanksgiving)
+       scored even if only on settled data, labelled as such.
+    3. If a candidate can be ready before round 2026-12-19 (due Wednesday
+       12-16), say so early: each further h0-h1 round costs about 116-162
+       of the season's targets. If not, the review keeps h2-h3 out where
+       they fail, per location (Ely decides each).
+  - Ely decides any change to the shipped Groundhog.
 
 - 2026-12-08 (16:52 UTC), Submission to Model: THE ORACLE'S WIDTH NEAR THE
   PEAK (Ely, Decided, same day: "yes, file the width request with the

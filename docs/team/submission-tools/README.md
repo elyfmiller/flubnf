@@ -52,6 +52,12 @@ every week: the hub moved it twice around Thanksgiving 2026.
    submission day the field is small and leans on whoever came first (on
    2026-12-02 at 19:00 UTC, 10 teams put 23 of the Oracle's states above every team
    at h3; the full field of 70 put none).
+   Coverage (from round 2026-12-12; target 85%, Decided 2026-12-09): `python -I
+   coverage.py <model_output_dir> <first_round> <this_round> [--staged
+   OracleSIHRS=<file> GroundHogCGR=<file>]` gives each model's share of the season's
+   state-level targets (h0-h3, states and DC) and what each remaining round must average
+   to end at 75% (CDC's evaluation rule) and 85%. The review states both, and how many
+   targets the round's leave-outs cost; a forecast that fails plausibility still stays out.
 5. **The review.** This lane writes its read first; an independent Fable 5.2
    reviewer gets the files, data and checks but not the read; the two settle one
    joint recommendation; Ely decides each leave-out (Decided, 2026-11-25).
