@@ -24,6 +24,11 @@ and CDC's rules. The season's facts are in
     of 21); flat or higher fails only Hawaii, by design (falling; passes
     the phase check). Member table not run: no other NAU team's file for
     12-12 in cdcepi main or open pull requests at review time.
+  - Ely opened cdcepi/FluSight-forecast-hub pull request #4361 ("NAU_PyBNF
+    forecast 2026-12-12 (EW49)", head 8658f75c). The hub's validation
+    (run 48422920914) succeeded in about 4 minutes: "All validation checks
+    passed" for both files (read from the public pages; gh api is not
+    enabled for cdcepi in this session).
   - Review: this lane's read (round-2026-12-12/lane_review.md, scratchpad),
     an independent Fable review (files, data, checks; not the lane's
     notes), joint recommendation; Ely chose option B (the joint 46 plus
