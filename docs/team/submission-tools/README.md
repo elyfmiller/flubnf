@@ -28,6 +28,13 @@ every week: the hub moved it twice around Thanksgiving 2026.
    `python -I reporting.py <truth_csv> <since> [<json_out>] --states CA,FL,...` gives
    NHSN's share of hospitals reporting (data.cdc.gov mpgq-jmmr), the lowest
    reporters, and last week's growth scaled for the reporting change.
+   From 2026-12-09, through the peak weeks: `python -I turnwatch.py backtest <truth_csv>`
+   and `python -I turnwatch.py report <new_truth> <last_week_truth> <nhsn_json>
+   <last_round_ensemble.csv> <our_oracle.csv> <our_groundhog.csv> [<out.csv>]` (the
+   NHSN json is reporting.py's `<json_out>`). Its docstring has the zones and the limits:
+   read the early-peak odds as "elevated if the season is 2022-like", call a state past
+   its peak only with two falling first-report weeks and steady reporting, and compare
+   growth first report to first report (g1ff).
 2. **The files.** `python -I round_check.py <devtree> <hub> <truth_csv> <file.csv> ...`
    runs the hub check and its population-share flags, the tail gate (30x the
    three-week mean at h3), Spencer's red flag (30x the last week at h3), flat or

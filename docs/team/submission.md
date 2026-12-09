@@ -6,6 +6,48 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-09 (19:08 UTC): ROUND 2026-12-12, THE TURN WATCH ON THE DATA
+  THROUGH 12-05 (hub a55e0bf8, released about 16:45 UTC; Ely asked for where
+  the data sit in the uncertain window). Method written and reviewed before the
+  release (independent Opus; Fable was at its limit until 19:00 UTC); output
+  checked by an independent Opus read and an independent Fable read (neither
+  saw this lane's read); every number re-computed by both from the raw files.
+  Tool: submission-tools/turnwatch.py (README step 1).
+  - Revisions this season (hub releases since 9-30): US first reports rise
+    4-9% a week later and 7-11% in all; states' median 1-6%, the top tenth
+    10-29%, almost never down. Illinois' first reports run about 0.6 of the
+    final (median one-week ratio 1.73); Oregon and Kentucky 1.2. Utah, South
+    Dakota, West Virginia, Wisconsin and Wyoming were never revised.
+  - US: still rising, not past. First report to first report 1.23, 1.19,
+    1.31, 1.21: no slowdown; 21,665 likely settles near 23,200-24,000.
+    Level 0.63 of the median past peak. Past US peaks came without a prior
+    slowdown in 2022-23 and 2023-24, and three of four seasons peaked or had
+    a major high between 12-30 and 01-04, which is h2-h3 this round.
+  - At or near the top (the Oracle's risk zone this round): the East
+    slowed like for like (VA 1.64 -> 1.10, NC 1.59 -> 1.09, NY 1.49 -> 1.11,
+    PA 1.45 -> 1.07; also NJ, MD, SC, GA, MS, WA). California and Florida,
+    flat for weeks, picked up (1.17, 1.11 first to first). TX, TN and AL
+    still grow but sit at 0.86-0.98 of their median past peak.
+  - Run-up: IL, OH, IN, MN, IA, WI, MO, KS, CO, AZ, NM, AR, KY, MI and the
+    small Plains and Mountain states.
+  - Past: Hawaii plausibly (four falls since 10-17, 68% reporting; not in
+    the Oracle file). Delaware one falling week only.
+  - Unreadable: Utah (180 -> 44 at 49% reporting; never revised this season,
+    so it may stand), Idaho, Puerto Rico (9%), Louisiana (59%), Nevada,
+    Oregon, DC.
+  - The analogue odds: in the first December week of the past four seasons a
+    peak 1-2 weeks ahead happened only in 2022-23 (12 of 52 states, 0 of 156
+    otherwise), so the tool's 15 early-peak flags read "if 2022-like"; its
+    December skill is +0.32 pooled.
+  - For tonight's review: the Oracle's 12-12/12-19 medians and upper
+    quantiles in the risk-zone states against growth of 1.1 or less (last
+    round its h3 97.5% was 2-3.4x the ensemble's there: MS 3,200 against
+    933, SC 3,824 against 1,532; US 120,435 against 62,271); h0 should sit
+    above the first-report counts (scored on revised values); Illinois'
+    upper tail (963 already above last round's h0 97.5%, 894); no fit from
+    UT, ID or PR's collapse; no location reliably past, so nothing here
+    supports a filter-only choice.
+
 - 2026-12-08 (16:08 UTC): THE ORACLE'S TURN AGAINST FLUSIGHT-ENSEMBLE,
   2023-24 TO 2025-26 (Ely: "go ahead with the ensemble turn comparison",
   with the plan and the execution each reviewed independently by Fable).
