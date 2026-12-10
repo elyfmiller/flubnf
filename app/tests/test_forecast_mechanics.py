@@ -104,8 +104,9 @@ def test_the_forecast_tab_draws_the_newest_run_with_modified_settings(state):
 def test_a_run_whose_ledger_row_was_cleared_is_named_by_its_own_files(state):
     """Storage's "Clear N rows not running (files kept)" drops a run's
     ledger row and keeps its workroot, whose fans the card still draws.
-    The card linked it with no words; it names the run from its own
-    results.json, and by its start when that names no date."""
+    The card linked it with no words; it names the run from its close
+    record and results.json, and by its start when neither names a
+    date."""
     rid = _run(date="2098-01-03")
     Ledger().delete_runs([rid])
     assert Ledger().row(rid) is None
@@ -117,9 +118,17 @@ def test_a_run_whose_ledger_row_was_cleared_is_named_by_its_own_files(state):
     html = client.get("/forecast").text
     assert (f'<a href="/runs/{rid}" id="fc-fan-run">{words}<span class='
             f'"uk-sr"> · run {ui_shared._run_time(rid)}</span></a>') in html
-    # a results.json with no spec and no date: the run's start
+    # a results.json with no spec and no date: the close record's spec
+    # still names it
     (runs_mod.APP_STATE / "workroots" / rid / "results.json").write_text(
         json.dumps({"models": FANS}), encoding="utf-8")
+    ui_shared._invalidate_scans()
+    html = client.get("/forecast").text
+    assert (f'<a href="/runs/{rid}" id="fc-fan-run">{words}<span class='
+            f'"uk-sr"> · run {ui_shared._run_time(rid)}</span></a>') in html
+    # and with no close record either (a run closed before there was
+    # one): the run's start
+    (runs_mod.APP_STATE / "workroots" / rid / runs_mod.CLOSE_RECORD).unlink()
     ui_shared._invalidate_scans()
     html = client.get("/forecast").text
     assert (f'<a href="/runs/{rid}" id="fc-fan-run">'

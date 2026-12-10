@@ -63,7 +63,9 @@ def test_archived_runs_read_in_this_computers_time(monkeypatch):
 
 
 def test_bulk_controls_say_not_running_and_list_no_statuses():
-    assert "not running ({{ clear_workroots.size_h }})" in PAGE
+    # step 12: the button says when only copies are left out
+    assert ('not running{{ " or the only copy of a week" if '
+            'clear_workroots.kept }} ({{ clear_workroots.size_h }})') in PAGE
     assert '{{ "the" if clear_workroots.count == 1 else "all" }}' in PAGE
     assert "statuses ok" not in PAGE
 

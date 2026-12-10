@@ -60,6 +60,13 @@ def _clear(flash: bool = False):
     return page if flash else None
 
 
+def _changed(b: bytes) -> bytes:
+    """A run file with its first value moved: no hub file matches it."""
+    df = _df(b)
+    df.loc[df.index[0], "value"] = str(float(df["value"].iloc[0]) + 1.0)
+    return _csv(df)
+
+
 def _flash_after(r) -> str:
     """The page a post redirects to, with its flash."""
     assert r.status_code in (302, 303), r.status_code
@@ -98,13 +105,15 @@ def test_the_close_record_is_the_row_as_it_stands(root):  # noqa: F811
 
 
 def test_a_close_record_goes_only_into_its_own_runs_folder(
-        root, tmp_path):  # noqa: F811
+        root, tmp_path, monkeypatch):  # noqa: F811
     """Never into a folder named for another run, a relative path or a
     missing folder; a record naming another run, or unreadable, is not
     read."""
     a, b = _two_runs(root)
     row = Ledger().row(a.name)
     assert not write_close_record(row, b)
+    monkeypatch.chdir(root)              # the relative path is a folder
+    assert (Path("workroots") / a.name).is_dir()
     assert not write_close_record(row, Path("workroots") / a.name)
     assert not write_close_record(row, tmp_path / "gone" / a.name)
     assert not write_close_record({}, a)
@@ -140,6 +149,16 @@ def test_clear_ledger_writes_each_runs_record_before_it_removes_the_row(
     for w in (a, b):
         assert read_close_record(w) == {**rows[w.name],
                                         "from_close_record": True}
+
+
+def test_deleting_a_row_keeps_its_record_first(root):  # noqa: F811
+    """Ledger.delete_runs, called on its own, writes each run's record
+    before it removes the row, as Clear ledger does."""
+    a, _b = _two_runs(root)
+    row = Ledger().row(a.name)
+    (a / CLOSE_RECORD).unlink()
+    assert Ledger().delete_runs([a.name]) == 1
+    assert read_close_record(a) == {**row, "from_close_record": True}
 
 
 def test_the_record_goes_into_this_states_folder_whatever_the_row_names(
@@ -208,7 +227,13 @@ def test_clear_ledger_keeps_which_file_output_shows(root):  # noqa: F811
              if d["asof"] == A28 for e in d["files"] + d["modified"]}
     sup = {w.name: O.run_supersession(w.name) for w in (a, b)}
     assert sup[b.name]["shown"] == [GH + MOD]
+    # the run that stands for the week (no archive folder): a, the whole
+    # one, not b, the newer partial one
+    assert {k: w.name for k, (w, _s) in O._week_runs().items()} == {
+        A28: a.name}
     _clear()
+    assert {k: w.name for k, (w, _s) in O._week_runs().items()} == {
+        A28: a.name}
     assert _shown(A28) == before
     assert {e["dir"]: e["complete"] for d in O.forecast_dates()[0]
             if d["asof"] == A28 for e in d["files"] + d["modified"]} == files
@@ -481,12 +506,7 @@ def test_the_only_copy_kept_is_a_run_the_archive_can_hold(
     hold."""
     src, clone = hub
     files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
-
-    def changed(b: bytes) -> bytes:
-        df = _df(b)
-        df.loc[df.index[0], "value"] = str(float(df["value"].iloc[0]) + 1.0)
-        return _csv(df)
-    x = _stored(root, R28, {m: changed(files[m]) for m in (OR, GH)})
+    x = _stored(root, R28, {m: _changed(files[m]) for m in (OR, GH)})
     n = _stored(root, R28, files)
     r = _stored(root, R28, files, research=True)
     P._archive_run(x, A28)
@@ -495,3 +515,114 @@ def test_the_only_copy_kept_is_a_run_the_archive_can_hold(
     assert [SUB.rank(A28, w.name) for w in (x, n, r)] == [0, 2, 2]
     ui_shared._invalidate_scans()
     assert O.only_copies() == {n.name: A28}
+
+
+def test_a_dataset_run_is_never_a_weeks_only_copy(hub, root):  # noqa: F811
+    """A run on your own data whose files happen to equal the hub's is not
+    what was submitted: the archive holds a run that matches nothing, and
+    no workroot is an only copy."""
+    src, clone = hub
+    files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
+    x = _stored(root, R28, {m: _changed(files[m]) for m in (OR, GH)})
+    d = _stored(root, R28, files, dataset=True)
+    P._archive_run(x, A28)
+    _publish(src, R28, files, clone)
+    assert SUB.refresh()["ok"]
+    assert all(d.name in f["runs"] for f in SUB.week(A28)["files"].values())
+    ui_shared._invalidate_scans()
+    assert O.only_copies() == {}
+
+
+def test_a_run_with_no_row_or_record_is_never_passed_over_as_incomplete(
+        root):  # noqa: F811
+    """b's row deleted and its record gone, a's row kept: nothing says b
+    dropped a location, so both its files count complete and Output shows
+    b's, the newer, for both folders."""
+    a, b = _two_runs(root)
+    assert Ledger().delete_runs([b.name]) == 1
+    (b / CLOSE_RECORD).unlink()
+    ui_shared._invalidate_scans()
+    assert _shown(A28) == {OR + MOD: b.name, GH + MOD: b.name}
+
+
+def test_update_datas_restore_keeps_a_cleared_partial_run_incomplete(
+        hub, root):  # noqa: F811
+    """The run the hub's files match dropped a location (its record says
+    so): archived after Clear ledger, its folder is marked incomplete, as
+    with its row."""
+    src, clone = hub
+    files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
+    b = _stored(root, R28, files, status="partial",
+                outcome={"submission_dropped": {OR + MOD: ["Ohio"]}})
+    _publish(src, R28, files, clone)
+    assert SUB.refresh()["ok"]
+    _clear()
+    assert P.archive_submitted() == [
+        f"archive {A28} now holds {b.name}, the run the hub's files match "
+        "(it had no folder)"]
+    assert AR.read_record(root / "archive" / A28)["complete"] is False
+
+
+def test_a_cleared_runs_name_data_source_and_set_aside_weeks(
+        root):  # noqa: F811
+    """A run's name (the week its data ran through), its data-source line
+    and its set-aside weeks come from its outcome: after Clear ledger,
+    from its record."""
+    from app.core import missing as M
+    w = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)},
+                outcome={"data_source": {"kind": "live",
+                                         "newest_week": "2026-11-14"},
+                         "data_flags": {"pf": [{
+                             "location": "Ohio", "week": "2026-11-14",
+                             "rule": M.SET_ASIDE_RULE}]}})
+    spec = Ledger().row(w.name)["spec"]
+
+    def read():
+        return (ui_shared._run_name(w.name, spec),
+                ui_shared._run_aside(w.name), O._run_data_source(w.name))
+    before = read()
+    assert before[0]["data_through"] == "2026-11-14"
+    assert before[1] == {"pf": {"Ohio": ["2026-11-14"]}}
+    assert before[2] == "live target-data through 2026-11-14"
+    _clear()
+    assert read() == before
+
+
+def test_the_archived_rounds_digest_reads_a_cleared_runs_record(
+        root):  # noqa: F811
+    """Home's archived round names its settings digest from the run's spec:
+    the row's, else its record's, before the archive folder's own copies
+    (here an older folder with neither)."""
+    from app.ui import forecast_aids as FA
+    a, _b = _two_runs(root)
+    P._archive_run(a, A28)
+    arch = root / "archive" / A28
+    before = FA.archived_round()
+    assert before and before["digest"]
+    res = json.loads((arch / "results.json").read_text())
+    res.pop("spec", None)
+    (arch / "results.json").write_text(json.dumps(res))
+    (arch / "knobs.json").unlink(missing_ok=True)
+    assert FA.archived_round() == before
+    _clear()
+    assert FA.archived_round() == before
+
+
+def test_a_cleared_run_can_be_re_run_from_its_record(
+        root, monkeypatch):  # noqa: F811
+    """The run page's Re-run reads the spec from the record once the row is
+    gone: it gets past "settings were not recorded" (here it stops at the
+    model settings, so no run starts)."""
+    from app.ui import state as ui_state
+    from app.ui.routes import forecast as F
+    a, _b = _two_runs(root)
+    _clear()
+
+    def stop(*_a, **_k):
+        raise ValueError("stop here")
+    monkeypatch.setattr(F, "_run_extra", stop)
+    r = client.post(f"/runs/{a.name}/rerun", follow_redirects=False)
+    assert r.status_code in (302, 303)
+    flash = str(ui_state._status.get("flash") or "")
+    ui_state._status["flash"] = None
+    assert flash == "Not re-run: its recorded model settings are unreadable."
