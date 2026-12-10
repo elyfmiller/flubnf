@@ -1324,18 +1324,33 @@ class Ledger:
                         raise
         self._db.commit()
 
+    #: run ids open_run draws before it gives up: two runs opened in the
+    #: same second can draw the same six hex digits, and the second id is
+    #: then taken
+    RUN_ID_TRIES = 5
+
     def open_run(self, spec: RunSpec, workroot: Path,
                  engine_versions: dict) -> str:
-        run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
         root = Path(__file__).resolve().parents[2]
-        # named columns, never positional: the table grows by migration
-        self._db.execute(
-            "INSERT INTO runs (run_id, created_utc, spec_json, flubnf_sha, "
-            "pybnf_sha, engine_versions, workroot, status, outcome_json) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
-            (run_id, time.time(), spec.to_json(), _git_sha(root),
-             _pybnf_sha(), json.dumps(engine_versions), str(workroot),
-             "running", "{}"))
+        for attempt in range(self.RUN_ID_TRIES):
+            run_id = (time.strftime("%Y%m%dT%H%M%S") + "-"
+                      + uuid.uuid4().hex[:6])
+            try:
+                # named columns, never positional: the table grows by
+                # migration
+                self._db.execute(
+                    "INSERT INTO runs (run_id, created_utc, spec_json, "
+                    "flubnf_sha, pybnf_sha, engine_versions, workroot, "
+                    "status, outcome_json) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (run_id, time.time(), spec.to_json(), _git_sha(root),
+                     _pybnf_sha(), json.dumps(engine_versions),
+                     str(workroot), "running", "{}"))
+                break
+            except sqlite3.IntegrityError:
+                # run_id is the table's only key: the id is taken, so draw
+                # a fresh suffix (same id format)
+                if attempt == self.RUN_ID_TRIES - 1:
+                    raise
         self._db.commit()
         return run_id
 
