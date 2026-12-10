@@ -740,6 +740,88 @@ Promise.resolve().then(function(){}).then(function(){}).then(function(){
                    "loc": "Iowa"}
 
 
+@needs_jsc
+def test_the_season_window_falls_back_to_the_seasons_range(tmp_path):
+    """With nothing on the frame to fit, the season window spans the
+    payload's first truth date (any location's) to the lock's right edge
+    after the last as-of; with no truth at all it starts at the first
+    as-of."""
+    weeks = "['2098-10-03', '2098-10-10', '2098-10-17']"
+    got = _js(tmp_path, "[I.seasonRange(" + weeks + ", {Ohio: [['2098-09-12',"
+              " 1]], US: [['2098-09-05', 2]], Iowa: []}), I.seasonRange("
+              + weeks + ", {}), I.seasonRange(" + weeks + ")]")
+    assert got == [["2098-09-05", "2098-11-17"],
+                   ["2098-10-03", "2098-11-17"],
+                   ["2098-10-03", "2098-11-17"]]
+    assert _js(tmp_path, "I.recentRange('2098-10-17')[1]") == "2098-11-17"
+
+
+@needs_jsc
+def test_an_empty_frame_keeps_its_dated_axis_and_now_line(tmp_path):
+    """A location the week does not forecast, with no truth, gives Plotly
+    no traces. The x axis is still dated: the last 12 weeks window shows
+    its range, and the season window (locked or not) shows the season, as
+    the lock does for a location with truth. The now line sits on the
+    week. A frame with data keeps its ranges: the recent window, the lock,
+    or autoscale."""
+    got = _player(tmp_path, r"""
+var LOCK = {checked: true, addEventListener: function(){}};
+var byId = document.getElementById;
+document.getElementById = function(id){
+  return id === 'fd-lock' ? LOCK : byId(id);
+};
+var WEEKS = ['2098-10-03', '2098-10-10', '2098-10-17'];
+function pay(asof){
+  var pl = week(asof, ['Ohio', 'US']);
+  pl.truth = {Ohio: [['2098-09-05', 10], ['2098-10-03', 20]],
+              US: [['2098-09-05', 100], ['2098-10-03', 200]]};
+  return pl;
+}
+// one player per frame: the window is the season's remembered one, the
+// lock the checkbox; the frame is what reaches Plotly.react
+function frame(win, locked, loc){
+  return new Promise(function(done){
+    LOCK.checked = locked;
+    globalThis.Plotly = {purge: function(){}, react: function(gd, tr, L){
+      done({n: tr.length, type: L.xaxis.type, range: L.xaxis.range || null,
+            now: [L.shapes[0].x0, L.annotations[0].x]});
+    }};
+    FluBNFPlayer.init({weeks: WEEKS, initialLoc: loc,
+      seasonLocations: ['Iowa', 'Ohio'],
+      store: {get: function(k){ return k === 'window' ? win : null; },
+              set: function(){}},
+      getPayload: function(w){ return Promise.resolve(pay(w)); }}).seek(1);
+  });
+}
+var out = {};
+var cases = [['recent', true, 'Iowa'], ['season', true, 'Iowa'],
+             ['season', false, 'Iowa'], ['recent', true, 'Ohio'],
+             ['season', true, 'Ohio'], ['season', false, 'Ohio']];
+cases.reduce(function(chain, c){
+  return chain.then(function(){
+    return frame(c[0], c[1], c[2]).then(function(f){
+      out[c.join(' ')] = f;
+    });
+  });
+}, Promise.resolve()).then(function(){ print(JSON.stringify(out)); });
+""")
+    recent = ["2098-07-18", "2098-11-10"]       # w - 84 days, w + 31
+    season = ["2098-09-05", "2098-11-17"]       # first truth, last + 31
+    now = ["2098-10-10", "2098-10-10"]
+    for key, f in got.items():
+        assert f["type"] == "date", key
+        assert f["now"] == now, key
+    empty = {k: f for k, f in got.items() if k.endswith("Iowa")}
+    assert all(f["n"] == 0 for f in empty.values())
+    assert empty["recent true Iowa"]["range"] == recent
+    assert empty["season true Iowa"]["range"] == season
+    assert empty["season false Iowa"]["range"] == season
+    assert got["recent true Ohio"]["n"] > 0
+    assert got["recent true Ohio"]["range"] == recent
+    assert got["season true Ohio"]["range"] == season
+    assert got["season false Ohio"]["range"] is None     # autoscale
+
+
 def test_the_season_page_passes_the_seasons_locations():
     # the season page (and the season report, which renders it) hands the
     # server's union to the player

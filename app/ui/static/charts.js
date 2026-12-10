@@ -6,7 +6,8 @@
  * fall back to daily ticks. So each date axis gets an explicit policy:
  *   - tick0 on the data's weekday (Saturday, 2000-01-01, for hub data; a
  *     custom dataset keyed on another weekday keeps its own weekday; data
- *     on mixed weekdays is left to Plotly),
+ *     on mixed weekdays is left to Plotly; an axis declared dated with no
+ *     data on it takes Saturday),
  *   - dtick in whole weeks (1, 2, 4, 8, then 13, 26, 52 for long views)
  *     chosen from the visible span and the plot width so labels never crowd,
  *   - a date tickformat (with the year once the view spans many months).
@@ -70,6 +71,14 @@
     return iso(SAT0_MS + ((wd - 6 + 7) % 7) * DAY);
   }
 
+  // the anchor for an axis: its data's weekday; an axis its caller
+  // declares dated that holds no point at all (an empty forecast frame)
+  // takes the hub Saturday, so its ticks match the frames around it
+  function anchorOf(xs, type){
+    if(!xs.length && type === 'date') return SAT0;
+    return anchorFor(xs);
+  }
+
   // the tick policy for a visible range [x0, x1] on a plot `width` px wide
   function weekTicks(x0, x1, width, anchor){
     var a = parse(x0), b = parse(x1);
@@ -120,7 +129,7 @@
     layout = layout || {};
     var xa = layout.xaxis = layout.xaxis || {};
     if(xa.tickvals || (xa.type && xa.type !== 'date')) return layout;
-    var xs = traceXs(traces), anchor = anchorFor(xs);
+    var xs = traceXs(traces), anchor = anchorOf(xs, xa.type);
     if(!anchor) return layout;
     var r = (xa.range && isFinite(parse(xa.range[0])) &&
              isFinite(parse(xa.range[1]))) ? xa.range : extent(xs);
@@ -141,7 +150,7 @@
     if(!fl || !fl.xaxis || fl.xaxis.type !== 'date' || !lay) return;
     var xa = lay.xaxis || {};
     if(xa.tickvals) return;
-    var anchor = anchorFor(traceXs(gd.data));
+    var anchor = anchorOf(traceXs(gd.data), xa.type);
     if(!anchor) return;
     var p = weekTicks(fl.xaxis.range[0], fl.xaxis.range[1], fl.width, anchor);
     if(xa.tickmode === p.tickmode && xa.tick0 === p.tick0 &&

@@ -267,6 +267,21 @@ function recentRange(w){
   return [addDays(w, -7 * RECENT_WEEKS), addDays(w, 7 * 4 + 3)];
 }
 
+// the x range of the season window when the frame sets none (no truth
+// and no fan to autoscale on): the axis lock's range for a location with
+// truth. It starts at the payload's first truth date for any location
+// (each series starts at the season's start; US always rides along), or
+// at the first as-of with none, and ends at the recent window's edge
+// after the last as-of
+function seasonRange(weeks, truth){
+  var x0 = weeks[0];
+  Object.keys(truth || {}).forEach(function(k){
+    var t = truth[k];
+    if(t && t.length && t[0][0] < x0) x0 = t[0][0];
+  });
+  return [x0, recentRange(weeks[weeks.length - 1])[1]];
+}
+
 // the y range that holds every point of the traces inside [x0, x1]:
 // [0, 1.12 x their largest value], or null with nothing inside
 function yRangeIn(traces, x0, x1){
@@ -1108,16 +1123,19 @@ function createPlayer(cfg){
       if(futX.length) traces.push({x: futX, y: futY, mode: 'lines',
         name: 'truth beyond now', opacity: .65,
         line: {color: p.ink, width: 1.3, dash: 'dot'}});
-      // the season window: locked ranges, else autoscale. The recent
-      // window: the last 12 weeks up to w and the horizons ahead, the y
-      // range fitted to what falls inside it (the lock is the season
-      // window's). A stored user view beats them all. The title names
-      // US provenance on the figure itself.
+      // the season window: locked ranges, else autoscale (an empty frame
+      // shows the season). The recent window: the last 12 weeks up to w
+      // and the horizons ahead, the y range fitted to what falls inside
+      // it (the lock is the season window's). A stored user view beats
+      // them all. The title names US provenance on the figure itself.
       var title = locLabel(loc, cfg.us);
       var lock = (P.win === 'season' && el.lock && el.lock.checked)
         ? lockRanges(pl, loc) : null;
-      // automargin: tick labels size the margins (nothing clips at A+)
-      var xa = {gridcolor: p.line, automargin: true};
+      // automargin: tick labels size the margins (nothing clips at A+).
+      // The x axis is dated whatever the frame holds: Plotly types an axis
+      // from its traces, and an empty frame would get a linear -1..6 axis
+      // that cannot place a date range or the now line
+      var xa = {type: 'date', gridcolor: p.line, automargin: true};
       var ya = {gridcolor: p.line, rangemode: 'tozero', automargin: true};
       if(P.win === 'recent'){
         var rr = recentRange(w), ry = yRangeIn(traces, rr[0], rr[1]);
@@ -1128,6 +1146,12 @@ function createPlayer(cfg){
       if(lock && lock.y){ ya.range = lock.y.slice(); ya.autorange = false; }
       if(P.user.x){ xa.range = P.user.x.slice(); xa.autorange = false; }
       if(P.user.y){ ya.range = P.user.y.slice(); ya.autorange = false; }
+      // an empty frame in the season window with no lock range has
+      // nothing to autoscale on (a dated axis would fall to the year
+      // 2000): it shows the season, as the lock would
+      if(!traces.length && !xa.range){
+        xa.range = seasonRange(weeks, pl.truth); xa.autorange = false;
+      }
       var fs = rootFont();
       var surf = p.card || '#151729';
       // text in root-proportional px (ticks/legend .85, title .95, now
@@ -1355,6 +1379,7 @@ var FluBNFPlayer = {
     WINDOWS: WINDOWS,
     RECENT_WEEKS: RECENT_WEEKS,
     recentRange: recentRange,
+    seasonRange: seasonRange,
     yRangeIn: yRangeIn,
     stepLoc: stepLoc
   }
