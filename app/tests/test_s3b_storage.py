@@ -146,10 +146,23 @@ def test_the_workroot_delete_hint_names_only_what_is_there(state):  # noqa: F811
         f"Its folder {stopped} goes. The ledger row stays and shows a dash "
         "for disk use.")
     assert _hint(html, orphan) == f"Its folder {orphan} goes."
-    # the ledger cleared: every run is unrecorded and no row is promised
+    # the ledger cleared: each run keeps its record, so it keeps its name,
+    # and no row is promised (step 12)
     r = client.post("/runs/clear", data={"confirm": "3"},
                     follow_redirects=False)
     assert r.status_code == 303 and state["ledger"].rows(50)
+    html = client.get("/storage").text
+    row = html.split(f'data-wid="{ok}"', 1)[1].split("</div>", 1)[0]
+    assert 'data-what="the run ' in row and "unrecorded" not in row
+    gone = " It has no ledger row: nothing records the run once the folder goes."
+    assert _hint(html, ok) == (f"Its folder {ok} goes, with the run&#39;s "
+                               "report and submission files in it." + gone)
+    assert _hint(html, stopped) == f"Its folder {stopped} goes." + gone
+    # with no record either (runs closed before there was one): every run
+    # is unrecorded
+    for rid in (ok, stopped):
+        (root / "workroots" / rid / "close.json").unlink()
+    ui_shared._invalidate_scans()
     html = client.get("/storage").text
     assert 'data-what="the unrecorded run ' + ok + '"' in html
     assert _hint(html, ok) == (f"Its folder {ok} goes, with the run&#39;s "

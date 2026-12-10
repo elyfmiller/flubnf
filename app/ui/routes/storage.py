@@ -334,7 +334,7 @@ def _ledger_groups(rows: list) -> list:
                   reverse=True)
 
 
-def _storage_inventory() -> dict:
+def _storage_inventory(copies: dict | None = None) -> dict:
     """Storage panel rows with sizes: workroots, live retro seasons, retro
     archives, report archives, your datasets (each with a busy flag and,
     when busy, "why" it cannot be deleted; all but a dataset with a
@@ -348,7 +348,8 @@ def _storage_inventory() -> dict:
     "engine_cache" is the engine's compiled-model cache (_engine_cache_row),
     outside the total too; None when there is none. "engine_cache_warning"
     is what the runners said when they could not write its folder
-    (pf.codegen_cache_warning), "" otherwise."""
+    (pf.codegen_cache_warning), "" otherwise. `copies` is _only_copies()
+    when the caller has it."""
     import re as _re
     from app.core import retro
     from app.core.runs import APP_STATE, is_research, run_display
@@ -358,18 +359,22 @@ def _storage_inventory() -> dict:
            "report_archives": [], "datasets": [], "protected": [],
            "total_bytes": 0, "total_h": ""}
     live_ids = _live_workroot_ids()
-    # ledger rows label each workroot; one without a row reads as unrecorded
+    # ledger rows label each workroot, else the close record a run keeps in
+    # its folder once Clear ledger removed its row; one with neither reads
+    # as unrecorded
     try:
         led_rows = {r["run_id"]: r for r in Ledger().rows(100_000)}
     except Exception:
         led_rows = {}
+    copies = _only_copies() if copies is None else copies
     wr = APP_STATE / "workroots"
     if wr.is_dir():
         for p in sorted((d for d in wr.iterdir() if d.is_dir()),
                         key=lambda d: d.name, reverse=True):
             size = _tree_size(str(p))
             inv["total_bytes"] += size
-            row = led_rows.get(p.name) or {}
+            row = (led_rows.get(p.name) or _runs.read_close_record(p)
+                   or {})
             disp = run_display(p.name, row.get("spec"),
                                row.get("created_utc"))
             # the ledger's status, as the ledger table reads it: a
@@ -391,6 +396,12 @@ def _storage_inventory() -> dict:
                 "when": (_run_label(p.name, "", tag=False)
                          if _runs.is_run_id(p.name) else disp["when"]),
                 "scope": disp["scope"], "recorded": disp["recorded"],
+                # its row is in the ledger (else the label is from its close
+                # record, or there is none)
+                "in_ledger": p.name in led_rows,
+                # the week whose forecast it holds the only copy of
+                # (output.only_copies); "" for none
+                "only_copy": copies.get(p.name, ""),
                 "research": is_research(row.get("spec", "")),
                 "modified": _runs.is_modified(row.get("spec", "")),
                 "busy": p.name in live_ids,
@@ -484,6 +495,20 @@ def _storage_inventory() -> dict:
     return inv
 
 
+def _only_copies(strict: bool = False) -> dict:
+    """run id -> as-of of each workroot that holds the only copy of a
+    week's forecast (output.only_copies); {} when that cannot be read, as
+    the page must still list the workroots. `strict` (Delete all) raises
+    instead: a delete never goes ahead without it."""
+    from app.ui.routes.output import only_copies
+    try:
+        return only_copies(strict=strict)
+    except Exception:
+        if strict:
+            raise
+        return {}
+
+
 def _clearable_workroots() -> list:
     """[{"id", "bytes"}] newest first: every workroot except the active
     run's and anything inside a protected tree."""
@@ -551,7 +576,10 @@ def runs_page(request: Request):
         w = APP_STATE / "workroots" / r["run_id"]
         r["disk_h"] = (retro.human_bytes(_tree_size(str(w)))
                        if w.is_dir() else None)
+    copies = _only_copies()
     cw = _clearable_workroots()
+    kept = [w for w in cw if w["id"] in copies]
+    cw = [w for w in cw if w["id"] not in copies]
     return templates.TemplateResponse(request, "runs.html", {
         "active": "Storage", "ledger": rows,
         # the same rows by FluSight round (or dataset), as Output has them
@@ -560,11 +588,16 @@ def runs_page(request: Request):
         # LEDGER_ROWS and says when it leaves older ones out
         "ledger_total": max(len(ledger.rows(1_000_000)), len(rows)),
         "clear_count": len(_clearable_run_ids(ledger)),
-        "storage": _storage_inventory(),
-        # clear-all: count and weight, named by the confirmation
+        "storage": _storage_inventory(copies),
+        # clear-all: count and weight, named by the confirmation, and the
+        # workroots it leaves out, each the only copy of a week's forecast
+        # (deleted one by one, on their own rows)
         "clear_workroots": {"count": len(cw),
                             "size_h": retro.human_bytes(
-                                sum(w["bytes"] for w in cw))}})
+                                sum(w["bytes"] for w in cw)),
+                            "kept": len(kept),
+                            "kept_weeks": ", ".join(sorted(
+                                {copies[w["id"]] for w in kept}))}})
 
 
 @router.get("/runs")
@@ -590,11 +623,30 @@ def runs_clear(request: Request, confirm: str = Form("")):
                f"({len(ids)} clearable row{'' if len(ids) == 1 else 's'} "
                "now).", "warn", detail="Review and confirm again.")
         return _back(request, "/storage")
-    n = ledger.delete_runs(ids)
+    # each row kept first as its run's close record, in its folder
+    kept = [rid for rid in ids if ledger.keep_record(rid)]
+    n = ledger.delete_runs(ids, keep=False)
     _invalidate_scans()
-    _flash(f"Cleared {n} ledger row{'' if n == 1 else 's'}.", "ok",
+    rest = [rid for rid in ids if rid not in set(kept)]
+    folders = [ledger.folder_of(rid) for rid in rest]
+    gone = sum(1 for w in folders if w is None or not w.is_dir())
+    failed = len(rest) - gone
+
+    def _n(k: int, one: str, many: str) -> str:
+        return f"{k} {one if k == 1 else many}"
+    said = [
+        (f"{_n(len(kept), 'run keeps', 'runs keep')} a copy of "
+         f"{'its' if len(kept) == 1 else 'their'} row in "
+         f"{'its' if len(kept) == 1 else 'their'} folder.") if kept else "",
+        (f"{_n(gone, 'run', 'runs')} with no folder "
+         f"keep{'s' if gone == 1 else ''} no record.") if gone else "",
+        (f"{_n(failed, 'run', 'runs')} could not keep a copy of "
+         f"{'its' if failed == 1 else 'their'} row.") if failed else ""]
+    _flash(f"Cleared {n} ledger row{'' if n == 1 else 's'}.",
+           "warn" if failed else "ok",
            detail="No data on disk was deleted: the runs' workroots stay "
-           "in the storage panel until deleted there.")
+           "in the storage panel until deleted there. "
+           + " ".join(x for x in said if x))
     return _back(request, "/storage")
 
 
@@ -762,6 +814,12 @@ def storage_delete(request: Request, kind: str = Form(""),
                    "prepared.", "warn", detail="Try again in a minute.")
             return _back(request, "/storage")
         size_h = retro.human_bytes(retro.dir_size(p))
+        # whether the ledger still holds the run's row (the flash says so)
+        try:
+            in_ledger = (kind == "workroot"
+                         and Ledger().row(ident) is not None)
+        except Exception:                # an unreadable ledger: say neither
+            in_ledger = None
         try:
             retro.delete_tree(p)
         except Exception as e:
@@ -774,8 +832,9 @@ def storage_delete(request: Request, kind: str = Form(""),
             "retro-archive": "archived retrospective run",
             "report-archive": "report archive",
             "experiment": "student experiment"}.get(kind, "entry")
-    tail = ("Its ledger row remains as the run's record."
-            if kind == "workroot" else "")
+    tail = ("" if kind != "workroot" or in_ledger is None else
+            "Its ledger row remains as the run's record." if in_ledger else
+            "It had no ledger row, so nothing records the run now.")
     _flash(f"Deleted the {noun} {ident}: {size_h} freed.", "ok", detail=tail)
     return _back(request, "/storage")
 
@@ -807,15 +866,28 @@ def _clear_engine_cache(request: Request):
 @router.post("/storage/clear-workroots")
 def storage_clear_workroots(request: Request, confirm: str = Form("")):
     """Delete every completed run's workroot (confirmation = the count
-    seen). Live/protected checks repeat per directory; ledger rows stay."""
+    seen), except each that holds the only copy of a week's forecast
+    (output.only_copies), which is deleted only on its own row, confirmed
+    apart. Live/protected checks repeat per directory; ledger rows stay."""
     from app.core import retro
     from app.core.runs import APP_STATE
     _invalidate_scans()
-    items = _clearable_workroots()
+    try:
+        copies = _only_copies(strict=True)
+    except Exception as e:
+        _flash("Not deleted: which workroots hold the only copy of a week's "
+               f"forecast could not be read ({type(e).__name__}).", "warn",
+               detail="Nothing was deleted. Delete workroots one by one on "
+               "their rows.")
+        return _back(request, "/storage")
+    items = [it for it in _clearable_workroots() if it["id"] not in copies]
     if not items:
+        apart = ((["the active run's"] if _live_workroot_ids() else [])
+                 + (["those that hold the only copy of a week's forecast"]
+                    if copies else []))
         _flash("Nothing to delete: no run workroots on disk"
-               + (" apart from the active run's." if _live_workroot_ids()
-                  else "."), "warn")
+               + (" apart from " + " and ".join(apart) if apart else "")
+               + ".", "warn")
         return _back(request, "/storage")
     if confirm != str(len(items)):
         _flash("Not deleted: the storage panel changed "
@@ -839,9 +911,13 @@ def storage_clear_workroots(request: Request, confirm: str = Form("")):
         except Exception:
             continue          # one stuck tree must not sink the sweep
     _invalidate_scans()
+    left = sorted(set(copies.values()))
     _flash(f"Deleted {n} run workroot{'' if n == 1 else 's'}: "
            f"{retro.human_bytes(freed)} freed.", "ok",
-           detail="Every ledger row is kept and shows a dash for disk use.")
+           detail="Every ledger row is kept and shows a dash for disk use."
+           + (f" Left out: the only copy of week{'' if len(left) == 1 else 's'}"
+              f" {', '.join(left)}; delete each on its own row."
+              if left else ""))
     return _back(request, "/storage")
 
 

@@ -777,8 +777,8 @@ def _run_data_source(rid) -> str:
         return ""
     import json as _json
     from app.core.data import source_phrase
-    from app.core.runs import Ledger
-    r = Ledger().row(rid)
+    from app.core.runs import run_row
+    r = run_row(rid)
     if r:
         try:
             return source_phrase(
@@ -805,12 +805,23 @@ def _outcome_of(row) -> dict:
     return o if isinstance(o, dict) else {}
 
 
+def _row_of(ledger, wr: Path):
+    """A workroot's run's ledger row, else, once Clear ledger removed the
+    row, the run's close record in that folder (runs.read_close_record);
+    None for neither."""
+    from app.core.runs import read_close_record
+    row = ledger.row(wr.name) if ledger else None
+    return row if row is not None else read_close_record(wr)
+
+
 def _file_complete(row, model_dir: str, path, spec) -> bool:
     """Whether one run's file for a model counts as complete, judged by
     that file alone (archive_record.file_complete): the run finished
     ("ok", or "partial" for a failed fit elsewhere) and the file was
-    written whole. A workroot without a ledger row counts as complete, as
-    an archive from before its record does."""
+    written whole. The row is the ledger's, else the run's close record
+    once Clear ledger removed the row (_row_of); a workroot with neither
+    counts as complete, as an archive from before its record does: never
+    as incomplete for want of a record."""
     from app.core import archive_record as _ar
     if row is None:
         return True
@@ -851,7 +862,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                 or _ar.one_model(res.get("spec", "")):
             continue
         asof = str(res.get("forecast_date") or "")
-        row = ledger.row(wr.name) if ledger else None
+        row = _row_of(ledger, wr)
         seen.add(wr.name)
         changed = is_modified(res.get("spec", ""))
         for p in sorted(wr.glob("submission/*/*.csv")):
@@ -913,9 +924,10 @@ def _set_order(cands: list, app_state: Path) -> None:
 
 def _run_complete(row, wr: Path, spec) -> bool:
     """Whether a closed run counts as complete the way the pipeline's
-    archive step counts it (archive_record.run_complete). A workroot
-    without a ledger row counts as complete once both files are there, as
-    _file_complete counts its files."""
+    archive step counts it (archive_record.run_complete), from its ledger
+    row or close record (_row_of). A workroot with neither counts as
+    complete once both files are there, as _file_complete counts its
+    files."""
     from app.core import archive_record as _ar
     if row is None:
         return _registered_model_ids() <= _ar.members_of(wr)
@@ -956,7 +968,7 @@ def _week_runs() -> dict:
                 or _ar.one_model(spec)
                 or not (wr / "report.html").is_file()):
             continue
-        row = ledger.row(wr.name) if ledger else None
+        row = _row_of(ledger, wr)
         by.setdefault(asof, []).append({
             "run_id": wr.name, "complete": _run_complete(row, wr, spec),
             "full": _ar.scope_of(spec), "realtime": True,
@@ -967,6 +979,53 @@ def _week_runs() -> dict:
     _set_order([c for cs in by.values() for c in cs], APP_STATE)
     return {asof: (c["wr"], c["spec"])
             for asof, cs in by.items() for c in [_ar.held_after(cs)]}
+
+
+def only_copies(strict: bool = False) -> dict:
+    """run id -> as-of, for each workroot that holds the only copy of a
+    week's forecast on this machine: the run that stands for a week the
+    forecast archive holds no folder for (_week_runs: Output's Archived
+    weeks reach that week's report and files through it alone), and, for
+    each file the hub holds for a round that the week's archive folder's
+    run does not match (the submitted record), the stored run that
+    matches it best (one that matches every file first, then one the
+    archive can hold: not research, not one model; then the newest).
+    Storage's two Deletes say so, and Delete all leaves these out (lane 11
+    F3). `strict` (Delete all) raises when the submitted record is there
+    but cannot be read, rather than leave out nothing for want of it."""
+    from app.core import archive_record as _ar
+    from app.core import submitted as _sub
+    from app.core.runs import APP_STATE, is_research
+    record = _sub.read()
+    if strict and not record and _sub.record_path().exists():
+        raise ValueError("the submitted record cannot be read")
+    out = {wr.name: asof for asof, (wr, _spec) in _week_runs().items()
+           if wr.parent.name == "workroots"}
+    for rnd, e in sorted((record.get("rounds") or {}).items()):
+        asof = str(e.get("asof") or "") if isinstance(e, dict) else ""
+        if not asof:
+            continue
+        held = str((_ar.read_record(APP_STATE / "archive" / asof) or {})
+                   .get("run_id") or "")
+        stored = {}
+        for rid in _sub.matched(asof):
+            res = _read_json(APP_STATE / "workroots" / rid
+                             / "results.json") or {}
+            if res and not res.get("dataset") \
+                    and str(res.get("forecast_date") or "") == asof:
+                spec = res.get("spec") or ""
+                holdable = not res.get("research") and not (
+                    spec and (is_research(spec) or _ar.one_model(spec)))
+                stored[rid] = (_sub.rank(asof, rid) or 0, holdable)
+        for f in (e.get("files") or {}).values():
+            runs = (f.get("runs") or []) if isinstance(f, dict) else []
+            if held and held in runs:
+                continue                 # the archive holds a copy of it
+            mine = [r for r in runs if r in stored]
+            if mine:
+                out.setdefault(max(mine, key=lambda r: (*stored[r], r)),
+                               asof)
+    return out
 
 
 def _week_has_report(date: str, weeks: dict) -> bool:
@@ -1548,12 +1607,13 @@ def _report_suffix(dirpath: Path) -> str:
     """The suffix the report's own run put on its files: "-modified" for
     modified settings without the override (pipeline names them so), ""
     otherwise. The run is the workroot's id, or the run an archive holds;
-    its ledger row says, else the folder's own record (_folder_suffix)."""
-    from app.core.runs import Ledger
+    its ledger row (or close record) says, else the folder's own record
+    (_folder_suffix)."""
+    from app.core.runs import run_row
     d = Path(dirpath)
     rid = _report_run_id(d)
     try:
-        spec = ((Ledger().row(rid) or {}).get("spec") or "") if rid else ""
+        spec = ((run_row(rid) or {}).get("spec") or "") if rid else ""
     except Exception:
         spec = ""
     if not spec:
@@ -1702,10 +1762,11 @@ def run_supersession(run_id: str) -> dict:
     import json as _json
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
-    from app.core.runs import APP_STATE, Ledger, is_research
+    from app.core.runs import APP_STATE, Ledger, is_research, run_row
     try:
         ledger = Ledger()
-        row = ledger.row(run_id) or {}
+        # the close record once Clear ledger removed the row
+        row = run_row(run_id, ledger) or {}
         spec = row.get("spec") or "{}"
         d = _json.loads(spec) if isinstance(spec, str) else (spec or {})
         if not isinstance(d, dict) or row.get("status") == "running" \
