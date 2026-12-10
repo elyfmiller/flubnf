@@ -231,7 +231,7 @@ def fan_run(ledger_rows: list, rid) -> dict | None:
             break
     else:
         try:
-            row = _runs.Ledger().row(rid)
+            row = _runs.run_row(rid)
         except Exception:
             row = None
         spec = (row or {}).get("spec") or ""
@@ -579,7 +579,7 @@ def archived_round(ledger=None) -> dict | None:
         rid = str(rec["run_id"])
         dg = None
         try:
-            row = (ledger or _runs.Ledger()).row(rid)
+            row = _runs.run_row(rid, ledger)
         except Exception:
             row = None
         spec = _spec(row)

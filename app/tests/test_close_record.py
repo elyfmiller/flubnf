@@ -1,0 +1,291 @@
+"""A cleared ledger and a deleted workroot (lane 11 F2 and F3).
+
+  * each run keeps a copy of its ledger row in its folder (close.json),
+    written when the row closes or its outcome changes, and by Clear
+    ledger before it removes the row; Output, the run page and Storage
+    read it once the row is gone, so a cleared ledger changes neither
+    which file Output shows nor what a run's page says of how it ended
+    (lane 11's test_clear_ledger_research_and_names, inverted); a run with
+    neither row nor record still counts as complete, never incomplete for
+    want of a record;
+  * a workroot that holds the only copy of a week's forecast (no archive
+    folder holds it, or the archive holds another run than the one the
+    hub's file matches) is marked so in Storage and in its Delete
+    confirmation, and Delete all leaves it out unless deleted on its own
+    row.
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from app.core import submitted as SUB                          # noqa: E402
+from app.core.runs import (CLOSE_RECORD, Ledger, RunSpec,      # noqa: E402
+                           read_close_record, run_row,
+                           write_close_record)
+from app.ui import pipeline as P                               # noqa: E402
+from app.ui import shared as ui_shared                         # noqa: E402
+from app.ui.routes import output as O                          # noqa: E402
+
+from test_submitted_record import (                            # noqa: E402
+    A28, E27, F9, GH, MOD, OR, R28, _publish, _runfile, _shown, _stored,
+    client, root)                                              # noqa: F401
+from test_update_data_restore import hub                       # noqa: E402,F401
+
+
+def _two_runs(root):  # noqa: F811
+    """Round 2026-11-28, no archive folder: a, whole, then b, which dropped
+    a location from its Oracle SIHRS file (a failed fit: partial)."""
+    files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
+    a = _stored(root, R28, files)
+    b = _stored(root, R28, files, status="partial",
+                outcome={"submission_dropped": {OR + MOD: ["Ohio"]},
+                         "pf_failures": {"Ohio_r0": "the fit diverged"}})
+    return a, b
+
+
+def _clear(flash: bool = False):
+    """Storage's Clear ledger, as its dialog posts it: the count it saw.
+    The page it returns to (its flash shown, so no later page shows it);
+    with `flash`, that page's words."""
+    n = len(Ledger().rows(100_000))
+    r = client.post("/runs/clear", data={"confirm": str(n)},
+                    follow_redirects=False)
+    ui_shared._invalidate_scans()
+    page = _flash_after(r)
+    return page if flash else None
+
+
+def _flash_after(r) -> str:
+    """The page a post redirects to, with its flash."""
+    assert r.status_code in (302, 303), r.status_code
+    return " ".join(client.get(r.headers["location"]).text.split())
+
+
+def _storage_row(page: str, wid: str) -> str:
+    """One workroot's row of the Storage page (data-wid, to its </div>)."""
+    i = page.index(f'data-wid="{wid}"')
+    return page[i:page.index("</div>", i)]
+
+
+def _page(rid) -> str:
+    return " ".join(client.get(f"/runs/{rid}").text.split())
+
+
+# ------------------------------------------------------ the close record
+
+def test_the_close_record_is_the_row_as_it_stands(root):  # noqa: F811
+    """close_run writes it, the archive's answer (update_outcome) rewrites
+    it; it is the row in Ledger.row's shape, read back as such."""
+    a, _b = _two_runs(root)
+    led = Ledger()
+    rec = json.loads((a / CLOSE_RECORD).read_text(encoding="utf-8"))
+    assert rec == led.row(a.name)
+    assert [p.name for p in a.iterdir() if p.name.startswith(CLOSE_RECORD)] \
+        == [CLOSE_RECORD]
+    led.update_outcome(a.name, {"archived": "kept: the hub's files match"})
+    got = read_close_record(a)
+    assert got == {**led.row(a.name), "from_close_record": True}
+    assert json.loads(got["outcome"])["archived"] == \
+        "kept: the hub's files match"
+    # the ledger's row wins while it is there
+    assert run_row(a.name) == led.row(a.name)
+    assert "from_close_record" not in run_row(a.name)
+
+
+def test_a_close_record_goes_only_into_its_own_runs_folder(
+        root, tmp_path):  # noqa: F811
+    """Never into a folder named for another run, a relative path or a
+    missing folder; a record naming another run, or unreadable, is not
+    read."""
+    a, b = _two_runs(root)
+    row = Ledger().row(a.name)
+    assert not write_close_record(row, b)
+    assert not write_close_record(row, Path("workroots") / a.name)
+    assert not write_close_record(row, tmp_path / "gone" / a.name)
+    assert not write_close_record({}, a)
+    assert json.loads((b / CLOSE_RECORD).read_text())["run_id"] == b.name
+    (b / CLOSE_RECORD).write_text(json.dumps(row))   # a's row in b's folder
+    assert read_close_record(b) is None
+    (b / CLOSE_RECORD).write_text("{not json")
+    assert read_close_record(b) is None
+    (b / CLOSE_RECORD).unlink()
+    assert read_close_record(b) is None
+    # a row whose workroot column names no folder of its run writes nothing
+    led = Ledger()
+    rid = led.open_run(RunSpec(engine="all", forecast_date=A28),
+                       Path("pending"), {})
+    led.close_run(rid, "error", {"error": "setup failed"})
+    assert not (root / "workroots" / rid).exists()
+
+
+def test_clear_ledger_writes_each_runs_record_before_it_removes_the_row(
+        root):  # noqa: F811
+    """A run closed before the close record existed has none: Clear ledger
+    writes it from the row, then removes the row; the flash says the
+    workroots keep a copy of their rows."""
+    a, b = _two_runs(root)
+    for w in (a, b):
+        (w / CLOSE_RECORD).unlink()
+    rows = {w.name: Ledger().row(w.name) for w in (a, b)}
+    flash = _clear(flash=True)
+    assert "Cleared 2 ledger rows." in flash
+    assert "each with a copy of its row" in flash
+    assert Ledger().rows(10) == []
+    for w in (a, b):
+        assert read_close_record(w) == {**rows[w.name],
+                                        "from_close_record": True}
+
+
+# ------------------------------------------- Output after Clear ledger
+
+def test_clear_ledger_keeps_which_file_output_shows(root):  # noqa: F811
+    """Lane 11's test_clear_ledger_research_and_names, inverted: b's
+    Oracle SIHRS file is incomplete, so Output shows a's there and b's
+    Groundhog file; after Clear ledger it still does, and each run page's
+    notice says what it said (it said nothing of b once the row went, and
+    Output showed b's partial file as complete)."""
+    a, b = _two_runs(root)
+    before = _shown(A28)
+    assert before == {OR + MOD: a.name, GH + MOD: b.name}
+    files = {e["dir"]: e["complete"] for d in O.forecast_dates()[0]
+             if d["asof"] == A28 for e in d["files"] + d["modified"]}
+    sup = {w.name: O.run_supersession(w.name) for w in (a, b)}
+    assert sup[b.name]["shown"] == [GH + MOD]
+    _clear()
+    assert _shown(A28) == before
+    assert {e["dir"]: e["complete"] for d in O.forecast_dates()[0]
+            if d["asof"] == A28 for e in d["files"] + d["modified"]} == files
+    assert {w.name: O.run_supersession(w.name) for w in (a, b)} == sup
+
+
+def test_a_run_with_neither_row_nor_record_still_counts_complete(
+        root):  # noqa: F811
+    """Never incomplete for want of a record (lane 11's
+    test_interim_fix_all_incomplete_loses_whole_set_rule): with both rows
+    and both records gone, each file counts as complete, and Output shows
+    the newer run's, as before the close record."""
+    a, b = _two_runs(root)
+    _clear()
+    for w in (a, b):
+        (w / CLOSE_RECORD).unlink()
+    assert _shown(A28) == {OR + MOD: b.name, GH + MOD: b.name}
+
+
+def test_a_cleared_runs_page_keeps_its_status_and_notes(root):  # noqa: F811
+    """The run page reads the close record once the row is gone: the same
+    page, status badge, failed fits and notice included, plus a line that
+    says where it reads them from."""
+    a, b = _two_runs(root)
+    before = {w.name: _page(w.name) for w in (a, b)}
+    assert "Ohio_r0" in before[b.name] and "partial" in before[b.name]
+    assert 'id="run-close-record"' not in before[b.name]
+    _clear()
+    note = ('<p class="hint" id="run-close-record">Its ledger row was '
+            "cleared: this page reads the copy of the row kept in the "
+            "run's folder.</p>")
+    for w in (a, b):
+        after = _page(w.name)
+        assert note in after
+        assert after.replace(note + " ", "") == before[w.name]
+
+
+def test_storage_reads_a_cleared_runs_record(root):  # noqa: F811
+    """Storage's row for a cleared run keeps its name and status badge;
+    its Delete no longer says a ledger row stays, but that nothing records
+    the run once its folder goes."""
+    a, b = _two_runs(root)
+    P._archive_run(a, A28)               # nothing here is an only copy
+    page = " ".join(client.get("/storage").text.split())
+    rb = _storage_row(page, b.name)
+    assert "The ledger row stays and shows a dash for disk use." in rb
+    _clear()
+    page2 = " ".join(client.get("/storage").text.split())
+    rb2 = _storage_row(page2, b.name)
+    assert ">partial<" in rb2 or "partial</" in rb2
+    assert "unrecorded" not in rb2
+    assert "The ledger row stays" not in rb2
+    assert ("Its ledger row was cleared: nothing records the run once the "
+            "folder goes.") in rb2
+    # the Clear dialog says what a cleared row leaves behind
+    assert "Each run keeps a copy of its ' +'row in its folder" in page
+    assert "run pages ' +'keep their status and notes" in page
+
+
+# ------------------------------------------- the only copy of a week
+
+def test_delete_all_leaves_out_the_only_copy_of_a_week(root):  # noqa: F811
+    """No archive folder holds week 2026-11-21: a, the run that stands for
+    it, is the only copy of its forecast. Storage marks it, its Delete
+    says so, and Delete all deletes b alone; a goes only on its own
+    row."""
+    a, b = _two_runs(root)
+    assert O.only_copies() == {a.name: A28}
+    page = " ".join(client.get("/storage").text.split())
+    ra, rb = _storage_row(page, a.name), _storage_row(page, b.name)
+    assert "only copy of week 2026-11-21" in ra
+    assert ("Only copy of week 2026-11-21: no archive folder holds this "
+            "run&#39;s files and report.") in ra
+    assert "only copy" not in rb.lower()
+    assert 'data-count="1"' in page and 'data-kept="1"' in page
+    assert 'data-kept-weeks="2026-11-21"' in page
+    # the count of every workroot is stale: refused, nothing deleted
+    r = client.post("/storage/clear-workroots", data={"confirm": "2"},
+                    follow_redirects=False)
+    assert "Not deleted: the storage panel changed" in _flash_after(r)
+    assert a.is_dir() and b.is_dir()
+    r = client.post("/storage/clear-workroots", data={"confirm": "1"},
+                    follow_redirects=False)
+    flash = _flash_after(r)
+    assert "Deleted 1 run workroot" in flash
+    assert ("Left out: the only copy of week 2026-11-21; delete each on its "
+            "own row.") in flash
+    assert a.is_dir() and not b.exists()
+    # nothing left for Delete all; a's own Delete still deletes it
+    r = client.post("/storage/clear-workroots", data={"confirm": "1"},
+                    follow_redirects=False)
+    assert ("Nothing to delete: no run workroots on disk apart from those "
+            "that hold the only copy of a week&#39;s forecast.") \
+        in _flash_after(r)
+    assert a.is_dir()
+    r = client.post("/storage/delete", data={"kind": "workroot",
+                                             "ident": a.name,
+                                             "confirm": a.name},
+                    follow_redirects=False)
+    assert "Deleted the workroot" in _flash_after(r)
+    assert not a.exists()
+
+
+def test_an_archived_week_has_no_only_copy(root):  # noqa: F811
+    """Once the archive holds the week's run, no workroot is the only copy
+    and Delete all takes both."""
+    a, b = _two_runs(root)
+    P._archive_run(a, A28)
+    ui_shared._invalidate_scans()
+    assert O.only_copies() == {}
+    page = " ".join(client.get("/storage").text.split())
+    assert "only copy of week 2026" not in page.lower()
+    assert 'data-count="2"' in page and 'data-kept="0"' in page
+    r = client.post("/storage/clear-workroots", data={"confirm": "2"},
+                    follow_redirects=False)
+    assert "Deleted 2 run workroots" in _flash_after(r)
+    assert not a.exists() and not b.exists()
+
+
+def test_the_run_the_hubs_file_matches_is_an_only_copy_when_the_archive_holds_another(  # noqa: E501
+        hub, root):  # noqa: F811
+    """The archive holds b (archived before the hub's files came); the
+    hub's files match a, whose workroot is then the only copy of the run
+    submitted. b's is not: the archive holds b."""
+    src, clone = hub
+    a = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
+    b = _stored(root, R28, {m: _runfile(F9, R28, m) for m in (OR, GH)})
+    P._archive_run(b, A28)
+    ui_shared._invalidate_scans()
+    assert O.only_copies() == {}
+    _publish(src, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    assert SUB.rank(A28, a.name) == 2
+    assert O.only_copies() == {a.name: A28}

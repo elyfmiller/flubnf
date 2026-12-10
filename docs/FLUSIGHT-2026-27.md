@@ -206,6 +206,14 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    run's page, what the hub holds of it: how many of its locations, and
    the horizons left out. The weekly report calls each file "this run's
    file": it is written before the hub holds anything.
+   Each run keeps a copy of its ledger row in its folder (`close.json`),
+   written when the run closes and again by Storage's Clear ledger, so a
+   cleared ledger changes neither which file Output shows nor what a
+   run's page says of how it ended. A workroot that holds the only copy
+   of a week's forecast (no archive folder holds it, or the archive
+   holds another run than the one the hub's file matches) is marked
+   "only copy of week X" in Storage; Delete all leaves it out, and its
+   own Delete says so.
    For the authoritative
    check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
    (or `python scripts/validate_submission.py ...`).

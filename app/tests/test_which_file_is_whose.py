@@ -31,7 +31,7 @@ from app.core import archive_record as AR                      # noqa: E402
 from app.core import hubcheck                                  # noqa: E402
 from app.core import submit                                    # noqa: E402
 from app.core import submitted as SUB                          # noqa: E402
-from app.core.runs import Ledger, RunSpec                      # noqa: E402
+from app.core.runs import CLOSE_RECORD, Ledger, RunSpec        # noqa: E402
 from app.ui import shared as ui_shared                         # noqa: E402
 from app.ui.routes import output as O                          # noqa: E402
 
@@ -260,9 +260,17 @@ def test_an_override_runs_hub_named_files_are_marked(root):  # noqa: F811
     subs = page.split('class="card fc-subs"', 1)[1]
     assert "hub names by override" not in subs
     assert "hub names, by override" in page
-    # with the ledger row gone the title cannot say it: the rows do
+    # with the ledger row gone the run's close record still says it, so
+    # the title still carries the mark (step 12)
     Ledger().delete_runs([w.name])
     ui_shared._invalidate_scans()
+    page = " ".join(client.get(f"/runs/{w.name}").text.split())
+    subs = page.split('class="card fc-subs"', 1)[1]
+    assert "hub names by override" not in subs
+    assert "hub names, by override" in page
+    # with no close record either (a run closed before there was one) the
+    # title cannot say it: the rows do
+    (w / CLOSE_RECORD).unlink()
     page = " ".join(client.get(f"/runs/{w.name}").text.split())
     subs = page.split('class="card fc-subs"', 1)[1]
     assert subs.count("modified settings · hub names by override") == 2

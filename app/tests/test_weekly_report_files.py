@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import app.core.runs as runs_mod                               # noqa: E402
 from app.core import report_grid, report_season, report_v2      # noqa: E402
-from app.core.runs import Ledger, RunSpec                      # noqa: E402
+from app.core.runs import CLOSE_RECORD, Ledger, RunSpec        # noqa: E402
 from app.core.scoring import summary_table_html                # noqa: E402
 from app.core.submit import hub_model_id                       # noqa: E402
 from app.ui import server as srv                               # noqa: E402
@@ -122,7 +122,9 @@ def _as_recorded(root, rid: str) -> Path:
 def test_a_modified_run_with_no_ledger_row_keeps_its_files_suffix(
         root, monkeypatch):
     """OU-03: the ledger row deleted (or the ledger cleared), the workroot
-    kept: the name comes from the folder's own record, not the row."""
+    kept: the name comes from the folder's own records (the run's close
+    record, results.json, knobs.json, the folders' names), not the
+    row."""
     monkeypatch.setattr(O, "_report_for_serving", lambda d: None)
     ids = {"shipped": _run(root), "modified": _run(root, extra=MODIFIED),
            "override": _run(root, extra=OVERRIDE)}
@@ -136,6 +138,12 @@ def test_a_modified_run_with_no_ledger_row_keeps_its_files_suffix(
     shipped, override = _tagged(ids["shipped"]), _tagged(ids["override"])
     modified = _tagged(ids["modified"], "-modified")
     # results.json's spec, as the pipeline named the files from
+    assert (name("shipped"), name("modified"), name("override")) == (
+        shipped, modified, override)
+    # no close record (a run closed before there was one): results.json
+    # says it
+    for k in ids:
+        (w[k] / CLOSE_RECORD).unlink()
     assert (name("shipped"), name("modified"), name("override")) == (
         shipped, modified, override)
     # an older results.json without the spec: knobs.json says it

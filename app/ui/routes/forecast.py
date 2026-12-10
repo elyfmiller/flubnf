@@ -739,8 +739,9 @@ def run_page(request: Request, run_id: str):
     pf_failures: dict = {}
     step_errors: dict = {}
     row_sha, row_engine_versions = "", {}
-    # the run's own row, however many runs came after it
-    r = Ledger().row(run_id)
+    # the run's own row, however many runs came after it; once Clear
+    # ledger removed it, the run's close record (runs.run_row)
+    r = _runs.run_row(run_id)
     if r:
         status = r.get("status", "")
         spec_json = r.get("spec", "") or ""
@@ -797,6 +798,9 @@ def run_page(request: Request, run_id: str):
         **dsx,
         "active": "Forecast" if hub_live else "Storage",
         "run_id": run_id, "status": status, "error": err,
+        # Clear ledger removed its row: the page reads the run's close
+        # record, and says so
+        "from_close_record": bool((r or {}).get("from_close_record")),
         # Storage deleted its files: the ledger row is all that is left
         "files_deleted": not w.is_dir(),
         "results_unreadable": unreadable,
@@ -928,7 +932,7 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     import json as _json
     from dataclasses import asdict as _asdict
     from datetime import date as _date
-    row = Ledger().row(run_id)
+    row = _runs.run_row(run_id)
     try:
         d = _json.loads((row or {}).get("spec") or "")
     except (ValueError, TypeError):
