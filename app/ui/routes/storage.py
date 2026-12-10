@@ -495,14 +495,17 @@ def _storage_inventory(copies: dict | None = None) -> dict:
     return inv
 
 
-def _only_copies() -> dict:
+def _only_copies(strict: bool = False) -> dict:
     """run id -> as-of of each workroot that holds the only copy of a
     week's forecast (output.only_copies); {} when that cannot be read, as
-    the page must still list the workroots."""
+    the page must still list the workroots. `strict` (Delete all) raises
+    instead: a delete never goes ahead without it."""
     from app.ui.routes.output import only_copies
     try:
         return only_copies()
     except Exception:
+        if strict:
+            raise
         return {}
 
 
@@ -620,12 +623,30 @@ def runs_clear(request: Request, confirm: str = Form("")):
                f"({len(ids)} clearable row{'' if len(ids) == 1 else 's'} "
                "now).", "warn", detail="Review and confirm again.")
         return _back(request, "/storage")
-    n = ledger.delete_runs(ids)
+    # each row kept first as its run's close record, in its folder
+    kept = [rid for rid in ids if ledger.keep_record(rid)]
+    n = ledger.delete_runs(ids, keep=False)
     _invalidate_scans()
+    rest = [rid for rid in ids if rid not in set(kept)]
+    folders = [ledger.folder_of(rid) for rid in rest]
+    gone = sum(1 for w in folders if w is None or not w.is_dir())
+    failed = len(rest) - gone
+
+    def _n(k: int, one: str, many: str) -> str:
+        return f"{k} {one if k == 1 else many}"
+    said = [
+        (f"{_n(len(kept), 'run keeps', 'runs keep')} a copy of "
+         f"{'its' if len(kept) == 1 else 'their'} row in "
+         f"{'its' if len(kept) == 1 else 'their'} folder.") if kept else "",
+        (f"{_n(gone, 'run', 'runs')} whose folder"
+         f"{' was' if gone == 1 else 's were'} deleted "
+         f"keep{'s' if gone == 1 else ''} no record.") if gone else "",
+        (f"{_n(failed, 'run', 'runs')} could not keep a copy of "
+         f"{'its' if failed == 1 else 'their'} row.") if failed else ""]
     _flash(f"Cleared {n} ledger row{'' if n == 1 else 's'}.", "ok",
            detail="No data on disk was deleted: the runs' workroots stay "
-           "in the storage panel until deleted there, each with a copy of "
-           "its row.")
+           "in the storage panel until deleted there. "
+           + " ".join(x for x in said if x))
     return _back(request, "/storage")
 
 
@@ -793,6 +814,8 @@ def storage_delete(request: Request, kind: str = Form(""),
                    "prepared.", "warn", detail="Try again in a minute.")
             return _back(request, "/storage")
         size_h = retro.human_bytes(retro.dir_size(p))
+        # whether the ledger still holds the run's row (the flash says so)
+        in_ledger = kind == "workroot" and Ledger().row(ident) is not None
         try:
             retro.delete_tree(p)
         except Exception as e:
@@ -805,8 +828,9 @@ def storage_delete(request: Request, kind: str = Form(""),
             "retro-archive": "archived retrospective run",
             "report-archive": "report archive",
             "experiment": "student experiment"}.get(kind, "entry")
-    tail = ("Its ledger row remains as the run's record."
-            if kind == "workroot" else "")
+    tail = ("" if kind != "workroot" else
+            "Its ledger row remains as the run's record." if in_ledger else
+            "It had no ledger row, so nothing records the run now.")
     _flash(f"Deleted the {noun} {ident}: {size_h} freed.", "ok", detail=tail)
     return _back(request, "/storage")
 
@@ -844,7 +868,14 @@ def storage_clear_workroots(request: Request, confirm: str = Form("")):
     from app.core import retro
     from app.core.runs import APP_STATE
     _invalidate_scans()
-    copies = _only_copies()
+    try:
+        copies = _only_copies(strict=True)
+    except Exception as e:
+        _flash("Not deleted: which workroots hold the only copy of a week's "
+               f"forecast could not be read ({type(e).__name__}).", "warn",
+               detail="Nothing was deleted. Delete workroots one by one on "
+               "their rows.")
+        return _back(request, "/storage")
     items = [it for it in _clearable_workroots() if it["id"] not in copies]
     if not items:
         apart = ((["the active run's"] if _live_workroot_ids() else [])
@@ -865,8 +896,7 @@ def storage_clear_workroots(request: Request, confirm: str = Form("")):
     for it in items:
         p = APP_STATE / "workroots" / it["id"]
         # re-checked: a run claimed since the render keeps its workroot
-        if it["id"] in live or it["id"] in copies \
-                or _storage_protected(p) \
+        if it["id"] in live or _storage_protected(p) \
                 or not (p.is_dir() or p.is_symlink()):
             continue
         try:

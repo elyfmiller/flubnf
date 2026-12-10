@@ -1525,7 +1525,8 @@ def archive_submitted() -> list:
     import json as _json
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
-    from app.core.runs import APP_STATE, Ledger, is_research
+    from app.core.runs import (APP_STATE, Ledger, is_research,
+                               read_close_record, run_row)
     rounds = _sub.read().get("rounds") or {}
     try:
         ledger = Ledger()
@@ -1549,16 +1550,27 @@ def archive_submitted() -> list:
                     or _ar.one_model(spec)
                     or str(res.get("forecast_date") or "") != asof):
                 continue
-            row = (ledger.row(rid) if ledger else None) or {}
+            # the run's row, else its close record once Clear ledger
+            # removed the row; with neither, complete once both files are
+            # there, as Output counts it: never incomplete for want of a
+            # record
+            row = run_row(rid, ledger) if ledger else read_close_record(wr)
             try:
-                outcome = _json.loads(row.get("outcome") or "{}")
+                outcome = _json.loads((row or {}).get("outcome") or "{}")
             except (ValueError, TypeError):
                 outcome = {}
+            outcome = outcome if isinstance(outcome, dict) else {}
+            if row is None:
+                from app.core.submit import MODEL_ABBR, hub_model_id
+                complete = ({hub_model_id(k) for k in MODEL_ABBR}
+                            <= _ar.members_of(wr))
+            else:
+                complete = _ar.run_complete(
+                    outcome, spec, wr, status=str(row.get("status") or ""))
             cands.append({
                 "run_id": rid, "wr": wr, "submitted": r,
                 "had_error": "archive_error" in outcome,
-                "complete": _ar.run_complete(
-                    outcome, spec, wr, status=str(row.get("status") or "")),
+                "complete": complete,
                 "full": _ar.full_of(wr), "realtime": _ar.realtime_of(spec),
                 "hub_names": _ar.files_hub_named(wr),
                 "members": _ar.members_of(wr)})

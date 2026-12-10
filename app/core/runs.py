@@ -1360,12 +1360,14 @@ class Ledger:
         """Set some keys of a closed run's outcome, the rest kept (the
         archive's answer, recorded after the row closed: the pipeline's
         step 7). One transaction: a reader sees the outcome before or
-        after, never half of it."""
+        after, never half of it. Once Clear ledger removed the row, the
+        run's close record takes the change instead."""
         with self._db:
             r = self._db.execute(
                 "SELECT outcome_json FROM runs WHERE run_id=?",
                 (str(run_id),)).fetchone()
             if r is None:
+                self._update_record(run_id, changes)
                 return
             try:
                 o = json.loads(r[0] or "{}")
@@ -1377,17 +1379,42 @@ class Ledger:
                              (json.dumps(o), str(run_id)))
         self.keep_record(run_id)
 
+    def folder_of(self, run_id) -> Optional[Path]:
+        """The run's folder in this ledger's own state (its workroots
+        folder, beside ledger.sqlite), never the row's workroot column: a
+        row can name 'pending', or a folder of another copy of the state
+        (a state copied, moved or restored keeps the paths it was made
+        with). None for an id that is not a run id's shape."""
+        rid = str(run_id or "")
+        if not is_run_id(rid):
+            return None
+        return Path(self.path).resolve().parent / "workroots" / rid
+
     def keep_record(self, run_id) -> bool:
         """Copy a run's row as it now stands to the close record in the
-        workroot the row names (write_close_record): the run's own folder
-        only; False when there is none or nothing was written."""
+        run's folder in this state (folder_of; write_close_record);
+        False when there is no such folder or nothing was written."""
+        w = self.folder_of(run_id)
         try:
-            r = self._db.execute("SELECT workroot FROM runs WHERE run_id=?",
-                                 (str(run_id),)).fetchone()
             row = self.row(run_id)
         except sqlite3.Error:
             return False
-        return bool(r and r[0] and row) and write_close_record(row, r[0])
+        return bool(w and row) and write_close_record(row, w)
+
+    def _update_record(self, run_id, changes: dict) -> bool:
+        """Set some keys of the outcome a cleared run's close record holds
+        (update_outcome once the row is gone); False when it has none."""
+        w = self.folder_of(run_id)
+        rec = read_close_record(w) if w else None
+        if rec is None:
+            return False
+        try:
+            o = json.loads(rec.get("outcome") or "{}")
+        except (ValueError, TypeError):
+            o = {}
+        o = o if isinstance(o, dict) else {}
+        o.update(changes or {})
+        return write_close_record({**rec, "outcome": json.dumps(o)}, w)
 
     #: newest first: created_utc (sub-second), then insertion order, so two
     #: runs opened in the same instant still list in the order they opened
@@ -1438,16 +1465,17 @@ class Ledger:
                           "finished_utc", "elapsed_s", "flubnf_sha",
                           "engine_versions"), r)) if r else None)
 
-    def delete_runs(self, run_ids) -> int:
+    def delete_runs(self, run_ids, keep: bool = True) -> int:
         """Permanently remove the named rows; returns the count. Each row is
-        first kept as its run's close record (keep_record), so the run's
-        folder still says how the run ended. Callers must never pass an
-        active run, and must tell the user only the ledger entry goes (the
-        workroot stays until the storage panel deletes it)."""
+        first kept as its run's close record (keep_record; `keep` False
+        when the caller kept them itself), so the run's folder still says
+        how the run ended. Callers must never pass an active run, and must
+        tell the user only the ledger entry goes (the workroot stays until
+        the storage panel deletes it)."""
         ids = [str(r) for r in (run_ids or []) if r]
         if not ids:
             return 0
-        for rid in ids:
+        for rid in ids if keep else ():
             self.keep_record(rid)
         marks = ",".join("?" for _ in ids)
         cur = self._db.execute(
@@ -1459,24 +1487,38 @@ class Ledger:
 def run_order(ledger_path: Path, run_ids) -> dict:
     """run_id -> (created_utc, rowid) from the ledger at `ledger_path`, read
     only: the order runs started in, for ids that share a start second
-    (an id carries only the second). {} when the ledger is absent or
-    unreadable; ids it does not know are left out."""
+    (an id carries only the second). An id the ledger no longer holds
+    (Clear ledger) takes its close record's start, (created_utc, 0), from
+    its folder beside the ledger; ids neither knows are left out."""
     ids = [str(r) for r in (run_ids or []) if r]
     p = Path(ledger_path)
-    if not ids or not p.is_file():
+    if not ids:
         return {}
-    try:
-        con = sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True)
+    out = {}
+    if p.is_file():
         try:
-            marks = ",".join("?" for _ in ids)
-            cur = con.execute(
-                "SELECT run_id, COALESCE(created_utc, 0), rowid FROM runs "
-                f"WHERE run_id IN ({marks})", ids)
-            return {r[0]: (float(r[1]), int(r[2])) for r in cur.fetchall()}
-        finally:
-            con.close()
-    except (sqlite3.Error, OSError, ValueError):
-        return {}
+            con = sqlite3.connect(p.resolve().as_uri() + "?mode=ro",
+                                  uri=True)
+            try:
+                marks = ",".join("?" for _ in ids)
+                cur = con.execute(
+                    "SELECT run_id, COALESCE(created_utc, 0), rowid FROM "
+                    f"runs WHERE run_id IN ({marks})", ids)
+                out = {r[0]: (float(r[1]), int(r[2]))
+                       for r in cur.fetchall()}
+            finally:
+                con.close()
+        except (sqlite3.Error, OSError, ValueError):
+            out = {}
+    for rid in ids:
+        if rid in out or not is_run_id(rid):
+            continue
+        rec = read_close_record(p.parent / "workroots" / rid)
+        try:
+            out[rid] = (float((rec or {})["created_utc"]), 0)
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
 
 
 def lease_workroot(run_id: str, base: Optional[Path] = None) -> Path:

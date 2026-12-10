@@ -39,7 +39,7 @@
 {%- endif %}</div>
 {# Clear ledger removed the run's row: its status, notes and settings come
    from the copy of the row the run keeps in its folder (runs.CLOSE_RECORD) #}
-{% if from_close_record %}<p class="hint" id="run-close-record">Its ledger row was cleared: this page reads the copy of the row kept in the run's folder.</p>{% endif %}
+{% if from_close_record %}<p class="hint" id="run-close-record">This run has no ledger row: this page reads the copy of its row kept in the run's folder.</p>{% endif %}
 
 {# which run's files Output shows for this run's weeks
    (archive_record.choose), folder by folder for every folder the run

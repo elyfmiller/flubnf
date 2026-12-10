@@ -985,26 +985,36 @@ def only_copies() -> dict:
     """run id -> as-of, for each workroot that holds the only copy of a
     week's forecast on this machine: the run that stands for a week the
     forecast archive holds no folder for (_week_runs: Output's Archived
-    weeks reach that week's report and files through it alone), and a run
-    the hub's file for its round matches (the submitted record) when the
-    week's archive folder holds another run or none. Storage's two
+    weeks reach that week's report and files through it alone), and the
+    run the hub's files for its round match best (the submitted record's
+    top rank among the week's stored runs: both files, else one) when the
+    week's archive folder holds no run ranked as high. Storage's two
     Deletes say so, and Delete all leaves these out (lane 11 F3)."""
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
     from app.core.runs import APP_STATE
     out = {wr.name: asof for asof, (wr, _spec) in _week_runs().items()
            if wr.parent.name == "workroots"}
-    for f in shared._workroot_results():
-        wr = f.parent
-        if wr.name in out:
+    for rnd, e in sorted((_sub.read().get("rounds") or {}).items()):
+        asof = str((e or {}).get("asof") or "") if isinstance(e, dict) else ""
+        if not asof:
             continue
-        res = _read_json(f) or {}
-        asof = str(res.get("forecast_date") or "")
-        if not asof or res.get("dataset") or not _sub.rank(asof, wr.name):
+        held = str((_ar.read_record(APP_STATE / "archive" / asof) or {})
+                   .get("run_id") or "")
+        have = {}
+        for rid in _sub.matched(asof):
+            res = _read_json(APP_STATE / "workroots" / rid
+                             / "results.json") or {}
+            if res and not res.get("dataset") \
+                    and str(res.get("forecast_date") or "") == asof:
+                have[rid] = _sub.rank(asof, rid) or 0
+        held_rank = (_sub.rank(asof, held) or 0) if held else 0
+        top = max([*have.values(), held_rank])
+        if not top or held_rank >= top:
             continue
-        rec = _ar.read_record(APP_STATE / "archive" / asof) or {}
-        if str(rec.get("run_id") or "") != wr.name:
-            out[wr.name] = asof
+        for rid, r in have.items():
+            if r == top and rid != held:
+                out.setdefault(rid, asof)
     return out
 
 

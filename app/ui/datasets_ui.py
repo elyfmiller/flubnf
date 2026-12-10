@@ -1368,7 +1368,7 @@ def delete_everything(ds) -> tuple:
     and Storage tabs free the same bytes. Returns (freed, gone, kept)."""
     from app.core import retro
     freed, gone, kept = 0, 0, 0
-    for w in storage_routes._storage_inventory()["workroots"]:
+    for w in storage_routes._storage_inventory({})["workroots"]:
         if w.get("dataset") != ds.id:
             continue
         # the workroot delete's own checks: never a live or protected tree

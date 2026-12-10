@@ -311,7 +311,7 @@
     data-kept-weeks="{{ clear_workroots.kept_weeks }}">Delete
     {{ "the" if clear_workroots.count == 1 else "all" }}
     {{ clear_workroots.count }} workroot{{ "" if clear_workroots.count == 1 else "s" }}
-    not running ({{ clear_workroots.size_h }})</button>{% endif %}{% endset %}
+    not running{{ " or the only copy of a week" if clear_workroots.kept }} ({{ clear_workroots.size_h }})</button>{% endif %}{% endset %}
  <section class="st-sec" aria-labelledby="h-st-wr">
  {{ tips.heading("Run workroots", "st-wr", level=3, after=count(storage.workroots | length), aside=wr_aside, cls="st-h") }}
  {% for w in storage.workroots %}
@@ -343,7 +343,7 @@
      cleared one leaves the folder's copy of the row as the run's only
      record), and the week whose forecast the folder holds the only copy of
      (Delete all leaves such a folder out) #}
-  {% else %}{% set wr_hint = ("Only copy of week " ~ w.only_copy ~ ": no archive folder holds this run's files and report. " if w.only_copy else "") ~ "Its folder " ~ w.id ~ " goes" ~ ((", with the run's " ~ w.files ~ " in it") if w.files else "") ~ "." ~ (" The ledger row stays and shows a dash for disk use." if w.in_ledger else (" Its ledger row was cleared: nothing records the run once the folder goes." if w.recorded else "")) %}
+  {% else %}{% set wr_hint = ("Only copy of week " ~ w.only_copy ~ ": no archive folder holds this run's files and report. " if w.only_copy else "") ~ "Its folder " ~ w.id ~ " goes" ~ ((", with the run's " ~ w.files ~ " in it") if w.files else "") ~ "." ~ (" The ledger row stays and shows a dash for disk use." if w.in_ledger else (" It has no ledger row: nothing records the run once the folder goes." if w.recorded else "")) %}
   {% set wr_what = ("the run " ~ w.label) if w.recorded else ("the unrecorded run " ~ w.id) %}
   {{ del_form("/storage/delete", "workroot", w.id, wr_what, w.size_h, wr_hint, label=(wr_what ~ " · run " ~ w.when) if w.recorded and w.when else "") }}{% endif %}
  </div>
