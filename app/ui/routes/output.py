@@ -988,13 +988,14 @@ def only_copies(strict: bool = False) -> dict:
     weeks reach that week's report and files through it alone), and, for
     each file the hub holds for a round that the week's archive folder's
     run does not match (the submitted record), the stored run that
-    matches it best (one that matches every file first, then the newest).
+    matches it best (one that matches every file first, then one the
+    archive can hold: not research, not one model; then the newest).
     Storage's two Deletes say so, and Delete all leaves these out (lane 11
     F3). `strict` (Delete all) raises when the submitted record is there
     but cannot be read, rather than leave out nothing for want of it."""
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
-    from app.core.runs import APP_STATE
+    from app.core.runs import APP_STATE, is_research
     record = _sub.read()
     if strict and not record and _sub.record_path().exists():
         raise ValueError("the submitted record cannot be read")
@@ -1012,14 +1013,18 @@ def only_copies(strict: bool = False) -> dict:
                              / "results.json") or {}
             if res and not res.get("dataset") \
                     and str(res.get("forecast_date") or "") == asof:
-                stored[rid] = _sub.rank(asof, rid) or 0
+                spec = res.get("spec") or ""
+                holdable = not res.get("research") and not (
+                    spec and (is_research(spec) or _ar.one_model(spec)))
+                stored[rid] = (_sub.rank(asof, rid) or 0, holdable)
         for f in (e.get("files") or {}).values():
             runs = (f.get("runs") or []) if isinstance(f, dict) else []
             if held and held in runs:
                 continue                 # the archive holds a copy of it
             mine = [r for r in runs if r in stored]
             if mine:
-                out.setdefault(max(mine, key=lambda r: (stored[r], r)), asof)
+                out.setdefault(max(mine, key=lambda r: (*stored[r], r)),
+                               asof)
     return out
 
 

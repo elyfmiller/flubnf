@@ -471,3 +471,27 @@ def test_each_hub_file_keeps_its_only_copy_when_two_runs_split_them(
     P._archive_run(h, A28)
     ui_shared._invalidate_scans()
     assert O.only_copies() == {a.name: A28}
+
+
+def test_the_only_copy_kept_is_a_run_the_archive_can_hold(
+        hub, root):  # noqa: F811
+    """Two runs match both of the hub's files; the newer is a research run,
+    which the archive never holds. The archive holds a third run that
+    matches neither. The run Delete all leaves is the one the archive can
+    hold."""
+    src, clone = hub
+    files = {m: _runfile(E27, R28, m) for m in (OR, GH)}
+
+    def changed(b: bytes) -> bytes:
+        df = _df(b)
+        df.loc[df.index[0], "value"] = str(float(df["value"].iloc[0]) + 1.0)
+        return _csv(df)
+    x = _stored(root, R28, {m: changed(files[m]) for m in (OR, GH)})
+    n = _stored(root, R28, files)
+    r = _stored(root, R28, files, research=True)
+    P._archive_run(x, A28)
+    _publish(src, R28, files, clone)
+    assert SUB.refresh()["ok"]
+    assert [SUB.rank(A28, w.name) for w in (x, n, r)] == [0, 2, 2]
+    ui_shared._invalidate_scans()
+    assert O.only_copies() == {n.name: A28}
