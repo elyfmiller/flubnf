@@ -502,7 +502,7 @@ def _only_copies(strict: bool = False) -> dict:
     instead: a delete never goes ahead without it."""
     from app.ui.routes.output import only_copies
     try:
-        return only_copies()
+        return only_copies(strict=strict)
     except Exception:
         if strict:
             raise
@@ -638,12 +638,12 @@ def runs_clear(request: Request, confirm: str = Form("")):
         (f"{_n(len(kept), 'run keeps', 'runs keep')} a copy of "
          f"{'its' if len(kept) == 1 else 'their'} row in "
          f"{'its' if len(kept) == 1 else 'their'} folder.") if kept else "",
-        (f"{_n(gone, 'run', 'runs')} whose folder"
-         f"{' was' if gone == 1 else 's were'} deleted "
+        (f"{_n(gone, 'run', 'runs')} with no folder "
          f"keep{'s' if gone == 1 else ''} no record.") if gone else "",
         (f"{_n(failed, 'run', 'runs')} could not keep a copy of "
          f"{'its' if failed == 1 else 'their'} row.") if failed else ""]
-    _flash(f"Cleared {n} ledger row{'' if n == 1 else 's'}.", "ok",
+    _flash(f"Cleared {n} ledger row{'' if n == 1 else 's'}.",
+           "warn" if failed else "ok",
            detail="No data on disk was deleted: the runs' workroots stay "
            "in the storage panel until deleted there. "
            + " ".join(x for x in said if x))
@@ -815,7 +815,11 @@ def storage_delete(request: Request, kind: str = Form(""),
             return _back(request, "/storage")
         size_h = retro.human_bytes(retro.dir_size(p))
         # whether the ledger still holds the run's row (the flash says so)
-        in_ledger = kind == "workroot" and Ledger().row(ident) is not None
+        try:
+            in_ledger = (kind == "workroot"
+                         and Ledger().row(ident) is not None)
+        except Exception:                # an unreadable ledger: say neither
+            in_ledger = None
         try:
             retro.delete_tree(p)
         except Exception as e:
@@ -828,7 +832,7 @@ def storage_delete(request: Request, kind: str = Form(""),
             "retro-archive": "archived retrospective run",
             "report-archive": "report archive",
             "experiment": "student experiment"}.get(kind, "entry")
-    tail = ("" if kind != "workroot" else
+    tail = ("" if kind != "workroot" or in_ledger is None else
             "Its ledger row remains as the run's record." if in_ledger else
             "It had no ledger row, so nothing records the run now.")
     _flash(f"Deleted the {noun} {ident}: {size_h} freed.", "ok", detail=tail)

@@ -32,8 +32,8 @@ from app.ui import shared as ui_shared                         # noqa: E402
 from app.ui.routes import output as O                          # noqa: E402
 
 from test_submitted_record import (                            # noqa: E402
-    A28, E27, F9, GH, MOD, OR, R28, _publish, _runfile, _shown, _stored,
-    client, root)                                              # noqa: F401
+    A28, E27, F9, GH, MOD, OR, R28, _csv, _df, _publish, _runfile, _shown,
+    _stored, client, root)                                     # noqa: F401
 from test_update_data_restore import hub                       # noqa: E402,F401
 
 
@@ -167,8 +167,8 @@ def test_the_record_goes_into_this_states_folder_whatever_the_row_names(
     assert not (root / "workroots" / gone).exists()
     flash = _clear(flash=True)
     assert "Cleared 3 ledger rows." in flash
-    assert ("2 runs keep a copy of their row in their folder. 1 run whose "
-            "folder was deleted keeps no record.") in flash
+    assert ("2 runs keep a copy of their row in their folder. 1 run with "
+            "no folder keeps no record.") in flash
     for w in (a, b):
         assert read_close_record(w) == {**rows[w.name],
                                         "from_close_record": True}
@@ -414,7 +414,7 @@ def test_delete_all_deletes_nothing_when_the_only_copies_cannot_be_read(
     P._archive_run(a, A28)
     ui_shared._invalidate_scans()
 
-    def unreadable():
+    def unreadable(**_kw):
         raise OSError("unreadable")
     monkeypatch.setattr(O, "only_copies", unreadable)
     page = " ".join(client.get("/storage").text.split())
@@ -425,3 +425,49 @@ def test_delete_all_deletes_nothing_when_the_only_copies_cannot_be_read(
             "week&#39;s forecast could not be read (OSError).") \
         in _flash_after(r)
     assert a.is_dir() and b.is_dir()
+
+
+def test_delete_all_deletes_nothing_when_the_hubs_record_cannot_be_read(
+        root):  # noqa: F811
+    """A submitted record that is there but cannot be read could hide the
+    run the hub's files match: Delete all refuses; the page still lists
+    every workroot."""
+    a, b = _two_runs(root)
+    P._archive_run(a, A28)
+    SUB.record_path().write_text("{not json", encoding="utf-8")
+    ui_shared._invalidate_scans()
+    page = " ".join(client.get("/storage").text.split())
+    assert 'data-count="2"' in page
+    r = client.post("/storage/clear-workroots", data={"confirm": "2"},
+                    follow_redirects=False)
+    assert ("Not deleted: which workroots hold the only copy of a "
+            "week&#39;s forecast could not be read (ValueError).") \
+        in _flash_after(r)
+    assert a.is_dir() and b.is_dir()
+    SUB.record_path().unlink()
+    r = client.post("/storage/clear-workroots", data={"confirm": "2"},
+                    follow_redirects=False)
+    assert "Deleted 2 run workroots" in _flash_after(r)
+
+
+def test_each_hub_file_keeps_its_only_copy_when_two_runs_split_them(
+        hub, root):  # noqa: F811
+    """The hub's Oracle SIHRS file matches h alone and its Groundhog file a
+    alone (the record's "split"); the archive holds h. a is then the only
+    copy of the Groundhog file the hub holds, whatever the ranks say."""
+    src, clone = hub
+    # f9f105's and e27e6e's Groundhog files are the same file: h's gets one
+    # value of its own, so a alone matches the hub's
+    gh = _df(_runfile(F9, R28, GH))
+    gh.loc[gh.index[0], "value"] = str(float(gh["value"].iloc[0]) + 1.0)
+    h = _stored(root, R28, {OR: _runfile(F9, R28, OR), GH: _csv(gh)})
+    a = _stored(root, R28, {m: _runfile(E27, R28, m) for m in (OR, GH)})
+    _publish(src, R28, {OR: _runfile(F9, R28, OR),
+                        GH: _runfile(E27, R28, GH)}, clone)
+    assert SUB.refresh()["ok"]
+    files = SUB.week(A28)["files"]
+    assert (files[OR]["runs"], files[GH]["runs"]) == ([h.name], [a.name])
+    assert (SUB.rank(A28, h.name), SUB.rank(A28, a.name)) == (1, 1)
+    P._archive_run(h, A28)
+    ui_shared._invalidate_scans()
+    assert O.only_copies() == {a.name: A28}
