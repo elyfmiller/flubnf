@@ -6,6 +6,18 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-11 (21:43 UTC): ROUND 2026-11-28'S 0.5 FILE SCORED (Ely
+  uploaded it from run 20261125T221251-f9f105; sha256 0b46d3b7...,
+  verified). States + DC, relWIS against FluSight-baseline, h0-h1 (102
+  cells; h2-h3 not yet reported): 0.25 (the shipped run, from the stage
+  tracking's O) 0.507, 0.5 0.504, S05 0.517, S1 0.501, ensemble 0.469 as
+  reported; revision-scaled 0.517 / 0.528 / 0.545 / 0.523 / 0.496. 0.5
+  better than 0.25 in 16 of 51 states. The US: every source ran low at h0
+  and h1 (truth 19,216 and 21,665 first report; medians 15,221-16,637 at
+  h0). The US medians for 12-12 (h2) and 12-19 (h3): 0.25 26,537 / 34,136;
+  0.5 21,731 / 25,874; S05 20,062 / 20,606; S1 22,328 / 25,048; ensemble
+  21,544 / 24,230. Scored again on 12-16 and 12-23.
+
 - 2026-12-11 (21:36 UTC): THE STAGE WEIGHT THIS SEASON, FOR ROUND
   2026-12-19: JOINT RECOMMENDATION S1 (Model lane's stage tracking, dev
   b77c27a; re-scored here and by an independent Fable review, which saw
