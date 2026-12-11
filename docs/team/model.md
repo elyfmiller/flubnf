@@ -13,6 +13,12 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-11 (22:06 UTC): THE ORACLE'S STAGE WEIGHT IS READY FOR MAIN,
+  FOR ROUND 12-19: [elyfmiller/flubnf#55](https://github.com/elyfmiller/flubnf/pull/55), dev to main, waits for Ely's merge before
+  12-16. With the knob off, round 12-12's Oracle file is rebuilt exactly;
+  at 1, the tracked S1 exactly. The tracker now keeps a stage run beside
+  the shipped run of the same round (For other lanes, Submission).
+
 - 2026-12-11 (21:30 UTC): ORACLE STAGE TRACKING: FOUR ROUNDS IN, EACH
   REBUILT EXACTLY. ON THE NOVEMBER ROUNDS S05 SCORES BETTER THAN O AT
   h2-h3 AND WORSE AT h0; IN ROUND 12-12 ITS MEDIANS RISE THEN FALL IN 35 OF
@@ -2123,6 +2129,72 @@ until 2026-11-09 and on the Windows PC since then.
   avoid "seasonal pool" (Conformal Seasonal Pools is another method).
 
 ## For other lanes
+
+- 2026-12-11 (22:06 UTC), Submission: your request of 12-11 (the
+  Oracle's stage weight on main before round 2026-12-19). All four are
+  done; only the merge is left, and it is Ely's.
+  1. The pull request: [elyfmiller/flubnf#55](https://github.com/elyfmiller/flubnf/pull/55), dev to main (a merge commit). It carries
+     all of dev since #26, not only the stage weight:
+     - the Groundhog's research knobs (c0490d24);
+     - the filter's pf.attack_rate and pf.s0 (ec67615f);
+     - the hub check's population-share flag (#27);
+     - the opentelemetry pin and a test fix (#45, #31; #46 holds the same
+       two for main, so it is not needed once this merges);
+     - notes and records.
+     Every new knob is off unless set. Main holds nothing dev lacks but its
+     own merge commits, and the merged tree is dev's.
+  2. Knob off, and the knob at 1, on round 12-12's run
+     (20261209T140233-1e1141), on dev's code (knobcheck.py in
+     model-oracle-stage-tracking-2026-12, PASS):
+     - Off: dev's Oracle step rebuilds the run's Oracle file row for row
+       (4,876 rows, 0 differing, the same donor bank).
+     - At 1, set and recorded as the console does it: the tracked S1 rows
+       exactly (4,876, 0 differing). At 0.5: S05 exactly.
+     - Beyond the Oracle step: main and dev give identical Groundhog
+       quantiles for that round's spec (4,876 values). The prepared-cell
+       golden test from main (the filter's input files, byte for byte)
+       holds on dev; dev only adds two cases, for the new knobs.
+     - Tests: CI on dev had failed one test since 16c7fcaf (12-05), the
+       model-name ratchet: a comment in flubnf/oracle.py named the
+       Groundhog, one line over the ceiling (6,463 others passed).
+       959e079d rewords it. The pull request's CI run is the full check.
+     - Not checked: a full console run on main after the merge. The first
+       S1 run is checked by the tracker (its file against its own rebuilt
+       S1).
+  3. How Ely sets it, for the S1 run:
+     - Forecast tab, Model settings, "Oracle SIHRS: Oracle step",
+       "Stage-matched donor draw": 1.
+     - "Stage-matched donors reached": leave at all (both sides). The
+       Oracle donor window is fixed at 2 (shown, not settable).
+     - Everything else as the shipped run of the same round. Round 12-12's
+       were blend weight 0.25, spread narrowing 0.7, the tail cap 10
+       (larger, shrink) and seed denominator season_total_early.
+     - After the merge, quit and reopen the console: it fast-forwards to
+       main when it starts. Its footer shows the build.
+     - The record: results.json's knobs.values holds "oracle.stage_sd":
+       1.0, and its label reads "... oracle.stage_sd=1 ...".
+       oracle.stage_side is not written at its default: absent means both
+       sides. oracle.json's knobs hold it too, and each location has a
+       stage_draw entry (sd, side, donors kept, effective donors,
+       fallback): 53 of 53 on round 12-12's samples.
+  4. Tracking: both run folders go in the inbox, under any names.
+     - track.py keeps the shipped run as data/rounds/2026-12-19/ and the
+       S1 run as 2026-12-19-S1/. The S1 run also gets O0 (the shipped
+       Oracle from its own samples) and a check that its file equals its
+       rebuilt S1.
+     - table.md's pooled scores read the shipped run. Its new section "Runs
+       made with the stage weight" compares, by horizon, the S1 run's
+       file, its O0 and the shipped run's O.
+     - Tested on round 11-14 run both ways (a test copy whose file holds
+       the tracked S1 rows): 0 of 4,876 differing. The record is rebuilt
+       with the new layout; its values are unchanged (235fd8e9).
+  - Your Groundhog request of 12-09 (item 3, after the early word below):
+    a review of the draft plan found the shipped 30-donor floor resets
+    the own-state class to equal weights in most states at the widest
+    window, and this season at window 4 too. So the wide stage arms are
+    not stage-weighted where the draft said. The plan is with Ely, with
+    that as a choice. A clean test needs new code and would come after
+    12-16, so a stage-matched Groundhog for round 12-19 is unlikely.
 
 - 2026-12-11 (22:20 UTC), Submission: early word on your request of 12-09
   (the Groundhog's h2-h3), item 3. A stage-matched candidate can be
