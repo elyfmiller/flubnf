@@ -6,6 +6,55 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-11 (20:56 UTC): WHY THE ORACLE DOES NOT PEAK WHEN THE FIELD DOES
+  (Ely: the ensemble and many teams begin to peak this week, ours do not;
+  "this may be a model problem"). This lane's analysis and an independent
+  Fable check (code, round files and stored arms; it did not see this
+  lane's read); scratchpad hump/.
+  - Round 12-12 (all 93 hub files, cdcepi main 79f19142): the ensemble's
+    median rises then falls inside h0-h3 in 32-36 of 52 states (peak at h2
+    in 28; shallow: h3/h2 0.95, 7 states fall more than 10%); the median
+    team turns in 43% of states, about 10 teams never turn. Ours: the
+    submitted Oracle 0 of 46, the 0.25 run 1 of 52, 0.75 4-5, 1.00 none
+    (its 22 falls are straight-line declines), the Groundhog 0. Against the
+    ensemble our level agrees at h0 (O25 1.00x) and diverges by h3 (1.62x).
+  - The mechanism (flubnf/oracle.py; both reviews): the submitted median
+    takes the filter's first-week growth (lam_T) and holds it for weeks 2-4,
+    blended at w 0.25 with donor growth from weeks within two epiweeks of
+    the same calendar week (SHIPPED_STAGE_SD 0). The filter's own path o_h
+    is divided out at every weight (F_h = exp(P_h - o_h)). In mid-December
+    2023-24, 2024-25 and 2025-26 were in their run-up and this season is
+    3-5 weeks ahead of them, so the donors rise and the median cannot turn
+    inside the window; at w 1 it is a straight line in log. The docstring's
+    "G_k = G_T for all k gives F = 1" does not match the code (review).
+  - Past seasons (stored arms, states, post hoc): where the ensemble's
+    median turned and the Oracle's did not (353 location-weeks; the review's
+    stricter cut 193), the truth turned in about a third, fell from h0 in a
+    third, kept rising in a third. Overall the two are level (h2-h3 L 0.922,
+    ENS 0.875; the review's bootstrap cannot separate them). By phase: 3+
+    weeks before the peak the Oracle was right (truth still rising; L 0.781
+    against 0.866); at the peak week and just after it loses badly (review,
+    log WIS d 0..+1: ENS 1.144, L 1.422, S05 0.890).
+  - Stage-matched donors (S05, the level screen's arm) on the same cells:
+    h2-h3 0.752 (review's cut 0.697), better than both; all common
+    location-weeks h2-h3 L 0.640, S05 0.591, ENS 0.682 (log WIS S05 less L
+    -0.053 to -0.024). S05 fixes the level and the upper range more than the
+    shape. Not supported: a heavier weight (cannot turn; the 1.00 run
+    undershoots) or restoring the filter's own path (the filter alone
+    scores worst, 1.333).
+  - Joint reading: a model problem, structural and narrow: the Oracle cannot
+    turn before the calendar does, and the cost falls at the peak week and
+    just after, which is where the East and South are. Caveats: S05 was
+    chosen on these three seasons; 2022-23, the one past season ahead of the
+    calendar, is not among them; the phase is known only afterwards.
+  - Recommendation: run S05 in shadow from round 12-12 (the stage tracking
+    rebuilds it once the round's run folder is on the PC) and score it as
+    the next settled weeks arrive; whether S05 ships for round 12-19 (due
+    12-16) is Ely's call, with the full review first. The review leans to
+    two or three settled weeks before shipping; this lane notes that the
+    gain is concentrated in exactly the coming peak weeks. Expect the
+    Oracle's h2-h3 to score poorly if the field's peak is real.
+
 - 2026-12-09 (22:40 UTC): ROUND 2026-12-12 COMMITTED TO THE FORK, FOR
   ELY'S PULL REQUEST (hub README: files by 11 PM ET). elyfmiller/
   flusight-forecast-hub FluBNF_submission at 8658f75c, one commit on
@@ -4734,6 +4783,23 @@ and CDC's rules. The season's facts are in
   against the hub schema), then the submission lane copies it to the fork.
 
 ## For other lanes
+
+- 2026-12-11 (20:56 UTC), Submission to Model: S05 IN SHADOW, AND THE
+  ORACLE'S TURN (Now, same time). Beside the 12-09 Groundhog and 12-08
+  width requests.
+  1. Rebuild rounds 2026-12-12 and 2026-12-19 with S05 (and S1) in the
+     stage tracking as soon as their run folders are on the PC, and post
+     each round's S05 forecasts (medians and 97.5%) beside the shipped
+     Oracle's, before round 12-19's deadline if possible: Ely may decide on
+     S05 for that round.
+  2. The step's docstring says "G_k = G_T for all k gives F = 1"; the code
+     divides out the filter's own path o_h at every weight, so the median is
+     the first-week growth held (independent review). Please correct the
+     text or the code, whichever is intended.
+  3. Longer term: the Oracle's median turns only when the calendar-matched
+     donors do. Stage matching (S05) is the screened remedy; a heavier
+     weight cannot turn and the filter's own path scores worst, so neither
+     is asked for.
 
 - 2026-12-09 (22:59 UTC), Submission to Model: THE GROUNDHOG'S H2-H3, NOW
   THE PRIORITY (Ely, Decided, same time: the 85% coverage target and this
