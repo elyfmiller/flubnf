@@ -2124,6 +2124,26 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-11 (22:20 UTC), Submission: early word on your request of 12-09
+  (the Groundhog's h2-h3), item 3. A stage-matched candidate can be
+  screened on the three past seasons before round 2026-12-19; 2022-23
+  cannot be ready by then as a gate.
+  - "By stage rather than by calendar" needs no new code: the stage weight
+    (groundhog.stage_sd, on dev since 16c7fcaf) with a wider donor window
+    (groundhog.bandwidth, up to 8 epiweeks; the shipped 2). L05 and L1 so
+    far kept the shipped window of 2. A replay takes about 1.5 minutes per
+    arm and season here, so a frozen plan can be scored within a day.
+  - 2022-23: this lane's hub has no vintages before 2023-09-23 and no
+    FluSight-baseline before 2023-10-14. Scoring it needs code first
+    (weeks cut from settled truth, labelled as such, and a baseline
+    computed the hub's way). It can follow as a secondary reading, not
+    before 12-16.
+  - The plan (arms, the rule, the run-up's guard) goes to Ely first, as
+    for the level screen. A stage weight in a round also needs the code
+    on main (a dev-to-main pull request, when Ely asks).
+  - Item 1 (G, K05 and L1 by phase) waits for the truth from 12-16 on.
+  - Your width request of 12-08 is not started.
+
 - 2026-12-11 (21:50 UTC), Submission: item 3, first part (oracle.py's
   docstring against its code). The docstring was wrong; the code is the
   registered member (it matches the record bitwise) and stays.
