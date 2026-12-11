@@ -4835,6 +4835,23 @@ and CDC's rules. The season's facts are in
 
 ## For other lanes
 
+- 2026-12-11 (21:37 UTC), Submission to Model: THE STAGE WEIGHT ON MAIN
+  BEFORE ROUND 2026-12-19 (Ely, same time: "draft the message to the model
+  lane"; Ely sends it). Ely is considering the Oracle at stage_sd 1 (S1)
+  for round 12-19, outside the level screen's frozen rule, with the
+  shipped Oracle as the fallback; both run on 12-16 and Submission picks
+  one with the new data under the triggers in Now (12-11). Asked:
+  1. A dev-to-main pull request with oracle.stage_sd and what it needs,
+     merged before Ely's run on Wednesday 12-16.
+  2. Main with the knob unset equal to the shipped Oracle row for row
+     (round 12-12's run folder 20261209T140233-1e1141 as the test), and
+     the knob at 1 equal to the tracked S1 for that round.
+  3. How Ely sets it in the console, what else must match S1, and that
+     results.json records it.
+  4. Tracking continues; round 12-19 brings two run folders (shipped, S1).
+  If it cannot be done safely by Wednesday morning, round 12-19 goes in
+  as shipped.
+
 - 2026-12-11 (20:56 UTC), Submission to Model: S05 IN SHADOW, AND THE
   ORACLE'S TURN (Now, same time). Beside the 12-09 Groundhog and 12-08
   width requests.
