@@ -110,7 +110,7 @@ K_PRODUCTION = 1.0
 #: docs/team/model-level-screen-2026-12): the width of a weight on each
 #: donor path's draw probability, by the path's stage (ln of its count, or
 #: rate, at W over its location-season's total) against the state's (ln
-#: newest count over its expected season total), as the Groundhog's
+#: newest count over its expected season total), as
 #: groundhog.stage_sd reads both (flubnf.analogue.stage_trend_factor).
 #: Off, every draw is the registered floor(u n), bitwise.
 SHIPPED_STAGE_SD = 0.0
