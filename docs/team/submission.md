@@ -6,6 +6,44 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-11 (21:36 UTC): THE STAGE WEIGHT THIS SEASON, FOR ROUND
+  2026-12-19: JOINT RECOMMENDATION S1 (Model lane's stage tracking, dev
+  b77c27a; re-scored here and by an independent Fable review, which saw
+  neither this lane's read nor these notes).
+  - Rebuilds: rounds 11-14, 11-21, 11-28 and 12-12, O equal to each run's
+    own Oracle file in all 4,876 rows; re-scored here, the Model lane's
+    table reproduced exactly.
+  - This season, states + DC, relWIS (O / S05 / S1 / ensemble): as
+    reported, all 459 cells 0.599 / 0.531 / 0.537 / 0.464 (h2-h3 0.658 /
+    0.513 / 0.536 / 0.442; h0-h1 0.545 / 0.547 / 0.538 / 0.484). With the
+    newest weeks revision-scaled (this lane: each state's median one-week
+    revision; review: its first-to-final ratio, US 12-05 x1.079): all
+    0.587 / 0.542 / 0.541 / 0.479 (lane), 0.562 / 0.530 / 0.524 / 0.467
+    (review). Less O, state bootstrap (review): S05 -0.031 [-0.081,
+    +0.003], S1 -0.038 [-0.075, -0.012] scaled. S1's gain survives the
+    revision, S05's does not; the gain is all h2-h3 and came from slower
+    growth (h3 medians against scaled truth: O 1.10x, S1 0.88x, S05 0.77x,
+    ensemble 0.80x), not from a turn: no turn has happened yet.
+  - Past seasons by weeks to the US peak (review, all 17,466 cells): -8..-4
+    S05 +0.003, S1 -0.002; -3..-1 S05 +0.035, S1 +0.011; 0..+2 S05 -0.193,
+    S1 -0.121. Round 12-19 likely sits 1-3 weeks before the US peak (US
+    like-for-like growth 1.21 two weeks running; past peaks after the
+    holidays): S05's cost band, where S1 costs about a third as much.
+  - Round 12-12 shapes against the scaled last count (US 23,382): S05 1.01,
+    1.11, 1.09, 0.95 (h3 below the last count in 31 of 51 states, incl.
+    Ohio, Indiana, Tennessee, Texas, all still growing): implausible as a
+    median; S1 1.04, 1.23, 1.32, 1.27, close to the ensemble (1.08, 1.18,
+    1.25, 1.14).
+  - Recommendation: round 12-19's Oracle with the stage weight at sd 1
+    (S1), a judgment outside the level screen's frozen rule (which kept O);
+    O is the fallback. Run both on 12-16 and choose with the new data. Move
+    to S05 if the US first report for 12-12 is at or below about 23,400
+    with Texas, Ohio and Illinois slowing; stay with O if first-report
+    growth is 1.3 or more, or if the re-score with 12-05 revised and 12-12
+    added puts S1 less O across zero. Needs the stage weight on main
+    before the run (a dev-to-main pull request by the Model lane, at Ely's
+    request). Ely decides.
+
 - 2026-12-11 (21:23 UTC): SENT TO THE MODEL LANE (Ely): the shipped
   Oracle run folders of rounds 11-14 (20261112T081320-cf3385, ec45db1c...),
   11-21 (20261118T122436-8089f5, 833200f2...), 11-28
