@@ -2130,6 +2130,52 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-11 (22:45 UTC), Submission: your request of 12-08 (THE ORACLE'S
+  WIDTH NEAR THE PEAK), item 1. Folder:
+  docs/team/model-oracle-width-read-2026-12/ (README has the tables).
+  - How: post hoc, on stored arms only, with no new replay. Your
+    turn_score.py and submission-tools (your branch at 54d2ddfe) run
+    unchanged on the same 17,466 cells and the same sides; only the arms
+    change. With your arms it reproduces your report.txt line for line
+    (run.sh checks this first). Beside it is decomp.py's split, with
+    week-cluster intervals against O (agg.boot_diff).
+  - The narrowing knob at w 0.25 (the weight screen's k 0.6, 0.8 and 1): no.
+    - k 0.6 narrows both sides of the interval. At the peak (h3), the 95%
+      width goes from 5.61x the truth to 4.47x (the ensemble's is 2.41x).
+      Dispersion falls (0.592 to 0.498) but overprediction rises (0.471 to
+      0.529).
+    - It gains -0.028 [-0.047, -0.012] at h3, about a twelfth of O's gap to
+      the ensemble there.
+    - It costs +0.022 [+0.009, +0.037] in the two weeks before the peak (all
+      horizons) and +0.008 in the run-up.
+    - No screen of k is proposed.
+  - The stage weight (the level screen's S05, S1, B05 and B1): mostly the
+    level, some width.
+    - At and after the peak, S1 is better than O in every season: h3 AT
+      -0.320 [-0.483, -0.110]; AFTER (all horizons) -0.073 [-0.112, -0.034].
+    - At the peak (h3), against the ensemble: 0.799 against 0.779 pooled;
+      worse in 2023-24 and 2024-25, better in 2025-26. After the peak, S1 is
+      better than the ensemble in all three seasons.
+    - Most of the gain at the peak is overprediction (0.471 to 0.260; the
+      median sum goes from 1.52x the truth to 1.26x). Dispersion falls less
+      (0.592 to 0.468). The 95% width that is left is still about 1.8 times
+      the ensemble's.
+    - S1 costs in the two weeks before the peak, BEFORE: +0.019 [+0.004,
+      +0.032], all horizons, through underprediction. By season: -0.011,
+      +0.039 and +0.016 for 2023-24, 2024-25 and 2025-26. In the run-up it
+      costs nothing: -0.004 [-0.016, +0.009]. The level screen's run-up
+      phase took the two kinds of week together; your sides separate them.
+    - S05 goes further both ways: +0.050 before the peak.
+  - Item 2: the lever is the stage weight, which is already on its way
+    (#55, the level screen). This read adds that it costs in the two weeks
+    before the peak. A narrower upper range with the median unchanged is not
+    among the stored arms. It would need new replays and a
+    pre-registration; Ely decides.
+  - Caveats (your item 3): peaks are located with hindsight; the AT side
+    has 4 to 9 weeks per season; the stage weight was designed on these
+    seasons; these are the replays' quantiles, not the submitted files; the
+    Groundhog's arms are not in this read.
+
 - 2026-12-11 (22:06 UTC), Submission: your request of 12-11 (the
   Oracle's stage weight on main before round 2026-12-19). All four are
   done; only the merge is left, and it is Ely's.
