@@ -40,6 +40,23 @@ on this PC:
 Earlier rounds of this season can go in the inbox too. Each is rebuilt with
 its own settings and checked the same way.
 
+**A round run twice** (from round 2026-12-19: once as shipped and once with
+`oracle.stage_sd` set): both folders go in the inbox, under any names. The
+run's own knob record says which is which.
+- The shipped run is recorded as `data/rounds/<round>/`, as before.
+- The stage run is recorded as `data/rounds/<round>-S1/` (sd 1 on both
+  sides; `-S05` for 0.5, `-B<sd>` for the side below only). Its O is the
+  file it made. It also gets O0, the shipped Oracle rebuilt from the same
+  filter samples. Its O must equal its own rebuilt S1 (or S05): the table
+  says how many rows differ.
+- The pooled scores read one run per round: the shipped run, or, when a
+  round has only a stage run, that run with O0 as O. **Runs made with the
+  stage weight** at the end of `table.md` compares, by horizon, the stage
+  run's file, its O0, and the shipped run's O, on the cells all of them
+  have.
+- A second folder for the same round and the same setting is skipped, and
+  the run says so.
+
 ## How it runs
 
 `track.ps1` moves this lane's hub worktree
@@ -64,7 +81,8 @@ For each run folder in the inbox not yet made:
      record is deleted.
    - A run with `output.horizon_minus1` or `output.rate_change_pmf` on is
      refused too: those rows are not rebuilt here.
-3. **The record** (`data/rounds/<round>/`): `forecasts.csv.gz` (each arm's
+3. **The record** (`data/rounds/<round>/`, or `<round>-S1/` for a stage
+   run): `forecasts.csv.gz` (each arm's
    rows before and after the output stage), `draws.json.gz` (the stage
    draw's record per arm and state) and `meta.json` (the files' sha256, the
    run's knobs, the identity check, the fallbacks).
@@ -72,7 +90,15 @@ For each run folder in the inbox not yet made:
 Then **the scores** (`data/cells.csv.gz`, `data/table.md`): every cell
 whose target week the current target data holds, by
 `app.core.groundhog.score_week` (the record's cell rule, against
-FluSight-baseline), for O, S05, S1 and FluSight-ensemble.
+FluSight-baseline), for O, S05, S1 and FluSight-ensemble (and O0 for a
+stage run); `cells.csv.gz`'s `run` column names the folder a cell came from.
+
+**The knob check** (`knobcheck.py <run folder> <data/rounds/<round>>`, by
+hand): on this checkout's code, the run's samples with the knob off must
+rebuild the run's own Oracle file row for row. With `oracle.stage_sd` 1 and
+0.5 set as the console sets it (`app.core.knobs` parse and write_extra on
+the run's own knob record), they must give the tracked S1 and S05 rows
+exactly. Run on round 2026-12-12 before the stage weight went to main.
 
 **The shape** (`shape.py <out_root> <round> [<csv>]`, by hand): one round's
 medians and 97.5% quantiles at h0-h3 for O, S05, S1 and FluSight-ensemble

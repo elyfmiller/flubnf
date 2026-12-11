@@ -1,6 +1,6 @@
 # The Oracle's stage weight, round by round
 
-Truth: hub 79f19142, target data to 2026-12-05 (the newest week is a first report and usually rises when it is revised). relWIS is against FluSight-baseline, on the cells all of O, S05, S1 and FluSight-ensemble have; states and DC pooled. O is the shipped Oracle as the round sent it; S05 and S1 are never sent.
+Truth: hub 79f19142, target data to 2026-12-05 (the newest week is a first report and usually rises when it is revised). relWIS is against FluSight-baseline, on the cells all of O, S05, S1 and FluSight-ensemble have; states and DC pooled. O is the shipped Oracle (no stage weight) from the round's run; S05 and S1 are rebuilt from the same filter samples. A round run twice, as shipped and with the stage weight, is pooled from the shipped run; a round run only with the stage weight, from that run, with O rebuilt from its samples (O0). A folder named <round>-S1 is a run made with oracle.stage_sd 1 on both sides.
 
 ## Each round's forecast, on its own data
 
@@ -21,12 +21,12 @@ Truth: hub 79f19142, target data to 2026-12-05 (the newest week is a first repor
 
 ## O against the round's own Oracle file
 
-| round | rows | rows differing | horizons in the file | stage fallbacks |
-|---|---|---|---|---|
-| 2026-11-14 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
-| 2026-11-21 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
-| 2026-11-28 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
-| 2026-12-12 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
+| round | rows | rows differing | horizons in the file | stage fallbacks | a stage run's file against its own rebuilt arm |
+|---|---|---|---|---|---|
+| 2026-11-14 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
+| 2026-11-21 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
+| 2026-11-28 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
+| 2026-12-12 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
 
 ## Scores so far
 

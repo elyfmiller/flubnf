@@ -143,13 +143,46 @@ def read_round(folder: Path) -> dict:
 
 
 def arm_extra(extra: dict, knobs: dict) -> dict:
+    """The run's extra with the arm's knobs in its knob record; a knob
+    given as None is taken out (the shipped value)."""
     from app.core import knobs as KN
     e = copy.deepcopy(extra or {})
     if knobs:
         rec = dict(e.get(KN.RECORD_KEY) or {})
-        rec.update(knobs)
+        for k, v in knobs.items():
+            if v is None:
+                rec.pop(k, None)
+            else:
+                rec[k] = v
         e[KN.RECORD_KEY] = rec
     return e
+
+
+def run_stage(spec) -> tuple:
+    """(width, side) of the stage weight the run itself used; width 0 when
+    the run is the shipped Oracle."""
+    from app.core import knobs as KN
+    sd = float(KN.value_of(spec.extra, "oracle.stage_sd") or 0.0)
+    side = str(KN.value_of(spec.extra, "oracle.stage_side") or "both")
+    return sd, side
+
+
+def round_key(R: str, sd: float, side: str) -> str:
+    """The record's folder for one run: the round's date for a run as
+    shipped; the date and the run's own stage setting for a run that used
+    the stage weight (2026-12-19-S1: sd 1, both sides; -B for one side), so
+    a round run both ways keeps both."""
+    if not sd:
+        return R
+    return f"{R}-{'S' if side == 'both' else 'B'}{format(sd, 'g').replace('.', '')}"
+
+
+def arms_for(sd: float) -> dict:
+    """The arms rebuilt from one run's samples: O (the run as it was made),
+    S05 and S1; a run that used the stage weight adds O0, the shipped
+    Oracle (no stage weight) from the same samples."""
+    return dict(ARMS) if not sd else {**ARMS, "O0": {"oracle.stage_sd": None,
+                                                    "oracle.stage_side": None}}
 
 
 def _hist_series(inp: dict) -> dict:
@@ -198,9 +231,9 @@ def output_stage(floored: dict, inp: dict) -> tuple:
     return raw, rows
 
 
-def build_arms(inp: dict) -> dict:
+def build_arms(inp: dict, arms: dict | None = None) -> dict:
     """{arm: {"raw": rows, "rows": rows, "draws": {location: record},
-    "bank": label}}."""
+    "bank": label}}, for `arms` (default ARMS)."""
     from app.core import knobs as KN
     from app.core import oracle as OM
     from app.core.floor import floor_samples
@@ -212,7 +245,7 @@ def build_arms(inp: dict) -> dict:
     fkw = {} if lam is None else {"lam": float(lam)}
     out = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for arm, kn in ARMS.items():
+        for arm, kn in (ARMS if arms is None else arms).items():
             scratch = Path(tmp) / arm
             scratch.mkdir()
             if inp["cells"] is not None:
@@ -268,15 +301,23 @@ def make_round(folder: Path, out: Path) -> str | None:
     res, spec = _results(folder)
     if spec is not None:
         R = str(hub_reference_date(spec.forecast_date).date())
-        if (out / "rounds" / R / "meta.json").is_file():
-            return R
+        key = round_key(R, *run_stage(spec))
+        mp = out / "rounds" / key / "meta.json"
+        if mp.is_file():
+            made = json.loads(mp.read_text(encoding="utf-8")).get("source_folder")
+            if made != folder.name:
+                print(f"{folder.name}: round {key} was made from {made}; this folder, "
+                      f"the same round with the same stage setting, is skipped", flush=True)
+            return key
     inp = read_round(folder)
     if "refused" in inp:
         _refuse(out, folder.name, inp["refused"])
         return None
     R = str(hub_reference_date(inp["asof"]).date())
+    sd, side = run_stage(inp["spec"])
+    key = round_key(R, sd, side)
     try:
-        arms = build_arms(inp)
+        arms = build_arms(inp, arms_for(sd))
     except ValueError as e:
         _refuse(out, folder.name, str(e))
         return None
@@ -291,31 +332,33 @@ def make_round(folder: Path, out: Path) -> str | None:
         for r in j.itertuples(index=False):
             rows.append({"arm": arm, "location": r.location, "horizon": r.horizon,
                          "level": r.level, "uncapped": r.value_raw, "value": r.value})
-    d = out / "rounds" / R
+    d = out / "rounds" / key
     d.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(d / "forecasts.csv.gz", index=False,
                              compression={"method": "gzip", "mtime": 0})
+    # every arm that drew by stage (O too, when the run itself used it)
+    staged = {arm: a["draws"] for arm, a in arms.items() if a["draws"]}
     with gzip.GzipFile(d / "draws.json.gz", "wb", mtime=0) as fh:
-        fh.write(json.dumps({arm: a["draws"] for arm, a in arms.items() if arm != "O"},
-                            sort_keys=True).encode("utf-8"))
+        fh.write(json.dumps(staged, sort_keys=True).encode("utf-8"))
     from app.core import knobs as KN
-    fb = {arm: sum(1 for r in a["draws"].values() for h in ("adm", "aux")
+    fb = {arm: sum(1 for r in dr.values() for h in ("adm", "aux")
                    if isinstance(r.get(h), dict) and r[h]["fallback"])
-          for arm, a in arms.items() if arm != "O"}
+          for arm, dr in staged.items()}
     last = {str(loc): (v[-1][1] if v else None) for loc, v in inp["obs"].items()}
-    meta = {"round": R, "asof": inp["asof"], "source_folder": folder.name,
+    meta = {"round": R, "key": key, "asof": inp["asof"], "source_folder": folder.name,
+            "run_stage_sd": sd, "run_stage_side": side,
             "filter_sha256": _sha(inp["filter_file"]),
             "observed_file": inp["observed"].name, "observed_sha256": _sha(inp["observed"]),
             "submission_file": inp["submission"].name,
-            "run_knobs": KN.record_of(inp["spec"]), "arms": ARMS,
+            "run_knobs": KN.record_of(inp["spec"]), "arms": arms_for(sd),
             "identity": ident, "stage_fallbacks": fb, "last_count": last,
             "code_commit": _commit(REPO, "app", "flubnf", str(HERE)),
             "seconds": round(time.time() - t0, 1),
             "made_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     (d / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
-    print(f"round {R}: made from {folder.name}; O identical to the run's file "
+    print(f"round {key}: made from {folder.name}; O identical to the run's file "
           f"({ident['rows']:,} rows); fallbacks {fb}; {meta['seconds']:.0f} s", flush=True)
-    return R
+    return key
 
 
 def _refuse(out: Path, name: str, why: str, detail: dict | None = None) -> None:
@@ -355,26 +398,42 @@ def summarise(out: Path, hub: Path) -> None:
     target = hub / "target-data/target-hospital-admissions.csv"
     newest = str(pd.read_csv(target, usecols=["date"])["date"].astype(str).str[:10].max())
     cells, fc, ident = [], [], []
-    rounds = sorted(p.name for p in (out / "rounds").glob("*") if (p / "meta.json").is_file()) \
+    keys = sorted(p.name for p in (out / "rounds").glob("*") if (p / "meta.json").is_file()) \
         if (out / "rounds").is_dir() else []
-    for R in rounds:
-        d = out / "rounds" / R
-        meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    metas = {k: json.loads((out / "rounds" / k / "meta.json").read_text(encoding="utf-8"))
+             for k in keys}
+    by_round: dict = {}
+    for k in keys:
+        by_round.setdefault(metas[k]["round"], []).append(k)
+    # the run each round's pooled scores read: the shipped run's folder,
+    # else the stage run's (its O0 is the shipped Oracle from its samples)
+    primary = {R: next((k for k in ks if not metas[k].get("run_stage_sd")), ks[0])
+               for R, ks in by_round.items()}
+    for k in keys:
+        d, meta = out / "rounds" / k, metas[k]
+        R = meta["round"]
         F = pd.read_csv(d / "forecasts.csv.gz", dtype={"location": str})
-        last = {n2f.get(k, k): v for k, v in meta["last_count"].items()}
+        last = {n2f.get(x, x): v for x, v in meta["last_count"].items()}
         h3 = F[(F.horizon == 3) & (F.level == 0.5)]
         for arm, g in h3.groupby("arm"):
             g = g.set_index("location").value
             st = g[~g.index.isin(NOT_POOLED)]
             lv = pd.Series(last, dtype=float).reindex(st.index)
-            fc.append({"round": R, "arm": arm, "us_h3": g.get("US"),
+            fc.append({"round": k, "arm": arm, "us_h3": g.get("US"),
                        "us_x": (g.get("US") / last["US"]) if g.get("US") and last.get("US") else None,
                        "state_x_median": float((st / lv).median())})
         i = meta["identity"]
-        ident.append({"round": R, "rows": i["rows"], "differing": i["differing"] + i["missing"],
+        own = _own_arm(meta)
+        same = ""
+        if own:
+            a = F[F.arm == "O"].set_index(["location", "horizon", "level"]).value
+            b = F[F.arm == own].set_index(["location", "horizon", "level"]).value
+            same = f"O = {own}: {int((a.reindex(b.index) != b).sum())} of {len(b):,} differing"
+        ident.append({"round": k, "rows": i["rows"], "differing": i["differing"] + i["missing"],
                       "horizons": " ".join(map(str, i["horizons_in_file"])),
-                      "fallbacks": ", ".join(f"{a} {n}" for a, n in meta["stage_fallbacks"].items())})
-        srcs = {arm: _q(F[F.arm == arm], f2n) for arm in ARMS}
+                      "fallbacks": ", ".join(f"{a} {n}" for a, n in meta["stage_fallbacks"].items()),
+                      "same": same})
+        srcs = {arm: _q(F[F.arm == arm], f2n) for arm in sorted(F.arm.unique())}
         ens = _hub_file(hub, "FluSight-ensemble", R)
         if ens is not None:
             srcs["ensemble"] = _q(ens, f2n)
@@ -383,20 +442,70 @@ def summarise(out: Path, hub: Path) -> None:
             if c.empty:
                 continue
             c = c[["fips", "horizon", "wis", "base_wis"]].copy()
-            c["source"], c["round"] = name, R
+            c["source"], c["round"], c["run"] = name, R, k
             cells.append(c)
     C = pd.concat(cells, ignore_index=True) if cells else pd.DataFrame(
-        columns=["fips", "horizon", "wis", "base_wis", "source", "round"])
+        columns=["fips", "horizon", "wis", "base_wis", "source", "round", "run"])
     C["fips"] = C.fips.astype(str)
     C.to_csv(out / "cells.csv.gz", index=False, compression={"method": "gzip", "mtime": 0})
-    (out / "table.md").write_text(_table(C, pd.DataFrame(fc), pd.DataFrame(ident), truth,
-                                         newest, _commit(hub)), encoding="utf-8")
+    # the pooled view: one run per round, its sources under the shipped names
+    parts = []
+    for R, k in primary.items():
+        p = C[C.run == k]
+        if metas[k].get("run_stage_sd"):
+            p = p[p.source != "O"].replace({"source": {"O0": "O"}})
+        parts.append(p)
+    P = pd.concat(parts, ignore_index=True) if parts else C.iloc[:0]
+    stage_runs = [k for k in keys if metas[k].get("run_stage_sd")]
+    (out / "table.md").write_text(_table(P, pd.DataFrame(fc), pd.DataFrame(ident), truth,
+                                         newest, _commit(hub),
+                                         _stage_rows(C, stage_runs, metas, primary)),
+                                  encoding="utf-8")
 
 
-def _rel(df: pd.DataFrame) -> dict:
-    """relWIS per source on the cells every source has."""
+def _own_arm(meta: dict) -> str | None:
+    """The rebuilt arm a stage run's own O should equal: S05 or S1 for a
+    run at sd 0.5 or 1 on both sides; None otherwise."""
+    sd, side = meta.get("run_stage_sd") or 0, meta.get("run_stage_side", "both")
+    if side != "both":
+        return None
+    return {0.5: "S05", 1.0: "S1"}.get(float(sd))
+
+
+def _stage_rows(C: pd.DataFrame, stage_runs: list, metas: dict, primary: dict) -> list:
+    """For each run made with the stage weight, relWIS by horizon of the
+    file it made (O), the shipped Oracle from its own samples (O0), the
+    round's shipped run's O when there is one, and the ensemble, on the
+    cells all of them have; states and DC pooled."""
+    out = []
+    st = C[~C.fips.isin(NOT_POOLED)]
+    for k in stage_runs:
+        R = metas[k]["round"]
+        mine = st[(st.run == k) & st.source.isin(("O", "O0", "ensemble"))]
+        mine = mine.replace({"source": {"O": "file"}})
+        ship = primary.get(R)
+        other = (st[(st.run == ship) & (st.source == "O")].replace({"source": {"O": "shipped run"}})
+                 if ship and ship != k else st.iloc[:0])
+        D = pd.concat([mine, other], ignore_index=True)
+        srcs = ["file", "O0"] + (["shipped run"] if not other.empty else []) + ["ensemble"]
+        for h, g in D.groupby("horizon"):
+            r = _rel(g, srcs)
+            if r:
+                out.append({"run": k, "horizon": int(h), "cells": r["cells"],
+                            **{s: r.get(s) for s in srcs}})
+        r = _rel(D, srcs)
+        if r:
+            out.append({"run": k, "horizon": "all", "cells": r["cells"],
+                        **{s: r.get(s) for s in srcs}})
+    return out
+
+
+def _rel(df: pd.DataFrame, sources: list | None = None) -> dict:
+    """relWIS per source on the cells every source (default SOURCES) has."""
+    sources = SOURCES if sources is None else sources
+    df = df[df.source.isin(sources)]
     have = df.groupby(["round", "fips", "horizon"]).source.nunique()
-    full = have[have == len(SOURCES)].index
+    full = have[have == len(sources)].index
     k = df.set_index(["round", "fips", "horizon"])
     k = k[k.index.isin(full)]
     if k.empty:
@@ -409,13 +518,17 @@ def _f(x, fmt):
     return "" if x is None or x != x else format(x, fmt)
 
 
-def _table(C, FC, ID, truth, newest, hub_commit) -> str:
+def _table(C, FC, ID, truth, newest, hub_commit, stage=()) -> str:
     L = ["# The Oracle's stage weight, round by round", "",
          f"Truth: hub {hub_commit}, target data to {newest} (the newest week is a "
          "first report and usually rises when it is revised). relWIS is against "
          "FluSight-baseline, on the cells all of O, S05, S1 and FluSight-ensemble "
-         "have; states and DC pooled. O is the shipped Oracle as the round sent it; "
-         "S05 and S1 are never sent.", "",
+         "have; states and DC pooled. O is the shipped Oracle (no stage weight) "
+         "from the round's run; S05 and S1 are rebuilt from the same filter "
+         "samples. A round run twice, as shipped and with the stage weight, is "
+         "pooled from the shipped run; a round run only with the stage weight, "
+         "from that run, with O rebuilt from its samples (O0). A folder named "
+         "<round>-S1 is a run made with oracle.stage_sd 1 on both sides.", "",
          "## Each round's forecast, on its own data", "",
          "| round | arm | US h3 median | x the last count | states' median h3 x |",
          "|---|---|---|---|---|"]
@@ -427,10 +540,12 @@ def _table(C, FC, ID, truth, newest, hub_commit) -> str:
     if ID.empty:
         L.append("No round yet.")
     else:
-        L += ["| round | rows | rows differing | horizons in the file | stage fallbacks |",
-              "|---|---|---|---|---|"]
+        L += ["| round | rows | rows differing | horizons in the file | stage fallbacks "
+              "| a stage run's file against its own rebuilt arm |",
+              "|---|---|---|---|---|---|"]
         for r in ID.itertuples(index=False):
-            L.append(f"| {r.round} | {r.rows:,} | {r.differing} | {r.horizons} | {r.fallbacks} |")
+            L.append(f"| {r.round} | {r.rows:,} | {r.differing} | {r.horizons} | "
+                     f"{r.fallbacks} | {r.same} |")
     L += ["", "## Scores so far", ""]
     st = C[~C.fips.isin(NOT_POOLED)]
     if st.empty:
@@ -459,6 +574,18 @@ def _table(C, FC, ID, truth, newest, hub_commit) -> str:
             t = truth.get(("US", pd.Timestamp(R) + pd.Timedelta(weeks=int(h))))
             L.append(f"| {R} | {h} | {_f(t, ',.0f')} | " + " | ".join(
                 f"{w[x]:,.0f}" if x in w else "" for x in SOURCES) + " |")
+    if stage:
+        L += ["", "## Runs made with the stage weight", "",
+              "file: the Oracle file the run made; O0: the shipped Oracle from the same "
+              "filter samples; shipped run: the O of the round's run as shipped "
+              "(its own filter fit). relWIS on the cells all of them have; states "
+              "and DC pooled.", "",
+              "| run | horizon | cells | file | O0 | shipped run | ensemble |",
+              "|---|---|---|---|---|---|---|"]
+        for r in stage:
+            L.append(f"| {r['run']} | {r['horizon']} | {r['cells']} | "
+                     + " | ".join(_f(r.get(s), ".3f")
+                                  for s in ("file", "O0", "shipped run", "ensemble")) + " |")
     return "\n".join(L) + "\n"
 
 
