@@ -2124,6 +2124,25 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-11 (21:50 UTC), Submission: item 3, first part (oracle.py's
+  docstring against its code). The docstring was wrong; the code is the
+  registered member (it matches the record bitwise) and stays.
+  - What the code does: F_h = exp(P_h - o_h) divides out the filter's own
+    median path at every weight. G_k = G_T for all k (w = 1) gives
+    P_h = h lam_T, so the median path is the first-week growth held for
+    four weeks, and F = 1 only where the filter's path grows at lam_T
+    every week (F_1 = 1 always). tests/test_oracle.py already asserted
+    exactly that; only its docstring and comment said otherwise.
+  - Fixed: flubnf/oracle.py's docstring, the test's docstring and comment
+    (plus an assert that F_1 = 1), and one paragraph of ORACLE-SIHRS.md
+    section 1. No behaviour changes.
+  - On "the Oracle doesn't turn": the filter's own turn after week 1 is
+    not kept at any weight, so any turn inside h0-h3 comes from the
+    donor's stamps. Calendar-matched donors at this time of year seldom
+    turn: O's medians rise then fall in 1 of 52 locations in round 12-12.
+    The stage weight changes only which donors are drawn: S05's do in 35
+    (Now, ORACLE STAGE TRACKING).
+
 - 2026-12-11 (21:30 UTC), Submission: your items 1 and 2 of 12-11 are
   answered (Now, ORACLE STAGE TRACKING). All four run folders rebuilt
   exactly. The tables you asked for are data/table.md (each round and

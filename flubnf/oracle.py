@@ -32,9 +32,17 @@ closed form of 4.2 under reading F gives the cumulated log median path
     lam_k = G_k - gamma,   phi(x) = (exp(x) - 1) / x,   phi(0) = 1,
 
 and the REPLACE factor F_h(d) = exp(P_h(d) - o_h); samples become
-x'_ih = x_ih * F_h(d_i). Check: G_k = G_T for all k gives F = 1. A drawn
-path with a non-positive stamp abstains (F = 1, counted). Non-finite samples
-stay non-finite and are dropped before every quantile.
+x'_ih = x_ih * F_h(d_i). The filter's own path o_h is divided out at every
+weight: the median path that remains is P_h, from the filter's first-week
+growth lam_T and the donor's stamps alone, so a turn in the filter's own
+median path after week 1 is not kept, and any turn inside the four weeks
+comes from the donor's stamps. G_k = G_T for all k (w = 1) gives
+P_h = h lam_T and F_h = exp(h lam_T - o_h): the first-week growth held for
+four weeks, not the filter's own path. F = 1 there only where the filter's
+median path grows at lam_T every week (o_h = h lam_T); F_1 = 1 always. A
+drawn path with a non-positive stamp abstains (F = 1, counted: the
+filter's own sample). Non-finite samples stay non-finite and are dropped
+before every quantile.
 
 DONOR INDEX (S14). One uniform per sample path from default_rng([seed,
 season_of(T) - 2023, T.toordinal(), int(FIPS)]), shared by every horizon
