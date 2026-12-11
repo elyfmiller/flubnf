@@ -64,7 +64,10 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-ARMS = {"O": {}, "S05": {"oracle.stage_sd": 0.5}, "S1": {"oracle.stage_sd": 1.0}}
+#: S05 and S1 are two-sided whatever side the run itself used (None takes
+#: a knob out of the run's record: its shipped value, both sides)
+ARMS = {"O": {}, "S05": {"oracle.stage_sd": 0.5, "oracle.stage_side": None},
+        "S1": {"oracle.stage_sd": 1.0, "oracle.stage_side": None}}
 ORACLE_ID = "NAU_PyBNF-OracleSIHRS"
 NOT_POOLED = ("US", "72")
 SOURCES = list(ARMS) + ["ensemble"]
@@ -93,9 +96,10 @@ def check_knobs() -> None:
     if Path(flubnf.__file__).resolve().parents[1] != REPO.resolve():
         sys.exit(f"flubnf is imported from {flubnf.__file__}, not {REPO}")
     for arm, kn in ARMS.items():
-        nd = KN.non_default(KN.parse(dict(kn), engine="pf"))
-        if nd != kn:
-            sys.exit(f"{arm}: the knobs parse to {nd}, not {kn}")
+        want = {k: v for k, v in kn.items() if v is not None}
+        nd = KN.non_default(KN.parse(dict(want), engine="pf"))
+        if nd != want:
+            sys.exit(f"{arm}: the knobs parse to {nd}, not {want}")
 
 
 # --- one round's inputs --------------------------------------------------------
@@ -306,8 +310,7 @@ def make_round(folder: Path, out: Path) -> str | None:
         if mp.is_file():
             made = json.loads(mp.read_text(encoding="utf-8")).get("source_folder")
             if made != folder.name:
-                print(f"{folder.name}: round {key} was made from {made}; this folder, "
-                      f"the same round with the same stage setting, is skipped", flush=True)
+                _duplicate(folder, out, key, made)
             return key
     inp = read_round(folder)
     if "refused" in inp:
@@ -359,6 +362,36 @@ def make_round(folder: Path, out: Path) -> str | None:
     print(f"round {key}: made from {folder.name}; O identical to the run's file "
           f"({ident['rows']:,} rows); fallbacks {fb}; {meta['seconds']:.0f} s", flush=True)
     return key
+
+
+def _duplicate(folder: Path, out: Path, key: str, made: str) -> None:
+    """A second folder for a round and stage setting already made: its own
+    O is rebuilt and checked against its own Oracle file (refused when it
+    differs), and it is recorded in duplicates/, not scored: the record keeps
+    the first folder by name. Once per folder."""
+    rec = out / "duplicates" / f"{folder.name}.json"
+    if rec.is_file():
+        return
+    inp = read_round(folder)
+    if "refused" in inp:
+        _refuse(out, folder.name, inp["refused"])
+        return
+    try:
+        ident = identity(build_arms(inp, {"O": {}}), inp)
+    except ValueError as e:
+        _refuse(out, folder.name, str(e))
+        return
+    if not ident["passed"]:
+        _refuse(out, folder.name, "O does not rebuild the run's Oracle file", ident)
+        return
+    rec.parent.mkdir(parents=True, exist_ok=True)
+    rec.write_text(json.dumps({"folder": folder.name, "round": key, "kept": made,
+                               "submission_file": inp["submission"].name,
+                               "submission_sha256": _sha(inp["submission"]),
+                               "identity": ident}, indent=1) + "\n", encoding="utf-8")
+    print(f"{folder.name}: round {key} was made from {made}; this folder (the same "
+          f"round and stage setting) rebuilds its own file exactly and is recorded in "
+          f"duplicates/, not scored", flush=True)
 
 
 def _refuse(out: Path, name: str, why: str, detail: dict | None = None) -> None:
@@ -423,16 +456,9 @@ def summarise(out: Path, hub: Path) -> None:
                        "us_x": (g.get("US") / last["US"]) if g.get("US") and last.get("US") else None,
                        "state_x_median": float((st / lv).median())})
         i = meta["identity"]
-        own = _own_arm(meta)
-        same = ""
-        if own:
-            a = F[F.arm == "O"].set_index(["location", "horizon", "level"]).value
-            b = F[F.arm == own].set_index(["location", "horizon", "level"]).value
-            same = f"O = {own}: {int((a.reindex(b.index) != b).sum())} of {len(b):,} differing"
         ident.append({"round": k, "rows": i["rows"], "differing": i["differing"] + i["missing"],
                       "horizons": " ".join(map(str, i["horizons_in_file"])),
-                      "fallbacks": ", ".join(f"{a} {n}" for a, n in meta["stage_fallbacks"].items()),
-                      "same": same})
+                      "fallbacks": ", ".join(f"{a} {n}" for a, n in meta["stage_fallbacks"].items())})
         srcs = {arm: _q(F[F.arm == arm], f2n) for arm in sorted(F.arm.unique())}
         ens = _hub_file(hub, "FluSight-ensemble", R)
         if ens is not None:
@@ -461,15 +487,6 @@ def summarise(out: Path, hub: Path) -> None:
                                          newest, _commit(hub),
                                          _stage_rows(C, stage_runs, metas, primary)),
                                   encoding="utf-8")
-
-
-def _own_arm(meta: dict) -> str | None:
-    """The rebuilt arm a stage run's own O should equal: S05 or S1 for a
-    run at sd 0.5 or 1 on both sides; None otherwise."""
-    sd, side = meta.get("run_stage_sd") or 0, meta.get("run_stage_side", "both")
-    if side != "both":
-        return None
-    return {0.5: "S05", 1.0: "S1"}.get(float(sd))
 
 
 def _stage_rows(C: pd.DataFrame, stage_runs: list, metas: dict, primary: dict) -> list:
@@ -540,12 +557,10 @@ def _table(C, FC, ID, truth, newest, hub_commit, stage=()) -> str:
     if ID.empty:
         L.append("No round yet.")
     else:
-        L += ["| round | rows | rows differing | horizons in the file | stage fallbacks "
-              "| a stage run's file against its own rebuilt arm |",
-              "|---|---|---|---|---|---|"]
+        L += ["| round | rows | rows differing | horizons in the file | stage fallbacks |",
+              "|---|---|---|---|---|"]
         for r in ID.itertuples(index=False):
-            L.append(f"| {r.round} | {r.rows:,} | {r.differing} | {r.horizons} | "
-                     f"{r.fallbacks} | {r.same} |")
+            L.append(f"| {r.round} | {r.rows:,} | {r.differing} | {r.horizons} | {r.fallbacks} |")
     L += ["", "## Scores so far", ""]
     st = C[~C.fips.isin(NOT_POOLED)]
     if st.empty:

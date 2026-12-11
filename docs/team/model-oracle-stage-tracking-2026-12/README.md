@@ -46,16 +46,20 @@ run's own knob record says which is which.
 - The shipped run is recorded as `data/rounds/<round>/`, as before.
 - The stage run is recorded as `data/rounds/<round>-S1/` (sd 1 on both
   sides; `-S05` for 0.5, `-B<sd>` for the side below only). Its O is the
-  file it made. It also gets O0, the shipped Oracle rebuilt from the same
-  filter samples. Its O must equal its own rebuilt S1 (or S05): the table
-  says how many rows differ.
+  file it made, checked like any run's (the identity check below). It also
+  gets O0, the shipped Oracle rebuilt from the same filter samples. Its S05
+  and S1 are two-sided whatever side the run used.
 - The pooled scores read one run per round: the shipped run, or, when a
   round has only a stage run, that run with O0 as O. **Runs made with the
   stage weight** at the end of `table.md` compares, by horizon, the stage
   run's file, its O0, and the shipped run's O, on the cells all of them
   have.
-- A second folder for the same round and the same setting is skipped, and
-  the run says so.
+- A second folder for the same round and the same setting (the first by
+  folder name is kept) is not scored: its own O is rebuilt and checked
+  against its own Oracle file, and it goes to `duplicates/<folder>.json`
+  (with its file's name and sha256), or to `refused/` when it differs.
+- The tracker does not know which file was sent: both runs' files carry
+  the same name. The hub's file, once merged, says which.
 
 ## How it runs
 

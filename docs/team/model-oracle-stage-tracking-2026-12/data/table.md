@@ -21,12 +21,12 @@ Truth: hub 79f19142, target data to 2026-12-05 (the newest week is a first repor
 
 ## O against the round's own Oracle file
 
-| round | rows | rows differing | horizons in the file | stage fallbacks | a stage run's file against its own rebuilt arm |
-|---|---|---|---|---|---|
-| 2026-11-14 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
-| 2026-11-21 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
-| 2026-11-28 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
-| 2026-12-12 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |  |
+| round | rows | rows differing | horizons in the file | stage fallbacks |
+|---|---|---|---|---|
+| 2026-11-14 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
+| 2026-11-21 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
+| 2026-11-28 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
+| 2026-12-12 | 4,876 | 0 | 0 1 2 3 | S05 0, S1 0 |
 
 ## Scores so far
 

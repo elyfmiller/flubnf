@@ -36,9 +36,9 @@ $p.WaitForExit()
 Get-Content "$log.out"
 if ($p.ExitCode -ne 0) { Get-Content "$log.err" -Tail 20; exit $p.ExitCode }
 # the record beside this script: every round's arms, the refusals, the
-# cells and the table (the copied run folders, logs and state stay in -Out)
+# duplicate folders, the cells and the table (the copied run folders, logs and state stay in -Out)
 New-Item -ItemType Directory -Force $Data | Out-Null
-foreach ($d in 'rounds', 'refused') {
+foreach ($d in 'rounds', 'refused', 'duplicates') {
     if (Test-Path "$Out\$d") {
         $null = robocopy "$Out\$d" "$Data\$d" /E /NJH /NJS /NFL /NDL
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
