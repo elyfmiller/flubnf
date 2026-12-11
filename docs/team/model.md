@@ -2161,33 +2161,65 @@ until 2026-11-09 and on the Windows PC since then.
      - Not checked: a full console run on main after the merge. The first
        S1 run is checked by the tracker (its file against its own rebuilt
        S1).
-  3. How Ely sets it, for the S1 run:
-     - Forecast tab, Model settings, "Oracle SIHRS: Oracle step",
-       "Stage-matched donor draw": 1.
-     - "Stage-matched donors reached": leave at all (both sides). The
-       Oracle donor window is fixed at 2 (shown, not settable).
+  3. How Ely sets it (corrected after an independent review of #55, which
+     found no code defect: the console keeps the form's settings, and both
+     runs' files carry the same name):
+     - Before the runs: quit and reopen the console. The launcher
+       fast-forwards the branch the laptop's clone is on to its upstream
+       (main, if the clone is on main and nothing blocks it; it says "up to
+       date with origin" or why not). The first start after the merge also
+       refreshes the dependencies (#55 changes pyproject.toml); that needs
+       the network, and a failure is not fatal. The footer then reads
+       "FluBNF build" and the merge commit's short sha (posted here once
+       merged).
+     - The setting: Forecast tab, Model settings, "Oracle SIHRS: Oracle
+       step", "Stage-matched donor draw": 1. Leave "Stage-matched donors
+       reached" at "both (default)". The Oracle donor window is not in the
+       Forecast panel (it is fixed at 2; only Methods lists it).
      - Everything else as the shipped run of the same round. Round 12-12's
        were blend weight 0.25, spread narrowing 0.7, the tail cap 10
        (larger, shrink) and seed denominator season_total_early.
-     - After the merge, quit and reopen the console: it fast-forwards to
-       main when it starts. Its footer shows the build.
+     - The form keeps the last run's settings, across runs and restarts.
+       After an S1 run the field stays at 1 for every later run, round
+       12-26's included, until it is set back to 0. Suggested order: the
+       S1 run first, then the field back to 0, then the shipped run. The
+       form then ends on the shipped settings, and the archive (one run
+       per date, the later complete run kept) holds the shipped run.
+     - Both runs' Oracle files have the same name
+       (...-NAU_PyBNF-OracleSIHRS-modified.csv, as round 12-12's), and
+       Output shows only the archived run. Tell them apart by the run
+       folder:
+       - results.json's knobs.label includes "oracle.stage_sd=1" for S1
+         only. With round 12-12's other settings, the knob digest reads
+         af023d57 for S1 and 60485607 for the shipped run.
+       - The Model settings summary reads "7 changed" for S1, "6 changed"
+         for the shipped run. The run's settings line reads
+         "Stage-matched donor draw 1 (default 0)".
+       - The earlier run's file stays in its own run folder after the
+         later run is archived.
      - The record: results.json's knobs.values holds "oracle.stage_sd":
-       1.0, and its label reads "... oracle.stage_sd=1 ...".
-       oracle.stage_side is not written at its default: absent means both
-       sides. oracle.json's knobs hold it too, and each location has a
-       stage_draw entry (sd, side, donors kept, effective donors,
+       1.0. oracle.stage_side is not written at its default: absent means
+       both sides. oracle.json's knobs hold it too, and each location has
+       a stage_draw entry (sd, side, donors kept, effective donors,
        fallback): 53 of 53 on round 12-12's samples.
   4. Tracking: both run folders go in the inbox, under any names.
      - track.py keeps the shipped run as data/rounds/2026-12-19/ and the
-       S1 run as 2026-12-19-S1/. The S1 run also gets O0 (the shipped
-       Oracle from its own samples) and a check that its file equals its
-       rebuilt S1.
+       S1 run as 2026-12-19-S1/. The S1 run's file is checked like any
+       run's: rebuilt from its own samples, row for row. It also gets O0
+       (the shipped Oracle from its own samples). Its S05 and S1 arms are
+       two-sided whatever side the run used.
      - table.md's pooled scores read the shipped run. Its new section "Runs
        made with the stage weight" compares, by horizon, the S1 run's
        file, its O0 and the shipped run's O.
+     - A second folder for the same round and setting is checked against
+       its own file and listed in duplicates/, not scored; one that differs
+       is refused. The tracker cannot tell which file was sent (same name):
+       the hub's file says, once merged.
      - Tested on round 11-14 run both ways (a test copy whose file holds
-       the tracked S1 rows): 0 of 4,876 differing. The record is rebuilt
-       with the new layout; its values are unchanged (235fd8e9).
+       the tracked S1 rows), plus a duplicate and an altered copy: 0 of
+       4,876 differing; the duplicate listed, the altered copy refused.
+       The record is rebuilt with the new layout; its values are
+       unchanged.
   - Your Groundhog request of 12-09 (item 3, after the early word below):
     a review of the draft plan found the shipped 30-donor floor resets
     the own-state class to equal weights in most states at the widest
