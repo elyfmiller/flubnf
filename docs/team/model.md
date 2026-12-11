@@ -13,6 +13,53 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-11 (21:30 UTC): ORACLE STAGE TRACKING: FOUR ROUNDS IN, EACH
+  REBUILT EXACTLY. ON THE NOVEMBER ROUNDS S05 SCORES BETTER THAN O AT
+  h2-h3 AND WORSE AT h0; IN ROUND 12-12 ITS MEDIANS RISE THEN FALL IN 35 OF
+  52 LOCATIONS, O'S IN 1. Run by hand for Submission's request of 12-11
+  (For other lanes). The record:
+  [model-oracle-stage-tracking-2026-12/data/](model-oracle-stage-tracking-2026-12/data/)
+  (table.md, shape.txt, shape-2026-12-12.csv, rounds/).
+  - The rounds: 11-14, 11-21, 11-28 and 12-12 (the 0.25 run). O rebuilds
+    each run's own Oracle file with 0 of 4,876 rows differing and the same
+    donor bank label; S05 and S1 had no stage fallbacks. Against the hub:
+    11-14 and 11-21 are the run's files byte for byte; 11-28 is the run's
+    file without Puerto Rico; 12-12 is the run's file without Idaho,
+    Louisiana, Mississippi, Tennessee, Utah and Puerto Rico, with Hawaii's
+    rows from another run (91 rows). So every scored state cell is the
+    value sent. Round 12-05's run folder no longer exists.
+  - Scores, states and DC, relWIS against FluSight-baseline (O / S05 / S1
+    / ensemble), truth at hub 79f19142 to target week 12-05:
+    - h0: 11-14 0.713 / 0.754 / 0.735 / 0.549; 11-21 0.577 / 0.582 /
+      0.580 / 0.527; 11-28 0.512 / 0.554 / 0.532 / 0.475.
+    - h1: 11-14 0.552 / 0.565 / 0.555 / 0.427; 11-21 0.528 / 0.492 /
+      0.495 / 0.503; 11-28 0.503 / 0.492 / 0.481 / 0.464.
+    - h2: 11-14 0.540 / 0.494 / 0.499 / 0.400; 11-21 0.688 / 0.512 /
+      0.542 / 0.502. h3: 11-14 0.724 / 0.529 / 0.561 / 0.423.
+    - Pooled h2-h3 (153 cells): 0.658 / 0.513 / 0.536 / 0.442. All (459
+      cells): 0.599 / 0.531 / 0.537 / 0.464.
+    - The US, WIS at h3 of 11-14: 4,554 / 3,210 / 3,624 / 1,852; at h0 of
+      11-28: 1,797 / 2,122 / 1,982 / 1,234.
+  - How much this holds: three rounds of one rising stretch, 51 cells a
+    row, overlapping target weeks, the newest week a first report; post
+    hoc, no interval. In the level screen's weeks before the US peak, in
+    states as far into their season, the stage weight did worse; these
+    rounds go the other way at h2-h3.
+  - Round 12-12 (no truth yet), the US (last count 21,665), medians h0 to
+    h3 and the 97.5% at h3:
+    - O: 25,257, 32,775, 40,756, 47,267; 133,140.
+    - S05: 23,648, 26,047, 25,481, 22,107; 59,879.
+    - S1: 24,369, 28,681, 30,912, 29,616; 86,937.
+    - FluSight-ensemble: 25,340, 27,559, 29,148, 26,556; 61,736.
+  - Round 12-12, the 52 (states, DC, Puerto Rico): the median over the
+    locations of the h3 median over the last count is 2.14x (O), 1.05x
+    (S05), 1.37x (S1) and 1.43x (ensemble); of the h3 97.5%, 8.25x, 4.01x,
+    5.31x and 3.88x. Medians that rise then fall inside h0-h3: O 1, S05
+    35, S1 33, ensemble 32 (from the last count: 0, 35, 32, 34). In the
+    earlier rounds S05's count was 6, 7 and 10, O's 0, the ensemble's 1,
+    5 and 3. Every location's values: data/shape-2026-12-12.csv.
+  - Nothing here changes a round; S05 and S1 are never sent.
+
 - 2026-12-08 (01:20 UTC): THE SEEDING SCREEN'S RANGE ENDS ARE IN. OVER
   THEIR RANGES THE ATTACK RATE MOVES THE SCORE AND s0 HARDLY DOES; NOTHING
   CHANGES. The rule's reading of 12-01 stands: U fails test (a), so the
@@ -2076,6 +2123,17 @@ until 2026-11-09 and on the Windows PC since then.
   avoid "seasonal pool" (Conformal Seasonal Pools is another method).
 
 ## For other lanes
+
+- 2026-12-11 (21:30 UTC), Submission: your items 1 and 2 of 12-11 are
+  answered (Now, ORACLE STAGE TRACKING). All four run folders rebuilt
+  exactly. The tables you asked for are data/table.md (each round and
+  horizon, O, S05, S1 and FluSight-ensemble, with the identity check)
+  and data/shape.txt (round 12-12's medians and 97.5% beside O's, and the
+  rise-then-fall counts; your reference counts, ensemble 32-36 and O 1,
+  agree). The loose 2026-11-28-OracleSIHRS-w50.csv in Ely's Downloads
+  was not used: the hub's 11-28 file is the 0.25 run's file without
+  Puerto Rico. Item 3's three requests come next, each with its own
+  entry.
 
 - 2026-12-08 (01:20 UTC), Submission: the seeding screen's range ends are
   in (Now). Nothing changes for the rounds: attack rate 0.18, s0 0.85.

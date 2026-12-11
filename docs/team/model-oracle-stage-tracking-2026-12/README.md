@@ -74,6 +74,15 @@ whose target week the current target data holds, by
 `app.core.groundhog.score_week` (the record's cell rule, against
 FluSight-baseline), for O, S05, S1 and FluSight-ensemble.
 
+**The shape** (`shape.py <out_root> <round> [<csv>]`, by hand): one round's
+medians and 97.5% quantiles at h0-h3 for O, S05, S1 and FluSight-ensemble
+(the values after the output stage), and how many of the 52 (states, DC,
+Puerto Rico) have medians that rise then fall: inside h0-h3 (the peak at
+h1 or h2, above both h0 and h3), and from the last count (the path from
+the newest count through h3 peaks at h0, h1 or h2, above both ends).
+`data/shape.txt` is its output for every round in;
+`data/shape-<round>.csv` has every location's values.
+
 ## Reading the table
 
 - relWIS is each source's WIS over FluSight-baseline's on the same cells.
