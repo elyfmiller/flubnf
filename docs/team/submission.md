@@ -6,6 +6,19 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-11 (21:23 UTC): SENT TO THE MODEL LANE (Ely): the shipped
+  Oracle run folders of rounds 11-14 (20261112T081320-cf3385, ec45db1c...),
+  11-21 (20261118T122436-8089f5, 833200f2...), 11-28
+  (20261125T205457-e27e6e, 1b78d77f...) and 12-12 (20261209T140233-1e1141)
+  for the stage-tracking inbox, with a hand run of track.ps1 asked for
+  before round 12-19's deadline (S05 and S1 beside O and the ensemble on
+  the reported weeks; round 12-12's S05 medians, 97.5% and turns); and the
+  requests of 12-08 (width), 12-09 (the Groundhog's h2-h3) and 12-11 (S05
+  in shadow, the oracle.py docstring). Round 12-05's run folder no longer
+  exists on the laptop. Round 11-28's 0.5 run is 20261125T221251-f9f105
+  (0b46d3b7...), its Oracle file to be uploaded here for the prospective
+  scoring.
+
 - 2026-12-11 (20:56 UTC): WHY THE ORACLE DOES NOT PEAK WHEN THE FIELD DOES
   (Ely: the ensemble and many teams begin to peak this week, ours do not;
   "this may be a model problem"). This lane's analysis and an independent
