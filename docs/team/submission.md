@@ -27,7 +27,8 @@ and CDC's rules. The season's facts are in
 
 - 2026-12-12 (00:34 UTC): PR #55 (dev to main, the stage-matched donor
   draw) MERGED as 05c239a (merge commit, the repo's convention); main's
-  tree is identical to dev's. CI on main reported below when it finishes.
+  tree is identical to dev's. CI on main: all 9 jobs passed (tests on
+  Linux and Windows, 3.11 and 3.12; installs on macOS and Windows).
 
 - 2026-12-11 (21:43 UTC): ROUND 2026-11-28'S 0.5 FILE SCORED (Ely
   uploaded it from run 20261125T221251-f9f105; sha256 0b46d3b7...,
