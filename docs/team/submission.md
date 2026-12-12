@@ -6,6 +6,14 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-12 (01:34 UTC): CONSOLE ON MAIN CHECKED (Ely ran it after the
+  PR #55 merge, on round 2026-12-12's data and settings: weight 0.25,
+  narrowing 0.7, tail cap 10 shrink). Stage-matched donor draw 0:
+  byte-identical to round 12-12's shipped-run 0.25 file (sha256
+  70c83a55..., 4,876 rows, 53 locations). Draw 1: all 4,876 values equal
+  the Model lane's tracked S1 for 12-12 (sha256 f262f05a...). The console
+  is ready for the 12-16 runs.
+
 - 2026-12-12 (00:34 UTC): POSITIVITY CHECK FIXED AFTER ITS REVIEW (Fable,
   independent; scripts in the session scratchpad). Changes: (1) positivity
   never makes a past-peak call; it adds "(positivity confirms)" to "likely
