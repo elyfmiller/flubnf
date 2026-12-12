@@ -37,10 +37,13 @@ every week: the hub moved it twice around Thanksgiving 2026.
    growth first report to first report (g1ff). Influenza test positivity (from
    2026-12-12): `python -I positivity.py <positivity.csv>` (national and, from commercial
    laboratories, by state), then `--positivity <positivity.csv>` on the report. It is a
-   confirmation signal, not a lead: in 2024-25 and 2025-26 positivity falling two weeks
-   running came 1-2 weeks after the hospital peak when it came, almost never before. It
-   can upgrade a "past the peak" call (hospital counts falling two first-report weeks,
-   reporting held); holiday weeks are marked.
+   confirmation signal, not a lead: in 2024-25 and 2025-26 the state signal was often
+   unreadable (low or suppressed counts), and where it fell two weeks running the first
+   fall came 1-2 weeks after the hospital peak in 26 of 43 state-seasons but 3-15 weeks
+   before it in 13. It never makes a past-peak call: it adds "(positivity confirms)" to a
+   "likely past peak" call and "(positivity agrees)" to a "possibly past" call from two
+   falling admission weeks, with reporting held. A fall smaller than twice its sampling
+   error is not counted, and holiday weeks (to Jan 17) are marked.
 2. **The files.** `python -I round_check.py <devtree> <hub> <truth_csv> <file.csv> ...`
    runs the hub check and its population-share flags, the tail gate (30x the
    three-week mean at h3), Spencer's red flag (30x the last week at h3), flat or

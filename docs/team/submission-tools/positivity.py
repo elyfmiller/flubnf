@@ -5,16 +5,19 @@ Labcorp, Quest and others, data.cdc.gov jqxy-cyu2, from 2024-10).
 Usage: python -I positivity.py <out_csv> [--since 2024-08-01]
 
 Writes one row per location and week: location (FIPS, or US), week_end, percent_pos, tests,
-positives, source. State rows with fewer than 100 tests in the week are kept but flagged
-(low_tests = 1); the turn watch does not read a trend from them.
+positives, source. State rows with fewer than 100 tests in the week, or no test count, are
+kept but flagged (low_tests = 1); the turn watch does not read a trend from them. Positive
+counts under 10 are suppressed in the source (blank here), and those weeks are not read either.
 
 Positivity is a share of tests, so it moves less with hospital reporting than admission
 counts do, but it moves with who gets tested: holiday weeks (the week after Thanksgiving, the
 weeks ending late December to early January) shift it. A back-check on national clinical-lab
 positivity 2016-17 to 2025-26 (Delphi fluview_clinical, against FluSurv-NET; 2026-12-12):
 positivity peaked within a week of hospitalizations in most seasons (range -3 to +3 weeks); its
-first drop during the active season was a false alarm 5-10 weeks early in 4 of 8 seasons
-(mostly the early-January post-holiday dip) and came at or after the peak in the other 4.
+first drop during the active season (2020-21 and 2021-22 left out: 2020-21 had no season and
+2021-22's first drop came 17 weeks early) was a false alarm 5, 5, 7 and 10 weeks early in 4 of
+8 seasons, all in weeks ending Jan 4-7 (the post-holiday dip), and came at the peak or a week
+after it in the other 4.
 """
 import argparse
 import json
@@ -64,7 +67,7 @@ def main(argv):
     pos = pd.to_numeric(s.positive_count, errors="coerce")
     s = pd.DataFrame({"location": s.geography_value.map(ABBR), "week_end": s.mmwr_week_end.str[:10],
                       "percent_pos": 100 * pos / tests.where(tests > 0), "tests": tests, "positives": pos,
-                      "source": "jqxy-cyu2", "low_tests": (tests < MIN_TESTS).astype(int)})
+                      "source": "jqxy-cyu2", "low_tests": (tests.isna() | (tests < MIN_TESTS)).astype(int)})
     out = pd.concat([n, s], ignore_index=True).sort_values(["location", "week_end"])
     out.to_csv(a.out, index=False)
     last = out.week_end.max()

@@ -6,6 +6,29 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-12 (00:34 UTC): POSITIVITY CHECK FIXED AFTER ITS REVIEW (Fable,
+  independent; scripts in the session scratchpad). Changes: (1) positivity
+  never makes a past-peak call; it adds "(positivity confirms)" to "likely
+  past peak" and "(positivity agrees)" to "possibly past (one reading)"
+  from two falling admission weeks; the table rule stands. (2) A two-week
+  fall counts only if it exceeds twice its binomial standard error: Texas
+  (18.9, 18.5, 18.2 on about 170 tests) and California no longer read as
+  falling; Georgia (23.3, 15.9, 8.8) still does. (3) Suppressed positive
+  counts and weeks with no test count are not read (Louisiana's 0.34,
+  Tennessee's 3.18 and Ohio's 2.41 were artifacts; NM, RI, MT, AK, NE, ID
+  and PR read "rising or flat" with no data). (4) A positivity lag reads
+  "stale". (5) Holiday weeks run to Jan 17 (8 of 17 pre-peak state
+  firings were in the week ending 2025-01-11). (6) Docstrings corrected:
+  of 104 state-seasons 56 have no readable run; of the 43 that fell two
+  weeks at some point, 13 first fell 3-15 weeks before the peak, so
+  "almost never before" was wrong; the national false-alarm count names
+  the seasons left out. Re-run on round 12-12's data: every other column
+  and every past_call identical to the committed run.
+
+- 2026-12-12 (00:34 UTC): PR #55 (dev to main, the stage-matched donor
+  draw) MERGED as 05c239a (merge commit, the repo's convention); main's
+  tree is identical to dev's. CI on main reported below when it finishes.
+
 - 2026-12-11 (21:43 UTC): ROUND 2026-11-28'S 0.5 FILE SCORED (Ely
   uploaded it from run 20261125T221251-f9f105; sha256 0b46d3b7...,
   verified). States + DC, relWIS against FluSight-baseline, h0-h1 (102
@@ -4548,6 +4571,9 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-12 (00:34 UTC), Ely: MERGE PR #55 (dev to main) for round
+  2026-12-19, so the console can run the S1 and shipped Oracle on 12-16.
 
 - 2026-12-09 (22:59 UTC), Ely: COVERAGE TARGET 85%. Each model aims for at
   least 85% of the season's state-level hospital-admission targets (h0-h3,

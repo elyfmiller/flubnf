@@ -282,45 +282,79 @@ def report(new, old, nhsn, ens, orc, ghg):
 
 
 def holiday_week(T):
-    """The week after Thanksgiving week, and weeks ending Dec 24 to Jan 10: visit and testing
-    patterns shift, so a one- or two-week move in positivity reads weakly."""
+    """The week after Thanksgiving week, and weeks ending Dec 24 to Jan 17: visit and testing
+    patterns shift, so a one- or two-week move in positivity reads weakly. (Jan 17, not Jan 10:
+    8 of the 17 state firings before the peak in 2024-25 and 2025-26 were in the week ending
+    2025-01-11.)"""
     nov1 = pd.Timestamp(f"{T.year}-11-01")
     thanksgiving = nov1 + pd.Timedelta(days=(3 - nov1.weekday()) % 7 + 21)
     after = thanksgiving + pd.Timedelta(days=2 + 7)  # Saturday ending the following week
-    return T == after or (T.month == 12 and T.day >= 24) or (T.month == 1 and T.day <= 10)
+    return T == after or (T.month == 12 and T.day >= 24) or (T.month == 1 and T.day <= 17)
 
 
 def add_positivity(o, T, bad_rep, two_down):
     """Influenza test positivity (positivity.py: national seuz-s2cv, states from commercial
-    laboratories jqxy-cyu2). A CONFIRMATION signal, not a lead: back-checked 2026-12-12 on
-    2024-25 and 2025-26 against NHSN admission peaks (104 state-seasons and the US), positivity
-    falling two weeks running came before the hospital peak almost never (states: 0-2 weeks
-    before in 3%, none before the peak plus two weeks in about 60%), and 1-2 weeks after it
-    when it came; nationally 1-2 weeks after in both seasons. So it can confirm a peak has
-    passed, not call one ahead. State weeks with fewer than 100 tests are not read."""
+    laboratories jqxy-cyu2). A CONFIRMATION signal, not a lead. Back-check 2026-12-12 on
+    2024-25 and 2025-26 against NHSN admission peaks (final data, 104 state-seasons): 56 had no
+    readable three-week run at all (suppressed counts, under 100 tests), so the state signal is
+    often missing. Of the 43 that fell two weeks running at some point, the first fall came at
+    the peak in 3, 1-2 weeks after it in 26, 3+ weeks after in 1, and 3-15 weeks BEFORE it in
+    13 (30%; 8 of the 17 pre-peak firings in the week ending 2025-01-11). With admissions also
+    falling two weeks, 1 of 201 firings came before the peak. Nationally the fall came 1 week
+    after the peak in both seasons. So it can back a past-peak call, never make one.
+
+    Rules: a state week is read only with 100+ tests and an unsuppressed positive count; a
+    two-week fall counts only if each week is lower and the total fall exceeds twice its
+    binomial standard error (the US rows have percents only, so there it is each week lower).
+    pos_chg is the last two weeks over the two before: pooled positives over tests for
+    states (readable weeks only, two in each pair), the ratio of mean percents for the US.
+    The call is never made from positivity: "likely past peak" gets "(positivity confirms)"
+    added, and "possibly past (one reading)" from two falling admission weeks gets
+    "(positivity agrees)" added; the table rule (>= 0.85 on all three readings) stands."""
     p = pd.read_csv(POSITIVITY, dtype={"location": str})
     p["week_end"] = pd.to_datetime(p.week_end)
-    hol = holiday_week(T)
+    if "positives" not in p:
+        p["positives"] = np.nan
+    hol = " (holiday week)" if holiday_week(T) else ""
     last, chg, note, down2 = [], [], [], []
     for loc in o["loc"]:
         g = p[(p.location == loc) & (p.week_end <= T)].sort_values("week_end").tail(4)
-        ok = g[g.low_tests == 0] if "low_tests" in g else g
-        if len(g) < 4 or g.week_end.iloc[-1] != T or len(ok) < 3:
-            last.append(np.nan), chg.append(np.nan), note.append("too few tests" if len(g) else "no data"), down2.append(False)
+        if g.empty:
+            last.append(np.nan), chg.append(np.nan), note.append("no data"), down2.append(False)
             continue
-        v = g.percent_pos.where(g.low_tests == 0).values
-        if g.tests.notna().all():
-            now = g.positives.iloc[-2:].sum() / g.tests.iloc[-2:].sum()
-            before = g.positives.iloc[:2].sum() / g.tests.iloc[:2].sum()
+        if g.week_end.iloc[-1] != T:
+            last.append(np.nan), chg.append(np.nan), down2.append(False)
+            note.append(f"stale (latest {g.week_end.iloc[-1]:%Y-%m-%d})")
+            continue
+        us = loc == "US"
+        read = g.percent_pos.notna() & (g.low_tests == 0)
+        if not us:
+            read &= g.tests.notna() & g.positives.notna()
+        if len(g) < 4 or read.iloc[-3:].sum() < 3:
+            last.append(g.percent_pos.iloc[-1] if read.iloc[-1] else np.nan), chg.append(np.nan)
+            note.append("too few tests"), down2.append(False)
+            continue
+        v = g.percent_pos.where(read).values
+        if us:
+            now, before = np.nanmean(v[-2:]), (np.nanmean(v[:2]) if read.iloc[:2].any() else np.nan)
+            big = True
         else:
-            now, before = np.nanmean(v[-2:]), np.nanmean(v[:2])
-        d2 = bool(v[-1] < v[-2] < v[-3]) if np.isfinite(v[-3:]).all() else False
-        d1 = bool(v[-1] < v[-2]) if np.isfinite(v[-2:]).all() else False
+            r = g[read]
+            a, b = r[r.week_end > g.week_end.iloc[1]], r[r.week_end <= g.week_end.iloc[1]]
+            now = a.positives.sum() / a.tests.sum()
+            before = b.positives.sum() / b.tests.sum() if len(b) == 2 else np.nan
+            n3, n1 = g.tests.iloc[-3], g.tests.iloc[-1]
+            se = np.sqrt(v[-3] * (100 - v[-3]) / n3 + v[-1] * (100 - v[-1]) / n1)
+            big = (v[-3] - v[-1]) > 2 * se
+        d2 = bool(v[-1] < v[-2] < v[-3]) and big
+        d1 = bool(v[-1] < v[-2])
         last.append(v[-1]), chg.append(now / before if before > 0 else np.nan), down2.append(d2)
-        note.append(("falling 2 weeks" if d2 else "falling 1 week" if d1 else "rising or flat") + (" (holiday week)" if hol else ""))
+        note.append(("falling 2 weeks" if d2 else "falling 1 week" if d1 else "rising or flat") + hol)
     o["pos_last"], o["pos_chg"], o["pos_note"] = last, chg, note
-    confirm = pd.Series(down2, index=o.index) & two_down & ~bad_rep
-    o["past_call"] = np.where(confirm & (o.past_call != "likely past peak"), "likely past peak (positivity confirms)", o.past_call)
+    agree = pd.Series(down2, index=o.index) & ~bad_rep
+    o["past_call"] = np.where(agree & (o.past_call == "likely past peak"), "likely past peak (positivity confirms)",
+                     np.where(agree & two_down & (o.past_call == "possibly past (one reading)"),
+                              "possibly past (one reading; positivity agrees)", o.past_call))
     return o
 
 
