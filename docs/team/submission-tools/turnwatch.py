@@ -15,7 +15,7 @@ report over first report): the latest week is a first report, revised up 4-9% a 
 later nationally this season.
 
   python -I turnwatch.py backtest <truth_csv>
-  python -I turnwatch.py report <new_truth_csv> <old_truth_csv> <nhsn_json> <ensemble_csv> <oracle_csv> <groundhog_csv>
+  python -I turnwatch.py report <new_truth_csv> <old_truth_csv> <nhsn_json> <ensemble_csv> <oracle_csv> <groundhog_csv> [<out_csv>] [--positivity <positivity.py csv>]
 """
 import json
 import os
@@ -267,20 +267,72 @@ def report(new, old, nhsn, ens, orc, ghg):
                      np.where((table_past | two_down) & bad_rep, "past? check reporting",
                      np.where(table_past | two_down, "possibly past (one reading)", "not established")))
     o["slowing"] = o.g1ff < o.g1prev - 0.05
+    if POSITIVITY:
+        o = add_positivity(o, T, bad_rep, two_down)
     pd.set_option("display.width", 250)
     cols = ["name", "last4", "g1", "g1adj", "g2", "rep", "rev", "stage", "level", "ens_bend", "ens_h0",
             "orc_h0", "ghg_h0", "RUNUP", "WLATE", "WEARLY", "PAST", "n", "how",
             "WEARLY_adj", "PAST_adj", "g1rev", "WEARLY_rev", "WE_mean", "g1ff", "g1prev", "early_flag", "past_call", "slowing"]
+    if POSITIVITY:
+        cols += ["pos_last", "pos_chg", "pos_note"]
     o = pd.concat([o[o["loc"] == "US"], o[o["loc"] != "US"].sort_values("WE_mean", ascending=False)])
     print(o[cols].to_string(index=False, float_format=lambda v: f"{v:.2f}"))
     o.to_csv(OUT, index=False)
     return o
 
 
+def holiday_week(T):
+    """The week after Thanksgiving week, and weeks ending Dec 24 to Jan 10: visit and testing
+    patterns shift, so a one- or two-week move in positivity reads weakly."""
+    nov1 = pd.Timestamp(f"{T.year}-11-01")
+    thanksgiving = nov1 + pd.Timedelta(days=(3 - nov1.weekday()) % 7 + 21)
+    after = thanksgiving + pd.Timedelta(days=2 + 7)  # Saturday ending the following week
+    return T == after or (T.month == 12 and T.day >= 24) or (T.month == 1 and T.day <= 10)
+
+
+def add_positivity(o, T, bad_rep, two_down):
+    """Influenza test positivity (positivity.py: national seuz-s2cv, states from commercial
+    laboratories jqxy-cyu2). A CONFIRMATION signal, not a lead: back-checked 2026-12-12 on
+    2024-25 and 2025-26 against NHSN admission peaks (104 state-seasons and the US), positivity
+    falling two weeks running came before the hospital peak almost never (states: 0-2 weeks
+    before in 3%, none before the peak plus two weeks in about 60%), and 1-2 weeks after it
+    when it came; nationally 1-2 weeks after in both seasons. So it can confirm a peak has
+    passed, not call one ahead. State weeks with fewer than 100 tests are not read."""
+    p = pd.read_csv(POSITIVITY, dtype={"location": str})
+    p["week_end"] = pd.to_datetime(p.week_end)
+    hol = holiday_week(T)
+    last, chg, note, down2 = [], [], [], []
+    for loc in o["loc"]:
+        g = p[(p.location == loc) & (p.week_end <= T)].sort_values("week_end").tail(4)
+        ok = g[g.low_tests == 0] if "low_tests" in g else g
+        if len(g) < 4 or g.week_end.iloc[-1] != T or len(ok) < 3:
+            last.append(np.nan), chg.append(np.nan), note.append("too few tests" if len(g) else "no data"), down2.append(False)
+            continue
+        v = g.percent_pos.where(g.low_tests == 0).values
+        if g.tests.notna().all():
+            now = g.positives.iloc[-2:].sum() / g.tests.iloc[-2:].sum()
+            before = g.positives.iloc[:2].sum() / g.tests.iloc[:2].sum()
+        else:
+            now, before = np.nanmean(v[-2:]), np.nanmean(v[:2])
+        d2 = bool(v[-1] < v[-2] < v[-3]) if np.isfinite(v[-3:]).all() else False
+        d1 = bool(v[-1] < v[-2]) if np.isfinite(v[-2:]).all() else False
+        last.append(v[-1]), chg.append(now / before if before > 0 else np.nan), down2.append(d2)
+        note.append(("falling 2 weeks" if d2 else "falling 1 week" if d1 else "rising or flat") + (" (holiday week)" if hol else ""))
+    o["pos_last"], o["pos_chg"], o["pos_note"] = last, chg, note
+    confirm = pd.Series(down2, index=o.index) & two_down & ~bad_rep
+    o["past_call"] = np.where(confirm & (o.past_call != "likely past peak"), "likely past peak (positivity confirms)", o.past_call)
+    return o
+
+
 OUT = "turnwatch_out.csv"
 CELL_SEASONS = {}
+POSITIVITY = None
 
 if __name__ == "__main__":
+    if "--positivity" in sys.argv:
+        i = sys.argv.index("--positivity")
+        POSITIVITY = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
     if len(sys.argv) > 8:
         OUT = sys.argv[8]
     if sys.argv[1] == "backtest":

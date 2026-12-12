@@ -34,7 +34,13 @@ every week: the hub moved it twice around Thanksgiving 2026.
    NHSN json is reporting.py's `<json_out>`). Its docstring has the zones and the limits:
    read the early-peak odds as "elevated if the season is 2022-like", call a state past
    its peak only with two falling first-report weeks and steady reporting, and compare
-   growth first report to first report (g1ff).
+   growth first report to first report (g1ff). Influenza test positivity (from
+   2026-12-12): `python -I positivity.py <positivity.csv>` (national and, from commercial
+   laboratories, by state), then `--positivity <positivity.csv>` on the report. It is a
+   confirmation signal, not a lead: in 2024-25 and 2025-26 positivity falling two weeks
+   running came 1-2 weeks after the hospital peak when it came, almost never before. It
+   can upgrade a "past the peak" call (hospital counts falling two first-report weeks,
+   reporting held); holiday weeks are marked.
 2. **The files.** `python -I round_check.py <devtree> <hub> <truth_csv> <file.csv> ...`
    runs the hub check and its population-share flags, the tail gate (30x the
    three-week mean at h3), Spencer's red flag (30x the last week at h3), flat or
