@@ -13,6 +13,15 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-12 (03:05 UTC): THE ORACLE'S STAGE WEIGHT IS ON MAIN:
+  [elyfmiller/flubnf#55](https://github.com/elyfmiller/flubnf/pull/55) merged by Ely (12-12 00:32 UTC) as merge commit
+  05c239a0, after every required check passed on dev 15d738a1. Main's
+  tree after the merge is dev 15d738a1's tree. On the laptop, after
+  reopening the console, the footer reads "FluBNF build 05c239a0" (or a
+  later commit of main). The steps for round 12-19's two runs are in For
+  other lanes (Submission, 12-11 22:06 UTC, item 3). Also today: the
+  width read of 12-08, item 1 (For other lanes, 12-11 22:45 UTC).
+
 - 2026-12-11 (22:06 UTC): THE ORACLE'S STAGE WEIGHT IS READY FOR MAIN,
   FOR ROUND 12-19: [elyfmiller/flubnf#55](https://github.com/elyfmiller/flubnf/pull/55), dev to main, waits for Ely's merge before
   12-16. With the knob off, round 12-12's Oracle file is rebuilt exactly;
@@ -2216,8 +2225,8 @@ until 2026-11-09 and on the Windows PC since then.
        date with origin" or why not). The first start after the merge also
        refreshes the dependencies (#55 changes pyproject.toml); that needs
        the network, and a failure is not fatal. The footer then reads
-       "FluBNF build" and the merge commit's short sha (posted here once
-       merged).
+       "FluBNF build 05c239a0", the merge commit (or a later commit of
+       main).
      - The setting: Forecast tab, Model settings, "Oracle SIHRS: Oracle
        step", "Stage-matched donor draw": 1. Leave "Stage-matched donors
        reached" at "both (default)". The Oracle donor window is not in the
