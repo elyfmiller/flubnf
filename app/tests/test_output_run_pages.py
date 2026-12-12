@@ -408,3 +408,70 @@ def test_the_research_start_is_off_with_its_reason_during_a_run(root):
     t = client.get("/model/pf2s").text
     card = t.split('id="research-run"', 1)[1].split("</form>", 1)[0]
     assert "rr-start-why" not in card
+
+
+def _flagged_csv(root, asof) -> bytes:
+    """A real Groundhog file for `asof`: Wyoming alone, its 0.99 level at
+    horizon 3 at 1,000 (above 0.1% of its population, under 0.5%)."""
+    from app.core import submit as SB
+    q = {str(h): {float(L): 6 * (0.5 + L) * (1 + .2 * h)
+                  for L in SB.QUANTILES} for h in range(4)}
+    q["3"][0.99] = 1000.0
+    rows = SB.rows_from_quantiles(q, "56", asof)
+    return SB.write_submission(rows, "analogue", asof,
+                               root / "made" / asof).read_bytes()
+
+
+def test_a_file_above_the_hubs_population_limit_is_marked_and_kept(
+        root, monkeypatch):
+    """Output's card, the earlier date's line and the run page mark a file
+    over the hub's population share, each naming the location: a warning
+    while its round is open, a quiet mark once it has closed. The file is
+    served as written."""
+    from app.core import hubcheck as HC
+    real = O._date_status
+    monkeypatch.setattr(O, "_date_status", lambda ref, today=None, now=None: (
+        _due(ref) if ref == "2026-10-17" else real(ref, today=today, now=now)))
+    monkeypatch.setattr(HC, "share_rules", lambda: {
+        "rules": [{"check": "max_hosp_popn_frac",
+                   "targets": ["wk inc flu hosp"],
+                   "output_types": ["quantile"], "popn_frac": 0.001}],
+        "source": "hub clone", "path": ""})
+    files = {}
+    for asof in ("2026-10-03", "2026-10-10"):
+        rid = _run(root, asof, [GH])
+        ref = O._reference_date(asof)
+        f = root / "workroots" / rid / "submission" / GH / f"{ref}-{GH}.csv"
+        f.write_bytes(_flagged_csv(root, asof))
+        files[asof] = (rid, f, f.read_bytes())
+    ui_shared._invalidate_scans()
+    html = client.get("/output").text
+    line_at = html.index('id="fc-2026-10-03"')
+    card = html[html.index('id="fc-2026-10-10"'):line_at]
+    assert 'uk-badge--warn" id="out-chk-' in card
+    assert "Above the hub&#39;s population limit in 1 location" in card
+    assert ("Wyoming (56), 1 of 92 values above 587.6 (0.1% of its "
+            "population of 587,618); the largest is 1,000") in card
+    assert ("More about the hub&#39;s population limit for "
+            f"2026-10-17-{GH}.csv") in card
+    line = html[line_at:].split("</div>", 1)[0]
+    assert "Closed" in line                       # 2026-10-10's round
+    assert ('uk-badge--neutral" id="out-lpop-' in line
+            and "above the hub&#39;s population limit" in line)
+    assert "More about the hub&#39;s population limit for 2026-10-10" in line
+    assert (f"2026-10-10-{GH}.csv: 1 location, the furthest over Wyoming (56)"
+            in line)
+    rid, f, before = files["2026-10-03"]
+    subs = client.get(f"/runs/{rid}").text.split('class="card fc-subs"', 1)[1]
+    assert "Above the hub&#39;s population limit in 1 location" in subs
+    assert 'uk-badge--neutral" id="run-chk-' in subs
+    assert 'uk-badge--warn" id="run-chk-' not in subs
+    assert "Wyoming (56), 1 of 92 values above 587.6" in subs
+    got = client.get("/output/download", params={"path": str(f)})
+    assert got.status_code == 200 and got.content == before == f.read_bytes()
+    # once the newest round has closed too, its card's mark is quiet
+    monkeypatch.setattr(O, "_date_status", real)
+    html = client.get("/output").text
+    card = html[html.index('id="fc-2026-10-10"'):html.index('id="fc-2026-10-03"')]
+    assert 'uk-badge--neutral" id="out-chk-' in card
+    assert 'uk-badge--warn" id="out-chk-' not in card

@@ -1,0 +1,228 @@
+PRE-REGISTRATION: THE ORACLE SIHRS SEEDING SCREEN
+FROZEN 2026-11-29 at 19:33 UTC. Ely had confirmed the rule and the five
+choices at the end ("Yes, as proposed"). No score had been made: no arm
+other than L had been replayed, and no truth had been read.
+
+Model lane (Ely's Windows PC). Asked by the Submission lane, 2026-11-27
+18:55 UTC (submission.md, For other lanes, "THE SEEDING ASSUMPTIONS, A
+SENSITIVITY SCREEN, AFTER THE WEIGHT SCREEN"). Ely fixed the US candidate
+before any score (submission.md, Decided, 2026-11-27 19:22 UTC).
+
+
+QUESTION
+
+Two questions, the second answered beside the rule:
+1. Does the better-cited US attack rate, 0.124, forecast no worse than
+   the 0.18 in use, so that it can replace it?
+2. How much do the attack rate and s0 move the forecasts over their
+   ranges?
+
+
+WHAT IS ALREADY KNOWN
+
+These were read before writing this, so the predictions are not blind.
+
+How the two inputs act (checked in flubnf/sihrs_fit.py and
+app/core/engines/pf.py):
+- The attack rate enters only the seed:
+      i0 = first week x attack rate / (gamma x pinned season admissions)
+  At 0.124, i0 is 0.69 x today's. rho*mult is not written into the
+  model, and mult stays fitted (loguniform 0.002 to 1).
+- s0 sets the starting susceptible pool. With Reff fitted, it also sets
+  how fast R falls as infections accumulate:
+      R(t) = Reff x S(t) / (s0 N)
+  The model starts R() at N(1 - s0 - i0).
+- Neither input reaches the Oracle step, the output floor or the cap.
+
+The sources (Submission's review, 2026-11-27 19:55 UTC):
+- Attack rate: 12.4% is the central value, with a range of 10 to 17%
+  over the symptomatic fractions.
+- s0: kept at 0.85, with the range 0.70 to 0.95. With the model's
+  one-year waning, s0 is about 0.88 at 12.4% and 0.83 at 18%.
+
+Scores so far:
+- The weight screen (2026-11-29). The live form on these 84 past weeks:
+
+      window   relWIS   log      95% coverage
+      A        0.6711   0.7106   0.893
+      B        0.6745   0.7212   0.890
+
+- This season's live state forecasts cover 0.98 at 95% (Submission's
+  dashboard, 11-25).
+
+No attack rate or s0 other than 0.18 and 0.85 has been run in the live
+form.
+
+
+ARMS
+
+Each arm is a full replay. Both inputs act in the fit, so no arm can be
+rebuilt from another arm's samples.
+
+    arm    attack rate   s0     role
+    L      0.18          0.85   the live form; the comparator
+    U      0.124         0.85   the candidate
+    A10    0.10          0.85   ATTACK_RATE_RANGE's low end
+    A26    0.26          0.85   ATTACK_RATE_RANGE's high end
+    S70    0.18          0.70   S0_RANGE's low end
+    S95    0.18          0.95   S0_RANGE's high end
+
+U's source: Tokars, Olsen, Reed 2018 (CID, PMID 29206909), median
+symptomatic incidence 8.3%, divided by Carrat et al. 2008 (AJE, PMID
+18230677), symptomatic fraction 66.9%: 0.124.
+
+Everything else is the live form:
+- the fit: replicates 3, particles 10,000, pf.seed_denominator
+  season_total_early, the public engine (lanl/PyBNF 8410f794);
+- the Oracle step at weight 0.25, narrowing 0.7;
+- the replay's output floor, then the hub rows (horizons 0 to 3, whole
+  admissions);
+- then the live cap: flubnf.tailcap.cap_rows, shrink, 10x the larger
+  level, as in the weight screen's score.py.
+
+
+THE CODE (dev ec67615f, before the freeze; defaults unchanged)
+
+- Two research knobs, built like pf.seed_denominator:
+  - pf.attack_rate: default 0.18, the midpoint of ATTACK_RATE_RANGE;
+  - pf.s0: default 0.85, S0_DEFAULT.
+- Where they act:
+  - resolve_state takes both, and StateSetup records them;
+  - the seed's pin reads the attack rate (pin_from, wherever it is
+    called);
+  - the model's {{S0FRAC}} and the fit_i0 bound read the s0.
+- A run at the defaults records nothing new and gives the same numbers
+  as today.
+- Tests cover the default path, each knob's effect on i0 and {{S0FRAC}},
+  and the registry round trip.
+- The identity check, before the freeze: 2023-10-07, all 52 locations,
+  replayed on ec67615f at the defaults (2026-11-29, 19:21 to 19:31 UTC).
+  It equals the weight screen's stored member exactly (max difference 0,
+  the same knob digest ae147837). So the weight screen's replays serve as
+  L on the past seasons.
+
+
+DATA
+
+S, this season: the 2026-27 as-of weeks 2026-10-03 to 2026-11-21, eight
+weeks.
+- Hub: cdcepi main 59380307 (2026-11-27), for the vintages and the
+  FluSight-baseline files. It runs in a separate worktree of this lane's
+  hub clone, so the clone stays at 09c96ec8.
+- The missing vintage: the hub's archive has none for 2026-11-07. It is
+  rebuilt from the hub's target-data file at 77d50c49 (2026-11-12, last
+  week 11-07), with its bytes unchanged. This is the rule
+  flubnf/vintages.py states for the weeks the archive skipped. The file
+  is git blob 70610943c8289951f913affbc28d140a13930d83, sha256
+  0c4ebc1669f777f9d7d8cea94a54ba02060d3653ada806d092fc2522221ec90f. It
+  lies untracked in the worktree's archive folder. For 10-31, 11-14 and
+  11-21, the archived vintage equals that week's target-data file value
+  for value; only the quoting of the dates differs.
+- The worktree: C:\Users\efinn\GitHub\FluSight-forecast-hub-model-2026-27,
+  a sparse checkout of the same folders as the clone. With it, the
+  replay finds eight weeks whose baseline file is there: 10-03 to 11-21.
+- Later weeks: as-of weeks after 11-21 join S as their vintage and
+  baseline arrive, up to the reading.
+- Truth: the hub's target-data file at the reading's commit. A cell is
+  scored when its target week is at least two weeks before that file's
+  last week, because the last weeks are still revised.
+
+P, the past seasons: the weight screen's 84 as-of weeks, 2023-24 to
+2025-26.
+- Hub: 09c96ec8, for the vintages and the FluSight-baseline files.
+- Truth: the settled truth.
+
+Both data sets score state cells only (52 jurisdictions), under
+FluSight's cell rule (app.core.scoring.score_quantiles).
+
+
+SCORES
+
+As in the weight screen:
+- Relative WIS: the ratio of WIS sums over the FluSight-baseline's WIS
+  sums on the same cells, on the natural and the log scale.
+- 50% and 95% coverage.
+- Window A: every scored week. Window B: reference dates from December 1
+  of the season's first year on.
+- Differences: an arm less L, on their common cells. The interval is a
+  week-cluster bootstrap stratified by season: 2,000 resamples,
+  default_rng(20261129), percentile 95%.
+
+
+THE RULE
+
+This is Submission's proposal (11-27 18:55 UTC, item 4), to be confirmed
+by Ely. A better-cited value needs only to be no worse, not better.
+
+U replaces 0.18, from the next round after the result, when all three
+hold:
+  (a) on P, window A, the natural relWIS difference U - L has a 95%
+      interval whose upper end is at or below +0.010;
+  (b) on P, window A, the same holds for the log relWIS difference;
+  (c) on S, the natural relWIS difference U - L is at or below +0.010.
+      S is one wave, so this is the point estimate, with no interval.
+Otherwise 0.18 stays. Ely decides.
+
+The range ends (A10, A26, S70, S95) are reported, not ranked: they
+answer whether each assumption matters. No change to s0 follows from
+this screen.
+
+Reported beside the rule, not part of it:
+- window B;
+- by season and by horizon;
+- coverage;
+- the early weeks (reference dates before December 1);
+- every arm on S and on P.
+
+
+PREDICTIONS
+
+  P1 U passes the rule.
+  P2 The attack rate matters little: on P, window A, A10, U and A26 are
+     each within 0.010 of L in natural relWIS.
+  P3 s0 matters more than the attack rate: on P, window A, the larger of
+     |S70 - L| and |S95 - L| exceeds the larger of |A10 - L| and
+     |A26 - L|.
+  P4 The attack rate acts mostly early: on P, |U - L| is larger in the
+     early weeks than in window B.
+
+
+ORDER AND TIME
+
+Measured on this PC: the weight screen's 84 weeks took 27.8 hours of
+fitting, and the first eight weeks of a season about 1.8 hours.
+  1. The knobs, the tests and the identity check: done before the
+     freeze (dev ec67615f).
+  2. S, L and U: about 3.6 hours.
+  3. P, U: about 28 hours. The rule is read once P's U is done (with S at
+     that date).
+  4. S, then P: A10, A26, S70, S95. About 7 hours on S, then about 4.6
+     days on P. They are reported when done.
+
+The replays pause (the PAUSE file) in each round's window, from
+Wednesday's data to Thursday's submission, and whenever Ely wants the
+CPU. A pause changes the wall clock and no number.
+
+
+RECORDS
+
+These go in the repository beside this file, after the scores:
+- the report;
+- the scored state cells of every arm;
+- every arm's capped quantiles, gzipped.
+
+The replays stay in
+%USERPROFILE%\flubnf-model-research\oracle-seeding-screen-2026-11.
+Nothing here changes a shipped method; Ely decides any change.
+
+
+DECIDED BY ELY BEFORE THE FREEZE (2026-11-29, "Yes, as proposed")
+
+  1. The two research knobs: added to flubnf/sihrs_fit.py,
+     app/core/engines/pf.py and app/core/knobs.py, defaults unchanged.
+     They show in Model settings, as the seed denominator does.
+  2. The rule's window: A, every scored week.
+  3. The test on S: the point estimate at or below +0.010, with cells
+     at least two weeks old against the truth file.
+  4. The 2026-11-07 vintage: rebuilt from the hub's history.
+  5. No coverage test: coverage is reported beside the rule, not in it.

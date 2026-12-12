@@ -170,7 +170,7 @@
 {% for s in current %}
  {% if s.submittable or s.modified %}{% set fi = loop.index %}
  {% set tag %}{% if s.modified and not s.submittable and not modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="run-sub-mod-" ~ fi) }}</span>{% endif %}{% endset %}
- {% set status %}{% if s.check_head %}{{ fr.checks(s.check_ok, s.check_head, s.problems, "run-chk-" ~ fi) }}{% endif %}
+ {% set status %}{% if s.check_head %}{{ fr.checks(s.check_ok, s.check_head, s.problems, "run-chk-" ~ fi, flags=s.flags or [], flag_state=s.flag_state or "warn", name=s.name) }}{% endif %}
  {% if s.cov %}<div class="out-cov">{{ covm.line(s.cov) }}</div>{% endif %}{% endset %}
  {{ fr.filerow(s.model, s.name, s.path, tag=tag, status=status, validate=(validator_command(s.path) if s.submittable else "")) }}
  {% endif %}

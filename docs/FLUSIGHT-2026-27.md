@@ -39,9 +39,11 @@ something; say what changed and when.
    Keep submitting both peak targets after the peak.
 
 New this season (per the 2026-27 docs): integer values for the two admission
-targets; plausibility checks (admissions quantiles at most 30% of population,
-ED at most 25%); optional metadata fields `baseline_model` and
-`designated_targets`.
+targets; plausibility checks (admissions quantiles at most 30% of population
+in the README, ED at most 25%); optional metadata fields `baseline_model` and
+`designated_targets`. The pull-request validation's own admissions bound is
+the share in `hub-config/validations.yml` (`max_hosp_popn_frac`): 0.5% of the
+location's population since 2026-11-12, after 0.1% from 2026-10-29.
 
 ### File rules
 
@@ -298,8 +300,15 @@ Engine findings to respect:
 - Revisions: the newest NHSN weeks move; compare Wednesday preliminary with
   Friday official when a state jumps.
 - The hub clone must be its own git repository or updates are refused.
-- Plausibility flags (30% of population) are new; the FluSight team can
-  override a flagged value if it is real.
+- Plausibility flags are new; the FluSight team can override a flagged value
+  if it is real. The validation's admissions share has moved this season
+  (30%, then 0.1% from 2026-10-29, briefly 0.25% on 2026-11-04, 0.5% from
+  2026-11-12). Output's file badge ("Above the hub's population limit", a
+  warning while the round is open, a quiet mark once it has closed) and
+  `scripts/sense_check.py` name each location over the share, read from the
+  hub clone's `hub-config/validations.yml` when it has one, else FluBNF's
+  copy (setup's sparse clone has no `hub-config`); the file keeps the
+  location, as decided 2026-11-11.
 - Timezone: the deadline is 11 PM Eastern and Arizona keeps no daylight
   saving time: that is 8 PM in Flagstaff while the East is on daylight time
   (through 2026-10-28 and from 2027-03-17), 9 PM from 2026-11-04 to

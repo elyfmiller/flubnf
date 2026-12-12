@@ -22,9 +22,15 @@
 
 {# a file's hub checks: a badge when it passes; an error badge and an "i"
    whose panel lists every problem (dozens of lines can scroll there, a
-   tooltip cannot) when it does not #}
-{% macro checks(ok, head, problems, id) -%}
-{% if ok %}{{ tips.badge("ok", head) }}{% else %}<span class="uk-badge-pair">{{ tips.badge("error", head, id=id) }}{% call tips.toggletip(id, "the hub check problems", title=head) %}{% for p in problems %}<span class="uk-tt-line">{{ p }}</span>{% endfor %}{% endcall %}</span>{% endif %}
+   tooltip cannot) when it does not. `flags`: the hub's population-share
+   lines (hubcheck.share_flags, the limit's sentence last), which leave the
+   file as written: a file that passes otherwise gets a `flag_state` badge
+   (warn while its round is open, neutral once closed) and its panel; a
+   failing one lists them after its problems, under a line of their own.
+   `name` (the file's) tells the panels' buttons apart #}
+{% macro checks(ok, head, problems, id, flags=[], flag_state="warn", name="") -%}
+{% set about = "the hub's population limit" ~ ((" for " ~ name) if name else "") %}
+{% if ok and not flags %}{{ tips.badge("ok", head) }}{% elif ok %}<span class="uk-badge-pair">{{ tips.badge(flag_state, head, id=id) }}{% call tips.toggletip(id, about, title=head) %}{% for p in flags %}<span class="uk-tt-line">{{ p }}</span>{% endfor %}{% endcall %}</span>{% else %}<span class="uk-badge-pair">{{ tips.badge("error", head, id=id) }}{% call tips.toggletip(id, "the hub check problems" ~ ((" for " ~ name) if name else ""), title=head) %}{% for p in problems %}<span class="uk-tt-line">{{ p }}</span>{% endfor %}{% if flags %}<span class="uk-tt-line">Also above the hub's population limit, kept in the file:</span>{% for p in flags %}<span class="uk-tt-line">{{ p }}</span>{% endfor %}{% endif %}{% endcall %}</span>{% endif %}
 {%- endmacro %}
 
 {# the run that wrote a file: a link to its page, and a badge when that run

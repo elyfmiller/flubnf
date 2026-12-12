@@ -6,12 +6,80 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
 
 ## Now
 
+- 2026-11-29 (evening): #27 is merged into `dev` with a merge commit
+  (a72bf66e), CI green. It is on `dev`, not yet on `main`; it reaches
+  `main` with the next `dev` to `main` pull request.
+- 2026-11-29 (later): #27 into `dev`: the hub's population
+  share as a flag. A `wk inc flu hosp` quantile above the share in
+  hub-config/validations.yml (max_hosp_popn_frac: 0.5% since
+  2026-11-12) is named per location on Output's file badges, its date
+  lines and the run page ("Above the hub's population limit in N
+  locations": a warning while the round is open, a quiet mark once
+  closed) and by scripts/sense_check.py; the writer keeps the location
+  (decided 2026-11-11). The share comes from the hub clone's
+  validations.yml when it has one, else FluBNF's copy (cdcepi
+  2e59ad41). None of the 140 stored submission files is above 0.5%, so
+  nothing changes on today's state.
+  - Checked: the full suite on macOS on the rebased commit (48923654),
+    6,411 passed with the 23 known laptop-only failures; CI green; a
+    review from four angles with skeptics, then a replay of every
+    confirmed finding and 51 test mutations; the hub's own R check
+    agrees with the flag on every stored file at 30%, 0.5%, 0.25% and
+    0.1%.
+  - Follow-ups, none blocking:
+    - FluBNF's copy of hub-config/tasks.json is behind the hub's: since
+      cdcepi 622bb15b (2026-11-20) the window ends on the Thursday
+      (`end: -2`), the copy says Wednesday. The console's due line and
+      "Window closed" follow the copy (display only), and
+      test_the_vendored_tasks_json_is_the_hubs fails wherever a hub
+      clone is set for the tests.
+    - Setup's sparse hub clone (HUB_DIRS in setup.sh, setup.ps1 and
+      flubnf/settings.py) has no hub-config, so a standard install reads
+      FluBNF's copy of the share until FluBNF ships a new one. Adding
+      hub-config to the sparse set and to pull_hub's self-heal would let
+      every install follow the hub on Update.
+    - The removal of a flagged location from the final file (decided
+      2026-11-11: per location, never automatic, recorded) is not built.
+- 2026-11-29: #26, `dev` to `main`, is merged (`main` d04ef5d3, the same
+  tree as `dev` 996ac7f3): #25, these notes, and the weight screen's
+  results (`docs/team/` only: no weight passes the rule, so the Oracle
+  stays at 0.25). FluBNF.command fast-forwards `main` on open, so the
+  2026-12-05 round (files due Wednesday 2026-12-02) is the first on #25.
+  - Checked before the merge, on 05788bcb (the weight-screen commit came
+    after it and changes only `docs/team/`; CI passed on 996ac7f3): the
+    full suite on macOS, 6,365 passed under JavaScriptCore and node with
+    the 23 known laptop-only failures; two gated consoles, this tree and
+    `main` 98bd05ef, each on a fresh copy of the same stored state,
+    answered 649 pages and GET routes with the same status codes and the
+    same content apart from the build mark, generated ids, render times
+    and Storage's Retrospective bar width (13 bytes of view-time cache);
+    both trees write the same 543 files on first open and viewing, with
+    no archive record, results, submission file, ledger or setting
+    changed. Run from both trees on the same copy, the archive rule gives
+    the same answer for every folder, run and week; none of the 10 runs
+    that wrote no file reached the archive step. `main` reads every
+    record this code writes.
+  - Follow-ups, none blocking:
+    - Also on `main`: a week with no archive folder takes the first run
+      archived into it, a backtest or a run that wrote no file included,
+      even over the real-time run Output's Archived weeks stands by. Only
+      2026-10-31 to 11-21 have runs and no folder; archiving their four
+      real-time runs (2026-11-27 (night), below) closes it for them,
+      together with the backtest-order follow-up. The code route: with no
+      folder, `_archive_run` weighs the new run against `held_after` over
+      the week's runs instead of against nothing.
+    - Also on `main`: `archive_record.py`'s module docstring says a
+      later backtest replaces a real-time run "only when no real-time
+      run wrote one"; the code never lets a backtest replace a real-time
+      run the archive holds, whether or not that run wrote files.
+    - New with #24's notes: the rollback line said "a local branch with
+      no upstream"; a local `main` or `dev` with its upstream unset still
+      fast-forwards to origin's copy. Corrected below.
 - 2026-11-28 (late night): #25 is merged into `dev` with a merge commit
   (34983d17), CI green: a run that wrote no submission file never
   replaces one that did, and the runbook line on backtests is reworded.
-  Both are on `dev`, not yet on `main`; they reach `main` with the next
-  `dev` to `main` pull request. The backtest-order follow-up below stays
-  open.
+  Both reached `main` with #26 (2026-11-29). The backtest-order
+  follow-up below stays open.
 - 2026-11-28 (night): #24, `dev` to `main`, is merged (`main` 98bd05ef,
   the same tree as `dev` 5d2bf1dd): #23 and these notes. FluBNF.command
   fast-forwards `main` on open, so the 2026-12-05 round is the first on
@@ -63,8 +131,8 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
   - Rolling back: with the clone on branch `main`, a local reset is
     undone at the next open (the fast-forward). A rollback holds as a
     revert commit (on `origin/main` or a local one on `main`), a
-    detached checkout, a local branch with no upstream, or
-    FLUBNF_UPDATE=off.
+    detached checkout, a local branch of a name origin does not have
+    (for example `git switch -c rollback <sha>`), or FLUBNF_UPDATE=off.
   - Two follow-ups, neither blocking, both in #23 (merged into `dev`,
     06001f5d):
     - `archive_record.held_reason` checks completeness before the names
@@ -210,12 +278,14 @@ pages (TEAM.md, team/README.md, FLUSIGHT-2026-27.md). Works on `dev`.
     broken /usr/bin/grub-ntldr-img link and no system Python 3.12; the
     tests that assumed either were fixed in #6 (90a3a4e8).
   - Next (App):
-    - FluBNF's population check uses the hub's own share. It reads
+    - (In #27, merged into `dev` 2026-11-29: the flag below, without the removal.)
+      FluBNF's population check uses the hub's own share. It reads
       popn_frac from the hub clone's hub-config/validations.yml,
       falling back to a vendored copy that the suite compares with a
-      hub clone, as tasks.json is handled. FluSight's is 0.001 since cdcepi e363d512
-      (2026-10-29), while FluBNF's bound is 30% (hubcheck.py,
-      PLAUSIBLE_POPN_SHARE).
+      hub clone, as tasks.json is handled. FluSight's was 0.001 at
+      cdcepi e363d512 (2026-10-29) and is 0.005 on cdcepi `main` as read
+      on 2026-11-29 (the file has changed since), while FluBNF's bound
+      is 30% (hubcheck.py, PLAUSIBLE_POPN_SHARE).
     - The check reports in the hub check, on the Output card and in
       scripts/sense_check.py. It flags the location and keeps it, with
       the removal Ely decided (below). It must not take _hub_gate's path

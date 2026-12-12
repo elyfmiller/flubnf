@@ -67,6 +67,32 @@ SHIPPED_OWN_SHARE = 0.5
 SHIPPED_ANCHOR_WEIGHT = "kernel"
 SHIPPED_KERNEL_SD = 1.0
 SHIPPED_ESS_FLOOR = 30.0
+#: RESEARCH, off (0) in the shipped form (the base screen,
+#: docs/team/model-groundhog-base-screen-2026-12): two more donor weights,
+#: each exp(-(donor - target)^2 / (2 sd^2)) multiplying the shipped weights
+#: inside each class. STAGE: a donor week's ln(count / its location-season's
+#: total), the target's ln(newest count / its expected season total). TREND:
+#: a donor week's ln(y(W) / y(W - TREND_WEEKS weeks)) / TREND_WEEKS, the
+#: target's the same from its own series. A donor whose stage (or trend)
+#: cannot be read leaves that arm's pool, unless fewer than MIN_DONORS would
+#: remain (then all stay, unweighted by it).
+SHIPPED_STAGE_SD = 0.0
+SHIPPED_TREND_SD = 0.0
+#: RESEARCH (the level screen, docs/team/model-level-screen-2026-12): which
+#: donors the stage weight reaches. "both": every donor, by its distance
+#: either way (the base screen's form). "below": only donors whose stage is
+#: below the target's, those at a lower share of their own season's total
+#: than the target is now; a donor at or above the target's stage keeps
+#: factor 1.
+SHIPPED_STAGE_SIDE = "both"
+STAGE_SIDES = ("both", "below")
+TREND_WEEKS = 3
+#: a location-season's total counts for the stage when its weeks in the bank
+#: span at least this many weeks (zeros are not in a bank): the admissions
+#: seasons (August to July) and the auxiliary banks' surveillance seasons
+#: (October to April)
+STAGE_SPAN_WEEKS = 35
+STAGE_SPAN_WEEKS_AUX = 20
 
 #: First month of an influenza season label (season_of).
 SEASON_BOUNDARY_MONTH = 8
@@ -704,6 +730,14 @@ class LocalPooling:
     winsor_q: float = 0.0
     repair_spikes: bool = False
     exclude_weeks: tuple = ()
+    #: RESEARCH (the base screen): the stage and trend weights' widths, 0
+    #: off (SHIPPED_STAGE_SD, SHIPPED_TREND_SD). On, they weight the
+    #: admissions pool inside each class and the auxiliary pools too, and
+    #: read the target's `target` dict (forecast())
+    stage_sd: float = 0.0
+    trend_sd: float = 0.0
+    #: RESEARCH (the level screen): STAGE_SIDES, read only when stage_sd > 0
+    stage_side: str = SHIPPED_STAGE_SIDE
     #: per-run memo: own-site auxiliary ratios, keyed by pool, location,
     #: epiweek, season, horizon and bandwidth; the research bank; and the
     #: admissions pool's donor ratios (_memoised). One LocalPooling per run
@@ -733,6 +767,13 @@ class LocalPooling:
         e = float(self.ess_floor)
         if not math.isfinite(e) or e < 0:
             raise ValueError(f"ess_floor must be finite and >= 0, got {e!r}")
+        for name in ("stage_sd", "trend_sd"):
+            v = float(getattr(self, name))
+            if not math.isfinite(v) or v < 0:
+                raise ValueError(f"{name} must be finite and >= 0, got {v!r}")
+        if self.stage_side not in STAGE_SIDES:
+            raise ValueError(f"stage_side must be one of {STAGE_SIDES}, "
+                             f"got {self.stage_side!r}")
         q = float(self.winsor_q)
         if not math.isfinite(q) or not (q == 0 or 0.5 < q < 1):
             raise ValueError(f"winsor_q must be 0 (off) or in (0.5, 1), got {q!r}")
@@ -877,14 +918,16 @@ def keyed_ratios(bank: Mapping[tuple, float], target_epiweek: int,
                  target_season: int, horizon: int,
                  bandwidth: int = DEFAULT_BANDWIDTH, *,
                  exclude_seasons: Iterable[int] = EXCLUDED_DONOR_SEASONS,
-                 sites=None, with_anchor: bool = False) -> tuple:
+                 sites=None, with_anchor: bool = False,
+                 with_dates: bool = False) -> tuple:
     """donor_ratios with each ratio's donor location beside it: (ratios,
     locations), the same donors in the same order as donor_ratios. `sites`
     (a set of bank location codes) keeps only those donors. `with_anchor`
     adds a third array, each donor cell's own value v0 (its count at the
-    donor week, the research weightings' input)."""
+    donor week, the research weightings' input); `with_dates` one more, each
+    donor week's date (the stage and trend weights' input)."""
     drop = resolve_donor_exclusions(exclude_seasons)
-    vals, locs, v0s = [], [], []
+    vals, locs, v0s, dts = [], [], [], []
     for (loc, d), v0 in _donor_cells(bank, target_epiweek, target_season,
                                      bandwidth, False, drop):
         if sites is not None and loc not in sites:
@@ -895,21 +938,102 @@ def keyed_ratios(bank: Mapping[tuple, float], target_epiweek: int,
         vals.append(v1 / v0)
         locs.append(loc)
         v0s.append(v0)
+        dts.append(d)
     arr = np.asarray(vals, dtype=float)
     ok = np.isfinite(arr)
     out = (arr[ok], np.asarray(locs, dtype=object)[ok])
     if with_anchor:
         out = out + (np.asarray(v0s, dtype=float)[ok],)
+    if with_dates:
+        out = out + (np.asarray(dts, dtype=object)[ok],)
     return out
 
 
+def season_totals(bank: Mapping[tuple, float], span_weeks: int) -> dict:
+    """(location, season) -> the sum of the bank's values in that
+    location-season, for the location-seasons whose weeks in the bank span
+    at least `span_weeks` weeks (first to last week inclusive)."""
+    sums, lo, hi = {}, {}, {}
+    for (loc, d), v in bank.items():
+        k = (loc, season_of(d))
+        sums[k] = sums.get(k, 0.0) + float(v)
+        if k not in lo or d < lo[k]:
+            lo[k] = d
+        if k not in hi or d > hi[k]:
+            hi[k] = d
+    return {k: s for k, s in sums.items()
+            if s > 0 and (hi[k] - lo[k]).days >= 7 * (int(span_weeks) - 1)}
+
+
+def donor_stage_trend(bank: Mapping[tuple, float], locs, dates, v0,
+                      totals: Mapping) -> tuple:
+    """(stage, trend) per donor, NaN where it cannot be read: stage =
+    ln(v0 / the donor's location-season total in `totals`), trend =
+    ln(v0 / the bank's value TREND_WEEKS weeks earlier) / TREND_WEEKS."""
+    n = len(v0)
+    stage, trend = np.full(n, np.nan), np.full(n, np.nan)
+    back = timedelta(days=7 * TREND_WEEKS)
+    for i, (loc, d, v) in enumerate(zip(locs, dates, v0)):
+        tot = totals.get((loc, season_of(d)))
+        if tot:
+            stage[i] = math.log(float(v) / float(tot))
+        p = bank.get((loc, d - back))
+        if p is not None and np.isfinite(p) and p > 0:
+            trend[i] = math.log(float(v) / float(p)) / TREND_WEEKS
+    return stage, trend
+
+
+def _target_stage_trend(target, anchor) -> tuple:
+    """The target's (stage, trend) from forecast()'s `target` dict
+    ({"expected_total": E, "trend": g}), None for what cannot be read."""
+    target = target or {}
+    e = target.get("expected_total")
+    st = (math.log(float(anchor) / float(e))
+          if e is not None and np.isfinite(e) and e > 0 and anchor
+          and np.isfinite(anchor) and anchor > 0 else None)
+    g = target.get("trend")
+    tr = float(g) if g is not None and np.isfinite(g) else None
+    return st, tr
+
+
+def stage_trend_factor(local: "LocalPooling", stage, trend, t_stage, t_trend):
+    """(keep, factor) for the research stage and trend weights over one
+    pool's donors: `keep` drops donors whose stage (trend) cannot be read
+    when at least MIN_DONORS remain, else that weight is left out; `factor`
+    multiplies the kept donors' weights. (None, None) when neither weight
+    applies. With local.stage_side "below" the stage weight reaches only
+    donors whose stage is below the target's (factor 1 for the rest)."""
+    n = len(stage)
+    keep, f, used = np.ones(n, dtype=bool), np.ones(n), False
+    side = getattr(local, "stage_side", SHIPPED_STAGE_SIDE)
+    for sd, x, t, one_sided in ((local.stage_sd, stage, t_stage, side == "below"),
+                                (local.trend_sd, trend, t_trend, False)):
+        if not sd or sd <= 0 or t is None:
+            continue
+        ok = np.isfinite(x)
+        if (keep & ok).sum() < MIN_DONORS:
+            continue
+        keep &= ok
+        if one_sided:
+            z = np.where(ok & (x < t), (x - t) / float(sd), 0.0)
+        else:
+            z = np.where(ok, (x - t) / float(sd), 0.0)
+        f = f * np.exp(-0.5 * z ** 2)
+        used = True
+    if not used:
+        return None, None
+    return keep, f
+
+
 def local_weights(locs, location, local: "LocalPooling", anchors=None,
-                  target_anchor=None) -> np.ndarray:
+                  target_anchor=None, extra=None) -> np.ndarray:
     """One weight per donor so that the location's own cells sum to
     own_share, its region's other cells to region_share and the rest to the
     remainder; a class with no cells passes its share to the rest. With a
     research anchor weighting, each donor inside its class is multiplied by
-    anchor_factor(v0) and the class renormalised, so the shares hold."""
+    anchor_factor(v0) and the class renormalised, so the shares hold.
+    `extra` (one factor per donor, the stage and trend weights) multiplies
+    in the same way, under the same effective-donor floor."""
     locs = np.asarray(locs, dtype=object)
     # a class whose share is 0 is not a class: its cells stay in the rest
     # (found in review 2026-10-15: same-region cells were being dropped)
@@ -933,6 +1057,9 @@ def local_weights(locs, location, local: "LocalPooling", anchors=None,
     w = np.zeros(locs.size, dtype=float)
     g = (anchor_factor(anchors, local, target_anchor)
          if (anchors is not None and local.anchor_weight != "none") else None)
+    if extra is not None:
+        ex = np.asarray(extra, dtype=float)
+        g = ex if g is None else np.asarray(g, dtype=float) * ex
     for mask, share in ((own, s_own), (same, s_reg), (rest, s_rest)):
         if not mask.any():
             continue
@@ -950,12 +1077,40 @@ def local_weights(locs, location, local: "LocalPooling", anchors=None,
     return w
 
 
+def _memo_totals(local: "LocalPooling", bank: Mapping[tuple, float],
+                 span_weeks: int) -> dict:
+    """season_totals(bank, span_weeks), once per bank object on `local`."""
+    key = ("season_totals", id(bank), int(span_weeks))
+    hit = local._memo.get(key)
+    if hit is not None and hit[0] is bank:
+        return hit[1]
+    out = season_totals(bank, span_weeks)
+    local._memo[key] = (bank, out)
+    return out
+
+
+def _featured_ratios(local: "LocalPooling", bank, key: tuple, scan,
+                     span_weeks: int) -> tuple:
+    """(ratios, locations, v0, stage, trend) for one donor selection, the
+    first three from `scan()` (keyed_ratios with anchors and dates), once per
+    selection on `local` (_memoised): neither stage nor trend depends on the
+    target location."""
+    def build():
+        r, locs, v0, dts = scan()
+        st, tr = donor_stage_trend(bank, locs, dts, v0,
+                                   _memo_totals(local, bank, span_weeks))
+        return r, locs, v0, st, tr
+    return _memoised(local._memo, key, bank, build)
+
+
 def _local_forecast(anchor, as_of, horizon, bank, levels, bandwidth, *,
                     completeness, widen_log_sd, exclude_seasons, splice,
-                    local, location):
+                    local, location, target=None):
     """forecast() under a LocalPooling: weighted admissions quantiles, the
     own-site auxiliary pool where it is deep enough, the same
-    vincentization and the same tail as spliced_quantiles."""
+    vincentization and the same tail as spliced_quantiles. With the
+    research stage or trend weight on (LocalPooling.stage_sd, trend_sd) and
+    the target read from `target`, both pools are weighted by them too."""
     if location is None:
         # the 2026-10-14 defect made an error: a location the weights cannot
         # find silently gives uniform weights
@@ -969,15 +1124,42 @@ def _local_forecast(anchor, as_of, horizon, bank, levels, bandwidth, *,
     # resolved once, so the memo key and the scan read the same set (a
     # one-shot iterator would be used up by the key and reach the scan empty)
     drop = resolve_donor_exclusions(exclude_seasons)
-    r, locs, v0 = _memoised(
-        local._memo, ("primary", id(bank), ew, se, horizon, bandwidth, drop),
-        bank, lambda: keyed_ratios(bank, ew, se, horizon, bandwidth,
-                                   exclude_seasons=drop, with_anchor=True))
+    # RESEARCH (the base screen): the stage and trend weights, only when a
+    # width is set and the target's own value can be read
+    t_stage = t_trend = None
+    if local.stage_sd > 0 or local.trend_sd > 0:
+        t_stage, t_trend = _target_stage_trend(target, target_anchor)
+        if local.stage_sd <= 0:
+            t_stage = None
+        if local.trend_sd <= 0:
+            t_trend = None
+    featured = t_stage is not None or t_trend is not None
+    st = tr = None
+    if featured:
+        r, locs, v0, st, tr = _featured_ratios(
+            local, bank, ("primary_featured", id(bank), ew, se, horizon,
+                          bandwidth, drop),
+            lambda: keyed_ratios(bank, ew, se, horizon, bandwidth,
+                                 exclude_seasons=drop, with_anchor=True,
+                                 with_dates=True),
+            STAGE_SPAN_WEEKS)
+    else:
+        r, locs, v0 = _memoised(
+            local._memo, ("primary", id(bank), ew, se, horizon, bandwidth, drop),
+            bank, lambda: keyed_ratios(bank, ew, se, horizon, bandwidth,
+                                       exclude_seasons=drop, with_anchor=True))
     if local.anchor_floor > 0:
         # RESEARCH: drop small-count donors; under MIN_DONORS keep them all
         keep = v0 >= float(local.anchor_floor)
         if keep.sum() >= MIN_DONORS:
             r, locs, v0 = r[keep], locs[keep], v0[keep]
+            if featured:
+                st, tr = st[keep], tr[keep]
+    ef = None
+    if featured:
+        keep, ef = stage_trend_factor(local, st, tr, t_stage, t_trend)
+        if keep is not None:
+            r, locs, v0, ef = r[keep], locs[keep], v0[keep], ef[keep]
     anchor, r2 = _anchor_and_pool(anchor, r, completeness)
     if r2 is None:
         return None
@@ -985,14 +1167,14 @@ def _local_forecast(anchor, as_of, horizon, bank, levels, bandwidth, *,
         # RESEARCH: the pool's own unweighted q-quantile caps every ratio
         r2 = np.minimum(r2, np.quantile(r2, float(local.winsor_q)))
     if (local.own_share == 0 and local.region_share == 0
-            and local.anchor_weight == "none"):
+            and local.anchor_weight == "none" and ef is None):
         # no local weight asked: the shipped quantile rule, exactly, so an
         # own_site-only pooling changes the auxiliary pool and nothing else
         rq_primary = {float(L): float(np.quantile(r2, L)) for L in levels}
     else:
         rq_primary = weighted_quantile(
             r2, local_weights(locs, location, local, anchors=v0,
-                              target_anchor=target_anchor), levels)
+                              target_anchor=target_anchor, extra=ef), levels)
     if splice is None:
         return _scale_ratio_quantiles(anchor, rq_primary, widen_log_sd)
     ws = [float(p.weight) for p in splice.pools]
@@ -1020,6 +1202,7 @@ def _local_forecast(anchor, as_of, horizon, bank, levels, bandwidth, *,
                 local._memo[key] = a
             if a.size < MIN_DONORS:
                 a = None                       # thin own site: pooled ratios
+        wa = None                    # the stage and trend weights, research
         if a is None:
             memo_key = (i, ew, se, horizon, bw)
             a = splice._ratio_memo.get(memo_key)
@@ -1027,8 +1210,25 @@ def _local_forecast(anchor, as_of, horizon, bank, levels, bandwidth, *,
                 a = donor_ratios(pool.bank, ew, se, horizon, bandwidth=bw,
                                  exclude_seasons=pool.exclude_seasons)
                 splice._ratio_memo[memo_key] = a
+            if featured:
+                # the same donors in the same order as donor_ratios, with
+                # each one's own stage and trend in the pool's own units
+                pdrop = resolve_donor_exclusions(pool.exclude_seasons)
+                ra, _la, _va, sa, ta = _featured_ratios(
+                    local, pool.bank, ("aux_featured", id(pool.bank), ew, se,
+                                       horizon, bw, pdrop),
+                    lambda pool=pool, bw=bw, pdrop=pdrop: keyed_ratios(
+                        pool.bank, ew, se, horizon, bw, exclude_seasons=pdrop,
+                        with_anchor=True, with_dates=True),
+                    STAGE_SPAN_WEEKS_AUX)
+                keep, fa = stage_trend_factor(local, sa, ta, t_stage, t_trend)
+                if keep is not None:
+                    a, wa = ra[keep], fa[keep]
         a = np.asarray(a, dtype=float)
-        a = a[np.isfinite(a)]
+        fin = np.isfinite(a)
+        a = a[fin]
+        if wa is not None:
+            wa = wa[fin]
         if a.size < MIN_DONORS:
             return None
         if pool.shrink is not None:
@@ -1036,16 +1236,29 @@ def _local_forecast(anchor, as_of, horizon, bank, levels, bandwidth, *,
             if not math.isfinite(sh) or sh <= 0:
                 raise ValueError(f"shrink for pool {pool.label!r} must be "
                                  f"finite and > 0, got {pool.shrink!r}")
-            a = a[a > 0]
+            pos = a > 0
+            a = a[pos]
+            if wa is not None:
+                wa = wa[pos]
             if a.size < MIN_DONORS:
                 return None
             a = np.exp(sh * np.log(a))
-        prepared.append((a, float(pool.weight)))
+        aq = None
+        if wa is not None:
+            # one class: weights normalised, the same effective-donor floor
+            if not np.isfinite(wa).all() or wa.sum() <= 0:
+                wa = np.ones(a.size)
+            wn = wa / wa.sum()
+            if (local.ess_floor > 0 and a.size >= local.ess_floor
+                    and 1.0 / (wn ** 2).sum() < local.ess_floor):
+                wa = np.ones(a.size)
+            aq = weighted_quantile(a, wa, levels)
+        prepared.append((a, float(pool.weight), aq))
     rq = {}
     for L in levels:
         v = w0 * rq_primary[float(L)]
-        for a, w in prepared:
-            v += w * np.quantile(a, L)
+        for a, w, aq in prepared:
+            v += w * (np.quantile(a, L) if aq is None else aq[float(L)])
         rq[float(L)] = float(v)
     return _scale_ratio_quantiles(anchor, rq, widen_log_sd)
 
@@ -1058,7 +1271,8 @@ def forecast(anchor: float, as_of: date, horizon: int,
              exclude_seasons: Iterable[int] = EXCLUDED_DONOR_SEASONS,
              splice: Optional["DonorSplice"] = None,
              local: Optional["LocalPooling"] = None,
-             location=None, memo: Optional[dict] = None) -> Optional[dict]:
+             location=None, memo: Optional[dict] = None,
+             target: Optional[dict] = None) -> Optional[dict]:
     """One analogue predictive distribution. `bank` maps (location, date)->value.
 
     `completeness` / `widen_log_sd` pass to analogue_quantiles;
@@ -1067,6 +1281,10 @@ def forecast(anchor: float, as_of: date, horizon: int,
     `local` (LocalPooling) weights `location`'s own donors up, the shipped
     form (the engine passes SHIPPED_OWN_SHARE); None is the pooled form,
     the path before 2026-10-15 byte for byte.
+
+    `target` (RESEARCH, read only under a LocalPooling whose stage_sd or
+    trend_sd is set): {"expected_total": the location's expected season
+    total, "trend": its own trailing growth}, either None when unknown.
 
     `memo`: a dict the caller keeps for one run (app/core/engines/analogue
     _walk), so the pooled form scans the bank once per selection rather
@@ -1081,7 +1299,7 @@ def forecast(anchor: float, as_of: date, horizon: int,
                                completeness=completeness,
                                widen_log_sd=widen_log_sd,
                                exclude_seasons=exclude_seasons, splice=splice,
-                               local=local, location=location)
+                               local=local, location=location, target=target)
     if memo is None:
         r = donor_ratios(bank, epiweek(as_of), season_of(as_of), horizon,
                          bandwidth=bandwidth, exclude_seasons=exclude_seasons)

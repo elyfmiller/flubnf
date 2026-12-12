@@ -387,7 +387,8 @@ def effective_local_pools(extra, *, dataset: bool = False):
         unknown = set(cfg) - {"own_share", "region_share", "own_site",
                               "anchor_floor", "anchor_weight", "kernel_sd",
                               "ess_floor", "winsor_q", "repair_spikes",
-                              "exclude_weeks"}
+                              "exclude_weeks", "stage_sd", "trend_sd",
+                              "stage_side"}
         if unknown:
             raise ValueError(f"local_pools: unknown keys {sorted(unknown)}")
     knob = (extra.get("knobs") or {}).get("groundhog.own_share")
@@ -402,6 +403,15 @@ def effective_local_pools(extra, *, dataset: bool = False):
         if float(ksd) > 0:
             cfg.update({"anchor_weight": "kernel", "kernel_sd": float(ksd),
                         "ess_floor": AN.SHIPPED_ESS_FLOOR})
+    # RESEARCH (the base screen): the stage and trend weights' widths, 0 off
+    for name in ("stage_sd", "trend_sd"):
+        got = (extra.get("knobs") or {}).get(f"groundhog.{name}")
+        if got is not None:
+            cfg = {**(cfg or {}), name: float(got)}
+    # RESEARCH (the level screen): which donors the stage weight reaches
+    side = (extra.get("knobs") or {}).get("groundhog.stage_side")
+    if side is not None:
+        cfg = {**(cfg or {}), "stage_side": str(side)}
     if cfg is None:
         return None
     out = {}
@@ -436,6 +446,16 @@ def effective_local_pools(extra, *, dataset: bool = False):
     if cfg.get("exclude_weeks"):
         out["exclude_weeks"] = [[str(a)[:10], str(b)[:10]]
                                 for a, b in cfg["exclude_weeks"]]
+    for name in ("stage_sd", "trend_sd"):
+        if float(cfg.get(name, 0) or 0) > 0:
+            out[name] = float(cfg[name])
+    side = str(cfg.get("stage_side") or AN.SHIPPED_STAGE_SIDE)
+    if side not in AN.STAGE_SIDES:
+        raise ValueError(f"local_pools: stage_side must be one of "
+                         f"{AN.STAGE_SIDES}, got {side!r}")
+    # kept only where it acts: a stage weight on, and not the shipped side
+    if side != AN.SHIPPED_STAGE_SIDE and "stage_sd" in out:
+        out["stage_side"] = side
     return out or None                  # nothing weighted: the pooled form
 
 
@@ -479,6 +499,9 @@ def local_args(spec, *, dataset: bool = False, locations_csv=None):
         winsor_q=float(cfg.get("winsor_q", 0.0) or 0.0),
         repair_spikes=bool(cfg.get("repair_spikes", False)),
         exclude_weeks=tuple(tuple(w) for w in cfg.get("exclude_weeks", ())),
+        stage_sd=float(cfg.get("stage_sd", 0.0) or 0.0),
+        trend_sd=float(cfg.get("trend_sd", 0.0) or 0.0),
+        stage_side=str(cfg.get("stage_side") or AN.SHIPPED_STAGE_SIDE),
         region_of=region_of, aux_sites=aux_sites)
 
 
@@ -514,6 +537,39 @@ def _source(spec) -> tuple:
 #: the most weeks the anchor may sit before the as-of beyond the requested
 #: trims; an older anchor is stale and the location abstains
 MAX_ANCHOR_LAG = 2
+
+
+def _target_of(t, g, locs, fips: str, anchor: float, anchor_date, spec) -> dict:
+    """RESEARCH (the base screen): forecast()'s `target` for one location.
+    expected_total: the stage rule's expected season total, the median
+    per-capita total of the completed past seasons in this vintage
+    (flubnf.sihrs_priors.expected_total_per_capita) times the population;
+    trend: ln(anchor / the count TREND_WEEKS weeks before it) / TREND_WEEKS.
+    Either is None when it cannot be read (no population or completed
+    season; no positive count that week)."""
+    import math
+    from flubnf import sihrs_priors as SP
+    out = {"expected_total": None, "trend": None}
+    pop = None
+    if "population" in locs.columns:
+        got = pd.to_numeric(locs.loc[locs.location.str.zfill(2) == fips,
+                                     "population"], errors="coerce").dropna()
+        if len(got) and float(got.iloc[0]) > 0:
+            pop = int(float(got.iloc[0]))
+    if pop is not None:
+        tt = t[["location", "date", "value"]].copy()
+        tt["value"] = pd.to_numeric(tt["value"], errors="coerce")
+        pc, _rec = SP.expected_total_per_capita(
+            tt, fips, pop, str(spec.season_start)[:10],
+            str(spec.forecast_date)[:10])
+        if pc is not None and math.isfinite(pc) and pc > 0:
+            out["expected_total"] = float(pc) * pop
+    back = pd.Timestamp(anchor_date) - pd.Timedelta(days=7 * AN.TREND_WEEKS)
+    prev = pd.to_numeric(g.loc[g.date == back, "value"], errors="coerce").dropna()
+    if (len(prev) and float(prev.iloc[0]) > 0 and anchor is not None
+            and math.isfinite(anchor) and anchor > 0):
+        out["trend"] = math.log(float(anchor) / float(prev.iloc[0])) / AN.TREND_WEEKS
+    return out
 
 
 def _walk(spec, notes: dict | None = None, flags: list | None = None,
@@ -640,9 +696,16 @@ def _walk(spec, notes: dict | None = None, flags: list | None = None,
 
         # the bank is keyed by FIPS, so the location is passed as FIPS
         local_kw = {} if local is None else {"local": local, "location": fips}
+        if local is not None and (local.stage_sd > 0 or local.trend_sd > 0):
+            # RESEARCH (the base screen): what the stage and trend weights
+            # read of this location, from the same vintage
+            local_kw["target"] = _target_of(t, g, locs, fips, anchor,
+                                            anchor_date, spec)
 
         def forecast(h, anchor=anchor, window_ref=window_ref, lag=lag, c=c,
                      sig=sig, local_kw=local_kw):
+            # (a research `target` in local_kw describes the walk's anchor;
+            # the stage reads whichever anchor this call passes)
             # default donor pool = the registered exclusions; never restated
             return AN.forecast(anchor, window_ref, h + lag, bank, QL,
                                completeness=c, widen_log_sd=sig,

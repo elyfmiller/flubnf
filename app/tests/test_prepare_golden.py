@@ -112,6 +112,8 @@ CASES = {
     "seed_den[season_total]": {"extra": {"seed_denominator": "season_total"}},
     "seed_den[season_total_early]": {
         "extra": {"seed_denominator": "season_total_early"}},
+    "attack_rate": {"extra": {"attack_rate": 0.124}},
+    "s0": {"extra": {"s0": 0.7}},
     "anchor_asof": {"extra": {"anchor_asof": VINTAGES[-2]}},
     "reporting[anchor]": {"extra": {"reporting": {"mode": "anchor"}}},
     "reporting[lik]": {"extra": {"reporting": {"mode": "lik"}}},

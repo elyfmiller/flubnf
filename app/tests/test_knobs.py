@@ -24,6 +24,7 @@ from flubnf import analogue as AN
 from flubnf import oracle as OR
 from flubnf import oracle_bank as OB
 from flubnf import oracle_mix as MX
+from flubnf import sihrs_fit as SF
 from flubnf import sihrs_priors as SP
 from flubnf import tailcap as TC
 
@@ -44,12 +45,16 @@ SOURCES = {
     "pf.prior.r": (0.1, 40.0),
     "pf.initialization": PF.initialization_for(RunSpec("pf", FD)),
     "pf.seed_denominator": SP.SEED_DENOMINATOR,
+    "pf.attack_rate": SF.ATTACK_RATE_DEFAULT,
+    "pf.s0": SF.S0_SHIPPED,
     "run.weeks_to_drop": RunSpec.weeks_to_drop,
     "run.drop_same_day": RunSpec.drop_same_day,
     "data.trailing_zero": MS.TRAILING_ZERO,
     "data.partial_week": MS.PARTIAL_WEEK,
     "oracle.w": OR.W_PRODUCTION,
     "oracle.narrow": OR.K_PRODUCTION,
+    "oracle.stage_sd": OR.SHIPPED_STAGE_SD,
+    "oracle.stage_side": AN.SHIPPED_STAGE_SIDE,
     "output.tail_cap": TC.CAP_PRODUCTION,
     "output.tail_mode": TC.MODE_PRODUCTION,
     "output.tail_level": TC.LEVEL_PRODUCTION,
@@ -66,6 +71,9 @@ SOURCES = {
     "groundhog.bandwidth": AN.DEFAULT_BANDWIDTH,
     "groundhog.own_share": AN.SHIPPED_OWN_SHARE,
     "groundhog.kernel_sd": AN.SHIPPED_KERNEL_SD,
+    "groundhog.stage_sd": AN.SHIPPED_STAGE_SD,
+    "groundhog.stage_side": AN.SHIPPED_STAGE_SIDE,
+    "groundhog.trend_sd": AN.SHIPPED_TREND_SD,
     "groundhog.min_donors": AN.MIN_DONORS,
     "groundhog.zero_anchor": MS.ZERO_ANCHOR_DEFAULT,
     "output.floor_lam": FL.LAM,

@@ -61,7 +61,9 @@ def _samples(n=500, seed=3, growth=0.1):
 # ------------------------------------------------------------- the closed form
 
 def test_own_growth_held_is_the_identity_factor():
-    """G_k = G_T for all k gives P_h = h lam_T and F = 1 (section 4.2's check)."""
+    """G_k = G_T for all k gives P_h = h lam_T and F_h = exp(h lam_T - o_h):
+    the filter's first-week growth held, its own path divided out. F = 1
+    (section 4.2's check) only where o_h = h lam_T; F_1 = 1 always."""
     x0, xh = _samples()
     c = OR.cell_quantities(x0, xh)
     assert c["eligible"]
@@ -71,7 +73,9 @@ def test_own_growth_held_is_the_identity_factor():
     P = OR.closed_form_P(np.full(3, c["lam_T"]), G - OR.GAMMA)
     assert np.allclose(P, np.outer(np.ones(3), c["lam_T"] * np.arange(1, 5)))
     assert np.allclose(F, np.exp(P - c["o"][None, :]))
-    # w = 1 in the blend is exactly that: the member is the filter's own path
+    assert np.allclose(F[:, 0], 1.0)
+    # w = 1 in the blend is exactly that: the member's median path is the
+    # first-week growth held, m_0 exp(h lam_T), not the filter's own path
     r = OR.member_for_cell(x0, xh, _pool(), T, "39", w=1.0)
     assert r.active
     # every factor is exp(P_h(own) - o_h): the median path moves by that and

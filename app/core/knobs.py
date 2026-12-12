@@ -42,6 +42,7 @@ from flubnf import tailcap as TC
 from flubnf import oracle as OR
 from flubnf import oracle_bank as OB
 from flubnf import oracle_mix as MX
+from flubnf import sihrs_fit as SF
 from flubnf import sihrs_priors as SP
 from app.core import floor as FL
 from app.core import horizons as HZ
@@ -230,6 +231,16 @@ REGISTRY: tuple = (
                "the early-season form uses it until "
                f"{SP.EARLY_FRACTION:.0%} of it is in, then the admissions to "
                "date.")),
+    Knob("pf.attack_rate", "Attack rate", PF_ONLY, "fit", "method", "float",
+         SF.ATTACK_RATE_DEFAULT, "flubnf.sihrs_fit:ATTACK_RATE_DEFAULT",
+         "The share of people infected in a season, which the seed divides by; "
+         "it sets the first infections.",
+         lo=SP.ATTACK_RATE_RANGE[0], hi=SP.ATTACK_RATE_RANGE[1]),
+    Knob("pf.s0", "Starting susceptible share", PF_ONLY, "fit", "method",
+         "float", SF.S0_SHIPPED, "flubnf.sihrs_fit:S0_SHIPPED",
+         "The share of people susceptible at the season's start; it sets how "
+         "fast transmission falls.",
+         lo=SP.S0_RANGE[0], hi=SP.S0_RANGE[1]),
     Knob("run.season_start", "Season start", PF_ONLY, "fit", "run", "date",
          default_season_start, "app.core.runs:default_season_start",
          "First week the filter fits; August 1 of the forecast's season.",
@@ -272,6 +283,21 @@ REGISTRY: tuple = (
          "Which of the five logged donor-draw seeds is submitted.",
          choices=tuple(OR.SEEDS),
          card=(ORACLE_CARD, {OR.SEEDS[0]: "the first is submitted"})),
+    # RESEARCH, off at 0: the level screen
+    # (docs/team/model-level-screen-2026-12/). Each path's donor is drawn
+    # with weight by its share of its own season's total against the
+    # state's newest count over its expected season total.
+    Knob("oracle.stage_sd", "Stage-matched donor draw", PF_ONLY, "step",
+         "method", "float", OR.SHIPPED_STAGE_SD, "flubnf.oracle:SHIPPED_STAGE_SD",
+         "Width of the weight on donor paths at a similar share of their "
+         "season's total; 0 is off.",
+         lo=0.0, hi=5.0),
+    Knob("oracle.stage_side", "Stage-matched donors reached", PF_ONLY, "step",
+         "method", "choice", AN.SHIPPED_STAGE_SIDE,
+         "flubnf.analogue:SHIPPED_STAGE_SIDE",
+         "Which donors the stage weight reaches: all (both), or those below "
+         "the state's stage (below).",
+         choices=AN.STAGE_SIDES),
     Knob("oracle.bandwidth", "Oracle donor window", PF_ONLY, "step", "method",
          "int", AN.DEFAULT_BANDWIDTH, "flubnf.analogue:DEFAULT_BANDWIDTH",
          "Donor weeks within this many epiweeks of the forecast week.",
@@ -335,6 +361,28 @@ REGISTRY: tuple = (
                "(0.642 against 0.660), and keeps a donor week of one or two "
                "admissions from setting a large state's upper tail."),
          card=(GROUNDHOG_CARD, {1.0: "similar-sized weeks carry the most weight"})),
+    # RESEARCH, off at 0: the base screen
+    # (docs/team/model-groundhog-base-screen-2026-12/). A state's share of
+    # its season reads its expected season total, as the Oracle's seed
+    # does; the trend reads counts as reported.
+    Knob("groundhog.stage_sd", "Stage-matched donor weight", GH_ONLY,
+         "groundhog", "method", "float", AN.SHIPPED_STAGE_SD,
+         "flubnf.analogue:SHIPPED_STAGE_SD",
+         "Width of the weight on donor weeks at a similar share of their "
+         "season's total; 0 is off.",
+         lo=0.0, hi=5.0),
+    Knob("groundhog.trend_sd", "Trend-matched donor weight", GH_ONLY,
+         "groundhog", "method", "float", AN.SHIPPED_TREND_SD,
+         "flubnf.analogue:SHIPPED_TREND_SD",
+         "Log-growth width of the weight on donor weeks that grew like the "
+         "newest three; 0 is off.",
+         lo=0.0, hi=1.0),
+    Knob("groundhog.stage_side", "Stage-matched donors reached", GH_ONLY,
+         "groundhog", "method", "choice", AN.SHIPPED_STAGE_SIDE,
+         "flubnf.analogue:SHIPPED_STAGE_SIDE",
+         "Which donors the stage weight reaches: all (both), or those below "
+         "the state's stage (below).",
+         choices=AN.STAGE_SIDES),
     Knob("groundhog.bandwidth", "Groundhog donor window", GH_ONLY, "groundhog",
          "method", "int", AN.DEFAULT_BANDWIDTH,
          "flubnf.analogue:DEFAULT_BANDWIDTH",
@@ -734,6 +782,9 @@ def _read(knob: Knob, spec, extra: Mapping):
         return str(extra.get("initialization") or "rand")
     if key == "pf.seed_denominator":
         return str(extra.get("seed_denominator") or SP.SEED_DENOMINATOR)
+    if key in ("pf.attack_rate", "pf.s0"):
+        got = extra.get(key.removeprefix("pf."))
+        return knob.default if got is None else float(got)
     if key == "groundhog.aux":
         return _aux_preset_of(extra)
     if key == "groundhog.aux_weight":
@@ -749,6 +800,14 @@ def _read(knob: Knob, spec, extra: Mapping):
         cfg = EA.effective_local_pools(extra) or {}
         return (float(cfg.get("kernel_sd", 1.0))
                 if cfg.get("anchor_weight") == "kernel" else 0.0)
+    if key in ("groundhog.stage_sd", "groundhog.trend_sd"):
+        # as the engine ran it: the pooled form reads neither (0)
+        cfg = EA.effective_local_pools(extra) or {}
+        return float(cfg.get(key.removeprefix("groundhog."), 0.0))
+    if key == "groundhog.stage_side":
+        # as the engine ran it: kept only beside a stage weight
+        cfg = EA.effective_local_pools(extra) or {}
+        return str(cfg.get("stage_side", AN.SHIPPED_STAGE_SIDE))
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
     return (extra.get("knobs") or {}).get(key, knob.default)
 
@@ -940,6 +999,8 @@ def write_extra(nd: Mapping, extra: dict, *, retro: bool = False,
             extra["initialization"] = v
         elif key == "pf.seed_denominator":
             extra["seed_denominator"] = str(v)
+        elif key in ("pf.attack_rate", "pf.s0"):
+            extra[key.removeprefix("pf.")] = float(v)
         elif retro and key == "pf.jitter":
             extra["jitter"] = float(v)
         elif retro and key == "run.season_start":
@@ -1168,7 +1229,8 @@ PANEL_GROUPS = (
 )
 #: the fit group's order: run-class first (what a person changes most)
 _FIT_ORDER = ("pf.replicates", "pf.particles", "pf.jitter",
-              "pf.initialization", "pf.seed_denominator")
+              "pf.initialization", "pf.seed_denominator", "pf.attack_rate",
+              "pf.s0")
 
 
 def _group_of(knob: Knob) -> str:

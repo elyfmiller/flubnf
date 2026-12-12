@@ -1019,6 +1019,13 @@ def prepare(spec, workroot: Path) -> list:
     if variant and variant not in ("2strain", "natg"):
         raise ValueError(f"variant must be 2strain or natg (or left out for "
                          f"the shipped SIHRS), not {variant!r}")
+    # attack_rate and s0 (research knobs pf.attack_rate and pf.s0): the
+    # attack rate the seed's pin divides by and the starting susceptible
+    # fraction; absent, the shipped values (sihrs_fit.seeding_inputs).
+    from flubnf.sihrs_fit import seeding_inputs
+    ar_knob = (spec.extra or {}).get("attack_rate")
+    s0_knob = (spec.extra or {}).get("s0")
+    _, s0_run = seeding_inputs(ar_knob, s0_knob)
     # fit_i0 = [lo, hi]: fit i0 (loguniform) instead of deriving it.
     fit_i0 = (spec.extra or {}).get("fit_i0")
     if fit_i0 is not None:
@@ -1028,13 +1035,15 @@ def prepare(spec, workroot: Path) -> list:
                              f"not {fit_i0}")
         # the model starts R() at N*(1 - s0 - i0): an i0 at or above 1 - s0
         # is a negative (or no) recovered population, never a valid start
-        from flubnf.sihrs_priors import S0_DEFAULT
-        if fit_i0[1] >= 1 - S0_DEFAULT:
+        if fit_i0[1] >= 1 - s0_run:
             raise ValueError(
                 f"fit_i0 upper bound {fit_i0[1]:g} is too large: it must be "
-                f"below 1 - s0 = {1 - S0_DEFAULT:g} (s0, the susceptible "
-                f"fraction, is {S0_DEFAULT:g}), or the model would start "
+                f"below 1 - s0 = {1 - s0_run:g} (s0, the susceptible "
+                f"fraction, is {s0_run:g}), or the model would start "
                 "with a negative recovered count")
+        if ar_knob is not None:
+            raise ValueError("fit_i0 and attack_rate cannot be combined: the "
+                             "attack rate acts only through the derived i0")
     # seed_denominator: what pins rho*mult and i0 (research knob
     # pf.seed_denominator): the shipped to-date rule, the expected season
     # total floored at it, or that expectation only early in the season
@@ -1081,7 +1090,8 @@ def prepare(spec, workroot: Path) -> list:
         """Every prepared cell for one location; the caller contains raises."""
         s = resolve_state(loc, truth_csv=vintage, locations_csv=loc_csv,
                           season_start=spec.season_start,
-                          as_of=spec.forecast_date, seed_denominator=seed_den)
+                          as_of=spec.forecast_date, seed_denominator=seed_den,
+                          attack_rate=ar_knob, s0=s0_knob)
         # i0/rhomult derive from the season-to-date count, so they drift
         # weekly even with no revision; spec.extra["anchor_asof"] pins them
         # to one as-of week's vintage (needed when a cloud is carried).
@@ -1093,7 +1103,8 @@ def prepare(spec, workroot: Path) -> list:
                                                     archive=vintage_path)[0]),
                                locations_csv=loc_csv,
                                season_start=spec.season_start, as_of=anchor,
-                               seed_denominator=seed_den)
+                               seed_denominator=seed_den,
+                               attack_rate=ar_knob, s0=s0_knob)
             s.i0, s.rhomult = sa.i0, sa.rhomult   # a fresh object per call
             for k in ("expected_total_pc", "seed_factor", "seed_record"):
                 if hasattr(sa, k):
@@ -1415,6 +1426,10 @@ initialization = {initialization_for(spec)}
                     # or reporting re-derivation (_repin keeps it current)
                     **dict(getattr(s, "seed_record", {}) or {})}}
                    if seed_den != SEED_DENOMINATOR else {}),
+                # only when set: shipped cells unchanged
+                **({"attack_rate": float(s.attack_rate)}
+                   if ar_knob is not None else {}),
+                **({"s0": float(s.s0)} if s0_knob is not None else {}),
                 "fit_i0": list(fit_i0) if fit_i0 else None,
                 "reporting": rep_rec,
                 **(cont or {"state_file": None, "continued_from": None,

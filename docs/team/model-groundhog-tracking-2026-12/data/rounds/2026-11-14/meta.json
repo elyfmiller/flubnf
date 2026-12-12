@@ -1,0 +1,41 @@
+{
+ "round": "2026-11-14",
+ "asof": "2026-11-07",
+ "vintage": "hub target-data (not in the archive)",
+ "vintage_commit": "77d50c49",
+ "vintage_sha256": "0c4ebc1669f777f9d7d8cea94a54ba02060d3653ada806d092fc2522221ec90f",
+ "hub_commit": "ad7057d2",
+ "code_commit": "a223404a",
+ "arms": {
+  "G": {},
+  "K05": {
+   "groundhog.kernel_sd": 0.5
+  },
+  "L1": {
+   "groundhog.stage_sd": 1.0
+  }
+ },
+ "knobs_recorded": {
+  "G": null,
+  "K05": {
+   "groundhog.kernel_sd": 0.5
+  },
+  "L1": {
+   "groundhog.stage_sd": 1.0
+  }
+ },
+ "cap": {
+  "n": 10.0,
+  "level": "larger",
+  "mode": "shrink",
+  "observed_weeks": 15,
+  "blocks_changed": {
+   "G": 212,
+   "K05": 212,
+   "L1": 180
+  }
+ },
+ "locations": 53,
+ "seconds": 3.4,
+ "made_utc": "2026-12-03T18:08:59Z"
+}
