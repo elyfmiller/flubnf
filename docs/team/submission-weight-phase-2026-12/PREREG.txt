@@ -1,100 +1,126 @@
-FILTER WEIGHT AFTER THE PEAK: A PRE-REGISTERED BACK-TEST (written 2026-12-13,
-frozen before any result is computed)
+FILTER WEIGHT AFTER THE PEAK: A PRE-REGISTERED BACK-TEST (drafted 2026-12-13,
+revised after its independent plan review, frozen before any result of the
+question is computed)
 
 QUESTION
-Does more of the Liu-West filter's weight in the Oracle step (w 0.75 or 1,
-against the live 0.25) forecast better in the weeks after a state's peak, and
-can a rule the turn watch can apply in real time pick those weeks well enough
-to use it from round 2026-12-26?
+Does more of the Liu-West filter's weight in the Oracle step forecast better
+in the weeks after a state's own peak, and can a rule the turn watch can
+apply on a Wednesday pick those weeks well enough to use it from round
+2026-12-26? (Ely, 12-12: right after the peak more filter weight looked
+better.)
 
-Background: the weight screen (docs/team/model-oracle-weight-screen-2026-11)
-found w 0.75 worse than the live arm pooled (window B +0.12 relWIS). The
-Oracle holds the filter's first-week growth for weeks 2-4 and blends it with
-calendar-matched donor growth; after a peak the filter's growth turns
-negative before the donors' does. The question is whether that makes heavier
-filter weight better after the peak even though it loses overall.
+WHAT IS KNOWN BEFORE RUNNING (these cells have been read before)
+- The weight screen (docs/team/model-oracle-weight-screen-2026-11, window B,
+  report.txt): live w0.25-k0.7 relWIS 0.6745, cov95 0.890; w0.75 at its
+  leave-one-season-out narrowing (k 1 in all three folds) +0.12 worse;
+  w0.75-k0.7 0.8197, cov95 0.803.
+- submission.md 2026-12-05 (01:58, 02:02 UTC), the same cells read by phase
+  against the US peak week, post hoc: in the decline w 0.25 0.596 against
+  w 0.5 k 0.8 0.641; after the US peak the filter alone 0.697 against 0.570;
+  a blend switched to heavier weight where the filter's own median path
+  falls was worse in every season (+0.029 to +0.127, all intervals above 0),
+  because the filter calls a turn far too often.
+- New here: phase by each state's own peak (not the US peak), and a trigger
+  from the turn watch (two falling first reports and the analogue table),
+  not from the filter's path. The turn watch's 0.85 cut was chosen on these
+  same seasons (in sample).
 
 DATA (all read-only)
 - Forecasts and scores: the weight screen's scored state cells,
-  docs/team/model-oracle-weight-screen-2026-11/data/cells.csv.gz on main
-  (05c239a): 21 arms, 17,466 state cells each, seasons 2023-24, 2024-25,
-  2025-26; asof = the last data week T (reference date T + 7); wis,
-  base_wis (FluSight-baseline), log_wis, base_log_wis, cov50/80/95.
-- Peaks: settled NHSN admissions from the hub's target data as of the
-  2026-12-09 release (truth_1205.csv). A state's peak week is the week of its
-  highest settled count in the season (August to July), the turn watch's
-  season_stats.
-- Real-time view: the hub's weekly target-data vintages
-  (cdcepi/FluSight-forecast-hub, git history of
-  target-data/target-hospital-admissions.csv). For each T, the vintage is the
-  first commit whose file contains week T. FR(x) is week x's value in the
-  first vintage containing x (its first report).
+  data/cells.csv.gz on main (05c239a): 21 arms, 17,466 state cells each,
+  seasons 2023-24 (30 weeks), 2024-25 (27), 2025-26 (27); asof = the last
+  data week T (reference date T + 7).
+- Peaks: settled NHSN admissions, hub target data as of the 2026-12-09
+  release (truth_1205.csv); a state's peak is its highest settled week in the
+  season (August to July), turnwatch.season_stats. (The plan review found
+  these peaks equal to the scoring truth's in 156 of 156 state-seasons.)
+- Wednesday view: the hub's target-data history (git log of
+  target-data/target-hospital-admissions.csv, commits ordered by UTC time).
+  A commit's file is skipped if it has duplicate (location, date) keys (6
+  of 134). For each state, rel(W) is the earliest remaining commit whose
+  latest date for that state is W: the release for week W. The signals use
+  these releases, not the replay's own vintage (which differs in 4 of 84
+  weeks).
 
 ARMS
-- Live: w0.25-k0.7 (the shipped Oracle step at the screen's settings).
-- Primary candidate: w0.75-k0.7 (only the weight changed, as Ely's console
-  runs change it).
-- Secondary, reported only: w1-k0.7, w0.5-k0.7; w0.75-k1 and w1-k1 (the
-  screen's best narrowing for those weights).
+- Live: w0.25-k0.7.
+- Primary candidate: w0.75-k1 (w 0.75 at the narrowing the screen picks for
+  it; both are settings in the console).
+- Secondary, reported only: w0.75-k0.7 (round 12-12's 0.75 file setting),
+  w1-k1, w1-k0.7, w0.5-k0.8.
 
 PHASE (by the true peak, known only afterwards)
 k = (peak week - T) / 7. Zones as the turn watch: RUNUP k >= 5, WLATE 3-4,
-WEARLY 1-2, PAST k <= 0. PAST is split into JUST-PAST (k 0 to -3) and LATE
+WEARLY 1-2, PAST k <= 0; PAST split into JUST-PAST (k 0 to -3) and LATE
 (k <= -4).
 
-REAL-TIME RULES (what could be applied on a Wednesday)
-- two_down: g1ff(T) = FR(T) / FR(T-1) < 1 and FR(T-1) / FR(T-2) < 1.
-- table_past: the turn watch's analogue table (turnwatch.py past_rows /
-  table / predict; seasons 2022-23 to 2025-26), trained leaving the test
-  season out, p(PAST) >= 0.85 from the raw reading only, with g1 and stage
-  taken from the vintage at T. Deviation from the live rule, stated: the
-  live rule also needs the reporting- and revision-adjusted readings, which
-  past seasons lack, so this rule is looser than the live one.
-- R1 (primary): table_past and two_down -> w0.75-k0.7 for that state-week's
-  four horizons; live otherwise.
-- R2 (secondary): two_down alone -> w0.75-k0.7.
-- Reported beside them: R1 and R2 with w1-k0.7.
+REAL-TIME RULE (the live past_call as far as past seasons allow)
+With new = rel(T) and old = rel(T-1) for the state:
+- g1ff = new[T] / old[T-1]; g1prev = old[T-1] / old[T-2] (as turnwatch.py
+  report(): T-2 as it stood a week earlier); two_down = g1ff < 1 and
+  g1prev < 1. No release for T-1 (2025-01-18) leaves g1ff missing: no fire.
+- The analogue table (turnwatch.py past_rows / table / predict, seasons
+  2022-23 to 2025-26) trained without the test season; features from new:
+  g1 = new[T] / new[T-1], stage with the median total over the other
+  seasons only. p(PAST) read raw (g1) and revision-scaled
+  (g1 x new[T-1] / old[T-1]), as the live rule.
+- R1 (primary): both readings >= 0.85 and two_down -> the candidate's rows
+  for that state-week (all four horizons); live otherwise.
+- R2 (secondary): two_down alone. An R2-only pass is reported as weaker
+  (a second try).
+- Deviations, stated: the live rule also needs the reporting-scaled reading
+  and reporting that held (bad_rep); past seasons' NHSN reporting shares
+  are not on hand, so R1 is looser than the live rule. The table's training
+  includes seasons after the test season. Ely would apply the live
+  past_call, not R1.
 
 MEASURES
-relWIS = sum(wis) / sum(base_wis) over the cells in question; the difference
-candidate less live = (sum wis_c - sum wis_live) / sum base_wis. Log scale
-the same with log_wis. Coverage: mean cov50 and cov95.
-Uncertainty: week-cluster bootstrap stratified by season (resample asof
-weeks within each season), 2,000 draws, seed 20261213, percentile 95%, as
-the weight screen's score.py.
+relWIS = sum(wis) / sum(base_wis); candidate less live = (sum wis_c - sum
+wis_live) / sum base_wis; log the same with log_wis; coverage mean cov50,
+cov95. Week-cluster bootstrap stratified by season (resample asof weeks
+within each season), 2,000 draws, seed 20261213, percentile 95%.
+The decision window: T from December 1 to the end of February (the weeks
+the rule would be used in). Also reported for all weeks.
 
 TESTS
-A. By true phase: w0.75-k0.7 less live in each zone, JUST-PAST and LATE;
-   all cells and window B (reference dates from December 1); by season.
-B. The rules: on the cells where each fires: candidate less live with its
-   95% interval, by season, cov95; the share of fired state-weeks whose true
-   k >= 1 (fired before the peak) and what those cost; pooled composite
-   (rule) less live over all cells.
+A. By true phase: candidate less live in each zone, JUST-PAST and LATE; all
+   weeks and the decision window; by season; secondary arms.
+B. The rules: fired state-weeks and cells per season; on fired cells,
+   candidate less live with 95% interval, log difference, cov95; precision
+   (share of fired state-weeks with true k <= 0); what fires before the peak
+   costs; recall (share of JUST-PAST state-weeks it fires in); pooled
+   composite less live.
 
-PASS (R1, to recommend for round 2026-12-26 onward; Ely decides)
-All of:
- 1. On R1's fired cells, the upper end of the 95% interval below 0.
- 2. Each season with at least 40 fired cells has a point below 0.
- 3. R1's fired cells' cov95 under the candidate at least live's less 0.02.
- 4. At least 80% of R1's fired state-weeks have true k <= 0.
- 5. Pooled over all cells, composite less live with point at or below 0.
-If R1 fails and R2 passes 1-5, R2 is reported as the alternative.
-No re-specification after results; anything run after this file is frozen
-is labelled exploratory.
+PASS (R1 with w0.75-k1, on fired cells in the decision window; Ely decides
+any use)
+ 1. Candidate less live: upper end of the 95% interval below 0.
+ 2. Each season with at least 40 fired cells: point below 0.
+ 3. cov95 under the candidate at least live's less 0.02.
+ 4. Precision at least 80%.
+ 5. Log scale: candidate less live at most +0.010.
+No re-specification after results; anything else run is labelled
+exploratory.
 
-PREDICTIONS
-P1. In PAST, w0.75-k0.7 is better than live (point below 0).
-P2. The gain is larger in JUST-PAST than in LATE.
-P3. In RUNUP, w0.75-k0.7 is worse than live by more than 0.05.
-P4. R1 meets pass item 4 (precision at least 80%).
+PREDICTIONS (given what is known)
+P1. In PAST by state peak (all weeks), w0.75-k1 is worse than live (point
+    above 0), as against the US peak on 12-05.
+P2. The difference is smaller (nearer 0, or below) in JUST-PAST than in LATE.
+P3. In RUNUP, w0.75-k1 is worse than live by more than 0.05.
+P4. R1's precision in the decision window is at least 80%.
+P5. R1 fails the pass rule.
 
-LIMITS (known before running)
-- The screen's arms carry no stage-matched donor draw. If S1 ships from
-  round 2026-12-19, a weight rule found here is untested on top of it.
-- Three seasons; few state-weeks per season sit just past a peak; a rule
-  that fires rarely can pass on few weeks.
-- Settled truth defines the peak; a second peak later in a season makes the
-  first look like run-up.
+LIMITS
+- No stage-matched donor draw in these arms; if S1 ships from round
+  2026-12-19, a weight rule found here is untested on top of it.
+- Three seasons; a rule that fires rarely can pass on few weeks.
+- Settled truth defines the peak; a later second peak makes the first look
+  like run-up.
 - This season runs 3-5 weeks ahead of the donor seasons, more than the
-  screen's seasons did, so the filter-donor gap after the peak may be larger
-  now than in the back-test.
+  screen's seasons, so the filter-donor gap after the peak may differ now.
+- Round 12-12's Hawaii w 0.75 rows (Ely's exception) are outside this test.
+
+IF IT PASSES
+Use from round 2026-12-26 on the live past_call states only, Ely deciding
+each; each such state's w 0.75 rows scored against the 0.25 file every
+week; stop if, after four rounds, the cumulative difference on those cells
+is above 0.
