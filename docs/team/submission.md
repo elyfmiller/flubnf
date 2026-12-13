@@ -6,6 +6,17 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-13 (19:56 UTC): FILTER WEIGHT AFTER THE PEAK, BACK-TEST STARTED
+  (Ely's observation that more filter weight looked better right after the
+  peak; proposed 12-12 when Ely asked for weekend experiments). Plan:
+  submission-weight-phase-2026-12/PREREG.txt, under independent review
+  (Opus, per the interim rule) before it is frozen; nothing scored yet.
+  Uses the weight screen's stored cells (three seasons, 21 arms), phases by
+  each state's settled peak, and a real-time rule (the turn watch's table
+  plus two falling first reports, from the hub's weekly vintages). If it
+  passes, the rule ships w 0.75 rows for the states it picks from round
+  2026-12-26; Ely decides.
+
 - 2026-12-12 (01:34 UTC): CONSOLE ON MAIN CHECKED (Ely ran it after the
   PR #55 merge, on round 2026-12-12's data and settings: weight 0.25,
   narrowing 0.7, tail cap 10 shrink). Stage-matched donor draw 0:
@@ -4580,6 +4591,12 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-13 (19:56 UTC), Ely (relayed by the BNGsim Bug Fixes session):
+  UNTIL NOON WEDNESDAY 2026-12-16 MST (19:00 UTC), INDEPENDENT REVIEWS GO
+  TO A FRESH OPUS AGENT at recommended effort, not Fable (Ely's usage
+  limit). The rest of the review process is unchanged. Fable again from
+  then.
 
 - 2026-12-12 (00:34 UTC), Ely: MERGE PR #55 (dev to main) for round
   2026-12-19, so the console can run the S1 and shipped Oracle on 12-16.
