@@ -6,6 +6,25 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-13 (20:18 UTC): FILTER WEIGHT AFTER THE PEAK: FAILS
+  (submission-weight-phase-2026-12, plan frozen fb47f3a after two
+  revisions from its Opus review; results checked by a separate Opus
+  reviewer with its own code, every number reproduced). On the weight
+  screen's cells (2023-24 to 2025-26), by each state's own peak, w 0.75
+  (narrowing 1) less live w 0.25: peak to 3 weeks after +0.119 [+0.059,
+  +0.184] (December to February +0.132), 4+ weeks after +0.110, run-up
+  +0.067; worse in every phase pooled (3-4 weeks before the peak within
+  noise); after the peak and in the run-up worse in all three seasons;
+  w 1 and w 0.5 worse too. The turn watch's rule finds the weeks after a
+  peak (precision 0.957 in December to February, recall 0.37) but w 0.75
+  loses on them, +0.184 [+0.091, +0.278], 95% coverage 0.871 against
+  0.902: pass items 1, 2, 3, 5 fail. Recommendation: the Oracle stays at
+  w 0.25 everywhere. Lesson for this lane: the 12-05 reading (against the
+  US peak) already said this; it should have been checked before the
+  experiment was proposed. Left: this season's own test, round 12-12's
+  0.25 / 0.75 / 1.00 files scored by state phase as truth arrives
+  (from 12-16).
+
 - 2026-12-13 (19:56 UTC): FILTER WEIGHT AFTER THE PEAK, BACK-TEST STARTED
   (Ely's observation that more filter weight looked better right after the
   peak; proposed 12-12 when Ely asked for weekend experiments). Plan:
