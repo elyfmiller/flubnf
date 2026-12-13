@@ -131,7 +131,7 @@ for rule in ("R1", "R2"):
         recall = jp[rule].mean()
         r, lg = diff(F, arm), diff(F, arm, v="log_wis")[0]
         cv = (F[f"cov95|{arm}"].mean(), F[f"cov95|{LIVE}"].mean())
-        bys = {s: (len(g), g.drop_duplicates(["asof", "fips"]).shape[0], g.asof.nunique(), diff(g, arm)[0]) for s, g in F.groupby("season")}
+        bys = {s: (len(g), g.drop_duplicates(["asof", "fips"]).shape[0], g["asof"].nunique(), diff(g, arm)[0]) for s, g in F.groupby("season")}
         FA = D[D[rule]]
         pooled = (FA[f"wis|{arm}"].sum() - FA[f"wis|{LIVE}"].sum()) / D.base_wis.sum()
         pre = F[F.k >= 1]
