@@ -66,6 +66,9 @@ With new = rel(T) and old = rel(T-1) for the state:
   (g1 x new[T-1] / old[T-1]), as the live rule.
 - R1 (primary): both readings >= 0.85 and two_down -> the candidate's rows
   for that state-week (all four horizons); live otherwise.
+- Both readings must be present (the live rule's minimum skips a missing
+  one; they differ only without a T-1 release, where two_down already
+  fails).
 - R2 (secondary): two_down alone. An R2-only pass is reported as weaker
   (a second try).
 - Deviations, stated: the live rule also needs the reporting-scaled reading
@@ -120,7 +123,14 @@ LIMITS
 - Round 12-12's Hawaii w 0.75 rows (Ely's exception) are outside this test.
 
 IF IT PASSES
-Use from round 2026-12-26 on the live past_call states only, Ely deciding
-each; each such state's w 0.75 rows scored against the 0.25 file every
-week; stop if, after four rounds, the cumulative difference on those cells
-is above 0.
+- What ships is the tested arm: a console run at weight 0.75 AND narrowing
+  1.0 (round 12-12's 0.75 file was narrowing 0.7, which is not this arm),
+  for the live past_call states only, Ely deciding each, from round
+  2026-12-26.
+- Use ends with February's rounds: the pass covers T from December to
+  February, so March onward needs its own evidence.
+- Prospective check: each Wednesday, the natural relWIS difference (sum
+  wis of the shipped w 0.75 rows less sum wis of the same cells in the
+  0.25 file, over sum FluSight-baseline wis) on every cell of the rounds
+  that used it whose truth has a first report. From the fourth round that
+  used it, stop if that cumulative difference is above 0.
