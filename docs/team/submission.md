@@ -4734,6 +4734,21 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-16 (18:40 UTC), Ely: FOLLOW THE LEADING TEAMS; PICK AMONG THE
+  CONSOLE RUNS PER LOCATION ("Use the pick"). Ely: "we want to make sure
+  that we're following suit with the leading models because we're not a
+  leading model ... Our goal is just to try our best to save as many
+  percentage points as possible as we get through the peak and all the way
+  to the end of the season." From round 2026-12-19: per location, the run
+  whose h0-h3 medians sit nearest the median of the leading teams in (3 or
+  more; else every other team's), whole locations, rows copied unchanged
+  (mix.py); the leading teams are the ten best non-hub teams by pairwise
+  relative WIS since round 11-14 (Now, same day); the leave-outs, the
+  phase check and Spencer's checks apply to the mixed file; the final pick
+  runs at about 17:30-18:00 Arizona, before the fork commit. The rule and
+  the files go to the independent review when Ely says go; the model card
+  states the per-location pick (Thursday's reminder).
+
 - 2026-12-16 (17:07 UTC), Ely: LANE NOTES MAY BE PUSHED AGAIN ("You can
   keep pushing lane notes in the notes branch"). The overnight hold of
   12-15/16 (pushes, posts, merges, filings wait for Ely's word) is lifted
