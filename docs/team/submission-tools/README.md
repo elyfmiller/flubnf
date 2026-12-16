@@ -35,8 +35,9 @@ every week: the hub moved it twice around Thanksgiving 2026.
    read the early-peak odds as "elevated if the season is 2022-like", call a state past
    its peak only with two falling first-report weeks and steady reporting, and compare
    growth first report to first report (g1ff). Influenza test positivity (from
-   2026-12-12): `python -I positivity.py <positivity.csv>` (national and, from commercial
-   laboratories, by state), then `--positivity <positivity.csv>` on the report. It is a
+   2026-12-12): `python -I positivity.py <out_csv>` fetches it from data.cdc.gov and
+   WRITES <out_csv> (national and, from commercial laboratories, by state); give it a new
+   path, never a copy you want to keep. Then `--positivity <out_csv>` on the report. It is a
    confirmation signal, not a lead: in 2024-25 and 2025-26 the state signal was often
    unreadable (low or suppressed counts), and where it fell two weeks running the first
    fall came 1-2 weeks after the hospital peak in 26 of 43 state-seasons but 3-15 weeks
@@ -48,7 +49,9 @@ every week: the hub moved it twice around Thanksgiving 2026.
    runs the hub check and its population-share flags, the tail gate (30x the
    three-week mean at h3), Spencer's red flag (30x the last week at h3), flat or
    higher as amended 2026-11-12, last week inside the h0 95% band, records and
-   growth. Files with only some horizons are checked on the horizons present. A
+   growth. The red flag counts only where the last week is at least 10 (Decided
+   2026-10-28). Files with only some horizons, or a different set in each location
+   (a per-location horizon plan), are checked on each location's horizons. A
    file outside a folder named for its model fails only `file_location`; check
    staged files, which sit in model-named folders.
 3. **The record.** `python -I track_record.py <hub> [--states 15,72,...]`: how often the
@@ -67,6 +70,11 @@ every week: the hub moved it twice around Thanksgiving 2026.
    state-level targets (h0-h3, states and DC) and what each remaining round must average
    to end at 75% (CDC's evaluation rule) and 85%. The review states both, and how many
    targets the round's leave-outs cost; a forecast that fails plausibility still stays out.
+   Spencer's member table: `python -I member_table.py <truth_csv> <field_dir> <oracle.csv>
+   <groundhog.csv> [<leaders,...>]` on the STAGED files (each model is a member for the
+   other). It reads only member files with our reference date, lists a location
+   submitted without h3 as "not compared", and with the leading teams' names shows
+   whether an apart location is also apart from the leading teams.
 5. **The review.** This lane writes its read first; an independent Fable 5.2
    reviewer gets the files, data and checks but not the read; the two settle one
    joint recommendation; Ely decides each leave-out (Decided, 2026-11-25).
@@ -74,6 +82,19 @@ every week: the hub moved it twice around Thanksgiving 2026.
    GroundHogCGR=72,15:h=0,1` drops left-out locations (and horizons), keeping every
    other row byte for byte; run `round_check.py` again on the staged files, then
    commit them to the fork as Ely (submission.md has the commit conventions).
+   From round 2026-12-19 (Decided 2026-12-16, follow the leading teams), with several
+   console runs per model:
+   `python -I mix.py <field_dir> <leaders,...> <truth_csv> <out.csv> [--out a,b]
+   [--allow a,b] [--margin m] [--members dir --other csv] label=run.csv:phase_check.txt ...`
+   picks one run per location (whole locations, rows verbatim; the first run listed is
+   the base; its docstring has the reference, eligibility and margin rules). It stops if
+   a phase-check file does not belong to its run. Read its first line every time: the
+   number of leading teams in (a misspelt name is silently not a leader; parquet files
+   are not read). Then `python -I plan_stage.py <field_dir> <leaders,...> <mixed.csv>
+   <mix.txt> <model_id> <out_dir> [--out a,b]` cuts each location's horizons where the
+   picked run leaves 1.5x of the reference (from h0 up, no gaps; leaders alone at 5 or
+   more in, leaders or field at 3-4, field under 3), prints the totals under each
+   reference, and writes the plan csv and the staged file in a model-named folder.
 7. **The run folder for the Model lane** (from round 2026-12-12; the Model lane's
    request of 2026-12-05 05:15 UTC). Copy the Oracle's console run folder
    (`app/state/workroots/<run id>/` on the laptop), or at least `results.json`,
@@ -111,4 +132,8 @@ Truth and baseline come from the hub commit the screen names (`git show
 | score_arms.py, rule_seeding.py | seeding screen report.txt (cbf0b80) | U - L +0.0098 [-0.0072, +0.0285], -0.0015, -0.0012 on 728 cells |
 | stage.py | round 2026-12-05's submitted files | both reproduced byte for byte (sha256 f6f5247a..., 71bc6a01...) |
 | round_check.py | rounds 2026-11-28 and 2026-12-05 | the lane's recorded figures |
+| round_check.py (per-location horizons) | round 2026-12-19 interim plan | hub check GREEN on both staged files |
+| mix.py | its 19:35 UTC output of 2026-12-16 | byte for byte after the margin and match-check changes |
+| mix.py + plan_stage.py | the independent reviewer's staged files of 2026-12-16 | both byte for byte (sha256 57f99135..., 10d294aa...) |
+| member_table.py | the reviewer's recomputation on round 2026-12-12's members | same table; date guard skips them for 2026-12-19 |
 | history.py, track_record.py, reporting.py, field_compare.py | round 2026-12-05's review | the figures in submission.md of 2026-12-02 |

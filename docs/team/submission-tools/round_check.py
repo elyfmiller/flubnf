@@ -12,15 +12,18 @@ Per file:
 - hub: app.core.hubcheck's checks against the clone's tasks.json (GREEN when none fail),
   and the hub's population-share flags;
 - gate: scripts/sense_check.py (h3 97.5% over the three-week mean, 30x);
-- red flag (Spencer): h3 97.5% over the last reported week, above 30x;
+- red flag (Spencer, Decided 10-28): h3 97.5% over the last reported week, above 30x,
+  where that week is at least 10;
 - flat or higher, as amended 2026-11-12: FAIL where a median falls from one horizon to
   the next, or the last horizon's median (h3 in a full file) is below the last week; NOTE
   where h0 alone is below it;
 - the last reported week inside the h0 95% band;
 - records: the last horizon's median over the location's highest week in the truth file;
 - growth: the last horizon's median over the last week, the typical location and the US.
-A file may hold only some horizons (they are optional on the hub): the checks use the
-horizons present, and "hL" below is the file's last horizon.
+A file may hold only some horizons (they are optional on the hub), and a different set in
+each location (a per-location horizon plan): the checks use the horizons present in each
+location, "hL" below is that location's last horizon, and the red flag is tested only where
+a location has h3.
 
 Checked 2026-12-02 on round 2026-11-28's submitted files against the lane's recorded
 figures (US h3 34,136 and 55,408; Louisiana 1.26x and 1.82x its record).
@@ -82,10 +85,13 @@ def main(argv: list[str]) -> int:
             print("   ", m)
         print("gate:", gate(devtree, truth_p, p))
         rows, fail_flat, note_flat, red, outside, records = [], [], [], [], [], []
-        hs = sorted(int(h) for h in d.horizon.unique() if 0 <= h <= 3)
-        hL = hs[-1]
+        hs_all = sorted(int(h) for h in d.horizon.unique() if 0 <= h <= 3)
+        sets = {}
         for loc in locs:
             x = d[d.location == loc]
+            hs = sorted(int(h) for h in x.horizon.unique() if 0 <= h <= 3)
+            hL = hs[-1]
+            sets[loc] = hs
             ser = t[t.location == loc].sort_values("date")
             if ser.empty:
                 continue
@@ -102,7 +108,7 @@ def main(argv: list[str]) -> int:
                 fail_flat.append(f"{nm} ({seq}; last week {last:g})")
             elif med[0] < last:
                 note_flat.append(f"{nm} ({seq}; last week {last:g})")
-            if hL == 3 and last > 0 and hiL / last > 30:
+            if hL == 3 and last >= 10 and hiL / last > 30:
                 red.append(f"{nm} {hiL / last:.1f}x")
             if hs[0] == 0 and not (lo0 <= last <= hi0):
                 outside.append(f"{nm} ({last:g} vs {lo0:g}-{hi0:g})")
@@ -114,12 +120,17 @@ def main(argv: list[str]) -> int:
                          "tailL": hiL / mean3 if mean3 > 0 else np.nan})
         r = pd.DataFrame(rows)
         st = r[r["loc"] != "US"]
+        n_h3 = sum(1 for v in sets.values() if 3 in v)
+        hs = hs_all
+        hL = hs[-1] if len({tuple(v) for v in sets.values()}) == 1 else "L"
+        print("horizons per location: " + ", ".join(f"h{h} {sum(1 for v in sets.values() if h in v)}" for h in hs_all)
+              + (" (per-location plan; hL is each location's last)" if len({tuple(v) for v in sets.values()}) > 1 else ""))
         print(f"horizons {hs}; flat or higher: {'holds everywhere' if not fail_flat else 'FAILS in ' + str(len(fail_flat))}")
         for m in fail_flat:
             print("    FAIL", m)
         for m in note_flat:
             print("    note (h0 below the last week)", m)
-        print("red flag (h3 97.5% over the last week > 30x):", ", ".join(red) or ("none" if hL == 3 else "no h3"))
+        print("red flag (h3 97.5% over the last week > 30x, last week at least 10):", ", ".join(red) or ("none" if n_h3 else "no h3"))
         print(f"last week inside the h0 95% band: {len(r) - len(outside)} of {len(r)}"
               + (f"; outside: {'; '.join(outside)}" if outside else ""))
         print(f"h{hL} median above the location's record: {len(records)}"
