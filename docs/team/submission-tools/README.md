@@ -91,10 +91,12 @@ every week: the hub moved it twice around Thanksgiving 2026.
    a phase-check file does not belong to its run. Read its first line every time: the
    number of leading teams in (a misspelt name is silently not a leader; parquet files
    are not read). Then `python -I plan_stage.py <field_dir> <leaders,...> <mixed.csv>
-   <mix.txt> <model_id> <out_dir> [--out a,b]` cuts each location's horizons where the
-   picked run leaves 1.5x of the reference (from h0 up, no gaps; leaders alone at 5 or
-   more in, leaders or field at 3-4, field under 3), prints the totals under each
-   reference, and writes the plan csv and the staged file in a model-named folder.
+   <mix.txt> <model_id> <out_dir> [--out a,b] [--add loc:h,...]` cuts each location's
+   horizons where the picked run leaves 1.5x of the reference (from h0 up, no gaps;
+   leaders alone at 5 or more in, leaders or field at 3-4, field under 3), prints the
+   totals under each reference, and writes the plan csv and the staged file in a
+   model-named folder. `--add` takes Ely's hand calls by name (the location goes in
+   through horizon h, counted apart from the rule's total and noted in the plan).
 7. **The run folder for the Model lane** (from round 2026-12-12; the Model lane's
    request of 2026-12-05 05:15 UTC). Copy the Oracle's console run folder
    (`app/state/workroots/<run id>/` on the laptop), or at least `results.json`,
@@ -135,5 +137,6 @@ Truth and baseline come from the hub commit the screen names (`git show
 | round_check.py (per-location horizons) | round 2026-12-19 interim plan | hub check GREEN on both staged files |
 | mix.py | its 19:35 UTC output of 2026-12-16 | byte for byte after the margin and match-check changes |
 | mix.py + plan_stage.py | the independent reviewer's staged files of 2026-12-16 | both byte for byte (sha256 57f99135..., 10d294aa...) |
+| plan_stage.py --add | the Oracle plan of 2026-12-16 20:00 UTC with and without 20:3,38:3,54:3 | without: plan and staged file unchanged; with: +3 targets, the added rows verbatim from the picked file; a location in --out, a horizon outside 0-3 or a location the file lacks stops it |
 | member_table.py | the reviewer's recomputation on round 2026-12-12's members | same table; date guard skips them for 2026-12-19 |
 | history.py, track_record.py, reporting.py, field_compare.py | round 2026-12-05's review | the figures in submission.md of 2026-12-02 |
