@@ -6,6 +6,21 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (20:27 UTC): ROUND 2026-12-19, THE DECIDED PLAN STAGED (Ely's
+  six calls, Decided 20:27; field at 19:32 UTC). Scratchpad
+  round-2026-12-19/decided_2030/. Oracle: the 20:00 interim plus KS, ND,
+  WV h3 (plan_stage.py --add, new): 199 state targets (h0 50, h1 50, h2 50,
+  h3 49; MA h0-2; out WY, PR); picks O05 38, O1 5, O0 10; 4,669 rows,
+  sha256 1f8ba1023a64235d; the added rows are O05's, verbatim. Groundhog:
+  the 20:21 plan, 192, sha256 d7f74a12c43f1869. round_check on both: hub
+  GREEN, population no flag, red flag none (ND h3 97.5% the highest at
+  10.6x its three-week mean), last week inside the h0 95% band 51 of 51,
+  no hL median above a record; flat-or-higher fails 43 and 47 (lifted).
+  US medians h0/h3: Oracle 20,518 / 17,269 (0.88x the last week),
+  Groundhog 26,828 / 20,264 (1.03x). Member table: no other NAU member in
+  yet, no comparison. Not committed to the fork: the 00:00 review and the
+  00:30 pick re-run it on the field then.
+
 - 2026-12-16 (20:21 UTC): ROUND 2026-12-19, THE EIGHT GROUNDHOG RUNS AND
   CONSENSUS 4 (Fable; field at 19:32 UTC, 3 of 10 leading teams in).
   Saved in the session scratchpad: round-2026-12-19/in/<label>/ (runs
@@ -4907,6 +4922,23 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-16 (20:27 UTC), Ely: ROUND 2026-12-19, THE SIX OPEN CALLS
+  ACCEPTED ("Accept all six", on the 20:21 plan):
+  1. Flat-or-higher lifted for round 2026-12-19 (the Groundhog plan fails
+     it in 47 locations, the Oracle's in 43). The rule is not lifted for
+     later rounds by this; Ely says each round.
+  2. Hand clearances of the UNREADABLE floor, by name: Oracle AK, AR, DE,
+     GA, IL, MS, MT, RI, UT; Groundhog AK, AR, DE, GA, IL, MS, MT, RI, TX,
+     UT, WA. The 1.5x limit, record and PAST/TOP checks still apply.
+  3. Hawaii in for the Groundhog (through #2, 0.5/0.2), as long as the
+     limit keeps it in.
+  4. The pick's margin 0.05: the base run (O05, G05) is kept unless
+     another eligible run is nearer the reference by more than 0.05.
+  5. Member table: a location is dropped only when it is apart from both
+     the other members and the leading teams.
+  6. Oracle KS, ND, WV in through h3 (hand call; h3 1.53-1.76x of the
+     reference on the 19:32 field). plan_stage.py --add 20:3,38:3,54:3.
 
 - 2026-12-16 (19:45 UTC), Ely: REVIEW SCOPE AMENDED; SETTINGS FIXES BY
   CONSENSUS. For each state and/or horizon the lane or the independent
