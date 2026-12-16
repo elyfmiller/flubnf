@@ -6,6 +6,17 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (19:33 UTC): ROUND 2026-12-19, INDEPENDENT FABLE REVIEW
+  STARTED (Ely: "go ahead and perform independent reviews of the files.
+  Based on what has been submitted so far by other teams, what horizons and
+  what states we plan to submit ... save that review. Then we might do
+  another smaller review once more teams get submitted later"). Packet:
+  the seven runs, data, checks, tools, Decided; field 13 teams (3 of the
+  10 leading teams in). The lane's plan on the same field (session
+  scratchpad round-2026-12-19/lane_review.md, section 8): Oracle 148 state
+  targets in 39 locations, Groundhog 127 in 45 (h0 45, h1 35, h2 23, h3
+  24), both before Spencer's member table.
+
 - 2026-12-16 (18:53 UTC): ROUND 2026-12-19, THE 0 RUNS AND GROUNDHOG 0.25.
   Oracle draw 0 sha256 665e4e7a..., Groundhog weight 0 44102a1d...,
   Groundhog weight 0.25 3f69e822.... Field 11 teams (2 of the 10 leading
