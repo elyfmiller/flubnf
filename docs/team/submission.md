@@ -6,6 +6,35 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (18:29 UTC): ROUND 2026-12-19, THE 1.0 FILES AND SPENCER'S
+  CHECKS. Oracle draw 1 sha256 2ec654e8..., Groundhog weight 1 c1b8e64e...
+  (Wyoming set aside as in the 0.5 runs). The field is now 9 teams (12
+  files, 3 FluSight files set apart); the 0.5 figures are re-run against it.
+  - Oracle 1 does not turn: US 20,967 / 23,454 / 23,510 / 21,286; field h3
+    median 15,132, ours 1.41x, the highest of 10 (Oracle 0.5: 17,269,
+    1.14x). States h3 typical 1.32x the field (0.5: 1.11x). The phase check
+    flags the same 25 as 0.5. Oracle 0.5 stays the candidate.
+  - Groundhog 1: h0 the same as 0.5 (US 26,955 against 26,828), higher at
+    h1-h3 (US h3 26,016 against 20,264); states h3 typical 1.90x the field
+    (0.5: 1.54x), above every team in 32 of 52 (0.5: 20). Groundhog 0.5
+    stays the candidate. Lower weights are the direction that lowers h1-h3;
+    0.25 was not in the base screen (only 0.5 and 1 were).
+  - Spencer's red flag (h3 97.5% over the last week above 30x, last week at
+    least 10): none in any of the four files. Wyoming's 230 (32.9x the
+    reported 7) is excluded by the at-least-10 condition, and Wyoming is on
+    the leave-out list.
+  - Spencer's member table cannot run yet: no NAU member is in for 12-19
+    (last two rounds they merged 16:00-18:00 Arizona on the Wednesday). Run
+    on round 12-12 with all five members in, the submitted Oracle would have
+    been apart in 26 of 47 locations (typical 1.47x the members); it did not
+    run that night because the members merged after the review. From this
+    round it runs as late as the deadline allows, before the fork commit.
+  - Member table estimate for the Groundhog 0.5 (phase-check passes, whole
+    locations): last round the members' h3 median sat 1.14x the full field
+    and 1.29x the early teams; with members at field x 1.00 / 1.14 / 1.29,
+    15 / 27 / 32 states pass (60 / 108 / 128 targets); Groundhog 1: 2 / 6 /
+    19. The Groundhog needs about 145 a round to end the season at 75%.
+
 - 2026-12-16 (18:02 UTC): ROUND 2026-12-19, THE 0.5 FILES (Ely's console,
   data through 12-12; Wyoming's 12-12 week set aside in both runs, the app's
   recommendation: "7 after 38", collapsed, both models from 12-05).
