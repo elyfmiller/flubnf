@@ -6,6 +6,31 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (23:53 UTC): ROUND 2026-12-19, THE SMALLER REVIEW, LANE
+  FIRST (run early at Ely's word; field at 23:49 UTC: 53 teams, 8 of 10
+  leading teams, all five other NAU members). Scratchpad
+  round-2026-12-19/check_2350/ (small_review.sh); lane_review.md section 11.
+  Margin 0.05 for both, Ely's six calls. Oracle 192 state targets (h0-h3 48
+  each; out DC and IL at h0 0.61x and 0.49x of the leaders on every run,
+  WY, PR); KS, ND, WV in through h3 by the limit itself; picks O05 31, O1 7,
+  O0 15; sha256 18e35562fb06c296. Groundhog 198 (AK, MA h0-2; out WY, PR);
+  HI in through h3; US on G05 (the other five fail the 3x record check at
+  h3 97.5%); sha256 acc986cccd51180f. round_check: both hub GREEN, red
+  flag none, population no flag, last week inside the h0 95% band 49/49
+  and 51/51, no median above a record. Member table: 49 compared each,
+  typical 1.02x and 0.93x, none apart. US medians h0/h3: Oracle 20,518 /
+  17,269 (0.91-0.93x the leaders); Groundhog 26,828 / 20,264
+  (1.09-1.24x). decided_2030's Oracle picks were made at margin 0.01 (the
+  20:00 interim), not 0.05; same horizons at either margin on this field.
+  DC and IL: first reports revised up 1.3-2.1x in recent weeks, reporting
+  share down on 12-12 (IL 81% to 72%, DC 64% to 45%); no per-state
+  set-aside offered (neither week is collapsed). Lane lean: one Oracle run
+  as O05 with "Weeks to drop" 1, picked by hand for DC and IL only, if the
+  reviewer agrees; Groundhog AK h3 and MA h3 stay out. Lane recommendation:
+  check_2350 replaces decided_2030 as the plan and the 02:30 fallback (Ely
+  decides). Fable review 2 started in the background (review_2.md,
+  plan_2.csv).
+
 - 2026-12-16 (20:27 UTC): ROUND 2026-12-19, THE DECIDED PLAN STAGED (Ely's
   six calls, Decided 20:27; field at 19:32 UTC). Scratchpad
   round-2026-12-19/decided_2030/. Oracle: the 20:00 interim plus KS, ND,
