@@ -4763,6 +4763,15 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-16 (19:45 UTC), Ely: REVIEW SCOPE AMENDED; SETTINGS FIXES BY
+  CONSENSUS. For each state and/or horizon the lane or the independent
+  reviewer would not submit, each reviews the FluBNF settings for that model
+  for a new run that could make it submittable, or a way without a new
+  forecast. Where both find a fix, or one finds a fix and the other leans
+  the other way, the lane and the reviewer reach consensus for that state
+  and horizon before it goes to Ely ("we have time to keep making these
+  forecasts today").
+
 - 2026-12-16 (18:40 UTC), Ely: FOLLOW THE LEADING TEAMS; PICK AMONG THE
   CONSOLE RUNS PER LOCATION ("Use the pick"). Ely: "we want to make sure
   that we're following suit with the leading models because we're not a
