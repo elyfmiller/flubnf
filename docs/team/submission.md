@@ -6,6 +6,63 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (20:21 UTC): ROUND 2026-12-19, THE EIGHT GROUNDHOG RUNS AND
+  CONSENSUS 4 (Fable; field at 19:32 UTC, 3 of 10 leading teams in).
+  Saved in the session scratchpad: round-2026-12-19/in/<label>/ (runs
+  read-only), pick6_10/ (pick, plan, staged file, round_check);
+  review_work_1219/consensus_4.md (reviewer), consensus_4_lane.md (lane).
+  THE RUNS (Ely's console, numbered as the 20:08 list):
+  #1 control: byte-identical to G05 (sha256 0227117b6aa04c2b), so the
+  console reproduces and the margin stays 0.05.
+  States' median over G05 (geometric mean, last week at least 10):
+  #2 0.5/0.2 h0 0.891, h3 0.736; #3 0.5/0.1 0.820, 0.614;
+  #4 0.25/0.2 0.926, 0.773; #5 0.25/0.1 0.915, 1.016;
+  #6 0.5/0.05 0.881, 1.123; #7 0.25/0.05 0.927, 1.459.
+  h3 over G05, 10th-90th across states: #2 0.50-1.00, #3 0.30-0.96,
+  #4 0.60-0.96, #5 0.67-1.90, #6 0.66-2.34, #7 0.85-2.49.
+  #8 0/0.2 against G0 at h0: HI 0.750, GA 0.775, LA 0.894, SC 0.904,
+  WA 0.931, FL 0.932, US 0.980 (the trend weight lowers h0 where the
+  newest weeks slowed).
+  The 0.05 trigger fired (#3's states' h0 0.920 of #2's), so the 20:08 rule
+  would have put #6 and #7 in place of #2 and #4.
+  CONSENSUS 4: (a) Groundhog clearances extended, agreed: --allow
+  02,05,10,13,17,28,30,44,48,49,53 (AK, AR, DE, GA, IL, MS, MT, RI, TX, UT,
+  WA), the consensus-1 reasoning (the UNREADABLE floor rejects the leading
+  teams' own files there; without the clearance the pick falls back to
+  the runs farther from them, Georgia G05 at 0.62 against 0.09-0.45). The
+  1.5x limit, record and PAST/TOP checks still apply; each state is Ely's
+  hand call by name. (b) Reviewer's counter, lane agrees: #6 and #7 are
+  diagnostics; candidates are the screened six (G05 base, G025, #2-#5).
+  The reason predates the runs: 0.05 is outside the screened widths, and
+  the test written for it (h0 band width) measured the wrong thing; the
+  results show it (h3 erratic, h0 not lower than #3's, most of its wins
+  over #3 inside 0.05). The screened list also gives more targets; stated,
+  not the reason. State targets under the per-horizon 1.5x limit:
+  candidate list               consensus-1 clearances   extended
+  20:08 rule (#6, #7 in)       180 (172 leaders-only)   184 (178)
+  screened six                 189 (183)                192 (188)
+  G05 alone                    142
+  One tie: Alaska, where #3, #4 and #5 sit at 0.211 with identical
+  medians; the lane lists the runs in the numbered order and gets #3, the
+  reviewer got #4. Kept the numbered order (also for the 00:00 review).
+  THE AGREED GROUNDHOG PLAN (pick6_10, margin 0.05, --out 56,72): picks,
+  49 states + DC + US: G05 9, G025 4, #2 8, #3 13, #4 7, #5 10; US G05.
+  192 state targets: h0 50, h1 49, h2 47, h3 46; partial AK h0-2, AZ
+  h0-1, MA h0-1, WV h0; out WY, PR. Hawaii comes in via #2 (1.16, 1.29,
+  1.17, 1.12 of the leading teams), its first in weeks: a hand call.
+  Staged 2026-12-19-NAU_PyBNF-GroundHogCGR.csv sha256 d7f74a12c43f1869,
+  4,508 rows, 51 locations. round_check: hub GREEN, population no flag,
+  gate pass, red flag none, last week inside the h0 95% band 51 of 51, no
+  hL median above a record, flat-or-higher FAILS in 47. US last week
+  19,727; h0 26,828, h3 20,264 (1.03x), h3 97.5% 79,809.
+  ORACLE: unchanged, the 20:00 interim (196 state targets, 172 leaders-
+  only); no new Oracle runs.
+  For Ely: flat-or-higher (lift for this round?); the hand clearances by
+  name (Oracle AK, AR, DE, GA, IL, MS, MT, RI, UT; Groundhog the eleven
+  above); Hawaii; the 0.05 margin; the member-table rule (drop only when
+  apart from both the members and the leading teams); Oracle KS, ND, WV h3
+  (optional). The 00:00 UTC review re-runs the pick on the field then.
+
 - 2026-12-16 (20:08 UTC): ROUND 2026-12-19, EIGHT GROUNDHOG RUNS AGREED
   (consensus_2.md, consensus_3.md; a Groundhog console run takes seconds,
   Ely asked for one numbered list). Data, Wyoming set-aside and every other
