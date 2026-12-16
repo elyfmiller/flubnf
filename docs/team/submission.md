@@ -6,6 +6,26 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (18:02 UTC): ROUND 2026-12-19, THE 0.5 FILES (Ely's console,
+  data through 12-12; Wyoming's 12-12 week set aside in both runs, the app's
+  recommendation: "7 after 38", collapsed, both models from 12-05).
+  Oracle draw 0.5 sha256 5d78ded7..., Groundhog weight 0.5 0227117b...;
+  4,876 rows, 53 locations each. The lane's read (step 1) is in the session
+  scratchpad (round-2026-12-19/lane_review.md); the independent Fable review
+  follows at 19:00 UTC (Ely: "we'll have an independent Fable review this
+  around noon").
+  - Oracle 0.5: US 20,518 / 21,661 / 20,343 / 17,269, a turn at h1; the
+    field so far (7 teams) 20,208 / 19,897 / 19,505 / 17,389. Gate PASS; no
+    record; Wyoming's red flag (32.9x) is against the reported 7 (about 6x
+    against 38). Flat or higher fails in 47 of 53; the phase check flags 25
+    (8 unreadable by reporting, 8 hand checks, 8 run-up turns, Utah).
+  - Ely, on the flat-or-higher rule: "The rule is written for rising. We
+    could possibly be at the peak." The decision on lifting it for this
+    round comes with the joint recommendation.
+  - Groundhog 0.5: h0 1.2-1.5x the last week in nearly every state (US
+    26,828, 1.36x); above every team in 28 (h0) to 38 (h1) of 52; the stage
+    weight does not fix the level.
+
 - 2026-12-16 (17:26 UTC): ROUND 2026-12-19, THE DATA THROUGH 12-12 (hub
   61f52875, released 17:22 UTC). Files in the session scratchpad
   (round-2026-12-19/: turnwatch.txt, reporting.txt, rescore.txt,
