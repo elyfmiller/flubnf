@@ -6,6 +6,30 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (20:08 UTC): ROUND 2026-12-19, EIGHT GROUNDHOG RUNS AGREED
+  (consensus_2.md, consensus_3.md; a Groundhog console run takes seconds,
+  Ely asked for one numbered list). Data, Wyoming set-aside and every other
+  setting as G05; stage-matched / trend-matched donor weight:
+  1. 0.5 / 0 (G05R, control: does the console reproduce G05? If not, the
+     pick's margin is at least the largest per-location distance between
+     the two files);
+  2. 0.5 / 0.2 (G05T20); 3. 0.5 / 0.1 (G05T10); 4. 0.25 / 0.2 (G025T20);
+     5. 0.25 / 0.1 (G025T10): candidates;
+  6. 0.5 / 0.05 (G05T05), 7. 0.25 / 0.05 (G025T05): width not screened;
+     candidates only if G05T10's states' h0 (geometric mean, last week at
+     least 10) is at least 3% below G05T20's, they forecast every location
+     G05 does, and their h0 95% band is at least 0.8x G05's; then they
+     replace G05T20 and G025T20. Otherwise diagnostics;
+  8. 0 / 0.2 (G0T20): diagnostic only, the trend weight's direction on this
+     week's data (h0 against G0 in HI, GA, FL, LA).
+  Candidates capped at 6, fixed before any result: G05 (base), G025 and
+  four trend runs; G0 and G1 leave the pick. Margin 0.05 against G05 at
+  every location. Ely sees the pick's state-target total beside G05 alone
+  under the same limit (on the 19:32 field: G05 alone 142; G05 + G025 142
+  at margin 0.05, 144 at 0.01); if the gain is small, both recommend G05
+  alone. Model card: name both weights and say the pairing (and 0.05) was
+  not back-tested.
+
 - 2026-12-16 (19:56 UTC): ROUND 2026-12-19, INDEPENDENT REVIEW 1 AND
   THE CONSENSUS ROUND (Fable; field at 19:32 UTC, 13 teams, 3 of 10
   leading teams in, no NAU member in). Saved in the session scratchpad:
