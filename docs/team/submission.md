@@ -6,6 +6,70 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (19:56 UTC): ROUND 2026-12-19, INDEPENDENT REVIEW 1 AND
+  THE CONSENSUS ROUND (Fable; field at 19:32 UTC, 13 teams, 3 of 10
+  leading teams in, no NAU member in). Saved in the session scratchpad:
+  review_work_1219/review_1.md, plan_1.csv, fix.md, consensus_1.md;
+  staged_1/ candidates (Oracle sha256 57f99135..., Groundhog 10d294aa...,
+  not hub-validated).
+  - Reviewer's plan: Oracle 196 of 204 state targets (pick O05 / O1 / O0
+    in 38 / 5 / 8; out WY, PR; h3 out in KS, MA, ND, WV); Groundhog 145
+    (pick G05 / G025 / G1 in 26 / 21 / 3; h0 49, h1 39, h2 29, h3 28; out
+    HI, WY, PR). The lane's plan on the same field was 148 / 127. Every
+    difference came from four points below.
+  - Data: the "reporting fell from 84% to 75%" compares a revised share
+    with a first report (11-21 was first reported at 74.7%, later 83.0%);
+    falls also in states reporting 85-96% (NJ, SC, WA, AL, TN, CT, IN).
+    The US reads at or just past the top.
+  - Blockers raised: flat-or-higher not lifted (fails every run but O0
+    and G0, the two furthest from the field); mix.py drops locations on
+    phase-check flags the leading teams' own files fail (Illinois floor
+    794 against puca 744, EMBERS 669; Utah's anchor 205 x 5.59 = 1,146);
+    the pick has no ceiling (Groundhog PR G0 3.95x the leaders at h3);
+    member table and leading teams can point opposite ways; stage.py
+    cannot build per-horizon or mixed plans.
+  - Two slips by the reviewer, recorded as stated: it ran
+    tools/positivity.py, which rewrote the packet's data/positivity.csv
+    (the lane's copy is byte-identical: sha256 bd399d24..., cmp same); and
+    a git log -1 showed it the lane's headline counts (148 / 127) before it
+    derived its own.
+  - Consensus (lane and reviewer; Ely's amended scope):
+    1. Hand clearances, each Ely's call: Oracle AK, AR, DE, GA, IL, MS,
+       MT, RI, UT; Groundhog AK, IL, UT, WA (the leading teams fail the
+       same floor or anchor). The per-horizon limit still applies.
+    2. Oracle DC and OR: no special leave-out; the limit decides (in under
+       the either-reference rule, out under leaders-only: 8 targets).
+    3. Per-horizon limit: the picked run within 1.5x either way of the
+       reference; the leading teams' median alone where 5 or more are in
+       for the location, either the leaders' or the field's where 3-4,
+       the field's where fewer than 3. The final run prints the totals
+       under leaders-only and under either.
+    4. Horizons from h0 upward, no gaps.
+    5. One new Groundhog run asked of Ely: stage-matched donor weight 0.5
+       plus trend-matched donor weight 0.20, all else as G05 (G05T20).
+       Optional second, only if time: trend 0.10 (G05T10). Withdrawn:
+       stage 0.5 + aux 0.25 (worst Nov-Dec h0-h1 score in the base screen,
+       0.6993 against 0.6385) and stage 1 + trend 0.20 (stage 1 raised
+       h1-h3 today). Expect a few percent lower h0 in states past their
+       top (HI, GA, FL, LA, WA type), higher at the top; not the US; untested
+       with the stage weight. No Oracle run (a "Weeks to drop" 1 run would
+       anchor on 12-05, above the leading teams).
+    6. Tie margin (joint recommendation; changes the decided 0.01): keep
+       the base run (O05, G05) unless another eligible run is nearer by
+       more than 0.05; new runs enter only by that margin and the checks.
+    7. Flat-or-higher: joint recommendation to lift it this round in
+       every location, phase check reported beside it.
+    8. Member table: joint recommendation to drop a location only when it
+       is apart from both the members and the leading teams (changes the
+       10-28 rule); a location submitted without h3 is "not compared";
+       fewer than three members in, no comparison, fork commit not held.
+    9. Agreed: WY, PR out in both; Oracle KS, MA, ND, WV h3 out; Groundhog
+       HI out unless the new run comes inside the limit; US rows under the
+       same rule; tool fixes (mix.py run/phase-check match and missing
+       horizons, member_table.py reference-date guard, round_check's
+       red flag with the floor of 10); the lane builds its own stager,
+       hub-validates, and compares with staged_1.
+
 - 2026-12-16 (19:33 UTC): ROUND 2026-12-19, INDEPENDENT FABLE REVIEW
   STARTED (Ely: "go ahead and perform independent reviews of the files.
   Based on what has been submitted so far by other teams, what horizons and
