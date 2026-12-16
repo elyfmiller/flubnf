@@ -6,6 +6,26 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (18:39 UTC): THIS SEASON'S RANKING AND A PER-LOCATION PICK
+  (proposal). Ely: follow the leading models, "we're not a leading model
+  ... our goal is just to try our best to save as many percentage points as
+  possible as we get through the peak and all the way to the end of the
+  season"; open to mixing the console runs across locations.
+  - Every team's pairwise relative WIS (state cells, h0-h3, latest truth,
+    targets to 12-05; score_field.py): rounds 11-14 on, 66 teams, Oracle
+    0.554 (35th), Groundhog 0.603 (45th); season, 55 teams, Oracle 0.612
+    (34th), Groundhog 0.633 (37th). Leading teams (rounds 11-14 on, hub
+    ensembles set apart): NAU-ABERT 0.394, UMass-axial_r2, LUcompUncertLab-
+    puca, UGA_flucast-Scenariocast, NAU-vulPES, Gatech-ensemble_prob,
+    UMass-flusion, NU-EMBERS, PSI-PROF_MOA, Epistorm-Ensemble_Flu (0.461).
+    Last two rounds, 8 of the 10 had merged by 17:31 Arizona.
+  - Proposal (mix.py, for the independent review): per location, the run
+    whose h0-h3 medians sit nearest the leading teams' median (3 or more in;
+    else every other team's), whole locations, rows copied unchanged; the
+    leave-outs and Spencer's checks then apply to the mixed file. Dry run
+    with 2 leaders in: Oracle 0.5 in 40 locations, 1 in 13; Groundhog 0.5
+    in 48, 1 in 5.
+
 - 2026-12-16 (18:29 UTC): ROUND 2026-12-19, THE 1.0 FILES AND SPENCER'S
   CHECKS. Oracle draw 1 sha256 2ec654e8..., Groundhog weight 1 c1b8e64e...
   (Wyoming set aside as in the 0.5 runs). The field is now 9 teams (12
