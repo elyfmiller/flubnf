@@ -6,6 +6,24 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (18:53 UTC): ROUND 2026-12-19, THE 0 RUNS AND GROUNDHOG 0.25.
+  Oracle draw 0 sha256 665e4e7a..., Groundhog weight 0 44102a1d...,
+  Groundhog weight 0.25 3f69e822.... Field 11 teams (2 of the 10 leading
+  teams in). Spencer's red flag: none in any of the three.
+  - Oracle 0 does not turn: US h3 31,642 (1.95x the field, highest of 11);
+    states h3 typical 1.77x the field; New Mexico's h3 median above its
+    record. Groundhog 0: US h3 41,941 (2.58x the field); five h3 medians
+    above records. Groundhog 0.25: h0 higher than 0.5 (US 28,673 against
+    26,828), h3 a little nearer the field (states typical 1.42x against
+    1.50x), narrower upper tails.
+  - Pick dry run (mix.py; each run's own phase-check flags and the record
+    check make it ineligible at a location): Oracle 0.5 / 1 / 0 in 36 / 2 /
+    6 locations, no eligible run in the eight unreadable states and Utah;
+    Groundhog 0.5 / 0.25 / 1 / 0 in 26 / 18 / 3 / 1, none in AK, HI, IL,
+    UT, WA. mix.py --members makes Spencer's member table a pick filter, so
+    a location drops only where no run passes; final pick at about 17:30
+    Arizona with the real members.
+
 - 2026-12-16 (18:39 UTC): THIS SEASON'S RANKING AND A PER-LOCATION PICK
   (proposal). Ely: follow the leading models, "we're not a leading model
   ... our goal is just to try our best to save as many percentage points as
