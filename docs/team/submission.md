@@ -6,6 +6,25 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (17:07 UTC): ROUND 2026-12-19, BEFORE THE DATA. The hub's
+  target data was still the 12-09 update at 17:04 UTC (the last three
+  landed 16:45-17:20 UTC). Ready in the session scratchpad: the revision
+  table rebuilt from the hub's target-data history (matches the 12-09 table
+  in all 583 location-weeks) and the O / S05 / S1 re-score generalized to
+  any truth file and rounds (reproduces the 12-09 numbers exactly; adds a
+  target-week bootstrap of S05-O and S1-O). Coverage through round 12-12
+  (coverage.py on hub main dd55db8e): Oracle 1,980 of 2,040 (97.1%), 163 of
+  204 a round to end at 85%; Groundhog 1,726 of 2,040 (84.6%), 174 of 204 a
+  round. Positivity refreshed: national 17.3% to 16.1% in the week ending
+  12-05, the week after Thanksgiving week (a holiday week; not read as a
+  turn); state data to 12-12, 28 states under 100 tests that week.
+  Correction: the console reads the hub's target data (app/core/data.py,
+  pull_hub), so the 12-19 runs wait for this week's data; the 17:00 UTC
+  message that the draw-1 run could start before it was wrong. Runs asked
+  of Ely once the data is in: Oracle stage-matched donor draw 1, 0.5 and 0
+  (weight 0.25, narrowing 0.7, tail cap 10 shrink, as 12-12); Groundhog
+  stage-matched donor weight 1, 0.5 and 0 (else as 12-12).
+
 - 2026-12-13 (20:18 UTC): FILTER WEIGHT AFTER THE PEAK: FAILS
   (submission-weight-phase-2026-12, plan frozen fb47f3a after two
   revisions from its Opus review; results checked by a separate Opus
@@ -4610,6 +4629,11 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-16 (17:07 UTC), Ely: LANE NOTES MAY BE PUSHED AGAIN ("You can
+  keep pushing lane notes in the notes branch"). The overnight hold of
+  12-15/16 (pushes, posts, merges, filings wait for Ely's word) is lifted
+  for lane notes only.
 
 - 2026-12-13 (19:56 UTC), Ely (relayed by the BNGsim Bug Fixes session):
   UNTIL NOON WEDNESDAY 2026-12-16 MST (19:00 UTC), INDEPENDENT REVIEWS GO
