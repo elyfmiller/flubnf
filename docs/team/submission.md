@@ -6,6 +6,41 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-16 (17:26 UTC): ROUND 2026-12-19, THE DATA THROUGH 12-12 (hub
+  61f52875, released 17:22 UTC). Files in the session scratchpad
+  (round-2026-12-19/: turnwatch.txt, reporting.txt, rescore.txt,
+  weight_score.py).
+  - US: first report 19,727 at 75.3% of hospitals reporting; 12-05's first
+    report was 21,665 at 75.0% (since revised to 23,715 at 84.2%). First
+    report to first report 0.91, the first fall this season; at 12-05's
+    revision (x1.095) 12-12 would settle near 21,600, still below 12-05.
+    Turn watch: past_call "not established" (one falling week; reporting
+    not held); the analogue table puts PAST at 0.91 raw, 0.82 adjusted for
+    reporting, 0.91 revised. National positivity stale (latest 12-05).
+  - States: "likely past peak" SC, WA, HI; "possibly past (one reading)"
+    PA, IL, FL, TN, AL, LA; "past? check reporting" TX, CA, GA, KY, MS, NV,
+    OR, RI, DE, AK (counts fell with reporting). Still rising: ME, NM, SD,
+    ND, NE, ID; Ohio slowing (1.45 to 0.94 first to first).
+  - The 12-11 triggers: S05. US first report 19,727 (at or below about
+    23,400) with TX (1.17 to 0.87), OH (1.45 to 0.94) and IL (1.71 to 0.49)
+    slowing; first-report growth 0.91, not 1.3 or more; S1 less O does not
+    cross zero.
+  - Re-score with 12-05 revised and 12-12 added (rounds 11-14, 11-21,
+    11-28, 12-12; 612 state cells; relWIS, first reading): O 0.729, S05
+    0.578, S1 0.605, ensemble 0.504; h2-h3 O 0.822, S05 0.552, S1 0.605;
+    target week 12-12 O 1.529, S05 0.827, S1 1.013, ensemble 0.768. S05
+    less O -0.151 [target-week bootstrap 90%: -0.398, +0.002], S1 less O
+    -0.124 [-0.292, -0.005]; revised reading the same order (S05 -0.130,
+    S1 -0.111). S05 beats O at h2-h3 in 48 of 51 states; at h0 it is a
+    little worse in the earlier rounds.
+  - Weight files on target week 12-12 (one week; a first reading, not
+    evidence against the back-test of 12-13): round 12-12 at h0, w 0.25
+    1.698, w 0.75 1.351, w 1.00 1.236, ensemble 1.534; round 11-28 at h2,
+    w 0.25 1.364, w 0.50 0.959, ensemble 0.622 (revised: 1.105, 0.805,
+    0.547). Hawaii at 0.75 (12-12 h0): WIS 2.6 against 2.8 at 0.25.
+  - Asked of Ely: Oracle stage-matched donor draw 0.5 first (then 1 and 0
+    for the review); Groundhog weight 1, 0.5, 0.
+
 - 2026-12-16 (17:07 UTC): ROUND 2026-12-19, BEFORE THE DATA. The hub's
   target data was still the 12-09 update at 17:04 UTC (the last three
   landed 16:45-17:20 UTC). Ready in the session scratchpad: the revision
