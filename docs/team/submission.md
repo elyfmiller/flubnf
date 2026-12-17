@@ -6,6 +6,27 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-17 (00:09 UTC): ROUND 2026-12-19 COMMITTED TO THE FORK, FOR
+  ELY'S PULL REQUEST (hub deadline 11 PM ET, 04:00 UTC). elyfmiller/
+  flusight-forecast-hub FluBNF_submission at 70d820d2, one commit on
+  cdcepi main 7606e9ed (a fast-forward from 8658f75c), as Ely, no
+  trailers; title "NAU_PyBNF forecast 2026-12-19 (EW50)" (the week ending
+  12-19 is MMWR week 50; the 00:30 task text had EW51, corrected).
+  - Oracle 18e35562... (49 locations, 4,508 rows; out DC, IL, WY, PR).
+  - Groundhog acc986cc... (51 locations, 4,646 rows; AK and MA h0-2; out
+    WY, PR).
+  - Before committing, the lane and Fable each refreshed the field at
+    00:07 UTC: no team file new or changed since 23:49 (PSI-PROF_MOA and
+    Epistorm-Ensemble_Flu still not in), so check_2350 stands.
+  - Checks on the committed files (round-2026-12-19/commit_check):
+    hub check GREEN, no population flag, gate exit 0, red flag none, last
+    week inside the h0 95% band 49/49 and 51/51, no h3 median above a
+    record; same results as check_2350's round_check.
+  - Compare link for Ely: https://github.com/cdcepi/FluSight-forecast-hub/compare/main...elyfmiller:FluSight-forecast-hub:FluBNF_submission?expand=1
+  - The 00:30 task now only checks whether the pull request is open and
+    whether a late leading team came in; it does not recommit (Ely
+    decides). Chart page kicker updated.
+
 - 2026-12-17 (00:05 UTC): ROUND 2026-12-19, CHART PAGE ON THE NEW PLAN.
   The forecast chart page (artifact 9wqgyAFsL1VDovqQ4akh7E, version 3) now
   shows check_2350 (field and leading-team medians from the 23:49 field:
