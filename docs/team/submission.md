@@ -6,6 +6,12 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-17 (00:19 UTC): ROUND 2026-12-19 VALIDATION PASSED on
+  cdcepi/FluSight-forecast-hub#4438 (head 70d820d2): Hub Submission
+  Validation (R) succeeded in 4m 30s; github-actions comment "All
+  validation checks passed." Pull request open, waiting on the hub's
+  merge. The 00:30 task now only checks the head and a late leading team.
+
 - 2026-12-17 (00:11 UTC): ROUND 2026-12-19 HUB PULL REQUEST OPEN (Ely):
   https://github.com/cdcepi/FluSight-forecast-hub/pull/4438 "NAU_PyBNF
   forecast 2026-12-19 (EW50)", head 70d820d2, 2 files (+9,156), GitHub's
