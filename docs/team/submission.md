@@ -6,6 +6,20 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-17 (00:00 UTC): ROUND 2026-12-19, REVIEW 2 AND CONSENSUS 5
+  (Fable; field at 23:49 UTC). The reviewer's staged files are
+  byte-identical to the lane's check_2350 (Oracle 192, sha256
+  18e35562fb06c296; Groundhog 198, acc986cccd51180f); checks agree;
+  coverage after this round 96.8% (Oracle) and 85.7% (Groundhog). Oracle
+  DC and IL: no "Weeks to drop" run (the reviewer's lean, accepted by the
+  lane: no back-test, and last round's fork file started from the 12-05
+  week has IL at 1,633 for the week ending 12-19, above the 1,546 upper
+  limit; DC 27). Groundhog AK h3, MA h3, and WY, PR stay out. Watch:
+  Groundhog IL h0 is in by 3 admissions; re-read IL first if the field is
+  refreshed again. Joint recommendation to Ely: commit check_2350 in place
+  of decided_2030 and make it the 02:30 fallback. Scratchpad
+  review_work_1219/review_2.md, plan_2.csv, consensus_5.md.
+
 - 2026-12-16 (23:53 UTC): ROUND 2026-12-19, THE SMALLER REVIEW, LANE
   FIRST (run early at Ely's word; field at 23:49 UTC: 53 teams, 8 of 10
   leading teams, all five other NAU members). Scratchpad
