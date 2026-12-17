@@ -6,6 +6,20 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-17 (17:08 UTC): ROUND 2026-12-19 MERGED: cdcepi/FluSight-forecast-hub#4438
+  merged at 01:11 UTC 12-17 (b4ec08fc). MODEL CARDS OUT OF DATE (the
+  Thursday reminder): both cards (model-metadata, last changed c736656b,
+  09-30) describe calendar-matched donors only. As submitted for 12-19:
+  - Oracle: per location, stage-matched donor draw width 0.5 in 30
+    locations (US included), 1 in 7, 0 (the card's method) in 12.
+  - Groundhog: stage-matched donor weight with trend weight 0 in 20,
+    with trend-matched weight 0.1 or 0.2 in 31.
+  - Neither card says that the run is picked per location by nearness to
+    the leading teams' median, or that horizons stop at the last one
+    within 1.5x of it. Pairing and margin are not back-tested.
+  Offered Ely a draft metadata update as a separate hub pull request;
+  Ely decides.
+
 - 2026-12-17 (00:19 UTC): ROUND 2026-12-19 VALIDATION PASSED on
   cdcepi/FluSight-forecast-hub#4438 (head 70d820d2): Hub Submission
   Validation (R) succeeded in 4m 30s; github-actions comment "All
