@@ -6,6 +6,17 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-17 (00:05 UTC): ROUND 2026-12-19, CHART PAGE ON THE NEW PLAN.
+  The forecast chart page (artifact 9wqgyAFsL1VDovqQ4akh7E, version 3) now
+  shows check_2350 (field and leading-team medians from the 23:49 field:
+  53 teams, 49 for most locations; 8 of 10 leaders). US week ending Jan 9:
+  Oracle 17,269, Groundhog 20,264, field 18,495, leaders 18,604. Oracle DC
+  and IL shown as not submitted. Page checked in Chromium (no errors, no
+  overflow at 1280 and 400 px). The 00:30 UTC scheduled task refreshes the
+  field, re-runs small_review.sh into check_0030, reads IL first, and
+  commits to the fork by 03:00 UTC (check_2350's files by 02:30 if nothing
+  newer is agreed).
+
 - 2026-12-17 (00:00 UTC): ROUND 2026-12-19, REVIEW 2 AND CONSENSUS 5
   (Fable; field at 23:49 UTC). The reviewer's staged files are
   byte-identical to the lane's check_2350 (Oracle 192, sha256
@@ -4961,6 +4972,14 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-17 (00:02 UTC), Ely: ROUND 2026-12-19, USE THE NEW PLAN ("Use
+  the new plan", on review 2 and consensus 5). check_2350 (23:49 field;
+  margin 0.05 for both; Oracle 192 state targets, sha256 18e35562fb06c296;
+  Groundhog 198, sha256 acc986cccd51180f) replaces decided_2030 as the plan
+  to commit and as the 02:30 UTC fallback. No reruns: Oracle DC and IL stay
+  out, Groundhog AK h3, MA h3, and WY, PR stay out. A later field refresh
+  that moves the plan goes back to Ely.
 
 - 2026-12-16 (20:27 UTC), Ely: ROUND 2026-12-19, THE SIX OPEN CALLS
   ACCEPTED ("Accept all six", on the 20:21 plan):
