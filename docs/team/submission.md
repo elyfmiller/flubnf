@@ -6,6 +6,13 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-17 (00:11 UTC): ROUND 2026-12-19 HUB PULL REQUEST OPEN (Ely):
+  https://github.com/cdcepi/FluSight-forecast-hub/pull/4438 "NAU_PyBNF
+  forecast 2026-12-19 (EW50)", head 70d820d2, 2 files (+9,156), GitHub's
+  test merge ref present (no conflict). Its one check, Hub Submission
+  Validation (R), was still running at 00:10; the 00:30 UTC task reads the
+  result (web-fetch; gh api is refused for cdcepi here).
+
 - 2026-12-17 (00:09 UTC): ROUND 2026-12-19 COMMITTED TO THE FORK, FOR
   ELY'S PULL REQUEST (hub deadline 11 PM ET, 04:00 UTC). elyfmiller/
   flusight-forecast-hub FluBNF_submission at 70d820d2, one commit on
