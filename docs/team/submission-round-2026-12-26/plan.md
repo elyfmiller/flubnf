@@ -87,3 +87,14 @@ Decided by Ely 2026-12-22: laptop runs the Oracle; Groundhog files run here may 
 - Last week's change (3 to 8 leading teams in) would have been a HOLD on both models (Oracle: Ohio 1.94x at h3; Groundhog: Florida 1.92x, Pennsylvania 1.55x, state sum +16% at h3).
 - Third review, both fixes in: US and state-sum 97.5% within 1.5x per horizon; outside the ten largest states no median over 2x, and at
   most 10 targets over 1.5x. All eight test files behave (seven bad ones HOLD, one harmless one GO).
+
+# New clock (2026-12-22, 02:45 UTC): Ely leaves for LAX at 11:30 PT, at the airport about 1:00, flight 3:07. Replaces every earlier time up to the 3:45 refresh.
+- 8:45 first data check, then every 10 minutes. Plan and run list to Ely within 10 minutes of the data.
+- Oracle 0.5 first, uploaded as soon as it is done. Run 1 only counts if it is up by 10:30; 0.5 alone is enough (replay: 0.582 alone,
+  0.581 with the pick). No 0 run. Groundhog runs and their checks are done while the Oracle runs.
+- 10:35 stage; 10:55 recommendation after the independent review; 11:05 Ely agrees, fork commit; 11:15 Ely opens the hub pull request.
+- No data by 10:00, or no Oracle file by 10:35: the safety file for that model goes in, so a pull request is open before 11:30.
+- Few leading teams are in that early (last week 2 of 10 by 10:40 PT, 5 by 12:12), so the first files are close to the base runs.
+- 12:30 update: stage again with the leading teams then in (and late Oracle files, if the first were safety files). Pushed only on Ely's
+  yes, by 2:40, before boarding; otherwise the open pull request stays.
+- 3:45 refresh as planned, compared with the files then on the pull request.

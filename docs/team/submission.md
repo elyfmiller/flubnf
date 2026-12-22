@@ -6,6 +6,12 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-22 (02:43 UTC): ROUND 2026-12-26 CLOCK MOVED EARLIER (Ely
+  travels from 11:30 AM Pacific Wednesday). First data check 8:45, files
+  staged 10:35, recommendation 10:55, pull request 11:15; an update at
+  12:30 on Ely's yes; the 15:45 refresh as before. Last section of
+  submission-round-2026-12-26/plan.md.
+
 - 2026-12-22 (01:39 UTC): ROUND 2026-12-26 READY AHEAD. Plan, settings
   example and safety files' script: docs/team/submission-round-2026-12-26/
   (plan.md, later sections replace earlier ones). New tools:
