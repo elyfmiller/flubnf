@@ -6,6 +6,21 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-22 (01:39 UTC): ROUND 2026-12-26 READY AHEAD. Plan, settings
+  example and safety files' script: docs/team/submission-round-2026-12-26/
+  (plan.md, later sections replace earlier ones). New tools:
+  - gh_run.py writes the Groundhog's hub files here (the console's row
+    writer, set-asides, 10x shrink cap on the larger level). All eight
+    12-16 console files come back within 2 rows of 4,876, one admission
+    each (rounding); three are byte-identical.
+  - stage_round.sh stages and checks both models from one settings file;
+    on last week's inputs it rebuilds both submitted files exactly.
+  - refresh_gate.py: NO CHANGE, GO or HOLD for a later field. Last week's
+    midday-to-late change would be a HOLD on both models (Ohio 1.94x;
+    Florida 1.92x at h3).
+  - mix.py --bases: several equal base runs (without it, output unchanged).
+  - Two scheduled tasks on Wednesday, 9:00 and 15:45 Pacific.
+
 - 2026-12-22 (01:30 UTC): WHY THE SCORE FELL, AND THE PLANS FOR ROUND
   2026-12-26 (due Wed 12-23, 11 PM ET). Scratchpad round-2026-12-26/
   (plan.md, review/review.md; Fable reviewed, six fixes accepted).
@@ -5056,6 +5071,12 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-22, Ely, ROUND 2026-12-26: (1) the laptop runs the Oracle;
+  (2) Groundhog files run in the lane's container may be submitted; (3)
+  flat-or-higher lifted again: it was a rule for the rise to the peak;
+  (4) one refresh of the open pull request while Ely flies, planned
+  ahead (submission-round-2026-12-26/plan.md). A HOLD waits for Ely.
 
 - 2026-12-22, Ely: MODEL CARDS NOT THIS WEEK. Plans for each reading of
   the new data point and reporting share are set before Wednesday; the

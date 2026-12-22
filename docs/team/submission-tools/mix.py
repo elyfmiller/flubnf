@@ -17,17 +17,20 @@ eligible where its h3 median is more than 1.5x either way from Spencer's member 
 the NAU members' h3 medians in <dir> and --other, our other model's file; 3 or more in and the
 reference at least 10), so the pick keeps a location the member table would otherwise drop. No eligible run: left out. Locations in
 --out are left out. Nothing in any row is changed.
-Usage: mix.py <field_dir> <leaders,...> <truth_csv> <out.csv> [--out a,b] [--allow a,b] [--margin m] [--members dir --other csv] label=run.csv:phase_check.txt ..."""
+--bases A,B names several runs as equal bases: at each location the base is the nearest eligible
+one of them (no margin between them).
+Usage: mix.py <field_dir> <leaders,...> <truth_csv> <out.csv> [--out a,b] [--allow a,b] [--margin m] [--bases A,B] [--members dir --other csv] label=run.csv:phase_check.txt ..."""
 import sys, glob, os, re
 import numpy as np, pandas as pd
 a = sys.argv[1:]; fdir, leaders, truth_p, outp = a[0], a[1].split(","), a[2], a[3]; a = a[4:]
-drop, allow, mdir, other, margin = [], [], None, None, 0.01
+drop, allow, mdir, other, margin, bases = [], [], None, None, 0.01, []
 while a and a[0].startswith("--"):
     if a[0] == "--out": drop = a[1].split(",")
     elif a[0] == "--allow": allow = a[1].split(",")
     elif a[0] == "--members": mdir = a[1]
     elif a[0] == "--other": other = a[1]
     elif a[0] == "--margin": margin = float(a[1])
+    elif a[0] == "--bases": bases = a[1].split(",")
     else: sys.exit(f"unknown option {a[0]}")
     a = a[2:]
 runs = []
@@ -35,6 +38,8 @@ for x in a:
     lab, rest = x.split("=", 1); p, pc = rest.split(":", 1); runs.append((lab, p, pc))
 t = pd.read_csv(truth_p, dtype={"location": str}); rec = t.groupby("location").value.max()
 OK_FLAGS = ("TOP may come from a reporting drop: hand-check", "flat-or-higher fails")
+if set(bases) - {lab for lab, _, _ in runs}: sys.exit(f"--bases names a run not given: {bases}")
+bases = bases or [runs[0][0]]
 def flags(pc, p):
     model = os.path.basename(p).split("-", 3)[-1].replace(".csv", "")
     sec = [s for s in open(pc).read().split("==== ") if s.split("\n")[0].strip().endswith(model + ".csv")][0]
@@ -80,7 +85,7 @@ for lab, p, pc in runs:
     F[lab], meds = flags(pc, p)
     bad = [l for l, v in meds.items() if l in M[lab].index and any(abs(v[h] - M[lab].loc[l, h]) > 1 for h in range(4) if pd.notna(M[lab].loc[l, h]))]
     if bad: sys.exit(f"{pc} does not match run {lab} ({p}): medians differ in {','.join(bad[:8])}")
-print(f"phase-check files match their runs; base {runs[0][0]}, margin {margin}")
+print(f"phase-check files match their runs; base {' or '.join(bases)}, margin {margin}")
 pick, lines, none = {}, [], []
 H = list(range(4))
 for l in M[runs[0][0]].index:
@@ -100,8 +105,9 @@ for l in M[runs[0][0]].index:
     if not elig:
         none.append(l); lines.append((l, src, "-", dist, why, "")); continue
     best = min(elig, key=dist.get)
-    base = runs[0][0]
-    if base in elig:
+    eb = [lab for lab in bases if lab in elig]
+    if eb:
+        base = min(eb, key=dist.get)
         if dist[base] - dist[best] <= margin: best = base
     else:
         best = [lab for lab in elig if dist[lab] <= dist[best] + 0.01][0]

@@ -140,3 +140,10 @@ Truth and baseline come from the hub commit the screen names (`git show
 | plan_stage.py --add | the Oracle plan of 2026-12-16 20:00 UTC with and without 20:3,38:3,54:3 | without: plan and staged file unchanged; with: +3 targets, the added rows verbatim from the picked file; a location in --out, a horizon outside 0-3 or a location the file lacks stops it |
 | member_table.py | the reviewer's recomputation on round 2026-12-12's members | same table; date guard skips them for 2026-12-19 |
 | history.py, track_record.py, reporting.py, field_compare.py | round 2026-12-05's review | the figures in submission.md of 2026-12-02 |
+
+## Added 2026-12-22
+
+- `gh_run.py`: the Groundhog outside the console, as hub files (its docstring has the environment it needs).
+- `stage_round.sh`: pick, stage and check both models from one settings file.
+- `refresh_gate.py`: NO CHANGE, GO or HOLD for files staged on a later field.
+- `mix.py --bases A,B`: several equal base runs.
