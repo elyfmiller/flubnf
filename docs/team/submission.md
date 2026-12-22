@@ -6,6 +6,42 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-22 (01:30 UTC): WHY THE SCORE FELL, AND THE PLANS FOR ROUND
+  2026-12-26 (due Wed 12-23, 11 PM ET). Scratchpad round-2026-12-26/
+  (plan.md, review/review.md; Fable reviewed, six fixes accepted).
+  - Season pairwise relWIS (states with PR), targets to 12-05 then to
+    12-12: Oracle 0.612 (34 of 55) to 0.727 (46 of 59), Groundhog 0.633
+    (37) to 0.785 (48), ensemble 0.464 to 0.510. CDC's 12-18 report,
+    season: Oracle 0.64 to 0.74, Groundhog 0.70 to 0.82.
+  - 39% of the Oracle's season excess over the ensemble is target week
+    12-12; of it, round 11-21 h3 53%, 11-28 h2 28%, 12-05 h1 17%, 12-12
+    h0 2%. Overprediction and width; TX, FL, CA, PA are half.
+  - Replay (rounds 11-14, 11-21, 11-28, 12-12): O 0.741, S1 0.612, S05
+    0.582, ensemble 0.510; excess on target 12-12 9,148 / 2,950 / 700.
+    S05's edge is mostly that one week, and it was chosen after the turn
+    (without it: S1 0.509, S05 0.520, O 0.542, review's figures).
+  - Rounds 11-28 to 12-12 still have targets to 01-02. What-if season
+    relWIS after 12-19 is scored: Oracle 0.81-0.90, Groundhog 0.88-0.97,
+    ranks about unchanged.
+  - Past seasons after one falling first report (Dec-Feb): S05 best or
+    tied of the Oracle arms; w 0.5 and k 0.6 worse. Groundhog pairs, new
+    here: L05 0.728, L025 0.720, L05T20 0.742, trend 0.1 pairs
+    0.783-0.794 when it falls again. The trend 0.1 runs are dropped.
+  - The Groundhog runs in this container (app.core.groundhog.
+    forecast_week, gh_run.py) and equals the console's 12-16 G05 and
+    G05T20 files within 1 admission everywhere but Wyoming (set aside).
+  - Plans by the US first report per reporting share against 12-12's
+    (19,727 at 75.3%), ga: 1 past the peak 0.75-0.95; 2 flat 0.95-1.05;
+    3 rising 1.05 up; 4 unreadable (under 0.75, share under 60%, or no
+    data by 11 AM Pacific). Oracle O05 then O1 (3 adds O0; 4 adds O05
+    with Weeks to drop 1). Groundhog 1: G05 and G05T20 equal bases, G1,
+    G025, G0; 2: G05, G1, G05T20, G0; 3: G05, G1, G0, G05T20.
+  - Safety files for no data: round 12-19's h1-h3 as h0-h2, no h3; hub
+    check GREEN on both (safety/).
+  - Coverage through 12-19: Oracle 96.8%, Groundhog 85.7%.
+  - Open for Ely: a refresh after the pull request is up, Groundhog files
+    run here, flat-or-higher for this round.
+
 - 2026-12-17 (17:08 UTC): ROUND 2026-12-19 MERGED: cdcepi/FluSight-forecast-hub#4438
   merged at 01:11 UTC 12-17 (b4ec08fc). MODEL CARDS OUT OF DATE (the
   Thursday reminder): both cards (model-metadata, last changed c736656b,
@@ -5020,6 +5056,10 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-22, Ely: MODEL CARDS NOT THIS WEEK. Plans for each reading of
+  the new data point and reporting share are set before Wednesday; the
+  round follows the best matching one and stays near the other teams.
 
 - 2026-12-17 (00:02 UTC), Ely: ROUND 2026-12-19, USE THE NEW PLAN ("Use
   the new plan", on review 2 and consensus 5). check_2350 (23:49 field;
