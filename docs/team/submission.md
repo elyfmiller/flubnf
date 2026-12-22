@@ -6,6 +6,12 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-22 (16:45 UTC): HOLIDAY DEADLINES (CDC email to teams): round
+  12-26 due Mon 12-28, 01-02 due Mon 01-04, 01-09 due Wed 01-06, all 11 PM
+  ET; NHSN data still on Wednesdays, ED visit data on the Mondays. Hub
+  tasks.json not changed yet at 16:45 UTC; check it before the pull
+  request. New clock: last section of submission-round-2026-12-26/plan.md.
+
 - 2026-12-22 (02:43 UTC): ROUND 2026-12-26 CLOCK MOVED EARLIER (Ely
   travels from 11:30 AM Pacific Wednesday). First data check 8:45, files
   staged 10:35, recommendation 10:55, pull request 11:15; an update at
@@ -5077,6 +5083,10 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-22, Ely: ROUND 2026-12-26 IS RUN THURSDAY MORNING, 12-24, not
+  Wednesday, after the deadline moved to Monday 12-28. The in-flight
+  refresh is dropped.
 
 - 2026-12-22, Ely, ROUND 2026-12-26: (1) the laptop runs the Oracle;
   (2) Groundhog files run in the lane's container may be submitted; (3)

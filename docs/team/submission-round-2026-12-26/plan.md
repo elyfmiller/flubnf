@@ -98,3 +98,15 @@ Decided by Ely 2026-12-22: laptop runs the Oracle; Groundhog files run here may 
 - 12:30 update: stage again with the leading teams then in (and late Oracle files, if the first were safety files). Pushed only on Ely's
   yes, by 2:40, before boarding; otherwise the open pull request stays.
 - 3:45 refresh as planned, compared with the files then on the pull request.
+
+# Deadline moved (CDC email, 2026-12-22): round 12-26 due Mon 12-28, round 01-02 due Mon 01-04, round 01-09 due Wed 01-06, all 11 PM ET (8 PM PT).
+NHSN data still comes on Wednesdays (12-23, 12-30). Ely runs the Oracle Thursday morning, 12-24. This replaces the Wednesday clocks above,
+the 12:30 update and the in-flight refresh. The data rule (Plans 1-4), run lists, staging and gate stand.
+- Wed 12-23: data check from 9:00 PT; the lane reads the plan, runs the Groundhog and its checks, and sends Ely the Thursday run list.
+- Thu 12-24, morning PT: Oracle 0.5, then 1 (Plan 3 adds 0; Plan 4 has 0.5 with Weeks to drop 1). Stage, independent review,
+  recommendation. On Ely's yes, fork commit and pull request the same day, as the copy that is safely in.
+- The hub's tasks.json still said Wednesday at 16:45 UTC 12-22 (submissions_due end -3; Monday needs +2). Check it before the pull
+  request; if it is unchanged, a pull request after Wednesday can fail validation, so commit to the fork and wait for the change.
+- Mon 12-28, 3:45 PT: stage again on the field then in, with the gate's reading; pushed on Ely's yes (or by the gate's rules if Ely
+  allows that). Last push 7:00 PT. Teams may file as late as Monday evening.
+- Safety files only if the data is not out by Monday noon PT.
