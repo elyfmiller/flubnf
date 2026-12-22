@@ -110,3 +110,5 @@ the 12:30 update and the in-flight refresh. The data rule (Plans 1-4), run lists
 - Mon 12-28, 3:45 PT: stage again on the field then in, with the gate's reading; pushed on Ely's yes (or by the gate's rules if Ely
   allows that). Last push 7:00 PT. Teams may file as late as Monday evening.
 - Safety files only if the data is not out by Monday noon PT.
+- Ely, 12-22: CDC's email confirms the Monday deadline, so the pull request opens Thursday without waiting for tasks.json. A failure on the
+  submission window alone is not a fault in the files. Monday's changes are pushed only on Ely's yes.
