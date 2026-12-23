@@ -113,5 +113,5 @@ the 12:30 update and the in-flight refresh. The data rule (Plans 1-4), run lists
 - Ely, 12-22: CDC's email confirms the Monday deadline, so the pull request opens Thursday without waiting for tasks.json. A failure on the
   submission window alone is not a fault in the files. Monday's changes are pushed only on Ely's yes.
 
-# Runs after the deep analysis (2026-12-23; replaces Plan 3's run lists and the pick). Pending Ely's yes on the average and on dropping the pick.
+# Runs after the deep analysis (2026-12-23; replaces Plan 3's run lists and the pick). Agreed by Ely 2026-12-23: the average, no pick, Groundhog MA, OR, MN, WY out for now.
 See deep/synthesis.md, last section. Oracle 0.5 (needed), 1 (optional). Groundhog GAVG = average of G05 and G05T20.

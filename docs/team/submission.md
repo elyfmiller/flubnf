@@ -5121,6 +5121,14 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-23 (18:51 UTC), Ely, ROUND 2026-12-26 ("i agree", on the deep
+  analysis and its review): (1) the Groundhog is the quantile average of
+  G05 and G05T20; (2) no state-by-state pick toward the leading teams
+  this round; the 1.5x limit stays for Monday, not applied to CA, TX, AZ,
+  OH, MI; (3) the Groundhog leaves out MA, OR, MN, WY for now, to return
+  Monday if other teams support them. The Oracle is stage 0.5 in every
+  state.
+
 - 2026-12-22, Ely: ROUND 2026-12-26 IS RUN THURSDAY MORNING, 12-24, not
   Wednesday, after the deadline moved to Monday 12-28. The in-flight
   refresh is dropped.
