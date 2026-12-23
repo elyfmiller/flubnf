@@ -6,6 +6,25 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-23 (17:33 UTC): ROUND 2026-12-26, THE DATA THROUGH 12-19 (hub
+  5c4b25b7, 17:16 UTC): PLAN 3, RISING AGAIN.
+  - US first report 22,112 at 72.5% reporting; 12-12 was 19,727 at 75.3%
+    (now 21,386), 12-05 21,665 (now 23,909). ga 1.16, raw 1.12.
+  - States by ga: 38 up, 7 flat, 6 down (IN, KY, MN, MS, SD, WA). phase
+    check unreadable: MA (42% reporting), OR (45%), SD, FL. No collapsed
+    or zero week, so no state set aside.
+  - Season relWIS to 12-19: Oracle 0.820 (43 of 57), Groundhog 0.877
+    (45), ensemble 0.545; inside the what-if range of 12-22.
+  - Round 12-19 at h0 against the baseline: Oracle 0.93 (ensemble 0.82 on
+    the same states; 30th of 85), Groundhog 1.15 (0.80). Rounds 12-05 and
+    12-12 on the same week: Oracle 2.48 and 2.59.
+  - Groundhog runs (gh_run.py), US h0-h3: G05 25,754 / 23,523 / 20,952 /
+    17,076; G1 26,435 / 26,274 / 24,449 / 20,940; G0 28,301 / 30,352 /
+    32,912 / 33,312; G05T20 21,392 / 18,388 / 14,564 / 9,951. No red
+    flag, no population flag; one h3 median above a record (G0, NM).
+  - tasks.json carries the Monday deadline (7043159c).
+  - Thursday: Oracle stage-matched donor draw 0.5, 1, 0, no set-asides.
+
 - 2026-12-22 (16:45 UTC): HOLIDAY DEADLINES (CDC email to teams): round
   12-26 due Mon 12-28, 01-02 due Mon 01-04, 01-09 due Wed 01-06, all 11 PM
   ET; NHSN data still on Wednesdays, ED visit data on the Mondays. Hub
