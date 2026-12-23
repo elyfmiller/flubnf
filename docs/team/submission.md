@@ -6,6 +6,24 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-23 (18:47 UTC): ROUND 2026-12-26, DEEP ANALYSIS AFTER THE
+  REVISIONS (four independent Opus agents, then a Fable review; folder
+  submission-round-2026-12-26/deep/, synthesis.md first).
+  - Placement, season relWIS through 12-12 on the truth of 12-16, then of
+    12-23: Oracle 0.727 (46 of 59) to 0.699 (43), Groundhog 0.785 (48) to
+    0.751 (47). With 12-19: 0.820 (43 of 57), 0.877 (45).
+  - 12-19 likely settles near 25,000 (review 24,700), about 3 in 4 to end
+    above 12-05. ED visits 3.46 to 4.20 percent, a season high.
+  - Season peak odds (judgement): 12-05 or before 4%, 12-19 11%, 12-26
+    33%, 01-02 35%, later 17%.
+  - Oracle: stage 0.5 in every state, run 1 optional. Groundhog: average
+    of G05 and G05T20 (avg_runs.py; hub check GREEN, no flags), US
+    23,573 / 20,956 / 17,758 / 13,514.
+  - No general shift for revisions. Groundhog MA, OR, MN, WY proposed out
+    Thursday; the 1.5x limit Monday, not in CA, TX, AZ, OH, MI.
+  - Asked of Ely: the average, dropping the pick toward the leaders, the
+    four leave-outs. CDC email 12-23: ED data early, deadline unchanged.
+
 - 2026-12-23 (17:33 UTC): ROUND 2026-12-26, THE DATA THROUGH 12-19 (hub
   5c4b25b7, 17:16 UTC): PLAN 3, RISING AGAIN.
   - US first report 22,112 at 72.5% reporting; 12-12 was 19,727 at 75.3%
