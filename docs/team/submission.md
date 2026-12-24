@@ -6,6 +6,20 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-24 (22:09 UTC): ROUND 2026-12-26, WAITING FOR THE ORACLE RUN
+  (Ely runs it by Monday 12-28). A look at the hub twice a day until then,
+  8:43 and 16:43 Pacific (watch.sh, scratchpad), and the last look Monday
+  15:45.
+  - 50 teams in, 6 of 10 leading teams (Epistorm, Gatech, LUcomp-puca,
+    NU-EMBERS, PSI-PROF_MOA, UMass-axial_r2). US medians h0-h3: leading
+    22,928 / 20,083 / 16,628 / 13,629; all 25,098 / 22,980 / 20,785 /
+    18,825; the Groundhog average 23,573 / 20,956 / 17,758 / 13,514.
+  - Groundhog under the agreed settings: 175 state targets, with MA, OR,
+    MN, WY out. MN is within 1.5x at every horizon and OR through h2, so
+    both could return on Ely's yes. CA and NE need a hand clearance (the
+    phase check reads a fall while still growing).
+  - Hub data unchanged since 12-23; CDC's second dataset still 12-18.
+
 - 2026-12-23 (18:47 UTC): ROUND 2026-12-26, DEEP ANALYSIS AFTER THE
   REVISIONS (four independent Opus agents, then a Fable review; folder
   submission-round-2026-12-26/deep/, synthesis.md first).
