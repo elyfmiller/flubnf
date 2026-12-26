@@ -6,6 +6,11 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-26 (00:45 UTC): ROUND 2026-12-26, THE TWO CHECKS OF 12-25: no
+  change to the plan. 55 teams in (five new, none a leading team), still 6
+  of 10 leading teams; hub data and CDC's second dataset unchanged; the
+  Groundhog at 175 state targets as before. No Oracle run yet.
+
 - 2026-12-24 (22:09 UTC): ROUND 2026-12-26, WAITING FOR THE ORACLE RUN
   (Ely runs it by Monday 12-28). A look at the hub twice a day until then,
   8:43 and 16:43 Pacific (watch.sh, scratchpad), and the last look Monday
