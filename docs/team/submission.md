@@ -5197,6 +5197,10 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-27, Ely, ROUND 2026-12-26 ("yes, keep the committed files"): the
+  files at 5ebc606d stand; no run on revision-corrected data replaces the
+  Oracle this round.
+
 - 2026-12-27, Ely, ROUND 2026-12-26 ("Commit both files"): the Oracle as
   run, no h0 scaling; hand clearances Oracle CA, NE and Groundhog CA, NE,
   MN; Groundhog OR and MN return; Oracle MA, OR and Groundhog MA, WY out;
