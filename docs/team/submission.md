@@ -6,6 +6,27 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-27 (19:51 UTC): ROUND 2026-12-26 COMMITTED TO THE FORK, FOR
+  ELY'S PULL REQUEST (due Mon 12-28, 11 PM ET). elyfmiller/flusight-
+  forecast-hub FluBNF_submission at 5ebc606d, one commit on cdcepi main
+  6757d7b6 (a fast-forward from 70d820d2), as Ely, no trailers; title
+  "NAU_PyBNF forecast 2026-12-26 (EW51)".
+  - Oracle 6ffa5e8d... (51 locations, 4,531 rows, 189 state targets): the
+    0.5 console run of 12-27 (bbc129a9...). Out MA, OR; DC h0, ME h0-1,
+    MN and VT h0-2. US 21,967 / 21,712 / 19,404 / 16,517.
+  - Groundhog 13d5226d... (51, 4,531, 191): average of G05 and G05T20. Out
+    MA, WY; UT, PR h0-1; CA, IN, OH h0-2. US 23,573 / 20,956 / 17,758 /
+    13,514.
+  - Leading teams' medians (ten in): 24,470 / 22,386 / 18,636 / 16,376.
+  - Checks: hub GREEN, no population flag, no red flag, last week in the
+    band 51/51 twice, no median above a record; member table none apart
+    from both. Coverage 96.4% and 86.4%.
+  - The Oracle leans about 15% under the leaders at h0. Scaling h0 by half
+    the expected revision was tested and not used (Fable: 1-2% gained in
+    expectation, 2-4% lost at a turn). deep/review-final.md.
+  - Ely's console Groundhog run (stage 0, trend 0.2) equals the container's
+    in all but 2 of 4,876 rows, by one admission.
+
 - 2026-12-27 (00:51 UTC): ROUND 2026-12-26, THE TWO CHECKS OF 12-26: ALL
   TEN LEADING TEAMS IN (64 teams). US medians h0-h3: leading 24,470 /
   22,386 / 18,636 / 16,376; the Groundhog average 23,573 / 20,956 /
@@ -5153,6 +5174,12 @@ and CDC's rules. The season's facts are in
   passes too (model.md: GREEN).
 
 ## Decided
+
+- 2026-12-27, Ely, ROUND 2026-12-26 ("Commit both files"): the Oracle as
+  run, no h0 scaling; hand clearances Oracle CA, NE and Groundhog CA, NE,
+  MN; Groundhog OR and MN return; Oracle MA, OR and Groundhog MA, WY out;
+  the 1.5x limit applies in every state (the exemption of CA, TX, AZ, OH,
+  MI is dropped, which cuts the Groundhog's h3 in CA and OH).
 
 - 2026-12-23 (18:51 UTC), Ely, ROUND 2026-12-26 ("i agree", on the deep
   analysis and its review): (1) the Groundhog is the quantile average of
