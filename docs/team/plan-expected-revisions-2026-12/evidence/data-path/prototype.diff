@@ -1,0 +1,518 @@
+diff -ruN -x __pycache__ -x state devtree/app/core/data.py corrective/B/tree/app/core/data.py
+--- devtree/app/core/data.py	2026-12-02 17:52:34.422016075 +0000
++++ corrective/B/tree/app/core/data.py	2026-12-27 21:26:28.146144487 +0000
+@@ -288,9 +288,42 @@
+     _PINNED.pop((str(spec.forecast_date), spec_mode(spec)), None)
+ 
+ 
+-def spec_source(spec, asof: Optional[str] = None, *, archive=None) -> tuple:
+-    """observed_source for a run spec (its forecast date by default); the
+-    run's pinned copy while one is pinned."""
++#: the run's corrected copy travels on the run's own spec object (not a
++#: dataclass field: never in the ledger, and gone from a copied spec, which
++#: spec_source then refuses), so no other reader in the process can meet it
++_CORRECTED_ATTR = "_corrected_source"
++
++
++class CorrectionRefused(RuntimeError):
++    """A correction asked for and not there (app/core/revision.py raises its
++    subclass CorrectionError)."""
++
++
++def use_corrected(spec, path, kind: str) -> None:
++    setattr(spec, _CORRECTED_ATTR, (Path(path), kind))
++
++
++def season_start_of(asof: str) -> str:
++    y, m = int(asof[:4]), int(asof[5:7])
++    return f"{y if m >= 8 else y - 1}-08-01"
++
++
++def spec_source(spec, asof: Optional[str] = None, *, archive=None,
++                reported: bool = False) -> tuple:
++    """The file a run's MODELS read: observed_source for a run spec (its
++    forecast date by default); the run's pinned copy while one is pinned.
++    A spec that asks for the revision correction (app/core/revision.py) is
++    answered with its own corrected copy (use_corrected) or refused, never
++    with reported counts; reported=True is the reported file whatever the
++    spec asks (what charts, the record and the correction itself read)."""
++    from app.core import revision as _rev
++    if not reported and _rev.wanted(getattr(spec, "extra", None)):
++        hit = getattr(spec, _CORRECTED_ATTR, None)
++        if hit is None or not (asof is None or str(asof) == str(spec.forecast_date)):
++            raise _rev.CorrectionError(
++                f"this run asks for the revision correction and no corrected "
++                f"copy was made for {asof or spec.forecast_date}")
++        return hit
+     if asof is None or str(asof) == str(spec.forecast_date):
+         hit = _PINNED.get((str(spec.forecast_date), spec_mode(spec)))
+         if hit is not None:
+diff -ruN -x __pycache__ -x state devtree/app/core/knobs.py corrective/B/tree/app/core/knobs.py
+--- devtree/app/core/knobs.py	2026-12-09 19:03:58.734542584 +0000
++++ corrective/B/tree/app/core/knobs.py	2026-12-27 21:26:09.711967452 +0000
+@@ -47,6 +47,7 @@
+ from app.core import floor as FL
+ from app.core import horizons as HZ
+ from app.core import missing as MS
++from app.core import revision as RV
+ from app.core import submit as SB
+ from app.core.engines import analogue as EA
+ from app.core.engines import pf as PF
+@@ -260,6 +261,10 @@
+          "choice", MS.PARTIAL_WEEK, "app.core.missing:PARTIAL_WEEK",
+          "A newest week under a fifth of a prior week of 20 or more: kept, or counted as unreported.",
+          choices=MS.CHOICES),
++    Knob(RV.KEY, "Correct the newest weeks", BOTH, "fit", "method",
++         "choice", RV.OFF, "app.core.revision:OFF",
++         "Raise the newest weeks by the revision earlier weeks of this season got; off reads them as reported.",
++         choices=RV.CHOICES),
+     # -- Oracle SIHRS: the Oracle step (post-fit) --
+     Knob("oracle.w", "Oracle blend weight", PF_ONLY, "step", "method", "float",
+          OR.W_PRODUCTION, "flubnf.oracle:W_PRODUCTION",
+diff -ruN -x __pycache__ -x state devtree/app/core/oracle.py corrective/B/tree/app/core/oracle.py
+--- devtree/app/core/oracle.py	2026-12-09 19:03:58.734542584 +0000
++++ corrective/B/tree/app/core/oracle.py	2026-12-27 21:37:47.179686795 +0000
+@@ -263,6 +263,11 @@
+     # the run's own observed file (the pipeline passes it with its kind);
+     # called without one (replays, backfill, sandbox), the one resolver in
+     # vintage mode: the dated archive only
++    from app.core import revision as _rev
++    if vintage is None and _rev.wanted(extra):
++        raise _rev.CorrectionError(
++            f"the Oracle step for {asof} was given no file on a run that asks "
++            "for the revision correction")
+     if vintage is not None:
+         vf = Path(vintage)
+         kind = source_kind or "vintage"
+diff -ruN -x __pycache__ -x state devtree/app/core/retro.py corrective/B/tree/app/core/retro.py
+--- devtree/app/core/retro.py	2026-12-02 17:52:34.905852011 +0000
++++ corrective/B/tree/app/core/retro.py	2026-12-27 21:26:28.142184634 +0000
+@@ -773,6 +773,11 @@
+     from app.core import data as _data
+     try:
+         path, _kind = _data.spec_source(spec)
++    except _data.CorrectionRefused:
++        raise
++    except Exception:
++        return {}
++    try:
+         return recent_observed(path, locations, spec.forecast_date,
+                                drop_same_day=drop_same_day)
+     except Exception:
+@@ -830,6 +835,19 @@
+         manifest["extra"] = _knobs.fit_extra(extra)
+     _check_stop(root)         # a standing flag must not even prepare a week
+     hold_while_paused(root)
++    # the revision correction (app/core/revision.py), only when asked for:
++    # the week's own corrected copy, from releases dated before it. Kept
++    # beside weeks/ (never in the week's folder, which _prepare_week may
++    # remove) and named in the fit manifest, so a stopped week prepared from
++    # another copy is rebuilt
++    from app.core import data as _dcorr
++    from app.core import revision as _rev
++    src_kw: dict = {}
++    if _rev.wanted(spec.extra):
++        path, kind = _dcorr.spec_source(spec, reported=True)
++        crec = _rev.prepare(spec, path, kind, root / "corrected" / asof)
++        manifest["corrected_sha256"] = crec["corrected"]["sha256"]
++        src_kw = {"vintage": _dcorr.spec_source(spec)[0], "source_kind": kind}
+     # the missing-data rules (app/core/missing.py): each week's flagged
+     # newest weeks go into the run record, only when a rule is on
+     # ...and the Groundhog's zero-anchor location-weeks, when a rule is set
+@@ -886,7 +904,7 @@
+         member, _prov = oracle_mod.apply_week(
+             pf_samples, asof, wd, extra=extra,
+             weeks_to_drop=int(spec.weeks_to_drop or 0),
+-            drop_same_day=bool(drop_same_day))
++            drop_same_day=bool(drop_same_day), **src_kw)
+     else:
+         oracle_mod.write_not_applied(
+             wd, asof, "the replay asked for the plain filter (oracle = none)")
+diff -ruN -x __pycache__ -x state devtree/app/core/revision.py corrective/B/tree/app/core/revision.py
+--- devtree/app/core/revision.py	1970-01-01 00:00:00.000000000 +0000
++++ corrective/B/tree/app/core/revision.py	2026-12-27 21:32:20.751709912 +0000
+@@ -0,0 +1,269 @@
++"""PROTOTYPE (lane B): the optional correction of the newest weeks for the
++revision still to come. Off by default (knob data.revision_correction).
++
++One corrected copy of the run's observed file is written into the run's own
++folder; the models read that copy, everything a person reads stays on the
++reported file. The estimator here is a stand-in (pooled median by lag); the
++data path is what this prototype proves.
++"""
++from __future__ import annotations
++
++import csv
++import hashlib
++import io
++import json
++import math
++import os
++from dataclasses import dataclass, field
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++
++KEY = "data.revision_correction"
++OFF, ON = "off", "on"
++CHOICES = (OFF, ON)
++METHOD = "pooled-median-by-lag/0"        # named in every record
++LAGS = (0, 1, 2, 3)
++MATURITY_WEEKS = 4
++MIN_PAIRS = 100
++MIN_VALUE = 20.0
++CLIP = (1.0, 2.0)
++RECORD_NAME = "correction.json"
++#: research keys that set the same thing another way: refused together
++CONFLICTS = ("reporting", "analogue_completeness", "anchor_asof", "variant",
++             "dataset", "state_file", "continue_states")
++
++
++from app.core.data import CorrectionRefused   # noqa: E402
++
++
++class CorrectionError(CorrectionRefused):
++    """The correction was asked for and cannot be made: the run stops. Never
++    an OSError/FileNotFoundError, which callers read as 'no such vintage'."""
++
++
++def wanted(extra) -> bool:
++    rec = (extra or {}).get("knobs") if isinstance(extra, dict) else None
++    return bool(isinstance(rec, dict) and rec.get(KEY) == ON)
++
++
++@dataclass(frozen=True)
++class Release:
++    date: str
++    path: str
++    sha256: str
++    frame: pd.DataFrame = field(repr=False, compare=False)
++
++
++def _parse(raw: bytes) -> pd.DataFrame:
++    t = pd.read_csv(io.BytesIO(raw), dtype={"location": str})
++    t = pd.DataFrame({"date": t["date"].astype(str).str[:10],
++                      "location": t["location"].str.zfill(2),
++                      "value": pd.to_numeric(t["value"], errors="coerce")})
++    return t[t["value"].notna()]
++
++
++def releases(asof: str, season_start: str) -> list:
++    """Every earlier release a run as of `asof` may learn from: vintages
++    dated strictly before it and inside its season, each read ONCE (bytes
++    hashed and parsed from the same read). Any file whose newest row is not
++    its own date is refused: a copy dated W that holds a later week was
++    made later."""
++    from app.core import data
++    out = []
++    for d in data.vintages():
++        if not (str(season_start) <= d < str(asof)):
++            continue
++        p = data.vintage_path(d)
++        raw = Path(p).read_bytes()
++        t = _parse(raw)
++        newest = t["date"].max() if len(t) else ""
++        if newest != d:
++            raise CorrectionError(f"the hub copy dated {d} holds data to "
++                                  f"{newest or 'no week'}: {p}")
++        out.append(Release(d, str(p), hashlib.sha256(raw).hexdigest(), t))
++    return out
++
++
++def estimate(asof: str, reported: pd.DataFrame, rels: list) -> dict:
++    """STAND-IN. {"factors": {lag: f}, "pairs": {lag: n}, "note": {lag: why}}
++    from releases dated before `asof` and the as-of's own reported frame."""
++    T = pd.Timestamp(asof)
++    horizon = str((T - pd.Timedelta(days=7 * MATURITY_WEEKS)).date())
++    now = reported[reported.location != "US"].set_index(["date", "location"]).value
++    ratios = {k: [] for k in LAGS}
++    for r in rels:
++        assert r.date < asof, "a release dated on or after the as-of"
++        for k in LAGS:
++            w = str((pd.Timestamp(r.date) - pd.Timedelta(days=7 * k)).date())
++            if w > horizon:
++                continue
++            e = r.frame[(r.frame.date == w) & (r.frame.location != "US")]
++            e = e.set_index(["date", "location"]).value
++            m = now.reindex(e.index)
++            ok = m.notna() & (m >= MIN_VALUE) & (e > 0)
++            ratios[k] += [float(x) for x in (m[ok] / e[ok])]
++    out = {"factors": {}, "pairs": {}, "note": {}}
++    for k in LAGS:
++        n = len(ratios[k]); out["pairs"][k] = n
++        if n < MIN_PAIRS:
++            out["factors"][k] = 1.0
++            out["note"][k] = f"{n} pairs, {MIN_PAIRS} needed: left as reported"
++        else:
++            out["factors"][k] = float(min(max(np.median(ratios[k]), CLIP[0]), CLIP[1]))
++    return out
++
++
++def protected(extra) -> set:
++    """(location name, week) cells the Data issues choices matched by value:
++    copied unchanged, so a set-aside still finds the count it was made on."""
++    from app.core import missing as MS
++    out = set()
++    for loc, st in MS.choices_of(extra).items():
++        if str((st or {}).get("choice")) == "set_aside":
++            out |= {(loc, str(w)[:10]) for w, _ in st.get("reported") or ()}
++    return out
++
++
++def corrected_cells(asof: str, reported: pd.DataFrame, est: dict, keep: set,
++                    names: dict) -> dict:
++    """{(week, fips): new count} for the cells that change. A reported 0 or
++    blank is never changed, nor a protected cell; no count is lowered; US is
++    its reported count plus the states' changes; a location whose newest
++    weeks would trip a missing-data rule differently is left as reported."""
++    from app.core import missing as MS
++    T = pd.Timestamp(asof)
++    lag_of = {str((T - pd.Timedelta(days=7 * k)).date()): k for k in LAGS}
++    new = {}
++    for r in reported.itertuples():
++        k = lag_of.get(r.date)
++        if k is None or r.location == "US" or not r.value > 0:
++            continue
++        if (names.get(r.location), r.date) in keep:
++            continue
++        v = math.floor(r.value * est["factors"][k] + 0.5)
++        if v > r.value:
++            new[(r.date, r.location)] = float(v)
++    # the run-wide rules read the counts as reported: where the corrected
++    # series would answer them differently the location keeps its own
++    dropped = []
++    allrules = {k: "missing" for k in MS.KEYS}
++    by = {f: g.sort_values("date") for f, g in reported[reported.date <= asof].groupby("location")}
++    for f, g in by.items():
++        a = g.value.tolist()
++        b = [new.get((d, f), v) for d, v in zip(g.date, g.value)]
++        n = len(a)
++        same = all(MS.tail_flags(a[:n - j], {q: "missing"})
++                   == MS.tail_flags(b[:n - j], {q: "missing"})
++                   for q in MS.KEYS for j in range(0, 3) if n - j > 1)
++        if not same:
++            dropped.append(f)
++            for d in lag_of:
++                new.pop((d, f), None)
++    rep = reported.set_index(["date", "location"]).value
++    for d in lag_of:
++        add = sum(v - rep[(dd, f)] for (dd, f), v in new.items() if dd == d)
++        if add and (d, "US") in rep.index and ("US", d) not in keep:
++            new[(d, "US")] = float(rep[(d, "US")] + add)
++    return {"cells": new, "left_as_reported": sorted(dropped)}
++
++
++def rewrite(raw: bytes, new: dict) -> bytes:
++    """The reported file with only the changed rows re-emitted; every other
++    line keeps its bytes, order and quoting."""
++    text = raw.decode("utf-8")
++    lines = text.splitlines(keepends=True)
++    head = next(csv.reader([lines[0]]))
++    iv, idt, il = head.index("value"), head.index("date"), head.index("location")
++    ir = head.index("weekly_rate") if "weekly_rate" in head else None
++    out, hit = [lines[0]], 0
++    for ln in lines[1:]:
++        if not ln.strip():
++            out.append(ln); continue
++        row = next(csv.reader([ln]))
++        key = (row[idt][:10], row[il].zfill(2))
++        if key not in new:
++            out.append(ln); continue
++        old = float(row[iv])
++        row[iv] = f"{new[key]:.0f}"
++        if ir is not None and row[ir] not in ("", "NA"):
++            row[ir] = repr(float(row[ir]) * new[key] / old)
++        eol = ln[len(ln.rstrip("\r\n")):]
++        buf = io.StringIO(); csv.writer(buf, lineterminator="").writerow(row)
++        out.append(buf.getvalue() + eol); hit += 1
++    if hit != len(new):
++        raise CorrectionError(f"{len(new)} counts to change, {hit} rows found")
++    return "".join(out).encode("utf-8")
++
++
++def prepare(spec, reported_path, kind: str, out_dir) -> dict:
++    """Write the run's corrected copy and its record into `out_dir`, attach
++    the copy to the spec (data.use_corrected) and return the record. Raises
++    CorrectionError; nothing is attached then."""
++    from app.core import data
++    asof = str(spec.forecast_date)
++    extra = spec.extra or {}
++    bad = [k for k in CONFLICTS if extra.get(k)]
++    if bad:
++        raise CorrectionError("the revision correction cannot be combined with "
++                              + ", ".join(bad))
++    try:
++        raw = Path(reported_path).read_bytes()
++        rep = _parse(raw)
++        if not len(rep) or rep["date"].max() != asof:
++            raise CorrectionError(
++                f"the observed file ends at {rep['date'].max() if len(rep) else 'no week'}"
++                f", not {asof}")
++        start = data.season_start_of(asof)
++        rels = releases(asof, start)
++        est = estimate(asof, rep, rels)
++        locs = pd.read_csv(data.LOCATIONS, dtype=str)
++        names = dict(zip(locs.location.str.zfill(2), locs.location_name))
++        keep = protected(extra)
++        got = corrected_cells(asof, rep, est, keep, names)
++        body = rewrite(raw, got["cells"])
++    except CorrectionError:
++        raise
++    except Exception as e:
++        raise CorrectionError(f"{type(e).__name__}: {e}") from e
++    # a live run that asked for the correction and would get none at the
++    # newest week is told so; a replay's early weeks go on as reported
++    if data.spec_mode(spec) == "realtime" and est["note"].get(0):
++        raise CorrectionError(f"the newest week cannot be corrected yet: "
++                              f"{est['note'][0]}")
++    old = rep.set_index(["date", "location"]).value
++    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
++    f = out_dir / f"corrected_{asof}.csv"
++    tmp = f.with_name(f.name + ".tmp"); tmp.write_bytes(body); os.replace(tmp, f)
++    rec = {"method": METHOD, "asof": asof,
++           "params": {"lags": list(LAGS), "maturity_weeks": MATURITY_WEEKS,
++                      "min_pairs": MIN_PAIRS, "min_value": MIN_VALUE, "clip": list(CLIP)},
++           "factors": {str(k): v for k, v in est["factors"].items()},
++           "pairs": {str(k): v for k, v in est["pairs"].items()},
++           "notes": {str(k): v for k, v in est["note"].items()},
++           "reported": {"kind": kind, "path": str(reported_path),
++                        "sha256": hashlib.sha256(raw).hexdigest()},
++           "releases": [{"date": r.date, "path": r.path, "sha256": r.sha256} for r in rels],
++           "corrected": {"path": str(f), "sha256": hashlib.sha256(body).hexdigest(),
++                         "changed": len(got["cells"])},
++           "left_as_reported": [names.get(x, x) for x in got["left_as_reported"]],
++           "protected": sorted([list(x) for x in keep]),
++           "cells": [[d, l, names.get(l, l), float(old[(d, l)]), v]
++                     for (d, l), v in sorted(got["cells"].items())]}
++    j = out_dir / RECORD_NAME
++    tmp = j.with_name(j.name + ".tmp"); tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
++    os.replace(tmp, j)
++    data.use_corrected(spec, f, kind)
++    return rec
++
++
++def summary(rec: dict) -> dict:
++    """What the ledger's outcome keeps (no per-cell rows)."""
++    return {k: rec[k] for k in ("method", "factors", "pairs", "notes",
++                                "left_as_reported", "protected")} | {
++        "reported_sha256": rec["reported"]["sha256"],
++        "corrected_sha256": rec["corrected"]["sha256"],
++        "releases": len(rec["releases"]),
++        "releases_digest": hashlib.sha256("".join(
++            r["date"] + r["sha256"] for r in rec["releases"]).encode()).hexdigest()}
+diff -ruN -x __pycache__ -x state devtree/app/ui/pipeline.py corrective/B/tree/app/ui/pipeline.py
+--- devtree/app/ui/pipeline.py	2026-12-02 17:52:35.298651030 +0000
++++ corrective/B/tree/app/ui/pipeline.py	2026-12-27 21:31:02.098601130 +0000
+@@ -666,7 +666,7 @@
+         # loudly in its own words, as before)
+         from app.core import data as _data
+         try:
+-            src_path, src_kind = _data.spec_source(spec)
++            src_path, src_kind = _data.spec_source(spec, reported=True)
+             outcome["data_source"] = _data.source_record(src_path, src_kind)
+             # a copy in the workroot, pinned for the run: Update data may
+             # rewrite the hub while the filter runs, and every later step
+@@ -680,8 +680,21 @@
+         except OSError as e:
+             src_path, src_kind = None, None
+             outcome["data_source_error"] = str(e)[:300]
++        # the revision correction (app/core/revision.py), off unless the run
++        # asks for it: the models' own copy; src_path stays the reported file
++        from app.core import revision as _revision
++        model_path = src_path
++        if _revision.wanted(spec.extra):
++            _phase_mark("correcting the newest weeks")
++            if src_path is None:
++                raise _revision.CorrectionError(outcome["data_source_error"])
++            _crec = _revision.prepare(spec, src_path, src_kind,
++                                      workroot / "observed")
++            outcome["correction"] = _revision.summary(_crec)
++            model_path = _data.spec_source(spec)[0]
+         # observed admissions per location (vintage-true): floor, report, run page
+         obs = {}
++        obs_model = obs     # what the models read: obs itself unless corrected
+         hist_series: dict = {}
+         try:
+             from flubnf.settings import LOCATIONS as _LOCCSV
+@@ -710,8 +723,13 @@
+                                for r in g.sort_values("date").itertuples()
+                                if _npo.isfinite(r.value)]
+                            for f, g in tdf.groupby("location") if f != "US"}
++            if model_path is not src_path:
++                _new = {(d, f): v for d, f, _n, _o, v in _crec["cells"]}
++                obs_model = {loc: [[d, _new.get((d, _n2fo.get(loc, "")), v)]
++                                   for d, v in s] for loc, s in obs.items()}
+         except Exception:
+-            pass
++            if model_path is not src_path:
++                raise           # never a corrected fit under reported limits
+         pf_samples = {}
+         params: dict = {}     # fitted-parameter medians per member/location
+         pf_wanted = spec.engine in ("all", "pf")
+@@ -765,7 +783,7 @@
+                 pf_raw = pf_samples
+                 pf_samples, oprov = oracle_mod.apply_week(
+                     pf_raw, spec.forecast_date, workroot, extra=spec.extra,
+-                    vintage=src_path, source_kind=src_kind,
++                    vintage=model_path, source_kind=src_kind,
+                     weeks_to_drop=int(spec.weeks_to_drop or 0),
+                     drop_same_day=bool(getattr(spec, "drop_same_day", False)))
+                 outcome["oracle"] = oprov["bank"]["label"]
+@@ -788,7 +806,7 @@
+             from app.core.floor import floor_samples
+             pf_samples = {loc: floor_samples(
+                               s, loc, spec.forecast_date,
+-                              recent=[v for _, v in obs.get(loc, [])],
++                              recent=[v for _, v in obs_model.get(loc, [])],
+                               **_fkw)
+                           for loc, s in pf_samples.items()}
+         else:
+@@ -831,7 +849,7 @@
+             from app.core.floor import floor_samples as _floor2s
+             pf2s_samples = {loc: _floor2s(
+                                 s, loc, spec.forecast_date,
+-                                recent=[v for _, v in obs.get(loc, [])],
++                                recent=[v for _, v in obs_model.get(loc, [])],
+                                 **_fkw)
+                             for loc, s in pf2s_samples.items()}
+         # Stop pressed (its STOP file): the run ends stopped before the
+@@ -931,7 +949,7 @@
+         if _m1 or _pmf:
+             pf_rows, an_rows, _opt_counts = _optional_rows(
+                 spec, workroot, pf_samples, an_q, locs, n2f, _m1, _pmf, _fkw,
+-                vintage=src_path)
++                vintage=model_path)
+             from app.core.optional_outputs import notes as _opt_notes
+             outcome["optional_rows"] = _opt_notes(
+                 {hub_model_id(m) + _suffix: c
+@@ -956,7 +974,7 @@
+             _ratios = _tc.history_ratios(hist_series, spec.forecast_date,
+                                          level=float(_hist_q))
+             _hl = {n2f[loc]: _tc.history_limits(
+-                       _ratios, _tc.recent_level([v for _, v in obs.get(loc, [])]))
++                       _ratios, _tc.recent_level([v for _, v in obs_model.get(loc, [])]))
+                    for loc in set(pf_samples) | set(an_q) if loc in n2f}
+             pf_rows, _hist_pf = _tc.clip_rows_by_horizon(pf_rows, _hl)
+             an_rows, _hist_an = _tc.clip_rows_by_horizon(an_rows, _hl)
+@@ -973,7 +991,7 @@
+                          or _tc.LEVEL_PRODUCTION)
+             _levels = _tc.member_levels(_level)
+             _lim = {m: {n2f[loc]: _tc.limit_for(float(_cap_n),
+-                                                [v for _, v in obs.get(loc, [])],
++                                                [v for _, v in obs_model.get(loc, [])],
+                                                 level=_levels[m])
+                         for loc in set(pf_samples) | set(an_q) if loc in n2f}
+                     for m in ("pf", "analogue")}
+@@ -1106,6 +1124,11 @@
+             # modified model settings only (a shipped results.json is unchanged)
+             **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
+             "observed": obs,
++            # the counts the models read instead, only on a corrected run
++            **({"corrected": {loc: [[d, v] for (d, v), (_d, o) in
++                                    zip(obs_model[loc], obs[loc]) if v != o]
++                              for loc in obs}}
++               if obs_model is not obs else {}),
+             "params": params,
+             # STORED horizon convention (old workroots use it too), recorded
+             # so readers (horizons.models_to_canonical) never guess it

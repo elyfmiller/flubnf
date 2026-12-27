@@ -6,6 +6,37 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-27 (23:23 UTC): PLAN FOR A CORRECTION SWITCH IN FLUBNF, IN
+  PROGRESS (Ely's request of 12-27, for round 2027-01-02).
+  plan-expected-revisions-2026-12/ (evidence so far; plan.md and spec.md
+  follow after the last two arms and Fable's review).
+  - What: a setting, off by default; the Oracle reads a marked copy whose
+    newest four weeks are raised by the median gain of the last four
+    release pairs (12-19: x1.110, 1.024, 1.011, 1.003). The Groundhog,
+    limits, charts and scores keep the reported counts.
+  - The estimate is nearer the settled count: newest week, states with
+    20+, error 11.9 to 8.4%, 11.4 to 8.3%, 9.1 to 6.6% (2024-25, 2025-26,
+    this season).
+  - ORACLE REFITS (stage 0.5, w 0.25, narrow 0.7; 24 states, 2,500
+    particles, 27 weeks), WIS corrected / reported: 0.971 [0.94, 1.01];
+    0.962, 0.978, this season 1.038. State's peak 2+ weeks ahead 0.93;
+    from 1 week before it to 2 after 1.10 [1.03, 1.18]. "Useful" by the
+    rule fixed before scoring, but not near a peak.
+  - Groundhog refits 0.978, 1.000, 1.041; at or after the peak 1.117.
+    Not fed.
+  - Panel of five, round 1: Oracle only, refuse when it cannot be
+    computed, console only, and for 01-02 a shadow run beside the
+    submitted file unless the refits clear a bar they do not clear
+    (this season 1.00 or less, 1.05 or less near the peak).
+  - Still running: the half-strength arm and a noise arm (same data,
+    another random stream).
+  - Nothing on dev or main has changed. Building waits for Ely.
+
+- 2026-12-27 (23:23 UTC): ROUND 2026-12-26 IS IN: hub pull request 4529
+  (opened by Ely; two files, 5ebc606d), validation green. Not merged at
+  this time. The fork's main was fast-forwarded to the hub's
+  (6757d7b6) before it was opened.
+
 - 2026-12-27 (20:06 UTC): CORRECTING THE NEWEST DATA BEFORE THE FIT: NOT
   THIS ROUND (lane and Fable; Ely has the last word). Ely's question of
   12-27. deep/corr/ (plan, scripts, review).
