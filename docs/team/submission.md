@@ -6,6 +6,28 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-27 (20:06 UTC): CORRECTING THE NEWEST DATA BEFORE THE FIT: NOT
+  THIS ROUND (lane and Fable; Ely has the last word). Ely's question of
+  12-27. deep/corr/ (plan, scripts, review).
+  - FluBNF has it as a research setting (spec.extra "reporting",
+    app/core/completeness.py); the default engine refuses the likelihood
+    form (lwf.py, pf_mean_scale_column) and the form has no control.
+  - Oracle at stage 0.5, two past seasons, forecasts scaled by the expected
+    revision (a stand-in for a refit), WIS after / before by weeks from the
+    newest week to the state's peak: -1 1.18, 0 1.22, +1 0.96, +2 0.90,
+    +3 0.91. Under this week's peak odds 0.97 to 1.06.
+  - It would bring the Oracle's typical state from 0.85 / 0.86 / 0.91 /
+    0.84 of the leaders to 0.95 / 0.96 / 1.01 / 0.94 (estimate). A refit
+    would add growth at h1-h3 as well: 9 of 51 states turn into new highs.
+  - Groundhog rerun here on corrected data: 1.09 of the leaders at h0. No.
+  - submission-tools/corrected_console.py opens a second console on a
+    corrected copy (x1.117, 1.031, 1.017, 1.010, every state) for a test
+    run; it refuses to start while FluBNF is open. A Groundhog run through
+    it matched gh_run.py exactly; no Oracle run has gone through it.
+  - CDC's second dataset (ua7e-t2fy) is still the 12-18 release.
+  - For the Model lane: a revision step for the newest weeks inside the
+    model, on the default engine, back-tested with real refits.
+
 - 2026-12-27 (19:51 UTC): ROUND 2026-12-26 COMMITTED TO THE FORK, FOR
   ELY'S PULL REQUEST (due Mon 12-28, 11 PM ET). elyfmiller/flusight-
   forecast-hub FluBNF_submission at 5ebc606d, one commit on cdcepi main
