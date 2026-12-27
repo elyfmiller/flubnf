@@ -6,6 +6,20 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-27 (00:51 UTC): ROUND 2026-12-26, THE TWO CHECKS OF 12-26: ALL
+  TEN LEADING TEAMS IN (64 teams). US medians h0-h3: leading 24,470 /
+  22,386 / 18,636 / 16,376; the Groundhog average 23,573 / 20,956 /
+  17,758 / 13,514 (typical state 1.00 / 1.00 / 0.97 / 0.89 of the leaders).
+  - Tested a swap to the average of G1 and G05T20: nearer the leaders'
+    median (0.115 against 0.147), better in past Decembers (-0.017), worse
+    this season from 11-14 (+0.075, 5 of 5 weeks). Fable's review: keep
+    the agreed average (gain under the 0.05 margin, not robust to which
+    leaders count, upper tail above every leader's). Kept.
+  - OR and MN now pass the 1.5x limit at every horizon; MA (h2-h3) and WY
+    (h1-h3) do not. MN also needs a hand clearance (phase check). CA and
+    OH end at 0.63 of the leaders at h3: to look at by eye.
+  - Hub data and CDC's second dataset unchanged. No Oracle run yet.
+
 - 2026-12-26 (00:45 UTC): ROUND 2026-12-26, THE TWO CHECKS OF 12-25: no
   change to the plan. 55 teams in (five new, none a leading team), still 6
   of 10 leading teams; hub data and CDC's second dataset unchanged; the
