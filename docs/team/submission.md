@@ -6,6 +6,12 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-28 (16:46 UTC): ROUND 2026-12-26 IS MERGED (hub pull request
+  4529, merge c20ff286). Both files on the hub's main equal the ones
+  submitted (Oracle 6ffa5e8d, Groundhog 13d5226d). Hub data and CDC's
+  second dataset unchanged; 73 teams in, all ten leading teams among them,
+  none of them changed.
+
 - 2026-12-28 (01:38 UTC): THE COMPARISON ON THE TEN ROUNDS ALREADY
   SUBMITTED AND SCORABLE (10-10 to 12-12; description only, does not count
   toward the rule). plan-expected-revisions-2026-12/evidence/submitted-rounds/.
