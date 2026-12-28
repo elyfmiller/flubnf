@@ -6,9 +6,9 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
-- 2026-12-28 (01:38 UTC): THE COMPARISON ON THE ELEVEN ROUNDS ALREADY
-  SUBMITTED (10-10 to 12-19; description only, does not count toward the
-  rule). plan-expected-revisions-2026-12/evidence/submitted-rounds/.
+- 2026-12-28 (01:38 UTC): THE COMPARISON ON THE TEN ROUNDS ALREADY
+  SUBMITTED AND SCORABLE (10-10 to 12-12; description only, does not count
+  toward the rule). plan-expected-revisions-2026-12/evidence/submitted-rounds/.
   Hub truth of 12-23, targets to 12-12, states. Below 1 is better.
   - RAISING WOULD HAVE HURT: the Oracle 1.080 of its score as submitted
     (US 1.131), worse in all 8 rounds where the factor was on; flat 10%

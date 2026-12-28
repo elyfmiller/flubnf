@@ -74,7 +74,7 @@ What was fixed before scoring (`evidence/oracle-refits/prereg.md`): the refit at
 
 ### The files submitted this season (added 2026-12-28, after the rule was fixed)
 
-Raising the eleven Oracle files as submitted (rounds 2026-10-10 to 2026-12-19, states, targets to 12-12) would have scored 1.080 of what they scored, and worse in all 8 rounds where the factor was on. Each state's settled count, known in advance, would have given 1.028: 0.927 at horizon 0, 1.061 and 1.063 at horizons 2 and 3. Late reports are not what costs the Oracle this season; the width of its ranges at horizons 2 and 3 is (`evidence/submitted-rounds/`).
+Raising the ten Oracle files as submitted (rounds 2026-10-10 to 2026-12-12, states, targets to 12-12) would have scored 1.080 of what they scored, and worse in all 8 rounds where the factor was on. Each state's settled count, known in advance, would have given 1.028: 0.927 at horizon 0, 1.061 and 1.063 at horizons 2 and 3. Late reports are not what costs the Oracle this season; the width of its ranges at horizons 2 and 3 is (`evidence/submitted-rounds/`).
 
 ### The Groundhog: not raised
 
