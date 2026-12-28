@@ -72,6 +72,10 @@ What was fixed before scoring (`evidence/oracle-refits/prereg.md`): the refit at
 - **It hurts near a peak,** and a peak is known only afterwards. Growth in the newest week did not separate good weeks from bad ones. The age of a state's season high did, but only 4 of the 27 weeks had 10 or more such states among the 24 tested (10, 22, 21, 20), 3 of them in a row.
 - **The gain is not proof that knowing the revisions helps.** A flat 10% raise scored better. The Oracle runs low at these settings (median 0.72 of the settled count), and any raise offsets that. A flat 20% raise was best overall (0.935) and much worse this season (1.164), so it is no safe fix.
 
+### The files submitted this season (added 2026-12-28, after the rule was fixed)
+
+Raising the eleven Oracle files as submitted (rounds 2026-10-10 to 2026-12-19, states, targets to 12-12) would have scored 1.080 of what they scored, and worse in all 8 rounds where the factor was on. Each state's settled count, known in advance, would have given 1.028: 0.927 at horizon 0, 1.061 and 1.063 at horizons 2 and 3. Late reports are not what costs the Oracle this season; the width of its ranges at horizons 2 and 3 is (`evidence/submitted-rounds/`).
+
 ### The Groundhog: not raised
 
 Refitted on corrected data it got worse. Two sets of refits: 0.978, 1.000 and 1.041 by season with 1.117 at or after a state's peak (its own weeks, all states), and 0.997, 1.041 and 1.122 with 1.160 (the same weeks and states as the Oracle above). Even the settled counts, known in advance, made this season worse (1.036).

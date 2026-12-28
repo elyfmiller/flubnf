@@ -6,6 +6,33 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-28 (01:38 UTC): THE COMPARISON ON THE ELEVEN ROUNDS ALREADY
+  SUBMITTED (10-10 to 12-19; description only, does not count toward the
+  rule). plan-expected-revisions-2026-12/evidence/submitted-rounds/.
+  Hub truth of 12-23, targets to 12-12, states. Below 1 is better.
+  - RAISING WOULD HAVE HURT: the Oracle 1.080 of its score as submitted
+    (US 1.131), worse in all 8 rounds where the factor was on; flat 10%
+    1.101; Groundhog 1.082. Place among teams 43 to 47 of 59.
+  - NOR WOULD KNOWING THE REVISIONS: each state's settled count known in
+    advance gives 1.028 (h0 0.927, h1 1.006, h2 1.061, h3 1.063). In the
+    replays of the past seasons it helps (0.91, 0.92).
+  - WHAT COSTS US THIS SEASON IS WIDTH 2 AND 3 WEEKS AHEAD. The Oracle's
+    medians equal the ensemble's (ratio 1.00). Its score over the
+    ensemble's: h0 1.15, h1 1.21, h2 1.43, h3 1.76; the spread part alone
+    is 1.16 at h3 against the ensemble's 0.61. Place by horizon: 24 of 57,
+    27 of 59, 41 of 59, 44 of 54.
+  - ROUND 12-26'S SETTINGS ALREADY CLOSE MUCH OF IT: replayed on the same
+    cells (24 states, 5 weeks) 1.20 of the ensemble against 1.47 as
+    submitted; h3 1.44 against 2.30. Partly in sample: they were chosen
+    on this season.
+  - DO NOT NARROW FURTHER ON THIS: another 0.7 on top gives 0.90 this
+    season, but 1.10 and 1.08 in the past seasons, whose 50% ranges
+    already held only 28 to 40%. All of this season's scored weeks come
+    before a peak.
+  - Corrects the 12-28 01:28 reading that the Oracle's low level matters
+    most: it is low in the past seasons' replays, not against the field
+    this season.
+
 - 2026-12-28 (01:28 UTC): PLAN FOR A CORRECTION SWITCH, READY FOR ELY
   (Ely's request of 12-27, for round 2027-01-02). plan.md, spec.md and
   evidence/ in plan-expected-revisions-2026-12/. Five Opus reviewers in
@@ -31,8 +58,8 @@ and CDC's rules. The season's facts are in
     spec.md, section 5. About 2027-03-20 at the earliest. On 12-19 only
     AK, DE, HI and PR count (comparison/2026-12-26-practice).
   - Groundhog: worse in both sets of refits. Not raised.
-  - FOR ELY: build the setting now or only if the comparison passes
-    (plan.md, Choose first). Nothing on dev or main has changed.
+  - Comparison first (Decided 12-28); the setting is not built unless it
+    passes. Nothing on dev or main has changed.
 
 - 2026-12-27 (23:23 UTC): ROUND 2026-12-26 IS IN: hub pull request 4529
   (opened by Ely; two files, 5ebc606d), validation green. Not merged at
@@ -5230,6 +5257,10 @@ and CDC's rules. The season's facts are in
 
 ## Decided
 
+- 2026-12-28, Ely, EXPECTED REVISIONS ("run the comparison first, let's get
+  as much insight first as possible"): the weekly comparison runs from round
+  2027-01-02; the FluBNF setting waits for its result.
+
 - 2026-12-27, Ely, ROUND 2026-12-26 ("yes, keep the committed files"): the
   files at 5ebc606d stand; no run on revision-corrected data replaces the
   Oracle this round.
@@ -5630,7 +5661,10 @@ and CDC's rules. The season's facts are in
   of 10% scores 0.952 of the forecast as it is; 20% scores 0.935, but
   1.164 this season, so no flat raise is safe. The question for the Model
   lane: where the low level comes from (weight, donors, stage draw or
-  reporting), and a fix with its own back-test. Data and scripts:
+  reporting), and a fix with its own back-test. Not urgent this season:
+  against the field the submitted medians are level (1.00) and the loss is
+  width at h2 and h3 (Now, 12-28), which round 12-26's settings cut from
+  1.58 and 2.30 of the ensemble to 1.22 and 1.44. Data and scripts:
   plan-expected-revisions-2026-12/evidence/oracle-refits/ (arms.py,
   scale.py).
 

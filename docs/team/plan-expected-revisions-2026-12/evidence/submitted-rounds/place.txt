@@ -1,0 +1,5 @@
+all horizons 59 teams | Oracle 0.699 43 raised 0.755 47 | Groundhog 0.751 47 raised 0.813 48 | ens 0.495 8 | middle team 0.65
+h0 57 teams | Oracle 0.69 24 raised 0.721 30 | Groundhog 0.746 34 raised 0.771 40 | ens 0.601 5 | middle team 0.716
+h1 59 teams | Oracle 0.65 27 raised 0.704 40 | Groundhog 0.715 43 raised 0.777 47 | ens 0.535 8 | middle team 0.655
+h2 59 teams | Oracle 0.657 41 raised 0.717 46 | Groundhog 0.719 47 raised 0.785 48 | ens 0.461 9 | middle team 0.607
+h3 54 teams | Oracle 0.778 44 raised 0.844 44 | Groundhog 0.797 45 raised 0.87 45 | ens 0.442 9 | middle team 0.587

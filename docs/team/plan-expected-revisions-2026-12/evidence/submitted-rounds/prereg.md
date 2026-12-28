@@ -1,0 +1,5 @@
+# G. The comparison on the files already submitted this season (written 2026-12-28, before scoring)
+Question: what would raising the submitted Oracle have done in rounds 2026-10-10 to 2026-12-19? Description only: these rounds do not count toward spec.md section 5.
+Files: as submitted to the hub. Factor: estimator.py at the round's as-of week (reference date minus 7), newest week, all horizons; 1.0 where it is off (first rounds). The skipped archive week 2026-11-07 is read from hub commit 77d50c49.
+Arms: raised; half (root); flat x1.10; flat x1.20; and perfect: each location's own settled / first-reported count of the as-of week (known only afterwards; limited to 0.5 to 2, and 1 where the report is under 10).
+Score: WIS on the hub truth of 12-23, targets to 2026-12-12 (12-19 is a first report). Ratio = sum over sum. States (52) and US apart. Tables: all, by round, by horizon, by states with an old season high, and against FluSight-ensemble on the same cells. The same for the Groundhog.

@@ -10,11 +10,11 @@
 
 **Spec:** [spec.md](spec.md) (method, evidence, decisions, rule for use). Reference code: `estimator.py` beside it.
 
-## Choose first
+## Choose first (decided 2026-12-28: comparison first)
 
 The rule for use (spec, section 5) does not let a raised file be submitted this season unless the weekly comparison passes, about 2027-03-20 at the earliest, and then only for some states. The setting below raises every state.
 
-- **Comparison first (recommended):** `raise_file.py` runs each week from now on; it is finished and needs no FluBNF change. Build the setting if the comparison passes, and then with a choice of states.
+- **Comparison first (chosen):** `raise_file.py` runs each week from now on; it is finished and needs no FluBNF change. Build the setting if the comparison passes, and then with a choice of states.
 - **Build now:** Tasks 1 to 6 as written, for use as a research run in the console. The panel voted 5 of 5 for this, before it was clear that the rule would allow only some states.
 
 ## Global Constraints
