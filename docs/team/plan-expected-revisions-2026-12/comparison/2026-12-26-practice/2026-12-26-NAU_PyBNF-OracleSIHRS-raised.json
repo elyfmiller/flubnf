@@ -1,0 +1,595 @@
+{
+ "asof": "2026-12-19",
+ "method": "national-links/1",
+ "links": [
+  1.0843396572849027,
+  1.0121701403190817,
+  1.0081820632257217,
+  1.003007899059152
+ ],
+ "factors": [
+  1.1098446232767494,
+  1.0235211963525424,
+  1.0112145731051523,
+  1.003007899059152
+ ],
+ "pairs": [
+  [
+   [
+    "2026-12-12",
+    "2026-12-19",
+    1.0841022001419447
+   ],
+   [
+    "2026-12-05",
+    "2026-12-12",
+    1.0946270310192023
+   ],
+   [
+    "2026-11-28",
+    "2026-12-05",
+    1.0701754385964912
+   ],
+   [
+    "2026-11-21",
+    "2026-11-28",
+    1.0845771144278606
+   ]
+  ],
+  [
+   [
+    "2026-12-12",
+    "2026-12-19",
+    1.0081808214556802
+   ],
+   [
+    "2026-12-05",
+    "2026-12-12",
+    1.014207650273224
+   ],
+   [
+    "2026-11-28",
+    "2026-12-05",
+    1.0211818672423099
+   ],
+   [
+    "2026-11-21",
+    "2026-11-28",
+    1.0101326303649394
+   ]
+  ],
+  [
+   [
+    "2026-12-12",
+    "2026-12-19",
+    1.001539408866995
+   ],
+   [
+    "2026-12-05",
+    "2026-12-12",
+    1.0134099616858236
+   ],
+   [
+    "2026-11-28",
+    "2026-12-05",
+    1.008807698580982
+   ],
+   [
+    "2026-11-21",
+    "2026-11-28",
+    1.0075564278704612
+   ]
+  ],
+  [
+   [
+    "2026-12-12",
+    "2026-12-19",
+    1.0022162831627663
+   ],
+   [
+    "2026-12-05",
+    "2026-12-12",
+    1.0037995149555377
+   ],
+   [
+    "2026-11-28",
+    "2026-12-05",
+    1.0142203175221585
+   ],
+   [
+    "2026-11-21",
+    "2026-11-28",
+    1.0003427004797807
+   ]
+  ]
+ ],
+ "releases": {
+  "2026-12-19": "93a90095966c8d8123abcb3202bc94724ab3b1a9494d11e63ca95a4368c74478",
+  "2026-10-17": "a0da189b88c935da19e2407dda4cf92a09fcfb4e8c42a09bad9b2c0767ce9f86",
+  "2026-10-24": "d778ed1de3e2191aa7c5e839abaf1fe5492208c34899c7842cb37503ffcd5853",
+  "2026-10-31": "16aa6683cfb6cef5c21c426e529666f128161070d57b4b5fe90d3a4e3572e243",
+  "2026-11-14": "579d87eff531daea3ee9262da5b3a17b3ff497850ac0d704ca4ccd93705fc35c",
+  "2026-11-21": "7fc08f4fbade1be70e70935d6d84240abf7f2f448121624623661bd5cdd40bc6",
+  "2026-11-28": "efddabcefa4d017e24946adecc0f3db716894147c1a525131fdd64b66f736b0f",
+  "2026-12-05": "fee1ede4c0acc0b85b4ec413a9b566e5db50f56ba66f2954b8427bc260c94f19",
+  "2026-12-12": "b87ebfa8ef87158a040965b0d515968a0e2bc49c33e2126acb84b99254307ea4"
+ },
+ "refresh": "same",
+ "start_from": "last week with a number, and --start",
+ "cap": {
+  "n": 10.0,
+  "mode": "shrink",
+  "level": "larger"
+ },
+ "capped_again": [],
+ "counting_states": [
+  "02",
+  "10",
+  "15",
+  "72"
+ ],
+ "round_counts": false,
+ "states": {
+  "01": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 323.0,
+   "estimated": 358.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "02": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 19.0,
+   "estimated": 21.0,
+   "high_week": "2026-11-21",
+   "weeks_since_high": 4,
+   "counts": true
+  },
+  "04": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 589.0,
+   "estimated": 654.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "05": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 245.0,
+   "estimated": 272.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "06": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 2658.0,
+   "estimated": 2950.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "08": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 362.0,
+   "estimated": 402.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "09": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 215.0,
+   "estimated": 239.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "10": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 110.0,
+   "estimated": 122.0,
+   "high_week": "2026-11-28",
+   "weeks_since_high": 3,
+   "counts": true
+  },
+  "11": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 35.0,
+   "estimated": 39.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "12": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 1372.0,
+   "estimated": 1523.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "13": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 359.0,
+   "estimated": 398.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "15": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 50.0,
+   "estimated": 55.0,
+   "high_week": "2026-10-17",
+   "weeks_since_high": 9,
+   "counts": true
+  },
+  "16": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 164.0,
+   "estimated": 182.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "17": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 638.0,
+   "estimated": 708.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "18": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 548.0,
+   "estimated": 608.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "19": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 145.0,
+   "estimated": 161.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "20": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 122.0,
+   "estimated": 135.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "21": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 375.0,
+   "estimated": 416.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "22": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 384.0,
+   "estimated": 426.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "23": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 118.0,
+   "estimated": 131.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "24": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 204.0,
+   "estimated": 226.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "26": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 689.0,
+   "estimated": 765.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "27": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 168.0,
+   "estimated": 186.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "28": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 237.0,
+   "estimated": 263.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "29": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 276.0,
+   "estimated": 306.0,
+   "high_week": "2026-12-12",
+   "weeks_since_high": 1,
+   "counts": false
+  },
+  "30": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 102.0,
+   "estimated": 113.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "31": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 179.0,
+   "estimated": 199.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "32": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 170.0,
+   "estimated": 189.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "33": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 110.0,
+   "estimated": 122.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "34": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 545.0,
+   "estimated": 605.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "35": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 270.0,
+   "estimated": 300.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "36": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 1518.0,
+   "estimated": 1685.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "37": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 772.0,
+   "estimated": 857.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "38": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 46.0,
+   "estimated": 51.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "39": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 1012.0,
+   "estimated": 1123.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "40": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 257.0,
+   "estimated": 285.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "42": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 1349.0,
+   "estimated": 1497.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "44": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 74.0,
+   "estimated": 82.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "45": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 360.0,
+   "estimated": 400.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "46": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 48.0,
+   "estimated": 53.0,
+   "high_week": "2026-12-12",
+   "weeks_since_high": 1,
+   "counts": false
+  },
+  "47": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 564.0,
+   "estimated": 626.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "48": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 2507.0,
+   "estimated": 2782.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "49": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 239.0,
+   "estimated": 265.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "50": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 28.0,
+   "estimated": 31.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "51": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 473.0,
+   "estimated": 525.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "53": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 243.0,
+   "estimated": 270.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "54": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 141.0,
+   "estimated": 156.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "55": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 221.0,
+   "estimated": 245.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  },
+  "56": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 24.0,
+   "estimated": 27.0,
+   "high_week": "2026-12-05",
+   "weeks_since_high": 2,
+   "counts": false
+  },
+  "72": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 162.0,
+   "estimated": 180.0,
+   "high_week": "2026-10-31",
+   "weeks_since_high": 7,
+   "counts": true
+  },
+  "US": {
+   "factor": 1.10984,
+   "starts_weeks_back": 0,
+   "reported": 22112.0,
+   "estimated": 24541.0,
+   "high_week": "2026-12-19",
+   "weeks_since_high": 0,
+   "counts": false
+  }
+ },
+ "oracle_sha256": "6ffa5e8dee0ea90c3ab6e219633d3a61e4966f5f9d0f78d385d7eb09981554bf",
+ "raised_sha256": "a8545f478adba8252c4e789b379ac6fc45aa6209eab42b0039a7c27a84736a00"
+}

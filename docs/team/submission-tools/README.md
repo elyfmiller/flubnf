@@ -108,6 +108,16 @@ every week: the hub moved it twice around Thanksgiving 2026.
    submitted is taken the next Wednesday;
    docs/team/model-oracle-stage-tracking-2026-12/README.md on dev has the details.
 
+8. **The raised copy** (from round 2027-01-02; rule in
+   ../plan-expected-revisions-2026-12/spec.md, section 5). After the submitted
+   Oracle is final and before the next data:
+   `python raise_file.py <submitted oracle.csv> <hub> <asof> <devtree>
+   ../plan-expected-revisions-2026-12/comparison/<round> [--cells cells.json]`
+   raises it by the expected revision of the newest week and writes the raised
+   file and its record. Never for the hub. Read its two lines: whether the round
+   counts, and which states start from an older week (without cells.json, add
+   `--start FIPS=weeks` for each state set aside in the run's settings).
+
 ## The Model lane's screens
 
 `score_cells.py` (WIS, log WIS, coverage under FluSight's cell rule), `agg.py`

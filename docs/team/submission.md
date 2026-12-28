@@ -6,31 +6,33 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
-- 2026-12-27 (23:23 UTC): PLAN FOR A CORRECTION SWITCH IN FLUBNF, IN
-  PROGRESS (Ely's request of 12-27, for round 2027-01-02).
-  plan-expected-revisions-2026-12/ (evidence so far; plan.md and spec.md
-  follow after the last two arms and Fable's review).
-  - What: a setting, off by default; the Oracle reads a marked copy whose
-    newest four weeks are raised by the median gain of the last four
-    release pairs (12-19: x1.110, 1.024, 1.011, 1.003). The Groundhog,
-    limits, charts and scores keep the reported counts.
-  - The estimate is nearer the settled count: newest week, states with
-    20+, error 11.9 to 8.4%, 11.4 to 8.3%, 9.1 to 6.6% (2024-25, 2025-26,
-    this season).
-  - ORACLE REFITS (stage 0.5, w 0.25, narrow 0.7; 24 states, 2,500
-    particles, 27 weeks), WIS corrected / reported: 0.971 [0.94, 1.01];
-    0.962, 0.978, this season 1.038. State's peak 2+ weeks ahead 0.93;
-    from 1 week before it to 2 after 1.10 [1.03, 1.18]. "Useful" by the
-    rule fixed before scoring, but not near a peak.
-  - Groundhog refits 0.978, 1.000, 1.041; at or after the peak 1.117.
-    Not fed.
-  - Panel of five, round 1: Oracle only, refuse when it cannot be
-    computed, console only, and for 01-02 a shadow run beside the
-    submitted file unless the refits clear a bar they do not clear
-    (this season 1.00 or less, 1.05 or less near the peak).
-  - Still running: the half-strength arm and a noise arm (same data,
-    another random stream).
-  - Nothing on dev or main has changed. Building waits for Ely.
+- 2026-12-28 (01:28 UTC): PLAN FOR A CORRECTION SWITCH, READY FOR ELY
+  (Ely's request of 12-27, for round 2027-01-02). plan.md, spec.md and
+  evidence/ in plan-expected-revisions-2026-12/. Five Opus reviewers in
+  three Delphi rounds, then Fable: no must-fix left (evidence/reviews/).
+  - WHAT: a setting, off by default, that multiplies the Oracle's finished
+    forecast by what the newest week usually gains after its first report
+    (12-19: x1.110; US 22,112 estimated at 24,541). It corrects the
+    forecast, not the data: refitting on corrected data scored the same
+    (refit / raised 1.002 [0.99, 1.02]) and needed far more code.
+  - RESULT, WIS over the run on reported counts, 27 weeks, 24 states:
+    raised 0.969 [0.94, 1.01]; 0.959, 0.978, this season 1.023. Refit
+    0.971; 0.962, 0.978, 1.038 ("useful" by the rule fixed before
+    scoring). Chance alone 0.990. State's peak 2+ weeks ahead 0.94; from
+    1 week before it to 2 after 1.07 (refit 1.10).
+  - THE GAIN IS NOT PROOF THAT KNOWING THE REVISIONS HELPS: a flat 10%
+    raise gave 0.952. See For other lanes.
+  - ROUND 2027-01-02: NOT SUBMITTED (5 of 5). The raised copy is made and
+    stored beside the submitted file each week:
+    submission-tools/raise_file.py, ready, no FluBNF change needed.
+  - LATER THIS SEASON: only for states whose season high is 3+ weeks old
+    (0.903 there, found after the scores), if 6 rounds with 10+ such
+    states score 0.95 or less together and under 1.00 in 5 of 6. Fixed in
+    spec.md, section 5. About 2027-03-20 at the earliest. On 12-19 only
+    AK, DE, HI and PR count (comparison/2026-12-26-practice).
+  - Groundhog: worse in both sets of refits. Not raised.
+  - FOR ELY: build the setting now or only if the comparison passes
+    (plan.md, Choose first). Nothing on dev or main has changed.
 
 - 2026-12-27 (23:23 UTC): ROUND 2026-12-26 IS IN: hub pull request 4529
   (opened by Ely; two files, 5ebc606d), validation green. Not merged at
@@ -5620,6 +5622,17 @@ and CDC's rules. The season's facts are in
   against the hub schema), then the submission lane copies it to the fork.
 
 ## For other lanes
+
+- 2026-12-28 (01:28 UTC), Submission to Model: THE ORACLE RUNS LOW AT
+  THE ROUND'S SETTINGS. In refits at stage 0.5, w 0.25, narrow 0.7 (24
+  states, 27 weeks, 2,500 particles) its median is 0.72 of the settled
+  count (0.59 in 2024-25, 0.74 in 2025-26, 0.91 this season). A flat raise
+  of 10% scores 0.952 of the forecast as it is; 20% scores 0.935, but
+  1.164 this season, so no flat raise is safe. The question for the Model
+  lane: where the low level comes from (weight, donors, stage draw or
+  reporting), and a fix with its own back-test. Data and scripts:
+  plan-expected-revisions-2026-12/evidence/oracle-refits/ (arms.py,
+  scale.py).
 
 - 2026-12-11 (21:37 UTC), Submission to Model: THE STAGE WEIGHT ON MAIN
   BEFORE ROUND 2026-12-19 (Ely, same time: "draft the message to the model
