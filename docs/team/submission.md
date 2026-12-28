@@ -6,6 +6,13 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-28 (23:46 UTC): ROUND 2026-12-26 CLOSED. Last look at 88 teams,
+  all ten leading teams in: staged again on the final field with the same
+  settings, both files come out the same (refresh_gate.py: NO CHANGE,
+  Oracle 6ffa5e8d, Groundhog 13d5226d), and they equal the hub's main. Hub
+  data and CDC's second dataset unchanged (still the 12-18 release). The
+  twice-daily check is off.
+
 - 2026-12-28 (16:46 UTC): ROUND 2026-12-26 IS MERGED (hub pull request
   4529, merge c20ff286). Both files on the hub's main equal the ones
   submitted (Oracle 6ffa5e8d, Groundhog 13d5226d). Hub data and CDC's
