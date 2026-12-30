@@ -154,7 +154,7 @@ def test_model_tab_describes_the_member_as_it_is():
                    "donor growth ratios to the last observed count",
                    "separate models", "frozen-specification replication",
                    "prospective test is the 2026-27 season",
-                   "0.731 against the plain filter's 0.813",
+                   "0.731 against SIHRS (Liu-West filter)'s 0.813",
                    "0.767 against 0.840 in 2023-24", "0.738 against 0.819",
                    "9,279 cells", "How the forecast is made",
                    "The compartment model the filter fits"):
@@ -179,8 +179,7 @@ def test_methods_carries_the_oracle_step_card():
         assert needle in t, needle
     # the three-season table's mechanistic row is the shipped member; the
     # filter alone is its ablation, in the row's "?"
-    assert "SIHRS (Liu-West filter) (the Oracle SIHRS before its step)" \
-        not in t
+    assert "(the Oracle SIHRS before its step)" not in t
     perf = t[t.index('<div class="card" id="performance">'):]
     perf = perf[:perf.index('id="stack"')]
     assert "<td>Oracle SIHRS" in perf
@@ -193,8 +192,8 @@ def test_methods_carries_the_oracle_step_card():
 # --------------------------------------- the member's name on every page
 
 def test_the_filter_without_the_step_has_one_name():
-    """Its earlier names ("Particle filter alone", "plain SIHRS particle
-    filter", "plain SIHRS PF") are written nowhere a person reads."""
+    """Its earlier names are written nowhere a person reads: in no page's
+    source outside a comment, and on no page as a label."""
     from app.core import custom_run, site_build
     from app.ui import datasets_ui
     pf = "pf"
@@ -209,6 +208,25 @@ def test_the_filter_without_the_step_has_one_name():
             if f.suffix in (".py", ".html", ".js", ".md")
             and old.search(f.read_text(encoding="utf-8"))]
     assert told == []
+    # "plain filter" and "filter alone" stay words of comments, of the
+    # command line and of a run's recorded setting, never of a page
+    old = re.compile(r"plain\W+(particle )?filter|(particle|Liu-West) filter alone"
+                     r"|>(Particle|The Liu-West) filter needs", re.I)
+    ui = root / "app" / "ui"
+    pages = {f.name: re.sub(r"\{#.*?#\}|<!--.*?-->", "",
+                            f.read_text(encoding="utf-8"), flags=re.S)
+             for f in sorted((ui / "templates").glob("*.html"))}
+    site = (root / "app" / "core" / "site_page.py").read_text(encoding="utf-8")
+    pages["site_page.py"] = re.sub(r"(?m)^\s*#.*$", "", site)
+    pages["models"] = client.get("/models").text
+    assert {n: m.group(0) for n, t in pages.items()
+            if (m := old.search(t))} == {}
+    assert f'>{SIHRS_FILTER}</th>' in pages["methods.html"]
+    assert f"off: {SIHRS_FILTER}</option>" in pages["forecast.html"]
+    assert f"{SIHRS_FILTER}: median" in pages["sandbox.html"]
+    assert 'filter_name ~ " needs' in pages["home_own.html"]
+    assert SIHRS_FILTER in pages["models"]
+    assert f"'{SIHRS_FILTER}'" in pages["site_page.py"]     # the fan's legend
 
 
 #: what may still say SIHRS without "Oracle " on a page a person reads: the

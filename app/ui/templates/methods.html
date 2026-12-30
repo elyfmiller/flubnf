@@ -379,7 +379,7 @@
  </div>
  {# a season label never splits at its hyphen (non-breaking hyphens) #}
  <div class="mt-scroll" tabindex="0" role="region" aria-label="Record by season (scrolls)"><table class="mt-rec">
-  <tr><th>Season</th><th class="num">Oracle SIHRS</th><th class="num">SIHRS (Liu-West filter)</th><th class="num">Cells</th></tr>
+  <tr><th>Season</th><th class="num">Oracle SIHRS</th><th class="num mt-wrap">SIHRS (Liu-West filter)</th><th class="num">Cells</th></tr>
   {% for key, label in [("2023-24", "2023&#8209;24"), ("2024-25", "2024&#8209;25"), ("2025-26", "2025&#8209;26"),
                          ("both", "2024&#8209;25 and 2025&#8209;26"), ("three", "Three seasons")] %}
   {% set r = oracle_text.RECORD[key] %}
@@ -396,7 +396,7 @@
  <p>This family of blends was examined on the same forecasts first.</p>
  <p>{{ oracle_text.BANK_TEXT.coverage }}</p>
  <p>{{ oracle_text.caveat() }}</p>
- <p>The plain filter remains a research run
+ <p>SIHRS (Liu-West filter), without the step, remains a research run
  (<code>flubnf retro --oracle none</code>).</p>
  <p>Source: {{ oracle_text.RECORD_SOURCE }}.</p>
  {% endcall %}
@@ -575,9 +575,9 @@
  ({{ oracle_text.cells(rec["2023-24"].cells) }},
  {{ oracle_text.cells(rec["2024-25"].cells) }} and
  {{ oracle_text.cells(rec["2025-26"].cells) }};
- {{ oracle_text.cells(rec.three.cells) }} pooled, where the plain filter
- scores {{ oracle_text.fmt(rec.three.filter) }}), not the Groundhog's. The
- particle filter alone, the private engine's replay (2fdadee0, production
+ {{ oracle_text.cells(rec.three.cells) }} pooled, where SIHRS (Liu-West filter)
+ scores {{ oracle_text.fmt(rec.three.filter) }}), not the Groundhog's. SIHRS
+ (Liu-West filter) in the private engine's replay (2fdadee0, production
  before the switch; reseal of 2026-09-07, 15,460 cells): 0.840, 0.797 and
  0.846.</p>
  <p>The Groundhog row is its shipped form, on 17,116 cells under

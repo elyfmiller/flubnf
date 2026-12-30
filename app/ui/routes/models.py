@@ -95,7 +95,7 @@ def _record(name: str) -> dict:
         lines = [
             (f"relWIS vs the FluSight baseline (below 1 beats it), under "
              f"the earlier cell rule: "
-             f"{fmt(both['oracle'])} against the plain filter's "
+             f"{fmt(both['oracle'])} against {_runs.SIHRS_FILTER}'s "
              f"{fmt(both['filter'])} on the same {ot.cells(both['cells'])} "
              f"cells of 2024-25 and 2025-26."),
             Markup("{} against {} in 2023-24 and {} against {} over three "
