@@ -89,7 +89,8 @@ ul.out-cov-list li{margin:.12rem 0;overflow-wrap:anywhere}
 p.out-round{margin:-.4rem 0 .45rem}
 /* the weekly report's run, beside its heading */
 .out-repname{font-size:var(--fs-label);font-weight:500}
-/* a run writing this date: the badge and the way to its progress */
+/* a run writing this date, or a later run the hub's files do not match:
+   the badge and the link beside it */
 .out-live{gap:.4rem;font-size:var(--fs-label);font-weight:600}
 
 /* a past or record date on one line: its runs' name over its round, its

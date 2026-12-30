@@ -508,7 +508,7 @@ def _readers(row: dict) -> dict:
                    "realtime": archive_record.realtime_of(spec),
                    "full_scope": archive_record.scope_of(spec),
                    "files_complete": {
-                       m: output_routes._file_complete(led, m)
+                       m: output_routes._file_complete(led, m, None, spec)
                        for m in sorted(o.get("submissions") or {})}}}
     return json.loads(json.dumps(out))            # pairs as lists
 

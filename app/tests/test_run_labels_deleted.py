@@ -62,7 +62,8 @@ def _run(root, asof="2026-10-17") -> str:
     import time
     time.sleep(1.05)                     # run ids sort by their start second
     led = Ledger()
-    rid = led.open_run(RunSpec(engine="analogue", forecast_date=asof,
+    # both models: a one-model run never stands for its date on Output
+    rid = led.open_run(RunSpec(engine="all", forecast_date=asof,
                                locations=["Ohio"]), Path("pending"), {})
     w = root / "workroots" / rid
     d = w / "submission" / GH

@@ -293,7 +293,7 @@ def _run_name(run_id: str, spec_json="", outcome=None, asof: str = "",
     is_run = _runs.is_run_id(run_id)
     if outcome is None and is_run and date:
         try:
-            outcome = (_runs.Ledger().row(run_id) or {}).get("outcome")
+            outcome = (_runs.run_row(run_id) or {}).get("outcome")
         except Exception:
             outcome = None
     wr = (Path(_runs.APP_STATE) / "workroots" / run_id) if is_run else None
@@ -481,9 +481,9 @@ def _run_aside(rid) -> dict:
     of its ledger outcome); {} for no run or an unreadable row."""
     import json as _json
     from app.core import missing as _missing
-    from app.core.runs import Ledger
+    from app.core.runs import run_row
     try:
-        row = Ledger().row(rid) if rid else None
+        row = run_row(rid) if rid else None
         return _missing.aside_weeks(_json.loads((row or {}).get("outcome")
                                                 or "{}"))
     except Exception:

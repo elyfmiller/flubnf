@@ -159,6 +159,10 @@ def test_a_real_time_run_records_the_live_file(console, hubfiles, tmp_path, monk
     assert rec["kind"] == "live" and rec["newest_week"] == ASOF
     assert rec["path"] == str(hub / data.LIVE_TARGET)
     assert rec["sha256"] == data.file_sha256(hub / data.LIVE_TARGET)
+    # the pinned copy's git blob id: the hub here is a plain folder, so the
+    # record names no hub commit and makes no claim about HEAD
+    assert rec["git_blob"] == data.git_blob(hub / data.LIVE_TARGET)
+    assert "matches_head" not in rec and "hub_commit" not in rec
     w = runs_mod.APP_STATE / "workroots" / row["run_id"]
     prov = oracle_mod.read_provenance(w)
     assert prov["vintage"]["kind"] == "live"
