@@ -61,12 +61,18 @@ DAILY_MIN_WEEKDAYS = 5
 MAX_ASOF_LAG = 21
 #: group names: they become PF directory names and BNGL suffixes (through
 #: pf_stem), ledger keys and HTML text. Letters of any script are kept, with
-#: the combining marks that write them (group_name_ok)
+#: the combining marks that write them and NAME_PUNCT (group_name_ok)
 GROUP_RE = re.compile(r"[^\W_][\w ]{0,39}")
 #: the Unicode categories of the combining marks a name may hold after its
 #: first letter: the vowel signs and viramas of Devanagari ('दिल्ली'), Thai
 #: ('กรุงเทพ') and other scripts, which \w does not match
 NAME_MARKS = ("Mn", "Mc")
+#: the punctuation a name may hold after its first character, as places
+#: write theirs: 'St. Louis', 'Baden-Württemberg', "Côte d'Ivoire",
+#: 'Washington, D.C.', 'Trinidad & Tobago', 'Bolivia (Plurinational State
+#: of)'. Never '|', which separates the names a dataset form posts, nor a
+#: quote, a bracket or a backslash
+NAME_PUNCT = "-.,'\u2019()/&"
 
 #: 'all' means every location to the console, so no group may be called it
 RESERVED_NAMES = ("ALL",)
@@ -609,6 +615,7 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
         asofs = sorted({r[0] for r in recs if r[0] is not None})
         rep.summary = {
             "format": fmt,
+            "hub_columns": bool(cols.get("_hub")),
             "rows": len(recs),
             "groups": names,
             "first": dates[0].isoformat(),
@@ -667,23 +674,31 @@ def _cells(raw_rows, items, date: bool = True) -> str:
         items, _rows_of(raw_rows, [ln for ln, _ in items])))
 
 
-def _name_char(c: str) -> bool:
+def _name_char(c: str, punct: str = NAME_PUNCT) -> bool:
     """A character a group name may hold after its first: a letter or
-    digit of any script, a combining mark, a space or an underscore."""
-    return (c.isalnum() or c in " _"
+    digit of any script, a combining mark, a space, an underscore or one
+    of ``punct``."""
+    return (c.isalnum() or c in " _" or c in punct
             or unicodedata.category(c) in NAME_MARKS)
 
 
 def group_name_ok(name: str) -> bool:
-    """GROUP_RE, with combining marks allowed after the first character:
-    a letter or digit first, then letters, digits, marks, spaces and
-    underscores, at most 40 characters."""
+    """GROUP_RE, with combining marks and NAME_PUNCT allowed after the
+    first character: a letter or digit first, then letters, digits, marks,
+    spaces, underscores and that punctuation, at most 40 characters."""
     return (0 < len(name) <= 40 and bool(GROUP_RE.fullmatch(name[0]))
             and all(_name_char(c) for c in name[1:]))
 
 
+def _national_form(name) -> str:
+    """A name as NATIONAL_NAMES spells its own: upper case, no periods."""
+    return str(name or "").strip().upper().replace(".", "")
+
+
 def is_national_name(name) -> bool:
-    return str(name or "").strip().upper() in NATIONAL_NAMES
+    """Whether a name is one of NATIONAL_NAMES, in any case and with or
+    without periods ('U.S.' is 'US', and never an ordinary group)."""
+    return _national_form(name) in NATIONAL_NAMES
 
 
 def national_of(names) -> str | None:
@@ -692,7 +707,7 @@ def national_of(names) -> str | None:
     None for none or more than one."""
     names = list(names)
     hits = [n for n in names if is_national_name(n) and (
-        len(names) > 1 or str(n).strip().upper() not in BESIDE_ONLY)]
+        len(names) > 1 or _national_form(n) not in BESIDE_ONLY)]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -720,17 +735,23 @@ def _check_groups(rep: Report, raw_rows: list, cols: dict):
                 f"{_vis(r['value'].strip() or '(blank)')}"
                 f"). Give every row its {'location' if has_lname else what}"
                 ", or delete those rows.", blank)
-    # a national spelling is accepted as is ('US (national)' included)
-    bad = [n for n in name2keys
-           if n and not group_name_ok(n) and not is_national_name(n)]
-    if bad:
-        sugg = [f"'{n}' -> '{_suggest(n)}'" for n in bad]
-        rep.add("group_name", f"{len(bad)} {what} value(s) use characters "
-                "other than letters (with their accents and vowel signs), "
-                "digits, space and underscore, start with a space, an "
-                "underscore or a sign, or exceed 40 characters ("
-                f"{_rows(first[n] for n in bad)}; e.g., {_examples(sugg)}).",
-                [first[n] for n in bad])
+    # a national spelling is accepted as is ('US (national)' included); the
+    # location codes beside location names are written to the export files
+    for label, vals, line in (
+            (what, name2keys, lambda n: first[n]),
+            ("location", key2names if has_lname else (),
+             lambda k: first[("key", k)])):
+        bad = [n for n in vals if n and not group_name_ok(n)
+               and not is_national_name(n)
+               and (vals is name2keys or n not in name2keys)]
+        if bad:
+            sugg = [f"'{n}' -> '{_suggest(n)}'" for n in bad]
+            rep.add("group_name", f"{len(bad)} {label} value(s) use "
+                    "characters other than letters (with their accents and "
+                    "vowel signs), digits, spaces and _ - . , ' ( ) / &, "
+                    "start with a space, an underscore or a sign, or exceed "
+                    f"40 characters ({_rows(line(n) for n in bad)}; e.g., "
+                    f"{_examples(sugg)}).", [line(n) for n in bad])
     reserved = [n for n in name2keys if n.upper() in RESERVED_NAMES]
     if reserved:
         rep.add("group_reserved", f"Group name(s) {_examples(reserved)} are "
@@ -744,7 +765,7 @@ def _check_groups(rep: Report, raw_rows: list, cols: dict):
                        or any(is_national_name(k) for k in keys)})
     if len(name2keys) == 1:         # 'Overall' alone is an ordinary group
         national = [n for n in national
-                    if {x.strip().upper() for x in (n, *name2keys[n])}
+                    if {_national_form(x) for x in (n, *name2keys[n])}
                     & (set(NATIONAL_NAMES) - set(BESIDE_ONLY))]
     if len(national) > 1:
         rep.add("national_multiple", f"{len(national)} groups are spelled as "
@@ -776,12 +797,12 @@ def _check_groups(rep: Report, raw_rows: list, cols: dict):
     return national[0] if len(national) == 1 else None
 
 
-def _suggest(name: str) -> str:
-    bare = "".join(c for c in name if _name_char(c)).strip()
+def _suggest(name: str, punct: str = NAME_PUNCT) -> str:
+    bare = "".join(c for c in name if _name_char(c, punct)).strip()
     if is_national_name(bare):                 # 'U.S.' -> 'US', not 'U_S'
         return bare
     # each run of other characters becomes one underscore; marks are kept
-    s = "".join(c if _name_char(c) else "\0" for c in name)
+    s = "".join(c if _name_char(c, punct) else "\0" for c in name)
     s = re.sub("\0+", "_", s).strip(" _")
     while s and not GROUP_RE.fullmatch(s[0]):   # a mark cannot lead
         s = s[1:].lstrip(" _")
@@ -790,15 +811,15 @@ def _suggest(name: str) -> str:
 
 def series_name(name) -> str:
     """The group a file with no group column is read as: the name it is
-    given (the file's) made a group name, 'series' when it holds no letter
-    or digit. A name that reads as the national row or a reserved one
-    ('US', 'all') gets ' series' after it, since a lone series is neither:
+    given (the file's) made a group name with its punctuation as
+    underscores, 'series' when it holds no letter or digit. A name that
+    reads as the national row or a reserved one ('US', 'all') gets ' series' after it, since a lone series is neither:
     the national row is scored beside the other groups, and there are
     none."""
     text = _text(str(name or ""))
     if not any(c.isalnum() for c in text):
         return "series"
-    s = _suggest(text).rstrip()
+    s = _suggest(text, punct="").rstrip()
     if ((is_national_name(s) and s.upper() not in BESIDE_ONLY)
             or s.upper() in RESERVED_NAMES):
         s += " series"

@@ -7,10 +7,11 @@
    the first takes one weekly CSV (name="file"); the second, optional,
    several dated snapshot files or a folder of them (name="snapshots",
    one file per as_of), stored as one vintage-true dataset. Each zone has
-   a title (the first's "?" says what goes in both, the second's badge
-   that it is optional), and under it the one link it offers (the
-   template CSV, with "Try the template" beside it where script can put
-   the file in the input; the folder pick). Each zone is a label
+   a title and a badge (the first's says which forms of CSV it takes, its
+   "?" what goes in both; the second's that it is optional), and under it
+   its links (the template CSV and the same weeks as a hub's target data,
+   with "Try the template" beside them where script can put the file in
+   the input; the folder pick). Each zone is a label
    around its native file input (visually hidden but focusable: the zone
    shows its focus and, with script, what was chosen); the folder link
    under the second is an input of its own. Name and Values appear once
@@ -33,7 +34,9 @@
 {# then: the form the Data tab was opened from (forecast, replay), whose
    button is the primary one; a refused store keeps it #}
 {% set then = then or (upload.then if upload and upload.then else "") %}
-{% set accept = ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" %}
+{# .parquet too, though it is refused: a hub's file left out of the
+   chooser says nothing, and the refusal says how to save it as CSV #}
+{% set accept = ".csv,.tsv,.txt,.parquet,text/csv,text/tab-separated-values,text/plain" %}
 <link rel="stylesheet" href="/static/tabs/data.css">
 <form method="post" action="/data/datasets{% if then %}?then={{ then }}{% endif %}#datasets" enctype="multipart/form-data"
   class="dsup{% if upload %} has-file{% endif %}" id="{{ fid }}" data-dsup data-where="{{ where }}"{% if then %} data-then="{{ then }}"{% endif %}>
@@ -41,7 +44,8 @@
  <div class="dsboxes">
   <div class="dsbox dt-zone">
    <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>
-    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">Weekly rows of date, group and value, population optional; a file with no group column is one series. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
+    {{ tips.badge("neutral", "hubverse or plain") }}
+    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">A hub's target data as CSV (target_end_date, location, observation), or rows of date, group and value (no group: one series); population optional. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
 {% endcall %}</div>
    <label class="dsdrop" for="{{ fid }}-file" data-drop="one">
     <input type="file" name="file" id="{{ fid }}-file" data-one accept="{{ accept }}">
@@ -54,6 +58,7 @@
       download (static/dataset_upload.js shows it where the browser can
       put a fetched file in the input; never a submit) #}
    <div class="dt-zonelinks"><a href="/static/dataset-template.csv" download="dataset-template.csv">{{ tips.icon("download") }} Template CSV</a>
+    <a href="/static/dataset-template-hubverse.csv" download="dataset-template-hubverse.csv">{{ tips.icon("download") }} hubverse template</a>
     <button type="button" class="quiet" data-try-template data-src="/static/dataset-template.csv" hidden>Try the template</button></div>
   </div>
   <div class="dsbox dt-zone">

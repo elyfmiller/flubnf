@@ -35,8 +35,9 @@ under
 [docs/INSTALL-STUDENTS.md](docs/INSTALL-STUDENTS.md).
 
 For a weekly series of your own, open the Forecast tab's **Your data**
-and upload a CSV of date, group and value; the upload box's
-**Template CSV** is one that works. The Groundhog forecasts any weekly
+and upload a hub's target data (hubverse format) or any CSV of date,
+group and value; the upload box's **Template CSV** and
+**hubverse template** are files that work. The Groundhog forecasts any weekly
 count or rate; the Liu-West filter needs counts and a population. What
 works for another pathogen, target or geography is in
 [docs/ADAPTING.md](docs/ADAPTING.md).
@@ -106,9 +107,14 @@ terminal through to a pull request in
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
 The Data, Forecast and Retrospective tabs also take weekly data of your
-own (a CSV of date, group and value, population optional; a file of one
-series needs no group column), kept apart
-from the FluSight hub and never submitted. The columns may be named date
+own, kept apart from the FluSight hub and never submitted: a hub's target
+data as CSV, in the hubverse format (target_end_date, location and
+observation; target, as_of, location_name and population are read when
+present), or a CSV of date, group and value, population optional; a file
+of one series needs no group column. A hub's oracle output, its model
+output and Parquet files are not read; the upload box says how to save a
+Parquet file's target as CSV. A location or group name holds letters of any
+script, digits, spaces and `_ - . , ' ( ) / &`, up to 40 characters. The columns may be named date
 (or week, week_ending, target_end_date), group (or target_group,
 location, region, jurisdiction) and value (or count, cases, admissions,
 observation); other columns, except as_of, are ignored. A group named

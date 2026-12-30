@@ -126,7 +126,8 @@ def validate(source, *, kind: Optional[str] = None,
             if what == "bytes":
                 rep.add("limit_bytes", f"The file is larger than the "
                         f"{limits.max_bytes:,}-byte limit; nothing was read "
-                        "past it.")
+                        "past it. Keep one target, or fewer snapshots "
+                        "(as_of) or seasons.")
             elif what == "rows":
                 rep.add("limit_rows", f"The file has more than "
                         f"{limits.max_rows:,} data rows (the limit).")
@@ -257,6 +258,8 @@ def _read(src: _Replayable, enc: str, limits: Limits, columns,
         rep.add("encoding", "The header holds NUL characters: the file is "
                 "not text in an encoding FluBNF reads. Save it as CSV "
                 "UTF-8.")
+        return rep, None, []
+    if not any((columns or {}).values()) and _hub_output(header, rep):
         return rep, None, []
     rep.headers = list(header)
     cols = _map_columns(header, rep, columns, series=series,
@@ -583,6 +586,30 @@ def _ambiguous(rep: Report, role: str, cands: list, header) -> None:
             "file.")
 
 
+def _hub_output(header, rep: Report) -> bool:
+    """Whether a header is one of a hub's own two output tables, recorded
+    as a problem: oracle output (oracle_value, with no other value column)
+    or model output (output_type and output_type_id beside the round's
+    date or the horizon). Neither is a weekly series of what was observed.
+    A plain file that happens to carry one of those columns is read, and
+    so is any file whose columns were chosen by hand."""
+    norm = {_norm_header(h) for h in header}
+    series = ("Upload the hub's observed weekly series instead, from its "
+              "target-data folder (time-series.csv or time-series.parquet "
+              "in most hubs).")
+    if "oraclevalue" in norm and not norm & {
+            *ROLE_ALIASES["value"], *SECONDARY_ALIASES["value"]}:
+        rep.add("hub_oracle_output", "This is a hub's oracle output, the "
+                f"table forecasts are scored against. {series}")
+        return True
+    if {"outputtype", "outputtypeid"} <= norm and norm & {
+            "referencedate", "origindate", "forecastdate", "horizon"}:
+        rep.add("hub_model_output", "This is a hub's model output: "
+                f"forecasts, not observed data. {series}")
+        return True
+    return False
+
+
 def _map_columns(header, rep: Report, columns=None, series: str = "",
                  sample=None):
     """{role: header text, '_idx': {role: index}, 'format': ...} or None
@@ -675,6 +702,10 @@ def _map_columns(header, rep: Report, columns=None, series: str = "",
     g = norm[chosen["group"]] if "group" in chosen else ""
     cols = {"format": "hubverse" if g == "location" else "grouped",
             "_date_side": _week_side(header[chosen["date"]])}
+    # a hub's own column names, not merely a group column called location
+    cols["_hub"] = g == "location" and (
+        norm[chosen["date"]] == "targetenddate"
+        or norm[chosen["value"]] == "observation")
     idx = dict(chosen)
     for role, i in chosen.items():
         cols[role] = label[i]

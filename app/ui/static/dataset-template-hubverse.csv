@@ -1,0 +1,430 @@
+target_end_date,target,location,location_name,observation,population
+2022-01-01,wk inc hosp,R1,North region,57,1752418
+2022-01-01,wk inc hosp,R2,South region,153,5236907
+2022-01-01,wk inc hosp,US,US,210,6989325
+2022-01-08,wk inc hosp,R1,North region,65,1752418
+2022-01-08,wk inc hosp,R2,South region,193,5236907
+2022-01-08,wk inc hosp,US,US,258,6989325
+2022-01-15,wk inc hosp,R1,North region,68,1752418
+2022-01-15,wk inc hosp,R2,South region,181,5236907
+2022-01-15,wk inc hosp,US,US,249,6989325
+2022-01-22,wk inc hosp,R1,North region,71,1752418
+2022-01-22,wk inc hosp,R2,South region,206,5236907
+2022-01-22,wk inc hosp,US,US,277,6989325
+2022-01-29,wk inc hosp,R1,North region,62,1752418
+2022-01-29,wk inc hosp,R2,South region,208,5236907
+2022-01-29,wk inc hosp,US,US,270,6989325
+2022-02-05,wk inc hosp,R1,North region,59,1752418
+2022-02-05,wk inc hosp,R2,South region,212,5236907
+2022-02-05,wk inc hosp,US,US,271,6989325
+2022-02-12,wk inc hosp,R1,North region,55,1752418
+2022-02-12,wk inc hosp,R2,South region,181,5236907
+2022-02-12,wk inc hosp,US,US,236,6989325
+2022-02-19,wk inc hosp,R1,North region,37,1752418
+2022-02-19,wk inc hosp,R2,South region,148,5236907
+2022-02-19,wk inc hosp,US,US,185,6989325
+2022-02-26,wk inc hosp,R1,North region,36,1752418
+2022-02-26,wk inc hosp,R2,South region,154,5236907
+2022-02-26,wk inc hosp,US,US,190,6989325
+2022-03-05,wk inc hosp,R1,North region,28,1752418
+2022-03-05,wk inc hosp,R2,South region,116,5236907
+2022-03-05,wk inc hosp,US,US,144,6989325
+2022-03-12,wk inc hosp,R1,North region,25,1752418
+2022-03-12,wk inc hosp,R2,South region,83,5236907
+2022-03-12,wk inc hosp,US,US,108,6989325
+2022-03-19,wk inc hosp,R1,North region,17,1752418
+2022-03-19,wk inc hosp,R2,South region,83,5236907
+2022-03-19,wk inc hosp,US,US,100,6989325
+2022-03-26,wk inc hosp,R1,North region,18,1752418
+2022-03-26,wk inc hosp,R2,South region,62,5236907
+2022-03-26,wk inc hosp,US,US,80,6989325
+2022-04-02,wk inc hosp,R1,North region,14,1752418
+2022-04-02,wk inc hosp,R2,South region,54,5236907
+2022-04-02,wk inc hosp,US,US,68,6989325
+2022-04-09,wk inc hosp,R1,North region,14,1752418
+2022-04-09,wk inc hosp,R2,South region,36,5236907
+2022-04-09,wk inc hosp,US,US,50,6989325
+2022-04-16,wk inc hosp,R1,North region,12,1752418
+2022-04-16,wk inc hosp,R2,South region,28,5236907
+2022-04-16,wk inc hosp,US,US,40,6989325
+2022-04-23,wk inc hosp,R1,North region,1,1752418
+2022-04-23,wk inc hosp,R2,South region,29,5236907
+2022-04-23,wk inc hosp,US,US,30,6989325
+2022-04-30,wk inc hosp,R1,North region,6,1752418
+2022-04-30,wk inc hosp,R2,South region,34,5236907
+2022-04-30,wk inc hosp,US,US,40,6989325
+2022-05-07,wk inc hosp,R1,North region,10,1752418
+2022-05-07,wk inc hosp,R2,South region,20,5236907
+2022-05-07,wk inc hosp,US,US,30,6989325
+2022-05-14,wk inc hosp,R1,North region,10,1752418
+2022-05-14,wk inc hosp,R2,South region,20,5236907
+2022-05-14,wk inc hosp,US,US,30,6989325
+2022-05-21,wk inc hosp,R1,North region,8,1752418
+2022-05-21,wk inc hosp,R2,South region,22,5236907
+2022-05-21,wk inc hosp,US,US,30,6989325
+2022-05-28,wk inc hosp,R1,North region,8,1752418
+2022-05-28,wk inc hosp,R2,South region,27,5236907
+2022-05-28,wk inc hosp,US,US,35,6989325
+2022-06-04,wk inc hosp,R1,North region,9,1752418
+2022-06-04,wk inc hosp,R2,South region,24,5236907
+2022-06-04,wk inc hosp,US,US,33,6989325
+2022-06-11,wk inc hosp,R1,North region,9,1752418
+2022-06-11,wk inc hosp,R2,South region,24,5236907
+2022-06-11,wk inc hosp,US,US,33,6989325
+2022-06-18,wk inc hosp,R1,North region,5,1752418
+2022-06-18,wk inc hosp,R2,South region,18,5236907
+2022-06-18,wk inc hosp,US,US,23,6989325
+2022-06-25,wk inc hosp,R1,North region,6,1752418
+2022-06-25,wk inc hosp,R2,South region,23,5236907
+2022-06-25,wk inc hosp,US,US,29,6989325
+2022-07-02,wk inc hosp,R1,North region,6,1752418
+2022-07-02,wk inc hosp,R2,South region,31,5236907
+2022-07-02,wk inc hosp,US,US,37,6989325
+2022-07-09,wk inc hosp,R1,North region,5,1752418
+2022-07-09,wk inc hosp,R2,South region,15,5236907
+2022-07-09,wk inc hosp,US,US,20,6989325
+2022-07-16,wk inc hosp,R1,North region,9,1752418
+2022-07-16,wk inc hosp,R2,South region,27,5236907
+2022-07-16,wk inc hosp,US,US,36,6989325
+2022-07-23,wk inc hosp,R1,North region,8,1752418
+2022-07-23,wk inc hosp,R2,South region,24,5236907
+2022-07-23,wk inc hosp,US,US,32,6989325
+2022-07-30,wk inc hosp,R1,North region,11,1752418
+2022-07-30,wk inc hosp,R2,South region,20,5236907
+2022-07-30,wk inc hosp,US,US,31,6989325
+2022-08-06,wk inc hosp,R1,North region,3,1752418
+2022-08-06,wk inc hosp,R2,South region,18,5236907
+2022-08-06,wk inc hosp,US,US,21,6989325
+2022-08-13,wk inc hosp,R1,North region,10,1752418
+2022-08-13,wk inc hosp,R2,South region,14,5236907
+2022-08-13,wk inc hosp,US,US,24,6989325
+2022-08-20,wk inc hosp,R1,North region,7,1752418
+2022-08-20,wk inc hosp,R2,South region,23,5236907
+2022-08-20,wk inc hosp,US,US,30,6989325
+2022-08-27,wk inc hosp,R1,North region,7,1752418
+2022-08-27,wk inc hosp,R2,South region,26,5236907
+2022-08-27,wk inc hosp,US,US,33,6989325
+2022-09-03,wk inc hosp,R1,North region,10,1752418
+2022-09-03,wk inc hosp,R2,South region,35,5236907
+2022-09-03,wk inc hosp,US,US,45,6989325
+2022-09-10,wk inc hosp,R1,North region,12,1752418
+2022-09-10,wk inc hosp,R2,South region,23,5236907
+2022-09-10,wk inc hosp,US,US,35,6989325
+2022-09-17,wk inc hosp,R1,North region,11,1752418
+2022-09-17,wk inc hosp,R2,South region,26,5236907
+2022-09-17,wk inc hosp,US,US,37,6989325
+2022-09-24,wk inc hosp,R1,North region,22,1752418
+2022-09-24,wk inc hosp,R2,South region,34,5236907
+2022-09-24,wk inc hosp,US,US,56,6989325
+2022-10-01,wk inc hosp,R1,North region,26,1752418
+2022-10-01,wk inc hosp,R2,South region,55,5236907
+2022-10-01,wk inc hosp,US,US,81,6989325
+2022-10-08,wk inc hosp,R1,North region,34,1752418
+2022-10-08,wk inc hosp,R2,South region,65,5236907
+2022-10-08,wk inc hosp,US,US,99,6989325
+2022-10-15,wk inc hosp,R1,North region,42,1752418
+2022-10-15,wk inc hosp,R2,South region,82,5236907
+2022-10-15,wk inc hosp,US,US,124,6989325
+2022-10-22,wk inc hosp,R1,North region,72,1752418
+2022-10-22,wk inc hosp,R2,South region,131,5236907
+2022-10-22,wk inc hosp,US,US,203,6989325
+2022-10-29,wk inc hosp,R1,North region,112,1752418
+2022-10-29,wk inc hosp,R2,South region,168,5236907
+2022-10-29,wk inc hosp,US,US,280,6989325
+2022-11-05,wk inc hosp,R1,North region,124,1752418
+2022-11-05,wk inc hosp,R2,South region,217,5236907
+2022-11-05,wk inc hosp,US,US,341,6989325
+2022-11-12,wk inc hosp,R1,North region,148,1752418
+2022-11-12,wk inc hosp,R2,South region,275,5236907
+2022-11-12,wk inc hosp,US,US,423,6989325
+2022-11-19,wk inc hosp,R1,North region,144,1752418
+2022-11-19,wk inc hosp,R2,South region,282,5236907
+2022-11-19,wk inc hosp,US,US,426,6989325
+2022-11-26,wk inc hosp,R1,North region,148,1752418
+2022-11-26,wk inc hosp,R2,South region,334,5236907
+2022-11-26,wk inc hosp,US,US,482,6989325
+2022-12-03,wk inc hosp,R1,North region,140,1752418
+2022-12-03,wk inc hosp,R2,South region,336,5236907
+2022-12-03,wk inc hosp,US,US,476,6989325
+2022-12-10,wk inc hosp,R1,North region,130,1752418
+2022-12-10,wk inc hosp,R2,South region,325,5236907
+2022-12-10,wk inc hosp,US,US,455,6989325
+2022-12-17,wk inc hosp,R1,North region,106,1752418
+2022-12-17,wk inc hosp,R2,South region,317,5236907
+2022-12-17,wk inc hosp,US,US,423,6989325
+2022-12-24,wk inc hosp,R1,North region,67,1752418
+2022-12-24,wk inc hosp,R2,South region,269,5236907
+2022-12-24,wk inc hosp,US,US,336,6989325
+2022-12-31,wk inc hosp,R1,North region,53,1752418
+2022-12-31,wk inc hosp,R2,South region,278,5236907
+2022-12-31,wk inc hosp,US,US,331,6989325
+2023-01-07,wk inc hosp,R1,North region,45,1752418
+2023-01-07,wk inc hosp,R2,South region,229,5236907
+2023-01-07,wk inc hosp,US,US,274,6989325
+2023-01-14,wk inc hosp,R1,North region,16,1752418
+2023-01-14,wk inc hosp,R2,South region,192,5236907
+2023-01-14,wk inc hosp,US,US,208,6989325
+2023-01-21,wk inc hosp,R1,North region,24,1752418
+2023-01-21,wk inc hosp,R2,South region,141,5236907
+2023-01-21,wk inc hosp,US,US,165,6989325
+2023-01-28,wk inc hosp,R1,North region,14,1752418
+2023-01-28,wk inc hosp,R2,South region,118,5236907
+2023-01-28,wk inc hosp,US,US,132,6989325
+2023-02-04,wk inc hosp,R1,North region,21,1752418
+2023-02-04,wk inc hosp,R2,South region,83,5236907
+2023-02-04,wk inc hosp,US,US,104,6989325
+2023-02-11,wk inc hosp,R1,North region,11,1752418
+2023-02-11,wk inc hosp,R2,South region,86,5236907
+2023-02-11,wk inc hosp,US,US,97,6989325
+2023-02-18,wk inc hosp,R1,North region,10,1752418
+2023-02-18,wk inc hosp,R2,South region,57,5236907
+2023-02-18,wk inc hosp,US,US,67,6989325
+2023-02-25,wk inc hosp,R1,North region,11,1752418
+2023-02-25,wk inc hosp,R2,South region,41,5236907
+2023-02-25,wk inc hosp,US,US,52,6989325
+2023-03-04,wk inc hosp,R1,North region,11,1752418
+2023-03-04,wk inc hosp,R2,South region,34,5236907
+2023-03-04,wk inc hosp,US,US,45,6989325
+2023-03-11,wk inc hosp,R1,North region,13,1752418
+2023-03-11,wk inc hosp,R2,South region,37,5236907
+2023-03-11,wk inc hosp,US,US,50,6989325
+2023-03-18,wk inc hosp,R1,North region,17,1752418
+2023-03-18,wk inc hosp,R2,South region,35,5236907
+2023-03-18,wk inc hosp,US,US,52,6989325
+2023-03-25,wk inc hosp,R1,North region,14,1752418
+2023-03-25,wk inc hosp,R2,South region,24,5236907
+2023-03-25,wk inc hosp,US,US,38,6989325
+2023-04-01,wk inc hosp,R1,North region,9,1752418
+2023-04-01,wk inc hosp,R2,South region,31,5236907
+2023-04-01,wk inc hosp,US,US,40,6989325
+2023-04-08,wk inc hosp,R1,North region,15,1752418
+2023-04-08,wk inc hosp,R2,South region,19,5236907
+2023-04-08,wk inc hosp,US,US,34,6989325
+2023-04-15,wk inc hosp,R1,North region,12,1752418
+2023-04-15,wk inc hosp,R2,South region,30,5236907
+2023-04-15,wk inc hosp,US,US,42,6989325
+2023-04-22,wk inc hosp,R1,North region,13,1752418
+2023-04-22,wk inc hosp,R2,South region,30,5236907
+2023-04-22,wk inc hosp,US,US,43,6989325
+2023-04-29,wk inc hosp,R1,North region,9,1752418
+2023-04-29,wk inc hosp,R2,South region,23,5236907
+2023-04-29,wk inc hosp,US,US,32,6989325
+2023-05-06,wk inc hosp,R1,North region,5,1752418
+2023-05-06,wk inc hosp,R2,South region,26,5236907
+2023-05-06,wk inc hosp,US,US,31,6989325
+2023-05-13,wk inc hosp,R1,North region,7,1752418
+2023-05-13,wk inc hosp,R2,South region,34,5236907
+2023-05-13,wk inc hosp,US,US,41,6989325
+2023-05-20,wk inc hosp,R1,North region,6,1752418
+2023-05-20,wk inc hosp,R2,South region,25,5236907
+2023-05-20,wk inc hosp,US,US,31,6989325
+2023-05-27,wk inc hosp,R1,North region,3,1752418
+2023-05-27,wk inc hosp,R2,South region,21,5236907
+2023-05-27,wk inc hosp,US,US,24,6989325
+2023-06-03,wk inc hosp,R1,North region,8,1752418
+2023-06-03,wk inc hosp,R2,South region,26,5236907
+2023-06-03,wk inc hosp,US,US,34,6989325
+2023-06-10,wk inc hosp,R1,North region,11,1752418
+2023-06-10,wk inc hosp,R2,South region,21,5236907
+2023-06-10,wk inc hosp,US,US,32,6989325
+2023-06-17,wk inc hosp,R1,North region,4,1752418
+2023-06-17,wk inc hosp,R2,South region,23,5236907
+2023-06-17,wk inc hosp,US,US,27,6989325
+2023-06-24,wk inc hosp,R1,North region,8,1752418
+2023-06-24,wk inc hosp,R2,South region,23,5236907
+2023-06-24,wk inc hosp,US,US,31,6989325
+2023-07-01,wk inc hosp,R1,North region,5,1752418
+2023-07-01,wk inc hosp,R2,South region,26,5236907
+2023-07-01,wk inc hosp,US,US,31,6989325
+2023-07-08,wk inc hosp,R1,North region,7,1752418
+2023-07-08,wk inc hosp,R2,South region,23,5236907
+2023-07-08,wk inc hosp,US,US,30,6989325
+2023-07-15,wk inc hosp,R1,North region,10,1752418
+2023-07-15,wk inc hosp,R2,South region,23,5236907
+2023-07-15,wk inc hosp,US,US,33,6989325
+2023-07-22,wk inc hosp,R1,North region,8,1752418
+2023-07-22,wk inc hosp,R2,South region,30,5236907
+2023-07-22,wk inc hosp,US,US,38,6989325
+2023-07-29,wk inc hosp,R1,North region,7,1752418
+2023-07-29,wk inc hosp,R2,South region,19,5236907
+2023-07-29,wk inc hosp,US,US,26,6989325
+2023-08-05,wk inc hosp,R1,North region,7,1752418
+2023-08-05,wk inc hosp,R2,South region,27,5236907
+2023-08-05,wk inc hosp,US,US,34,6989325
+2023-08-12,wk inc hosp,R1,North region,7,1752418
+2023-08-12,wk inc hosp,R2,South region,23,5236907
+2023-08-12,wk inc hosp,US,US,30,6989325
+2023-08-19,wk inc hosp,R1,North region,10,1752418
+2023-08-19,wk inc hosp,R2,South region,19,5236907
+2023-08-19,wk inc hosp,US,US,29,6989325
+2023-08-26,wk inc hosp,R1,North region,3,1752418
+2023-08-26,wk inc hosp,R2,South region,23,5236907
+2023-08-26,wk inc hosp,US,US,26,6989325
+2023-09-02,wk inc hosp,R1,North region,8,1752418
+2023-09-02,wk inc hosp,R2,South region,20,5236907
+2023-09-02,wk inc hosp,US,US,28,6989325
+2023-09-09,wk inc hosp,R1,North region,10,1752418
+2023-09-09,wk inc hosp,R2,South region,26,5236907
+2023-09-09,wk inc hosp,US,US,36,6989325
+2023-09-16,wk inc hosp,R1,North region,5,1752418
+2023-09-16,wk inc hosp,R2,South region,27,5236907
+2023-09-16,wk inc hosp,US,US,32,6989325
+2023-09-23,wk inc hosp,R1,North region,8,1752418
+2023-09-23,wk inc hosp,R2,South region,19,5236907
+2023-09-23,wk inc hosp,US,US,27,6989325
+2023-09-30,wk inc hosp,R1,North region,11,1752418
+2023-09-30,wk inc hosp,R2,South region,29,5236907
+2023-09-30,wk inc hosp,US,US,40,6989325
+2023-10-07,wk inc hosp,R1,North region,8,1752418
+2023-10-07,wk inc hosp,R2,South region,36,5236907
+2023-10-07,wk inc hosp,US,US,44,6989325
+2023-10-14,wk inc hosp,R1,North region,15,1752418
+2023-10-14,wk inc hosp,R2,South region,36,5236907
+2023-10-14,wk inc hosp,US,US,51,6989325
+2023-10-21,wk inc hosp,R1,North region,18,1752418
+2023-10-21,wk inc hosp,R2,South region,56,5236907
+2023-10-21,wk inc hosp,US,US,74,6989325
+2023-10-28,wk inc hosp,R1,North region,19,1752418
+2023-10-28,wk inc hosp,R2,South region,65,5236907
+2023-10-28,wk inc hosp,US,US,84,6989325
+2023-11-04,wk inc hosp,R1,North region,30,1752418
+2023-11-04,wk inc hosp,R2,South region,101,5236907
+2023-11-04,wk inc hosp,US,US,131,6989325
+2023-11-11,wk inc hosp,R1,North region,28,1752418
+2023-11-11,wk inc hosp,R2,South region,111,5236907
+2023-11-11,wk inc hosp,US,US,139,6989325
+2023-11-18,wk inc hosp,R1,North region,50,1752418
+2023-11-18,wk inc hosp,R2,South region,131,5236907
+2023-11-18,wk inc hosp,US,US,181,6989325
+2023-11-25,wk inc hosp,R1,North region,82,1752418
+2023-11-25,wk inc hosp,R2,South region,165,5236907
+2023-11-25,wk inc hosp,US,US,247,6989325
+2023-12-02,wk inc hosp,R1,North region,100,1752418
+2023-12-02,wk inc hosp,R2,South region,193,5236907
+2023-12-02,wk inc hosp,US,US,293,6989325
+2023-12-09,wk inc hosp,R1,North region,95,1752418
+2023-12-09,wk inc hosp,R2,South region,224,5236907
+2023-12-09,wk inc hosp,US,US,319,6989325
+2023-12-16,wk inc hosp,R1,North region,93,1752418
+2023-12-16,wk inc hosp,R2,South region,259,5236907
+2023-12-16,wk inc hosp,US,US,352,6989325
+2023-12-23,wk inc hosp,R1,North region,100,1752418
+2023-12-23,wk inc hosp,R2,South region,279,5236907
+2023-12-23,wk inc hosp,US,US,379,6989325
+2023-12-30,wk inc hosp,R1,North region,80,1752418
+2023-12-30,wk inc hosp,R2,South region,315,5236907
+2023-12-30,wk inc hosp,US,US,395,6989325
+2024-01-06,wk inc hosp,R1,North region,96,1752418
+2024-01-06,wk inc hosp,R2,South region,307,5236907
+2024-01-06,wk inc hosp,US,US,403,6989325
+2024-01-13,wk inc hosp,R1,North region,81,1752418
+2024-01-13,wk inc hosp,R2,South region,273,5236907
+2024-01-13,wk inc hosp,US,US,354,6989325
+2024-01-20,wk inc hosp,R1,North region,111,1752418
+2024-01-20,wk inc hosp,R2,South region,239,5236907
+2024-01-20,wk inc hosp,US,US,350,6989325
+2024-01-27,wk inc hosp,R1,North region,60,1752418
+2024-01-27,wk inc hosp,R2,South region,225,5236907
+2024-01-27,wk inc hosp,US,US,285,6989325
+2024-02-03,wk inc hosp,R1,North region,68,1752418
+2024-02-03,wk inc hosp,R2,South region,221,5236907
+2024-02-03,wk inc hosp,US,US,289,6989325
+2024-02-10,wk inc hosp,R1,North region,66,1752418
+2024-02-10,wk inc hosp,R2,South region,185,5236907
+2024-02-10,wk inc hosp,US,US,251,6989325
+2024-02-17,wk inc hosp,R1,North region,39,1752418
+2024-02-17,wk inc hosp,R2,South region,162,5236907
+2024-02-17,wk inc hosp,US,US,201,6989325
+2024-02-24,wk inc hosp,R1,North region,54,1752418
+2024-02-24,wk inc hosp,R2,South region,155,5236907
+2024-02-24,wk inc hosp,US,US,209,6989325
+2024-03-02,wk inc hosp,R1,North region,29,1752418
+2024-03-02,wk inc hosp,R2,South region,135,5236907
+2024-03-02,wk inc hosp,US,US,164,6989325
+2024-03-09,wk inc hosp,R1,North region,48,1752418
+2024-03-09,wk inc hosp,R2,South region,147,5236907
+2024-03-09,wk inc hosp,US,US,195,6989325
+2024-03-16,wk inc hosp,R1,North region,39,1752418
+2024-03-16,wk inc hosp,R2,South region,116,5236907
+2024-03-16,wk inc hosp,US,US,155,6989325
+2024-03-23,wk inc hosp,R1,North region,25,1752418
+2024-03-23,wk inc hosp,R2,South region,93,5236907
+2024-03-23,wk inc hosp,US,US,118,6989325
+2024-03-30,wk inc hosp,R1,North region,27,1752418
+2024-03-30,wk inc hosp,R2,South region,94,5236907
+2024-03-30,wk inc hosp,US,US,121,6989325
+2024-04-06,wk inc hosp,R1,North region,25,1752418
+2024-04-06,wk inc hosp,R2,South region,72,5236907
+2024-04-06,wk inc hosp,US,US,97,6989325
+2024-04-13,wk inc hosp,R1,North region,13,1752418
+2024-04-13,wk inc hosp,R2,South region,58,5236907
+2024-04-13,wk inc hosp,US,US,71,6989325
+2024-04-20,wk inc hosp,R1,North region,10,1752418
+2024-04-20,wk inc hosp,R2,South region,58,5236907
+2024-04-20,wk inc hosp,US,US,68,6989325
+2024-04-27,wk inc hosp,R1,North region,4,1752418
+2024-04-27,wk inc hosp,R2,South region,42,5236907
+2024-04-27,wk inc hosp,US,US,46,6989325
+2024-05-04,wk inc hosp,R1,North region,11,1752418
+2024-05-04,wk inc hosp,R2,South region,46,5236907
+2024-05-04,wk inc hosp,US,US,57,6989325
+2024-05-11,wk inc hosp,R1,North region,9,1752418
+2024-05-11,wk inc hosp,R2,South region,36,5236907
+2024-05-11,wk inc hosp,US,US,45,6989325
+2024-05-18,wk inc hosp,R1,North region,7,1752418
+2024-05-18,wk inc hosp,R2,South region,23,5236907
+2024-05-18,wk inc hosp,US,US,30,6989325
+2024-05-25,wk inc hosp,R1,North region,6,1752418
+2024-05-25,wk inc hosp,R2,South region,32,5236907
+2024-05-25,wk inc hosp,US,US,38,6989325
+2024-06-01,wk inc hosp,R1,North region,10,1752418
+2024-06-01,wk inc hosp,R2,South region,25,5236907
+2024-06-01,wk inc hosp,US,US,35,6989325
+2024-06-08,wk inc hosp,R1,North region,16,1752418
+2024-06-08,wk inc hosp,R2,South region,22,5236907
+2024-06-08,wk inc hosp,US,US,38,6989325
+2024-06-15,wk inc hosp,R1,North region,9,1752418
+2024-06-15,wk inc hosp,R2,South region,23,5236907
+2024-06-15,wk inc hosp,US,US,32,6989325
+2024-06-22,wk inc hosp,R1,North region,6,1752418
+2024-06-22,wk inc hosp,R2,South region,31,5236907
+2024-06-22,wk inc hosp,US,US,37,6989325
+2024-06-29,wk inc hosp,R1,North region,11,1752418
+2024-06-29,wk inc hosp,R2,South region,14,5236907
+2024-06-29,wk inc hosp,US,US,25,6989325
+2024-07-06,wk inc hosp,R1,North region,6,1752418
+2024-07-06,wk inc hosp,R2,South region,22,5236907
+2024-07-06,wk inc hosp,US,US,28,6989325
+2024-07-13,wk inc hosp,R1,North region,9,1752418
+2024-07-13,wk inc hosp,R2,South region,14,5236907
+2024-07-13,wk inc hosp,US,US,23,6989325
+2024-07-20,wk inc hosp,R1,North region,1,1752418
+2024-07-20,wk inc hosp,R2,South region,12,5236907
+2024-07-20,wk inc hosp,US,US,13,6989325
+2024-07-27,wk inc hosp,R1,North region,7,1752418
+2024-07-27,wk inc hosp,R2,South region,20,5236907
+2024-07-27,wk inc hosp,US,US,27,6989325
+2024-08-03,wk inc hosp,R1,North region,8,1752418
+2024-08-03,wk inc hosp,R2,South region,17,5236907
+2024-08-03,wk inc hosp,US,US,25,6989325
+2024-08-10,wk inc hosp,R1,North region,4,1752418
+2024-08-10,wk inc hosp,R2,South region,12,5236907
+2024-08-10,wk inc hosp,US,US,16,6989325
+2024-08-17,wk inc hosp,R1,North region,8,1752418
+2024-08-17,wk inc hosp,R2,South region,23,5236907
+2024-08-17,wk inc hosp,US,US,31,6989325
+2024-08-24,wk inc hosp,R1,North region,10,1752418
+2024-08-24,wk inc hosp,R2,South region,25,5236907
+2024-08-24,wk inc hosp,US,US,35,6989325
+2024-08-31,wk inc hosp,R1,North region,7,1752418
+2024-08-31,wk inc hosp,R2,South region,29,5236907
+2024-08-31,wk inc hosp,US,US,36,6989325
+2024-09-07,wk inc hosp,R1,North region,7,1752418
+2024-09-07,wk inc hosp,R2,South region,20,5236907
+2024-09-07,wk inc hosp,US,US,27,6989325
+2024-09-14,wk inc hosp,R1,North region,6,1752418
+2024-09-14,wk inc hosp,R2,South region,21,5236907
+2024-09-14,wk inc hosp,US,US,27,6989325
+2024-09-21,wk inc hosp,R1,North region,2,1752418
+2024-09-21,wk inc hosp,R2,South region,25,5236907
+2024-09-21,wk inc hosp,US,US,27,6989325

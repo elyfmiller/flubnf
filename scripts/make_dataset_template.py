@@ -1,7 +1,8 @@
-"""OPS: regenerate FluBNF's synthetic grouped-CSV template and its test slices.
+"""OPS: regenerate FluBNF's synthetic upload templates and their test slices.
 
-The download template (app/ui/static/dataset-template.csv, "Template CSV")
-and the two test slices (app/tests/fixtures/grouped-template-*.csv) are
+The download templates (app/ui/static/dataset-template.csv, "Template CSV",
+and dataset-template-hubverse.csv, "hubverse template") and the two test
+slices (app/tests/fixtures/grouped-template-*.csv) are
 made-up data, not anyone's surveillance counts. This script is how they were
 made, so they can be re-made and audited:
 
@@ -11,6 +12,11 @@ made, so they can be re-made and audited:
   four seasonal waves (Pediatric peaks a little earlier and lower), with
   Poisson-like noise (Gaussian, variance = mean) from a fixed seed;
 - constant populations, Overall's the sum of the other two.
+
+The hubverse template holds the same weeks and numbers as a hub's
+target-data/time-series.csv does: target_end_date (YYYY-MM-DD), target,
+location, observation, with location_name and population beside them; its
+three locations are two made-up regions and US, their sum.
 
 The slices are the first ten weeks (30 rows): one as a spreadsheet's
 "CSV UTF-8" export writes it (UTF-8 BOM, CRLF, no population column), one
@@ -30,6 +36,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = "app/ui/static/dataset-template.csv"
+HUBVERSE = "app/ui/static/dataset-template-hubverse.csv"
 SLICE = "app/tests/fixtures/grouped-template-head.csv"
 SLICE_POP = "app/tests/fixtures/grouped-template-population-head.csv"
 
@@ -40,6 +47,10 @@ SLICE_ROWS = 30                   # ten weeks x three groups
 GROUPS = ("Pediatric", "Adult", "Overall")
 POP = {"Pediatric": 1752418, "Adult": 5236907}
 POP["Overall"] = POP["Pediatric"] + POP["Adult"]
+#: the hubverse template: its target, and each group's location and name
+HUB_TARGET = "wk inc hosp"
+HUB_LOCATIONS = {"Pediatric": ("R1", "North region"),
+                 "Adult": ("R2", "South region"), "Overall": ("US", "US")}
 
 #: per group: (peak Saturday, height, rise sd in weeks, fall sd in weeks)
 WAVES = {
@@ -84,9 +95,19 @@ def rows() -> list[tuple[str, str, int, int]]:
     return out
 
 
+def _hub_row(md: str, group: str, value: int, population: int) -> str:
+    """One row of rows() as the hubverse template writes it."""
+    m, d, y = (int(x) for x in md.split("/"))
+    loc, name = HUB_LOCATIONS[group]
+    return (f"{date(2000 + y, m, d).isoformat()},{HUB_TARGET},{loc},{name},"
+            f"{value},{population}")
+
+
 def build() -> dict[str, bytes]:
-    """{repo-relative path: exact bytes} for the three files."""
+    """{repo-relative path: exact bytes} for the four files."""
     rs = rows()
+    hub = ["target_end_date,target,location,location_name,observation,"
+           "population"] + [_hub_row(*r) for r in rs]
     tpl = ["date,target_group,value,population"]
     tpl += [f"{a},{b},{c},{p}" for a, b, c, p in rs]
     head = rs[:SLICE_ROWS]
@@ -96,6 +117,7 @@ def build() -> dict[str, bytes]:
            + [f"{a},{b},{c},{p}" for a, b, c, p in head])
     return {
         TEMPLATE: ("\n".join(tpl) + "\n").encode(),
+        HUBVERSE: ("\n".join(hub) + "\n").encode(),
         SLICE: b"\xef\xbb\xbf" + "".join(f"{r}\r\n" for r in crlf).encode(),
         SLICE_POP: "".join(f"{r}\n" for r in pop).encode(),
     }

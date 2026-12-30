@@ -1419,7 +1419,7 @@ def test_many_rows_are_summarized():
 
 def test_every_problem_names_rows_and_groups_by_kind():
     rows = [f"{d.isoformat()},A,{i}" for i, d in enumerate(sats())]
-    rows += ["2024-08-12,B,1", "soon,B,2", "2024-08-24,B/C,x",
+    rows += ["2024-08-12,B,1", "soon,B,2", "2024-08-24,B:C,x",
              "2024-08-31,A,-1", rows[0]]
     rep = D.validate(csv_text("date,target_group,value", rows).encode())
     assert {"weekday", "date_parse", "value_numeric", "value_negative",

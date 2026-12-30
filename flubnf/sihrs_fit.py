@@ -159,13 +159,16 @@ def resolve_state(state: str, *, truth_csv: str | Path, locations_csv: str | Pat
         raise ValueError(f"seed_denominator must be one of {SEED_DENOMINATORS}, "
                          f"not {seed_denominator!r}")
     ar, s0v = seeding_inputs(attack_rate, s0)
-    locs = pd.read_csv(locations_csv, dtype={"location": str})
+    # every cell as text, whatever it looks like: a dataset's locations can
+    # be codes ("04", "NA") that read_csv would make a number or a blank
+    # (pandas 3.1 blanks NA under a str converter too)
+    locs = pd.read_csv(locations_csv, dtype=str, keep_default_na=False)
     locs["location"] = locs["location"].str.zfill(2)
     row = locs[locs.location_name == state]
     if row.empty:
         raise KeyError(f"{state!r} not in {locations_csv}")
     fips = str(row.iloc[0]["location"]).zfill(2)
-    pop = int(row.iloc[0]["population"])
+    pop = int(float(row.iloc[0]["population"]))
 
     t = pd.read_csv(truth_csv, dtype={"location": str})
     t["location"] = t["location"].str.zfill(2)

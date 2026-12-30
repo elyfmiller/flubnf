@@ -60,6 +60,7 @@ class Problem:
 #: problem kinds, in the order a report lists them
 PROBLEM_KINDS = (
     ("File", ("empty", "encoding", "encoding_mixed", "csv", "quote",
+              "hub_oracle_output", "hub_model_output",
               "separator_mixed", "limit_bytes", "limit_rows", "limit_groups",
               "kind_invalid", "target_required", "target_unknown",
               "target_blank")),
