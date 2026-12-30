@@ -906,7 +906,7 @@ def run_page(request: Request, run_id: str):
     from app.core.coverage import to_check
     try:
         checks = to_check(o, str(_sd.get("engine") or "all"))
-    except (AttributeError, KeyError, TypeError, ValueError):
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         checks = None
     if checks:
         # a run that ended early, or lost its rescale's record, may have

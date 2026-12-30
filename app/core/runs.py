@@ -23,7 +23,7 @@ import subprocess
 import time
 import uuid
 from dataclasses import dataclass, field, asdict
-from functools import lru_cache
+from functools import lru_cache, wraps
 from pathlib import Path
 from typing import Optional
 
@@ -160,10 +160,14 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
     src = source_phrase(o.get("data_source"))
     if src:
         pairs.insert(1, ("data", src))
-    # what the run was started in spite of (app.core.target_file)
-    sure = str((o.get("data_source") or {}).get("confirmed") or "")
-    if sure:
-        pairs.insert(2 if src else 1, ("data check", f"run anyway: {sure}"))
+    # what the run was started in spite of, or why its file was not checked
+    # (app.core.target_file)
+    read = o.get("data_source")
+    said = [f"{word}: {read[k]}" for k, word in (
+                ("confirmed", "run anyway"), ("unchecked", "not checked"))
+            if isinstance(read, dict) and read.get(k)]
+    if said:
+        pairs.insert(2 if src else 1, ("data check", "; ".join(said)))
     pairs.append(("weeks dropped", str(int(d.get("weeks_to_drop") or 0))))
     # only when the spec records the choice (older rows would be misdescribed)
     if "drop_same_day" in d:
@@ -1087,6 +1091,26 @@ RESCALE_TIP = ("The Liu-West filter's forecasting sample is multiplied, "
                "them and changes no number.")
 
 
+#: what a results row says of a record it cannot read (damaged by hand)
+UNREADABLE = "its record cannot be read"
+
+
+def _readable(head: str):
+    """A results row from a record as the run left it: one damaged by hand
+    keeps its row and says so, and the page still opens."""
+    def wrap(row):
+        @wraps(row)
+        def read(*a):
+            try:
+                return row(*a)
+            except (AttributeError, IndexError, KeyError, TypeError,
+                    ValueError):
+                return (head, UNREADABLE)
+        return read
+    return wrap
+
+
+@_readable("Rescaled to the newest report")
 def rescale_row(outcome: dict) -> tuple | None:
     """The results row for the rescale to the newest report
     (app/core/rescale.py): how many locations' factors are outside the
@@ -1105,6 +1129,7 @@ def rescale_row(outcome: dict) -> tuple | None:
     return None
 
 
+@_readable("Upper-tail cap")
 def cap_row(outcome: dict, names: dict, engine: str) -> tuple | None:
     """The results row for the upper-tail cap: per model that ran, how many
     locations it pulled in and how hard (tailcap.cap_line, from the run's
