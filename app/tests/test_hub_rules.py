@@ -178,6 +178,10 @@ def test_a_hub_with_named_rounds_is_held_to_its_columns_too():
         [], "target_end_date")
     assert said(_rules(_task(ids={"reference_date": None}), **day))[0] == [
         "The hub has no column reference_date."]
+    # named by dates, the date typed is what to put right
+    assert said(_rules(_task(), date="2026-12-19", column=False))[0] == [
+        "2026-12-26 is not one of the hub's rounds: the nearest is "
+        "2026-12-19."]
     # the round's own tasks, not another round's
     two = json.loads(_rules(_task(horizons=(0, 1)), date="2026-12-19",
                             column=False))
@@ -225,8 +229,8 @@ def test_numbers_match_however_they_are_written():
     (("01", "us"), ("01", "US"), "The hub writes your location us as US."),
     (("NEW YORK", "nyc"), ("New-York", "nyc"),
      "The hub writes your location NEW YORK as New-York."),
-    (("1", "2"), ("01", "02"),
-     "The hub writes your locations 1, 2 as 01, 02.")])
+    (("1.0", "36.0"), ("01", "36"),
+     "The hub writes your locations 1.0, 36.0 as 01, 36.")])
 def test_a_location_written_another_way_is_never_left_out(mine, theirs, says):
     """A spreadsheet takes the leading zeros of codes: left out, those
     states would be missing from a file said to fit."""
@@ -236,9 +240,21 @@ def test_a_location_written_another_way_is_never_left_out(mine, theirs, says):
     # one the hub needs is not said to be missing as well
     need = _task(ids={"location": {"required": list(theirs)}})
     assert _check(_data(locations=mine), need)["problems"] == [says]
+    # the .0 of a code read as a number is no last zero of it
+    assert _check(_data(locations=("1.0",)), _task(locations=("01", "10")))[
+        "problems"] == ["The hub writes your location 1.0 as 01."]
     # beside one it has not, only that is left out
     got = _check(_data(locations=(*mine, "72")), _task(locations=theirs))
     assert got["problems"] == [says] and got["locations"] == set(mine)
+
+
+def test_beside_the_hubs_own_spelling_another_is_another_place():
+    """Regions 1 to 9 beside states 01 to 09: left out as any place the
+    hub does not list, and the file fits."""
+    got = _check(_data(locations=("01", "1")), _task(locations=("01", "02")))
+    assert got["problems"] == [] and got["locations"] == {"01"}
+    assert got["notes"] == [
+        "1 location the hub does not list is left out: 1."]
 
 
 def test_a_season_that_takes_samples_only_is_not_the_one_before():

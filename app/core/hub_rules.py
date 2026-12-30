@@ -228,13 +228,21 @@ def _near(day: str, days) -> str:
     return " or ".join(before + after)
 
 
+def _no_round(day: str, days) -> str:
+    near = _near(day, days)
+    return f"{day} is not one of the hub's rounds" \
+        + (f": the nearest is {near}." if near else ".")
+
+
 def _as_number(v: str):
     return float(v) if _number(v) else float("inf")
 
 
 def _bare(v: str) -> str:
     """A location without what a spreadsheet or a typist changes of it: its
-    case, its leading zeros, its spaces and marks."""
+    case, its leading zeros, the .0 of a code read as a number, its spaces
+    and marks."""
+    v = re.sub(r"\.0+$", "", v.strip())
     return re.sub(r"[\W_]+", "", v).casefold().lstrip("0")
 
 
@@ -277,15 +285,16 @@ def check(rules: list, data: bytes) -> dict:
         names = {t["name"] for t in mine if t["name"]}
         if day in names:
             mine = [t for t in mine if t["name"] == day]
+        elif names and all(re.fullmatch(r"\d{4}-\d\d-\d\d", n)
+                           for n in names):
+            bad(_no_round(day, names))
         elif names:
             bad(f"The hub's rounds are named {_some(names)}, and FluBNF "
                 "names a file by its round's date.")
     if ref:
         listed = {d for t in mine for d in t["ids"].get(ref) or ()}
         if day not in listed:
-            near = _near(day, listed)
-            bad(f"{day} is not one of the hub's rounds"
-                + (f": the nearest is {near}." if near else "."))
+            bad(_no_round(day, listed))
         else:
             mine = [t for t in mine if day in (t["ids"].get(ref) or ())]
     if not known:
@@ -333,9 +342,11 @@ def check(rules: list, data: bytes) -> dict:
         if col == "location":
             need = {v for t in with_q for v in t["need"].get(col, ())}
             # the hub's own, written another way: put right, never left out
+            # (beside the hub's own spelling it is another place)
             theirs = {_bare(v): v for v in sorted(listed)}
             near = {v: theirs[_bare(v)] for v in wrong
-                    if _bare(v) and _bare(v) in theirs}
+                    if _bare(v) and _bare(v) in theirs
+                    and theirs[_bare(v)] not in held[col]}
             if near:
                 bad(f"The hub writes your location"
                     f"{'' if len(near) == 1 else 's'} {_some(near)} as "
