@@ -6,6 +6,28 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-30 (20:45 UTC): ROUND 2027-01-02, THE DATA THROUGH 12-26 (hub
+  18631332, 17:13 UTC) AND THE RUN LIST: PLAN 3, RISING. Due Mon 01-04,
+  11 PM ET. submission-round-2027-01-02/ (arms.py, arms.txt).
+  - US first report 28,847 at 71.8% reporting; 12-19 was 22,112 at 72.5%
+    (now 24,453), 12-12 21,617, 12-05 23,971. ga 1.32, a season high.
+  - States first report to first report: 40 up, 5 flat, 7 down; 29 of 52
+    at their season high. By hand: IL (881; its 12-19 went 638 to 1,305),
+    MA (37% reporting), DC (45%), OR and ID (about 50%), GA and MD (falls
+    with a large drop in reporting). No collapsed or zero week.
+  - Past weeks like it (US up 15%+, mid-December to mid-January, 9 weeks),
+    WIS over the baseline: Oracle 0.5 0.712, 1 0.747, 0 0.831, ensemble
+    0.783; filter weight 0.5 0.958. In 2024-25, which went on to a higher
+    peak, the order is reversed (0 0.779, 1 0.802, 0.5 0.832). Groundhog
+    0.5/0.2 0.691, 1/0.2 0.701, 1/0 0.722, 0.5/0 0.746, 0/0 0.766.
+  - Runs for Ely: Oracle 0.5, then 1, then 0, last round's other settings
+    (Fable agrees with the list and asked for the 0 run).
+  - Groundhog run here, US h0-h3: 0.5/0 27,318 / 23,411 / 19,585 / 16,673;
+    1/0 28,600 / 26,238 / 23,176 / 20,241; 0/0 31,105 / 32,404 / 30,955 /
+    30,193; 0.5/0.2 23,529 / 18,674 / 15,164 / 12,636; 1/0.2 24,633 /
+    20,740 / 16,936 / 14,437. Which one is open: last round's average of
+    0.5/0 and 0.5/0.2 starts about 12% under the newest count.
+
 - 2026-12-28 (23:46 UTC): ROUND 2026-12-26 CLOSED. Last look at 88 teams,
   all ten leading teams in: staged again on the final field with the same
   settings, both files come out the same (refresh_gate.py: NO CHANGE,
