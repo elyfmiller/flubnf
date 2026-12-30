@@ -122,6 +122,16 @@ TARGET = "wk inc flu hosp"
 #: with a flag, and leaves the key out of the file; a block of one value above
 #: 0 without the key is a defect there
 FLATTENED = "_flattened"
+#: the least share of its highest quantile that a block's range may be and
+#: still count as width: 7 to 7.4 has it and 500 to 500.3 does not. A range
+#: that rounds to one whole number is under 1, so above 100 none has it
+WIDTH_SHARE = 0.01
+
+
+def has_width(values: Iterable[float]) -> bool:
+    """Whether a block's quantiles span at least WIDTH_SHARE of the highest."""
+    v = [float(x) for x in values]
+    return max(v) - min(v) >= WIDTH_SHARE * abs(max(v)) > 0
 
 
 def recent_level(values: Iterable[float], weeks: int = RECENT_WEEKS) -> float:
@@ -446,9 +456,9 @@ def whole_block(capped: Mapping[float, float], block: Mapping[float, float]) -> 
 
 def _flattened(rows: list, idx: list, before: Mapping[float, float],
                after: Mapping[float, float]) -> None:
-    """Mark (FLATTENED) the rows `idx` of a block that held more than one
-    value before it was moved and holds one after."""
-    if len(set(before.values())) > 1 and len(set(after.values())) == 1:
+    """Mark (FLATTENED) the rows `idx` of a block that had width before it
+    was moved (has_width) and holds one value after."""
+    if len(set(after.values())) == 1 and has_width(before.values()):
         for i in idx:
             rows[i][FLATTENED] = True
 
