@@ -251,9 +251,9 @@ REGISTRY: tuple = (
          "Exponent on each value's log-distance from the median: 1 is the "
          "filter's own spread, 0.7 narrower.",
          lo=0.1, hi=1.0,
-         note=("Only a run without the Oracle step reads it, and it is "
-               "set on the command line only: on the stored 2024-25 replay "
-               "every value below 1 scored the filter alone worse.")),
+         note=("Only a run without the Oracle step reads it, and no form "
+               "offers it: on the stored 2024-25 replay every value below 1 "
+               "scored the filter alone worse.")),
     Knob("run.season_start", "Season start", PF_ONLY, "fit", "run", "date",
          default_season_start, "app.core.runs:default_season_start",
          "First week the filter fits; August 1 of the forecast's season.",

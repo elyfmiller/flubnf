@@ -330,14 +330,24 @@ def test_the_filters_narrowing_acts_on_a_run_of_your_own_data(tmp_path,
 def test_a_run_of_your_own_data_narrows_once_before_the_floor(tmp_path,
                                                               monkeypatch):
     """The floor is given the filter's samples narrowed by the exponent
-    itself, once."""
+    itself, once, and what it returns is what the quantiles are of."""
     from app.core import floor
     from flubnf import oracle as OR
     ds = D.ingest(grouped_bytes(), "wave", kind="count")
     _fake_pf(monkeypatch, ds.groups)
-    real, seen = floor.floor_samples, []
-    monkeypatch.setattr(floor, "floor_samples", lambda s, *a, **k: (
-        seen.append(s), real(s, *a, **k))[1])
+    seen, out, taken = [], [], []
+
+    def keep(module, name, into, returned=False):
+        real = getattr(module, name)
+
+        def call(s, *a, **k):
+            r = real(s, *a, **k)
+            into.append(r if returned else s)
+            return r
+        monkeypatch.setattr(module, name, call)
+    keep(floor, "floor_samples", seen)
+    keep(floor, "floor_samples", out, returned=True)
+    keep(CR, "quantiles_from_samples", taken)
     got = {}
     for name, extra in (("a", {}), ("b", {"knobs": {"pf.narrow": 0.5}})):
         (tmp_path / name).mkdir()
@@ -345,6 +355,8 @@ def test_a_run_of_your_own_data_narrows_once_before_the_floor(tmp_path,
         CR.run(spec_for(ds, engine="pf", extra=extra), ds, tmp_path / name,
                pf_state="ready")
         got[name] = list(seen)
+        assert [id(s) for s in taken[-len(seen):]] == [
+            id(s) for s in out[-len(seen):]]
     assert len(got["a"]) == len(got["b"]) > 0
     for a, b in zip(got["a"], got["b"]):
         for h in ("0", "1", "2", "3"):

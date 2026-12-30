@@ -381,8 +381,8 @@ def filter_note(meta: dict, narrowed: str = "") -> str:
                if floor == FLOOR_APPLIED else
                "was stored without it, in all of the weeks or some."))
     if narrowed == "part":
-        said += (f" Some of its weeks narrowed the {MEMBER_NAME} and not the "
-                 "filter, so the two do not compare like for like.")
+        said += (f" Some weeks of this replay narrowed the {MEMBER_NAME} and "
+                 "not the filter, so the two do not compare like for like.")
     elif narrowed:
         said += (f" This replay narrowed the {MEMBER_NAME}, so compare it "
                  "with the filter's figure \u201cwith the same "
