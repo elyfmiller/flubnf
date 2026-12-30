@@ -31,7 +31,10 @@ def _update_block() -> str:
         "the self-update block moved or was renamed in FluBNF.command; this "
         "test slices it out by those two comments")
     body = text.split(START, 1)[1].split(END, 1)[0]
-    return "set -u\n" + START + body
+    # with the check for a run going, which the block asks (its own tests:
+    # test_launcher_busy.py)
+    check = text[text.index('BUSY=""\n'):text.index(START)]
+    return "set -u\n" + check + START + body
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:

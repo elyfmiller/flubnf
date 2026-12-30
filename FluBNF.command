@@ -34,20 +34,34 @@ forget_reopen() {
 # read as the console's own start reads it before taking one over): this
 # open changes nothing under it. No update, no move out of Documents, no
 # dependency refresh, no engine step; the start below then finds the run,
-# says which, and leaves that window open. A check that fails counts as no
-# run: a stale marker must never keep a broken venv from its repair.
+# says which, and leaves that window open. Asked again before each step,
+# since a run can start while a fetch or an install goes on. A check that
+# fails counts as no run: a stale marker must never keep a broken venv from
+# its repair.
 BUSY=""
-for m in app/state/run_marker.*.json; do
-  if [ -e "$m" ] && [ -x .venv/bin/python ] && .venv/bin/python -c '
+UNSURE=""
+a_run_goes() {
+  [ -z "$BUSY" ] || return 0
+  local m
+  for m in app/state/run_marker.*.json; do
+    [ -e "$m" ] && [ -x .venv/bin/python ] || return 1
+    break                             # the check reads every marker itself
+  done
+  .venv/bin/python -c '
 import sys
 from pathlib import Path
 from flubnf.cli import _console_busy
-sys.exit(0 if _console_busy(Path("app/state/app.pid")) else 1)' 2>/dev/null; then
-    BUSY=1
-    echo "· FluBNF is open with a run going: nothing is updated or installed on this open"
-  fi
-  break
-done
+sys.exit(0 if _console_busy(Path("app/state/app.pid")) else 3)' 2>/dev/null
+  case $? in
+    0) BUSY=1
+       echo "· FluBNF is open with a run going: nothing is updated or installed on this open"
+       return 0 ;;
+    3) ;;
+    *) [ -n "$UNSURE" ] || echo "· could not check whether FluBNF is open with a run going"
+       UNSURE=1 ;;
+  esac
+  return 1
+}
 
 # Stay current (lab-share mode). Fast-forward only, so a real edit is never
 # silently overwritten. Say which cause blocks an update: stray tracked edits
@@ -56,7 +70,7 @@ done
 # FLUBNF_UPDATE=off skips; FLUBNF_UPDATE=force resets to origin, discarding both.
 # The fetch prunes: a branch deleted or renamed upstream otherwise keeps its
 # last remote-tracking copy, and a clone on it read "up to date" for ever.
-if [ -z "${BUSY:-}" ] && [ -d .git ] && [ "${FLUBNF_UPDATE:-}" != "off" ]; then
+if ! a_run_goes && [ -d .git ] && [ "${FLUBNF_UPDATE:-}" != "off" ]; then
   BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
   UP="$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null)"
   [ -n "$UP" ] || UP="origin/${BRANCH:-main}"
@@ -65,6 +79,8 @@ if [ -z "${BUSY:-}" ] && [ -d .git ] && [ "${FLUBNF_UPDATE:-}" != "off" ]; then
     echo "· not on a branch, running the copy on disk"
   elif ! git fetch -q --prune origin 2>/dev/null; then
     echo "· offline (origin unreachable), running the copy on disk"
+  elif a_run_goes; then
+    :   # it started during the fetch
   elif [ "${FLUBNF_UPDATE:-}" = "force" ]; then
     if git reset --hard -q "$UP" 2>/dev/null; then
       echo "· forced to $UP: local edits and commits discarded"
@@ -142,11 +158,11 @@ fi
 # Every open first points the recorded paths (the venv, .flubnf.env) at
 # where things are now, so a clone moved by hand, or a move cut short, is
 # repaired too. Headless, one it cannot finish is work to watch.
-if [ -z "${BUSY:-}" ] && [ -f scripts/macos/move_home.sh ]; then
+if ! a_run_goes && [ -f scripts/macos/move_home.sh ]; then
   /bin/bash scripts/macos/move_home.sh --relink
   [ $? -ne 3 ] || needs_terminal "FluBNF's venv needs reinstalling after a move"
 fi
-if [ -z "${BUSY:-}" ] && [ "$(uname -s)" = Darwin ] \
+if [ -z "$BUSY" ] && [ "$(uname -s)" = Darwin ] \
    && [ -f scripts/macos/move_home.sh ] \
    && /bin/bash scripts/macos/move_home.sh --check; then
   needs_terminal "FluBNF moves out of Documents"
@@ -201,7 +217,7 @@ refresh_cause() {
     echo "$2 stopped with the error above"
   fi
 }
-if [ -n "${BUSY:-}" ]; then
+if a_run_goes; then
   :   # the run imports from this venv
 elif [ ! -x .venv/bin/flubnf ]; then
   needs_terminal "first run"
@@ -267,7 +283,7 @@ private_fallback() {
   [ -x "${FLUBNF_PY_ENGINE:-/nonexistent}" ] && [ -f "${FLUBNF_PYBNF:-/nonexistent}/pybnf/pf.py" ] \
     && echo "  The private engine is installed here: ./setup_engine.sh --private switches this copy to it (the fallback)."
 }
-if [ -n "${BUSY:-}" ]; then
+if a_run_goes; then
   :   # the run fits with this engine
 elif [ "$ROUTE" = public ]; then
   # The public engine, the default (docs/ENGINE.md). Ready when its venv's
@@ -377,8 +393,8 @@ fi
 # build (fast-forward only; another branch, local edits or newer commits are
 # left and the reason printed). Twin of FluBNF.bat's; FLUBNF_UPDATE=off skips
 # both. The console's build warning repeats the reason.
-if [ -z "${BUSY:-}" ] && [ "${FLUBNF_UPDATE:-}" != "off" ] && [ -x .venv/bin/flubnf ] \
-   && command -v git >/dev/null 2>&1; then
+if [ "${FLUBNF_UPDATE:-}" != "off" ] && [ -x .venv/bin/flubnf ] \
+   && command -v git >/dev/null 2>&1 && ! a_run_goes; then
   .venv/bin/flubnf engine-update --quiet || true
 fi
 
@@ -393,11 +409,13 @@ fi
 # FluBNF in the Dock, and Keep in Dock pins FluBNF.app. Without one (no
 # Command Line Tools, a failed build) the console runs as before.
 HOST=""
-if [ "$(uname -s)" = Darwin ] && [ -f scripts/macos/build_app_host.sh ]; then
+if [ -z "$BUSY" ] && [ "$(uname -s)" = Darwin ] \
+   && [ -f scripts/macos/build_app_host.sh ]; then
   /bin/bash scripts/macos/build_app_host.sh && HOST="$PWD/FluBNF.app/Contents/MacOS/FluBNF"
 fi
 
-echo "FluBNF console starting. A window (or browser tab) will open. Ctrl-C here to stop."
+[ -n "$BUSY" ] \
+  || echo "FluBNF console starting. A window (or browser tab) will open. Ctrl-C here to stop."
 
 # The console under FluBNF.app's host, started here in view. A start that
 # fails under the host gets one run without it. 130, 137 and 143 are Ctrl-C
@@ -469,6 +487,9 @@ if [ -n "$HOST" ]; then
   fi
   [ -z "$BOOT" ] || rm -f "$BOOT"
 else
+  # Also with a run going, whatever the platform: Ctrl-C through
+  # FluBNF.app stops the console app.pid names, which is that run's; here
+  # it reaches only this start.
   forget_reopen
   .venv/bin/flubnf app
   STATUS=$?
