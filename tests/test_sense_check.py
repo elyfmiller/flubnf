@@ -1,9 +1,12 @@
 """scripts/sense_check.py, the pre-submission tail gate: the 97.5% quantile
 at each horizon over the recent level (mean of the last three reported
-weeks), FAIL when any horizon-3 ratio exceeds the threshold."""
+weeks to the file's as-of), FAIL when any horizon-3 ratio exceeds the
+threshold; a location without horizon 3 is judged at the highest horizon it
+holds, and what was not checked is named."""
 from __future__ import annotations
 
 import importlib.util
+import io
 import subprocess
 import sys
 from pathlib import Path
@@ -92,6 +95,125 @@ def test_a_zero_recent_level_never_fails_and_other_targets_are_ignored(sc):
     assert by_h[3].loc["39", "upper"] == 100.0          # the 99999 peak row did not leak in
 
 
+def _report(sc, tmp_path, sub, truth=None, name="2026-10-24-NAU_PyBNF-OracleSIHRS.csv", threshold=30.0):
+    """(passed, the report's lines) for one file."""
+    p = tmp_path / name
+    sub.to_csv(p, index=False)
+    out = io.StringIO()
+    passed = sc.report(p, truth_frame() if truth is None else truth, threshold, out)
+    return passed, [x.strip() for x in out.getvalue().splitlines()]
+
+
+def _set(sub, loc, h, value):
+    """The rows with one location's 97.5% and 99% levels at a horizon set."""
+    at = (sub["location"] == loc) & (sub["horizon"] == str(h)) \
+        & (pd.to_numeric(sub["output_type_id"], errors="coerce") >= 0.975)
+    assert at.sum() == 2 or at.sum() == 3       # Ohio's horizon 3 has the peak row too
+    return sub.assign(value=sub["value"].mask(at, str(value)))
+
+
+def _without(sub, horizons, loc=None):
+    gone = sub["horizon"].isin([str(h) for h in horizons])
+    return sub[~(gone if loc is None else gone & (sub["location"] == loc))]
+
+
+def test_a_file_without_horizon_3_is_judged_at_horizon_2(sc, tmp_path):
+    """3,755x at horizon 2 and no horizon 3 read PASS before."""
+    sub = _set(_without(submission(upper_h3_ohio=100.0), [3]), "39", 2, 75100.0)
+    passed, said = _report(sc, tmp_path, sub)
+    assert not passed
+    assert "horizon 3 left out for 2 locations; gated at horizon 2, where 30x is looser" in said
+    assert ("FAIL (1 at horizon 2): Ohio 3755x (97.5% 75100, median 40, recent 20.0, last 30) "
+            "at horizon 2") in said
+
+
+def test_horizons_0_and_1_alone_pass_and_say_where_they_were_judged(sc, tmp_path):
+    passed, said = _report(sc, tmp_path, _without(submission(upper_h3_ohio=9e9), [2, 3]))
+    assert passed and "PASS" in said
+    assert "horizon 3 left out for 2 locations; gated at horizon 1, where 30x is looser" in said
+
+
+def test_one_location_without_horizon_3_is_judged_beside_the_others(sc, tmp_path):
+    sub = submission(upper_h3_ohio=100.0)
+    short = _without(sub, [2, 3], "39")
+    passed, said = _report(sc, tmp_path, short)
+    assert passed
+    assert "horizon 3 left out for 1 location; gated at horizon 1, where 30x is looser" in said
+    passed, said = _report(sc, tmp_path, _set(short, "39", 1, 620.0))
+    assert not passed
+    assert ("FAIL (1 at horizon 1): Ohio 31x (97.5% 620, median 40, recent 20.0, last 30) "
+            "at horizon 1") in said
+    # with one over at horizon 3 too, the worst first
+    both = _set(_set(short, "39", 1, 620.0), "US", 3, 8000.0)
+    passed, said = _report(sc, tmp_path, both)
+    assert not passed and said[-2].startswith(
+        "FAIL (1 at horizon 3, 1 at horizon 1): US 40x (97.5% 8000, median 400, recent 200.0, last 300); Ohio 31x")
+    # a horizon 3 whose 97.5% quantile is blank is not one it holds
+    blank = _set(_set(sub, "39", 3, ""), "39", 2, 620.0)
+    passed, said = _report(sc, tmp_path, blank)
+    assert not passed and any(x.startswith("FAIL (1 at horizon 2): Ohio 31x") for x in said)
+
+
+def test_what_was_not_checked_is_counted_and_named(sc, tmp_path):
+    truth = pd.concat([truth_frame(), pd.DataFrame(
+        [("2026-10-17", "04", "Arizona", 9), ("2026-10-17", "02", "Alaska", 9)],
+        columns=["date", "location", "location_name", "value"])])
+    passed, said = _report(sc, tmp_path, submission(upper_h3_ohio=100.0, upper_h3_wy=5000.0), truth)
+    assert passed
+    i = said.index("checked 2 of 5 locations in the target data")
+    assert said[i + 1:i + 4] == [
+        "not checked, a recent level of 0 or none reported: Wyoming (97.5% 5000 at horizon 3)",
+        "not checked, not in the file: Alaska, Arizona", "PASS"]
+    # every location checked: no count
+    whole = submission(upper_h3_ohio=100.0)
+    passed, said = _report(sc, tmp_path, whole[whole["location"] != "56"],
+                           truth_frame()[lambda t: t["location"] != "56"])
+    assert passed and not any("checked" in x for x in said if not x.startswith("hub"))
+
+
+@pytest.mark.parametrize("case", ["no rows", "other target", "zero level", "no week"])
+def test_a_file_with_nothing_checked_fails(sc, tmp_path, case):
+    sub, truth = submission(upper_h3_ohio=100.0), None
+    if case == "no rows":
+        sub = sub[sub["output_type"] == "pmf"]
+    elif case == "other target":
+        sub = sub[sub["target"] != "wk inc flu hosp"]
+    elif case == "zero level":
+        sub = sub[sub["location"] == "56"]
+    else:
+        truth = truth_frame()[lambda t: t["date"] > "2026-10-17"]
+    passed, said = _report(sc, tmp_path, sub, truth)
+    assert not passed and "FAIL (no location checked)" in said and "PASS" not in said
+    assert "checked 0 of 3 locations in the target data" in said or case == "no week"
+    assert not any("not in the file" in x for x in said) or case == "zero level"
+    if case == "no week":
+        assert "no recent level: the target data has no week to 2026-10-17" in said[0]
+
+
+def test_a_later_target_file_reads_the_same(sc, tmp_path):
+    """The level is the file's own as-of's (its name's reference date minus
+    7 days), not the target data's newest."""
+    later = pd.concat([truth_frame(), pd.DataFrame(
+        [("2026-10-24", "39", "Ohio", 3000), ("2026-10-24", "56", "Wyoming", 3000),
+         ("2026-10-24", "US", "US", 30000)],
+        columns=["date", "location", "location_name", "value"])])
+    sub = submission(upper_h3_ohio=620.0)
+    assert _report(sc, tmp_path, sub, later) == _report(sc, tmp_path, sub)
+    assert not _report(sc, tmp_path, sub, later)[0]
+    # another name has no as-of: the newest weeks, and the report says so
+    passed, said = _report(sc, tmp_path, sub, later, name="mine.csv")
+    assert passed and "mean of 2026-10-10..2026-10-24" in said[0]
+    assert "the file's name starts with no reference date" in said[1]
+
+
+def test_unread_populations_are_not_within_the_limit(sc, tmp_path, monkeypatch):
+    from app.core import hubcheck
+    monkeypatch.setattr(hubcheck, "_safe_populations", lambda: {})
+    _, said = _report(sc, tmp_path, submission(upper_h3_ohio=100.0))
+    assert "hub population limit: not checked (no populations could be read)" in said
+    assert not any("within it" in x for x in said)
+
+
 def test_the_script_reports_and_exits_1_on_a_failing_file(tmp_path: Path):
     truth = tmp_path / "target-hospital-admissions.csv"
     truth_frame().to_csv(truth, index=False)
@@ -154,7 +276,10 @@ def test_the_report_flags_the_hubs_population_share_and_keeps_the_exit_status(tm
     record = tmp_path / "2026-07-11-NAU_PyBNF-GroundHogCGR.csv"
     submission(upper_h3_ohio=100.0, upper_h3_wy=3000.0).assign(
         reference_date="2026-07-11").to_csv(record, index=False)
-    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(truth), str(record)],
+    summer = tmp_path / "summer.csv"                    # weeks to its as-of, 2026-07-04
+    truth_frame().assign(date=lambda t: (pd.to_datetime(t["date"]) - pd.Timedelta(days=105))
+                         .dt.strftime("%Y-%m-%d")).to_csv(summer, index=False)
+    r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(summer), str(record)],
                        capture_output=True, text=True, cwd=str(REPO), env=env)
     assert r.returncode == 0, r.stderr
     assert "hub population limit: not checked (not a FluSight round" in r.stdout
