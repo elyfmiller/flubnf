@@ -584,8 +584,11 @@ both members failed it in a handful of small-count states (the Oracle
 SIHRS's filter tail, which the narrowing at 0.7 had not closed there; the
 Groundhog's erratic own-state donor histories), while their medians sat
 with the other members'. The cap is the output-stage answer, the same
-shape as the narrowing: a plausibility bound on the hub rows, not a change
-inside either member.
+shape as the narrowing: a limit on the hub rows, not a change inside either
+member. It is not only a backstop for implausible values: at 10 times the
+larger level, the shrink form pulled in all 53 locations of one member in
+runs of the 2026-11-28 and 2026-12-19 rounds (a shrink run records how
+many).
 
 `output.tail_cap = n` (Model settings, the output group; 0 = no cap, the
 registered form `flubnf.tailcap.CAP_PRODUCTION`) clips, in every

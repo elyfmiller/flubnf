@@ -206,7 +206,7 @@
 {% if ns.lines | length > nlines %}{% set older = ns.lines[nlines:] %}
 <details class="out-older" id="out-older">
  <summary><span class="out-older-t">{{ older | length }} earlier forecast{{ "s" if older | length != 1 }}</span>
-  <span class="out-older-span">{{ tips.icon("calendar") }} data through {{ weeks_span(older[-1][0].name.data_through or older[-1][0].asof, older[0][0].name.data_through or older[0][0].asof) }}</span></summary>
+  <span class="out-older-span">{{ tips.icon("calendar") }} data through {{ weeks_span(older[-1][0].name.fitted_through or older[-1][0].name.data_through or older[-1][0].asof, older[0][0].name.fitted_through or older[0][0].name.data_through or older[0][0].asof) }}</span></summary>
  <div class="card out-past">{% for d, i in older %}{{ dayline(d, i) }}{% endfor %}</div>
 </details>
 {% endif %}

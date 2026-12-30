@@ -1,4 +1,4 @@
-"""The upper-tail cap: a plausibility bound on the hub rows of both members.
+"""The upper-tail cap: a limit on the upper tail of both members' hub rows.
 
 Spencer Fox's red-flag rule (2026-10-21) reads each forecast's 97.5% quantile
 against the jurisdiction's recent level and flags a horizon-3 value above
@@ -7,21 +7,31 @@ states failed it on the 2026-10-24 round (the Oracle SIHRS's from the
 filter's early-season tail, the Groundhog's from erratic own-state donor
 histories), while the medians sat with the other members'.
 
-The cap clips every quantile ABOVE THE MEDIAN of a (location, horizon)
-block at `n` times the recent level, the mean of the last `RECENT_WEEKS`
-reported weeks at the forecast date (or, by the knob output.tail_level, the
-last reported week or the larger of the two; LEVELS), and never below the
-block's own median:
-the median and every lower quantile are untouched, order is preserved
-(clipped levels tie at the limit), and a block whose recent level is 0 or
-unknown is left alone. It runs on the hub rows at the output stage, after
+The limit is `n` times the recent level, the mean of the last
+`RECENT_WEEKS` reported weeks at the forecast date (or, by the knob
+output.tail_level, the last reported week or the larger of the two;
+LEVELS). By the knob output.tail_mode (MODES) the cap clips every quantile
+ABOVE THE MEDIAN of a (location, horizon) block there, or pulls the levels
+above the median in, at every horizon of the location by one exponent, until
+the worst horizon's 97.5% quantile meets it; the 99% can then stay above.
+Either way the median and every lower quantile are untouched, order is
+preserved, no level goes below the block's own median, and a location whose
+recent level is 0 or unknown is left alone.
+
+It is not only a backstop for implausible values. In runs of the 2026-11-28
+and 2026-12-19 rounds, at 10 times the larger level, the shrink form pulled
+in all 53 locations of one member, and 37 and then 6 of the other's. A run
+records what it did to each (cap_record).
+
+It runs on the hub rows at the output stage, after
 the Oracle step, the narrowing and the output floor, so the run record and
 the files agree. Each member's level reads the weeks that member fitted
 (app/ui/pipeline.py _fitted_obs): a week set aside in the Data issues box,
 treated as unreported by a missing-data rule, or trimmed by weeks_to_drop
 is left out of it. The rows arrive in whole admissions (app.core.submit), so
 the levels the cap moves are rounded back to whole admissions and the block
-kept monotone: the limit is met to within half an admission.
+kept monotone: the limit is met to within half an admission, unless the
+shrink form's floor holds the exponent.
 
 Screened post hoc on the stored replays (docs/team/submission.md,
 2026-10-22): on the Oracle member's 44 stage-rule weeks a cap at 15-20x
@@ -330,6 +340,27 @@ def cap_record(rows: list, limit_by_fips: Mapping[str, float],
     for rec in out.values():
         rec["flags"] = {f: rec["flags"][f] for f in FLAGS if f in rec["flags"]}
     return out
+
+
+def cap_line(by_location: Mapping | None, mode: str = MODE_PRODUCTION) -> str:
+    """One model's record (cap_record, by location) in a line: "pulled in at
+    37 of 53 locations, median exponent 0.84, smallest 0.47 (Minnesota)",
+    the median over the locations pulled in. The clip form has no exponent,
+    so its line is ""; so is an empty record's."""
+    if not by_location or mode != "shrink":
+        return ""
+    ks = sorted((float(r["k"]), str(loc)) for loc, r in by_location.items()
+                if r.get("k") is not None and float(r["k"]) < 1)
+    of = len(by_location)
+    where = f"{of} location{'' if of == 1 else 's'}"
+    if not ks:
+        return f"pulled in at none of {where}"
+    n = len(ks)
+    mid = (ks[(n - 1) // 2][0] + ks[n // 2][0]) / 2
+    # (never "1", which is no pull at all)
+    mid, least = (min(k, 0.99) for k in (mid, ks[0][0]))
+    return (f"pulled in at {n} of {where}, median exponent {mid:.2g}, "
+            f"smallest {least:.2g} ({ks[0][1]})")
 
 
 def _limit_word(v) -> str:

@@ -130,6 +130,8 @@ def test_a_location_with_no_pf_member_is_absent_from_the_sihrs_file_only(
     assert "analogue-only" not in chips and "withheld" not in chips
     # the run records what it asked of the Oracle step, then its bank
     assert outcome["oracle_wanted"] is True and outcome["oracle"] == "stub"
+    # a step that names no weight costs the record of it, not the member
+    assert "oracle_step" not in outcome
 
 
 def test_a_current_run_that_fails_after_its_fits_keeps_the_members_name(

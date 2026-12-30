@@ -277,8 +277,9 @@ def _run_name(run_id: str, spec_json="", outcome=None, asof: str = "",
     'Data through Nov 21 · forecasts for weeks ending Nov 28 to Dec 19',
     "round": 'FluSight round 2026-11-28' for a hub run ('' for a run on
     your own data), "when": its start ('11-25 22:12:51', _run_time; ''
-    for an id that is not a run's), "asof", "data_through", "reference",
-    "hub"}. The data-through week is the one the run recorded (`outcome`,
+    for an id that is not a run's), "asof", "data_through",
+    "fitted_through", "reference", "hub"}. The data-through week is the one
+    the run recorded (`outcome`,
     its ledger row's when not given), else the newest week of its stored
     series, else its as-of (the spec's forecast date, or `asof` for an
     archived week with no spec). `hub` overrides what the spec says (a run
@@ -298,7 +299,8 @@ def _run_name(run_id: str, spec_json="", outcome=None, asof: str = "",
             outcome = None
     wr = (Path(_runs.APP_STATE) / "workroots" / run_id) if is_run else None
     through = _rl.data_through(date, outcome, wr) if date else ""
-    n = _rl.name(date, through, hub=hub, today=today)
+    n = _rl.name(date, through, hub=hub, today=today,
+                 fitted=_rl.fitted_through(outcome))
     n.update({"when": _run_time(run_id) if is_run else "", "hub": hub})
     return n
 

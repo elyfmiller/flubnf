@@ -15,6 +15,7 @@
    "name": {
     "asof": "2026-08-15",
     "data_through": "2026-08-15",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-08-22",
     "round": "Not a FluSight round (2026-08-22)",
@@ -143,6 +144,7 @@
    "name": {
     "asof": "2026-07-04",
     "data_through": "2026-07-04",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-07-11",
     "round": "Not a FluSight round (2026-07-11)",
@@ -290,6 +292,7 @@
    "name": {
     "asof": "2026-02-28",
     "data_through": "2026-02-28",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-03-07",
     "round": "FluSight round 2026-03-07",
@@ -445,6 +448,7 @@
    "name": {
     "asof": "2026-10-10",
     "data_through": "2026-10-10",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-10-17",
     "round": "FluSight round 2026-10-17",
@@ -518,7 +522,7 @@
      ],
      [
       "Oracle step",
-      "on (console default)"
+      "on, weight not recorded"
      ]
     ],
     "settings": [
@@ -564,7 +568,7 @@
      ],
      [
       "Oracle step",
-      "on (console default)"
+      "on, weight not recorded"
      ]
     ]
    },
@@ -600,6 +604,7 @@
    "name": {
     "asof": "2026-10-24",
     "data_through": "2026-10-24",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-10-31",
     "round": "FluSight round 2026-10-31",
@@ -779,6 +784,7 @@
    "name": {
     "asof": "2026-10-31",
     "data_through": "2026-10-31",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-11-07",
     "round": "FluSight round 2026-11-07",
@@ -954,6 +960,7 @@
    "name": {
     "asof": "2026-11-07",
     "data_through": "2026-11-07",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-11-14",
     "round": "FluSight round 2026-11-14",
@@ -1129,6 +1136,7 @@
    "name": {
     "asof": "2026-11-14",
     "data_through": "2026-11-14",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-11-21",
     "round": "FluSight round 2026-11-21",
@@ -1304,6 +1312,7 @@
    "name": {
     "asof": "2026-11-21",
     "data_through": "2026-11-21",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-11-28",
     "round": "FluSight round 2026-11-28",
@@ -1464,6 +1473,7 @@
    "name": {
     "asof": "2026-11-21",
     "data_through": "2026-11-21",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-11-28",
     "round": "FluSight round 2026-11-28",
@@ -1639,6 +1649,7 @@
    "name": {
     "asof": "2026-11-21",
     "data_through": "2026-11-21",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-11-28",
     "round": "FluSight round 2026-11-28",
@@ -1712,7 +1723,7 @@
      ],
      [
       "Oracle step",
-      "on"
+      "on, weight not recorded"
      ],
      [
       "model settings",
@@ -1766,7 +1777,7 @@
      ],
      [
       "Oracle step",
-      "on"
+      "on, weight not recorded"
      ],
      [
       "model settings",
@@ -1814,6 +1825,7 @@
    "name": {
     "asof": "2026-11-28",
     "data_through": "2026-11-28",
+    "fitted_through": "",
     "hub": true,
     "reference": "2026-12-05",
     "round": "FluSight round 2026-12-05",
