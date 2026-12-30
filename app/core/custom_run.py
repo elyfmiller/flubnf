@@ -263,16 +263,26 @@ def current_id(model_id: str) -> str:
 
 
 def write_export(rows: list, model_id: str, workroot: Path,
-                 key: str) -> Path:
+                 key: str, dropped: dict | None = None) -> Path:
     """<workroot>/export/<model_id>/<reference_date>-<model_id>.csv, the
     rows' own reference date, after
     submit.validate's structural checks (23 levels, monotone, non-negative,
-    not zero-width). Atomic: a reader never sees half a file."""
+    not zero-width). A group whose own rows fail them is left out and the
+    file written with the rest, as a hub file's location is
+    (submit.write_submission); `dropped`, when given, receives {its key:
+    why}. A defect of the file's, or in every group, refuses it whole.
+    Atomic: a reader never sees half a file."""
     df = pd.DataFrame(rows)
-    problems = SB.validate(df, key_col=key)
-    if problems:
+    problems, by_unit = SB.validate_split(df, key_col=key)
+    if problems or (by_unit and set(by_unit) >= set(df[key])):
+        problems = problems + [m for ms in by_unit.values() for m in ms]
         raise ValueError("export failed validation:\n  "
                          + "\n  ".join(problems[:10]))
+    if by_unit:
+        df = df[~df[key].isin(list(by_unit))]
+        if dropped is not None:
+            dropped.update({str(k): SB._reason(ms, str(k))
+                            for k, ms in by_unit.items()})
     ref = rows[0]["reference_date"]
     d = Path(workroot) / EXPORT_DIR / model_id
     d.mkdir(parents=True, exist_ok=True)
@@ -576,8 +586,13 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
         mid = export_id(m, modified)
         try:
             rows = export_rows(q, ds, spec.forecast_date, integer=count)
+            out: dict = {}
             exports[mid] = str(write_export(rows, mid, workroot,
-                                            key_col(ds)))
+                                            key_col(ds), dropped=out))
+            if out:
+                back = {str(k): n for n, k in source_keys(ds).items()}
+                outcome.setdefault("export_dropped", {})[m] = {
+                    back.get(k, k): why for k, why in out.items()}
         except Exception as e:
             errors[mid] = str(e)[:400]
     outcome["exports"] = exports

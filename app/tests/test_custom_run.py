@@ -410,6 +410,40 @@ def test_a_cell_collect_could_not_read_is_a_named_pf_failure(tmp_path,
     assert outcome["pf_failures"] == {lost: why}
 
 
+def test_a_group_with_bad_rows_costs_the_file_only_itself(tmp_path,
+                                                          monkeypatch):
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    bad = sorted(ds.groups)[0]
+    key = CR.source_keys(ds)[bad]
+    rows_of = CR.export_rows
+
+    def flat(q, ds, as_of, **kw):
+        rows = rows_of(q, ds, as_of, **kw)
+        for r in rows:
+            if r[CR.key_col(ds)] == key and r["horizon"] == 1:
+                r["value"] = 7                  # one value at every level
+        return rows
+    monkeypatch.setattr(CR, "export_rows", flat)
+    o, _ = CR.run(spec_for(ds), ds, tmp_path)
+    (f,) = o["exports"].values()
+    got = set(pd.read_csv(f, dtype=str)[CR.key_col(ds)])
+    assert got == {str(k) for n, k in CR.source_keys(ds).items() if n != bad}
+    assert "export_errors" not in o
+    (why,) = o["export_dropped"]["analogue"].values()
+    assert list(o["export_dropped"]["analogue"]) == [bad]
+    assert why == "h=1: degenerate (zero-width) distribution"
+    from app.core.runs import dataset_results_html
+    assert (f'file</th><td>{bad} (h=1: degenerate (zero-width) '
+            "distribution)</td>") in dataset_results_html(o, {})
+    # every group bad: no file, and the reason
+    monkeypatch.setattr(CR, "export_rows", lambda *a, **k: [
+        dict(r, value=7) for r in rows_of(*a, **k)])
+    (tmp_path / "all").mkdir()
+    o, _ = CR.run(spec_for(ds), ds, tmp_path / "all")
+    assert not o["exports"] and "export_dropped" not in o
+    assert "zero-width" in o["export_errors"]["FluBNF-Groundhog"]
+
+
 def test_modified_settings_export_under_a_suffixed_non_hub_name(tmp_path):
     ds = D.ingest(grouped_bytes(), "wave", kind="count")
     spec = spec_for(ds, extra={"knobs": {"groundhog.bandwidth": 3}})

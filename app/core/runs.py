@@ -1282,6 +1282,13 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
     ex = o.get("exports") or {}
     rows.append(("Export files", f"{len(ex)} file{'s' if len(ex) != 1 else ''}"
                  if ex else "none"))
+    # a group whose own rows failed the file's checks (custom_run
+    # .write_export): the file holds the rest
+    for m, out in sorted((o.get("export_dropped") or {}).items()):
+        rows.append((f"Left out of the {MEMBER_LABELS.get(m, m)} file",
+                     _html.escape("; ".join(f"{n} ({why})" for n, why in
+                                            sorted(out.items())[:8]))
+                     + (f" and {len(out) - 8} more" if len(out) > 8 else "")))
     if o.get("export_errors"):
         rows.append(("Export errors", f'<span class="bad">'
                      f'{len(o["export_errors"])}</span>'))
