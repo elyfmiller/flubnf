@@ -138,6 +138,15 @@ def test_an_archive_twin_is_compared_by_value(tmp_path, monkeypatch, archived,
     assert _twin_words("2098-10-11") == words
     assert _twin_words("2098-10-04") == ""
     assert data.vintage_series("2098-10-11", "Utah")["values"] == [5.0]
+    # on the Data tab, for the week chosen
+    from fastapi.testclient import TestClient
+    from app.ui.server import app
+    client = TestClient(app)
+    page = client.get("/data", params={"vintage": "2098-10-11"}).text
+    line = page.split("Hub archive&#39;s file", 1)[1].split("</dd>", 1)[0]
+    assert words in line
+    assert "Hub archive&#39;s file" not in client.get(
+        "/data", params={"vintage": "2098-10-04"}).text
 
 
 def test_a_week_in_neither_folder_names_both_folders(tmp_path, monkeypatch):
