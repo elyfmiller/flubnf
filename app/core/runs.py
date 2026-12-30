@@ -33,7 +33,8 @@ APP_STATE = Path(os.environ.get("FLUBNF_STATE_DIR")
                  or Path(__file__).resolve().parents[1] / "state")
 
 # Sections, in file order:
-#   phrasing and settings rows   fmt_hms, locations_phrase, spec_settings,
+#   phrasing and settings rows   fmt_hms, locations_phrase,
+#                                starting_settings, spec_settings,
 #                                dataset_settings, model_settings_label,
 #                                is_modified, is_research, version_pairs,
 #                                _named
@@ -107,6 +108,17 @@ def _outcome_dict(outcome) -> dict:
         except (ValueError, TypeError):
             return {}
     return outcome if isinstance(outcome, dict) else {}
+
+
+def starting_settings(spec, outcome=None) -> list:
+    """spec_settings of a run about to start, in the words its row will
+    have: under today's defaults, which the row records as the run opens
+    (Ledger.open_run). `spec` is left as it is."""
+    import copy
+    from app.core.knobs import complete_record
+    spec = copy.copy(spec)
+    complete_record(spec)
+    return spec_settings(spec, outcome)
 
 
 def spec_settings(spec, outcome=None, run_id: str = "") -> list:
@@ -318,8 +330,8 @@ def model_settings_label(spec, notes=None) -> str:
     if not rec:
         return ""
     try:
-        return K.words(K.from_record(rec), skip=OWN_ROW_KNOBS,
-                       notes=notes) or "modified"
+        return K.words(K.from_record(rec), skip=OWN_ROW_KNOBS, notes=notes,
+                       shipped=K.shipped_then(spec)) or "modified"
     except Exception:
         return "modified (unreadable record)"
 
@@ -370,15 +382,19 @@ def is_contained(spec) -> bool:
 
 def oracle_label(extra: dict | None, spec=None) -> str:
     """One phrase for the Oracle step from a spec's extra: the plain filter
-    for `oracle = none`; plain "on" (with its weight when that changed)
-    when `spec`'s knobs record changed an Oracle-step setting; else the
+    for `oracle = none`; "on" with the weight `spec`'s own settings table
+    holds; for a record without one, plain "on" (with its weight when that
+    changed) when its knobs record changed an Oracle-step setting, else the
     console default (worded as a default: the bank is known only at run
-    time and is named in the OUTCOME, and older specs carry no key)."""
+    time and is named in the OUTCOME)."""
     extra = extra if isinstance(extra, dict) else {}
     if str(extra.get("oracle") or "") == "none":
         return "none (the plain filter, a research run)"
     if spec is not None:
         from app.core import knobs as K
+        w = K.table_of(spec)["values"].get("oracle.w")
+        if w is not None:
+            return f"on, weight {K._fmt(w)}"
         rec = K.model_record(spec)
         if "oracle.w" in rec:
             # the one value: a record may hold a setting this version lacks
@@ -394,13 +410,14 @@ def oracle_ran(outcome: dict, run_id: str = "", spec=None) -> str:
     record, the one in its oracle.json, else the one its settings named;
     else "on, weight not recorded" (the weight of the day, and its files are
     gone). Never the weight a run started now would use."""
-    from app.core.knobs import _fmt, model_record
+    from app.core.knobs import _fmt, model_record, table_of
     step = outcome.get("oracle_step")
     w = step.get("w") if isinstance(step, dict) else None
     if w is None and is_run_id(run_id):
         w = _recorded_weight(APP_STATE / "workroots" / run_id / "oracle.json")
     if w is None and spec is not None:
-        w = model_record(spec).get("oracle.w")
+        w = model_record(spec).get(
+            "oracle.w", table_of(spec)["values"].get("oracle.w"))
     try:
         return f"on, weight {_fmt(float(w))}"
     except (TypeError, ValueError):
@@ -439,7 +456,7 @@ def local_pools_label(extra: dict | None) -> str:
     to 2026-10-23), the research options named, for a run with locally
     weighted Groundhog pools
     (spec.extra['local_pools'], flubnf.analogue.LocalPooling); '' without."""
-    from app.core.engines.analogue import effective_local_pools
+    from app.core.engines.analogue import effective_local_pools, shipped_forms
     extra = extra if isinstance(extra, dict) else {}
     if extra.get("dataset"):
         return ""
@@ -460,15 +477,15 @@ def local_pools_label(extra: dict | None) -> str:
         parts.append("own FluSurv-NET site")
     if cfg.get("anchor_floor"):
         parts.append(f"donor floor {float(cfg['anchor_floor']):g}")
-    from flubnf import analogue as _AN
     if not cfg.get("own_share") and cfg.get("anchor_weight"):
         # a weighting without the own share: say the own weight is off
         parts.insert(0, "no own-state weight")
-    shipped_kernel = (cfg.get("anchor_weight") == "kernel"
-                      and float(cfg.get("kernel_sd", 1.0)) == _AN.SHIPPED_KERNEL_SD
-                      and float(cfg.get("ess_floor", 0) or 0) == _AN.SHIPPED_ESS_FLOOR)
-    if shipped_kernel:
-        # the shipped kernel and its guard, named once (since 2026-10-23)
+    if cfg.get("anchor_weight") == "kernel" and any(
+            f.get("anchor_weight") == "kernel"
+            and float(cfg.get("kernel_sd", 1.0)) == f["kernel_sd"]
+            and float(cfg.get("ess_floor", 0) or 0) == f["ess_floor"]
+            for f in shipped_forms()):
+        # a shipped kernel and its guard, named once (since 2026-10-23)
         parts.append("size-matched donors")
     else:
         if cfg.get("anchor_weight"):
@@ -506,9 +523,7 @@ def is_research(spec) -> bool:
     # a record without the key is from before 2026-10-15 and is what it was,
     # and so is one carrying a form that shipped before the current one;
     # a knob off its default is a modified run instead (app/core/knobs.py)
-    from app.core.engines.analogue import (EARLIER_SHIPPED_LOCAL_POOLS,
-                                           SHIPPED_LOCAL_POOLS,
-                                           effective_local_pools)
+    from app.core.engines.analogue import effective_local_pools, shipped_forms
     if "local_pools" in extra:
         try:
             form = effective_local_pools(
@@ -517,8 +532,7 @@ def is_research(spec) -> bool:
             form = "unreadable"
         # the shipped form, or one that shipped before it (a record of its
         # day), is not research
-        if form != SHIPPED_LOCAL_POOLS and all(
-                form != f for f, _until in EARLIER_SHIPPED_LOCAL_POOLS):
+        if form not in shipped_forms():
             return True
     return (extra.get("members") == 3 or extra.get("variant") == "2strain"
             or str(extra.get("oracle") or "") == "none"
@@ -623,6 +637,10 @@ ORACLE_STEP_SINCE = "20260922T195344"
 #: went on without the member (app/ui/pipeline.py): the filter's own sample
 #: is kept, nothing ships under the member's name
 ORACLE_FAILED = "failed"
+
+#: spec.extra["oracle"] of a run whose form asked for the Oracle step in so
+#: many words; a record without the key took the step too (oracle.wanted)
+ORACLE_APPLIED = "applied"
 
 
 def oracle_applied(value) -> bool:
@@ -1559,6 +1577,11 @@ class Ledger:
 
     def open_run(self, spec: RunSpec, workroot: Path,
                  engine_versions: dict) -> str:
+        """A new run's row, its spec first completed (knobs.complete_record):
+        the record holds every setting's value, so what it means does not
+        follow a default that moves later."""
+        from app.core import knobs as K
+        K.complete_record(spec)
         root = Path(__file__).resolve().parents[2]
         for attempt in range(self.RUN_ID_TRIES):
             run_id = (time.strftime("%Y%m%dT%H%M%S") + "-"

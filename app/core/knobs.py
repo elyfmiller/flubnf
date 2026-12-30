@@ -50,7 +50,7 @@ from app.core import missing as MS
 from app.core import submit as SB
 from app.core.engines import analogue as EA
 from app.core.engines import pf as PF
-from app.core.runs import RunSpec, default_season_start
+from app.core.runs import ORACLE_APPLIED, RunSpec, default_season_start
 
 # Sections, in file order:
 #   constants and Knob   MEMBERS, ENGINE_MEMBERS, KnobError, Knob, PRIOR_DEFAULTS
@@ -61,6 +61,9 @@ from app.core.runs import RunSpec, default_season_start
 #   parsing              members_for, applies, _coerce, parse, defaults,
 #                        non_default, digest, label
 #   reading a spec       _aux_preset_of, _read, effective, describe
+#   a run's own record   TABLE_KEY, DEFAULTS_BEFORE_TABLES, settings_table,
+#                        complete_record, shipped_then, recorded,
+#                        moved_defaults
 #   Stage 2 (models)     LATER, NOT_IN_RETRO, LEGACY_FIELDS, resolve,
 #                        from_record, write_extra, spec_fields, record_of,
 #                        modified, summary, write_record, legacy_settings_knobs
@@ -699,14 +702,16 @@ def choice_word(key: str, v) -> str:
     return CHOICE_WORDS.get(key, {}).get(str(v), str(v))
 
 
-def words(values: Mapping, skip=(), notes: Mapping | None = None) -> str:
+def words(values: Mapping, skip=(), notes: Mapping | None = None,
+          shipped: Mapping | None = None) -> str:
     """A non_default(...) set in words, for a run's settings: 'Oracle blend
     weight 0.25 (default 0.5), Seed denominator expected total (early
     season)'; a number names its default. Keys in `skip` (those with a
     settings row of their own) are left out; when nothing else is left,
     the changed settings by name ('Particles, Replicates changed'). ''
     for an empty set. `notes` {key: words} replaces a default that is not
-    the run's own, or says the run did not use the value."""
+    the run's own, or says the run did not use the value. `shipped`: the
+    defaults the run was made under (shipped_then), else today's."""
     shown, named = [], []
     for k in REGISTRY:
         if k.key not in values:
@@ -723,7 +728,8 @@ def words(values: Mapping, skip=(), notes: Mapping | None = None) -> str:
         elif k.kind in ("bool", "date") or callable(k.default):
             shown.append(f"{k.label} {_fmt(v)}")
         else:
-            shown.append(f"{k.label} {_fmt(v)} (default {_fmt(k.default)})")
+            was = (shipped or {}).get(k.key, k.default)
+            shown.append(f"{k.label} {_fmt(v)} (default {_fmt(was)})")
     if shown:
         return ", ".join(shown)
     return f"{', '.join(named)} changed" if named else ""
@@ -751,7 +757,8 @@ def _aux_preset_of(extra: Mapping) -> str:
     return "custom"
 
 
-def _read(knob: Knob, spec, extra: Mapping):
+def _read(knob: Knob, spec, extra: Mapping, default):
+    """A spec's value for a knob; `default` where it records none."""
     key = knob.key
     if key == "pf.particles":
         return int(_get(spec, "particles"))
@@ -760,8 +767,8 @@ def _read(knob: Knob, spec, extra: Mapping):
     if key == "pf.jitter":
         return float(_get(spec, "jitter"))
     if key == "run.season_start":
-        return str(_get(spec, "season_start") or "") or knob.default_for(
-            _get(spec, "forecast_date"))
+        return (str(_get(spec, "season_start") or "") or default
+                or knob.default_for(_get(spec, "forecast_date")))
     if key == "run.weeks_to_drop":
         return int(_get(spec, "weeks_to_drop") or 0)
     if key == "run.drop_same_day":
@@ -769,14 +776,14 @@ def _read(knob: Knob, spec, extra: Mapping):
     if key.startswith("pf.prior."):
         name = f"{key.rsplit('.', 1)[1]}__FREE"
         got = (extra.get("prior_ranges") or {}).get(name)
-        return tuple(float(x) for x in got) if got else knob.default
+        return tuple(float(x) for x in got) if got else default
     if key == "pf.initialization":
-        return str(extra.get("initialization") or "rand")
+        return str(extra.get("initialization") or default)
     if key == "pf.seed_denominator":
-        return str(extra.get("seed_denominator") or SP.SEED_DENOMINATOR)
+        return str(extra.get("seed_denominator") or default)
     if key in ("pf.attack_rate", "pf.s0"):
         got = extra.get(key.removeprefix("pf."))
-        return knob.default if got is None else float(got)
+        return default if got is None else float(got)
     if key == "groundhog.aux":
         return _aux_preset_of(extra)
     if key == "groundhog.aux_weight":
@@ -797,24 +804,36 @@ def _read(knob: Knob, spec, extra: Mapping):
         cfg = EA.effective_local_pools(extra) or {}
         return float(cfg.get(key.removeprefix("groundhog."), 0.0))
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
-    return (extra.get("knobs") or {}).get(key, knob.default)
+    return (extra.get("knobs") or {}).get(key, default)
 
 
-def effective(spec) -> list:
-    """The full knob table of a RunSpec (or its JSON dict): one row per
-    knob with key, value, default, modified, applies, klass, affects."""
+def _applies_to(knob: Knob, spec) -> bool:
+    """Whether a run used a knob: its member ran, the Oracle step for one of
+    the step's, and donors for their weight."""
     extra = _get(spec, "extra") or {}
-    engine = str(_get(spec, "engine") or "all")
-    members = ENGINE_MEMBERS.get(engine, BOTH)
+    members = ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH)
     step = str(extra.get("oracle") or "") != "none"
+    return applies(knob, members, step) and not (
+        knob.key == "groundhog.aux_weight" and _aux_preset_of(extra) == "none")
+
+
+def effective(spec, shipped: Mapping | None = None) -> list:
+    """The full knob table of a RunSpec (or its JSON dict): one row per
+    knob with key, value, default, modified, applies, klass, affects. A
+    value the spec does not record is the default: today's, for a run
+    about to start; `shipped` ({key: value}) gives the ones another day's
+    run was made under (recorded)."""
+    extra = _get(spec, "extra") or {}
     fd = _get(spec, "forecast_date")
-    no_aux = _aux_preset_of(extra) == "none"
     rows = []
     for k in REGISTRY:
-        ok = applies(k, members, step) and not (
-            no_aux and k.key == "groundhog.aux_weight")
-        default = k.default_for(fd) if (fd or not callable(k.default)) else None
-        value = _read(k, spec, extra) if ok else None
+        ok = _applies_to(k, spec)
+        if shipped is not None and k.key in shipped:
+            default = shipped[k.key]
+        else:
+            default = (k.default_for(fd) if (fd or not callable(k.default))
+                       else None)
+        value = _read(k, spec, extra, default) if ok else None
         rows.append({"key": k.key, "value": value, "default": default,
                      "modified": ok and value != default, "applies": ok,
                      "klass": k.klass, "affects": sorted(k.affects)})
@@ -1089,21 +1108,160 @@ def modified(spec) -> bool:
     return bool(model_record(spec))
 
 
-def optional_output(spec, key: str) -> bool:
+def optional_output(spec, key: str, *, live: bool = False) -> bool:
     """An optional-output knob's value for a run: the recorded one, else
-    its default (the source constant)."""
+    the default it was made under (shipped_then); for the run being made
+    now (`live`), today's."""
     if key not in OPTIONAL_KEYS:
         raise KnobError(f"{key} is not an optional-output knob")
-    return bool(record_of(spec).get(key, BY_KEY[key].default))
+    then = {} if live else shipped_then(spec)
+    return bool(record_of(spec).get(key, then.get(key, BY_KEY[key].default)))
 
 
 def optional_label(spec) -> str:
     """'' when no optional output is on; else their labels, e.g.
     'Horizon -1 rows, Rate-change rows'."""
-    rec = record_of(spec)
-    on = [k.label for k in REGISTRY
-          if k.key in OPTIONAL_KEYS and rec.get(k.key, k.default)]
-    return ", ".join(on)
+    return ", ".join(k.label for k in REGISTRY if k.key in OPTIONAL_KEYS
+                     and optional_output(spec, k.key))
+
+
+# --- a run's own record ----------------------------------------------------------
+
+#: spec.extra key: the settings table a run keeps (settings_table), written
+#: as the run opens (complete_record). Only the record's readers use it: no
+#: engine reads it, and modified(), is_research and the digests, which read
+#: RECORD_KEY, ignore it.
+TABLE_KEY = "settings_table"
+
+#: The shipped defaults as they stood on 2026-12-30, the day a run's record
+#: began to keep its own table. A record without one was made under these (of
+#: the defaults that moved before that day, the spec has always held the value:
+#: the jitter, the same-day week, the local pools), so this table never
+#: changes: when a default moves, its new value goes in the engine's constant,
+#: and the local pools it leaves in EARLIER_SHIPPED_LOCAL_POOLS too. A setting
+#: that is not here came later and reads its own default.
+DEFAULTS_BEFORE_TABLES: Mapping = {
+    "pf.particles": 10_000,
+    "pf.replicates": 3,
+    "pf.jitter": 0.15,
+    "pf.prior.Reff": (0.6, 2.5),
+    "pf.prior.eps1": (0.0, 1.0),
+    "pf.prior.phi1": (0.0, 52.0),
+    "pf.prior.mult": (0.002, 1.0),
+    "pf.prior.r": (0.1, 40.0),
+    "pf.initialization": "rand",
+    "pf.seed_denominator": "to_date",
+    "pf.attack_rate": 0.18,
+    "pf.s0": 0.85,
+    "run.weeks_to_drop": 0,
+    "run.drop_same_day": False,
+    "data.trailing_zero": "keep",
+    "data.partial_week": "keep",
+    "oracle.w": 0.5,
+    "oracle.narrow": 1.0,
+    "oracle.w_aux": 0.5,
+    "oracle.submitted_seed": 2026091801,
+    "oracle.bandwidth": 2,
+    "oracle.count_floor": 10.0,
+    "oracle.min_donor_seasons": 2,
+    "oracle.min_paths": 30,
+    "groundhog.aux": "flusurv",
+    "groundhog.aux_weight": 0.5,
+    "groundhog.own_share": 0.5,
+    "groundhog.kernel_sd": 1.0,
+    "groundhog.stage_sd": 0.0,
+    "groundhog.trend_sd": 0.0,
+    "groundhog.bandwidth": 2,
+    "groundhog.min_donors": 30,
+    "output.floor_lam": 0.35,
+    "output.tail_cap": 0.0,
+    "output.tail_mode": "clip",
+    "output.tail_floor": 0.0,
+    "output.tail_level": "mean",
+    "output.tail_hist": 0.0,
+    "output.horizon_minus1": False,
+    "output.rate_change_pmf": False,
+}
+
+
+def settings_table(spec) -> dict:
+    """The table a run about to start keeps: {"values": every setting that
+    applies to it, at the value it runs at; "defaults": the default of each
+    one that is off it}."""
+    rows = [r for r in effective(spec)
+            if r["applies"] and r["value"] is not None]
+    return {"values": jsonable({r["key"]: r["value"] for r in rows}),
+            "defaults": jsonable({r["key"]: r["default"] for r in rows
+                                  if r["modified"]
+                                  and r["default"] is not None})}
+
+
+def complete_record(spec) -> None:
+    """Write into a run's spec, as the run opens (Ledger.open_run), what its
+    record would otherwise say only by leaving it out: the value of every
+    setting that applies to it (TABLE_KEY). The Oracle step's settings are
+    among them exactly when the run asks for the step. `extra` is replaced,
+    never edited: the caller may hold the same dictionary."""
+    extra = {k: v for k, v in (spec.extra or {}).items() if k != TABLE_KEY}
+    spec.extra = extra
+    try:
+        table = settings_table(spec)
+    except (KnobError, TypeError, ValueError):
+        return      # settings no engine reads: the run itself says why
+    spec.extra = {**extra, TABLE_KEY: table}
+
+
+def table_of(spec) -> dict:
+    """A run's own settings table, typed: {"values", "defaults"}, both {}
+    for a record without one."""
+    got = _extra_of(spec).get(TABLE_KEY)
+    out = {}
+    for part in ("values", "defaults"):
+        rows = got.get(part) if isinstance(got, Mapping) else None
+        out[part] = {
+            k: (tuple(v) if isinstance(v, list) else v)
+            for k, v in (rows if isinstance(rows, Mapping) else {}).items()}
+    return out
+
+
+def shipped_then(spec) -> dict:
+    """{key: the shipped default a run was made under}: its own table's, or
+    DEFAULTS_BEFORE_TABLES for a record without one. For a run already
+    made; one about to start reads the code's."""
+    table = table_of(spec)
+    if not table["values"]:
+        return dict(DEFAULTS_BEFORE_TABLES)
+    return {**table["values"], **table["defaults"]}
+
+
+def recorded(spec) -> list:
+    """effective() for a run already made: the values it ran at and the
+    defaults of its day, whatever the defaults are now."""
+    return effective(spec, shipped_then(spec))
+
+
+def moved_defaults(spec) -> list:
+    """[(label, the default then, the default now)] for the settings a run
+    left at a default that has moved since: running its record again would
+    take the new one. Not among them: the fields a spec always holds, the
+    donor bank (a re-run asks for the row's own), and a setting of the local
+    pools where the run did not have the shipped one."""
+    rec, then, extra = record_of(spec), shipped_then(spec), _extra_of(spec)
+    held = {*rec, *_SPEC_FIELDS, "groundhog.aux"}
+    if not extra.get("local_pools"):            # the pooled form reads none
+        held |= {"groundhog.stage_sd", "groundhog.trend_sd"}
+    out = []
+    for k in REGISTRY:
+        if (k.key in held or then.get(k.key, k.default) == k.default
+                or not _applies_to(k, spec)):
+            continue
+        try:
+            ran = _read(k, spec, extra, then[k.key])
+        except (KnobError, TypeError, ValueError):
+            continue        # unreadable: the re-run's own comparison says so
+        if ran == then[k.key]:
+            out.append((k.label, then[k.key], k.default))
+    return out
 
 
 def override_reason(spec) -> str:
@@ -1132,8 +1290,9 @@ def value_of(extra, key: str):
 def fit_extra(extra: Mapping) -> dict:
     """extra as a retro week's FIT manifest records it: post-fit knobs
     (Oracle step, Groundhog) are left out of the record copy, so a change
-    to them alone never invalidates fitted cells."""
-    out = dict(extra)
+    to them alone never invalidates fitted cells; so is a run's settings
+    table, which repeats them."""
+    out = {k: v for k, v in extra.items() if k != TABLE_KEY}
     rec = out.get(RECORD_KEY)
     if isinstance(rec, Mapping):
         fit = {k: v for k, v in rec.items()
@@ -1159,14 +1318,20 @@ def _json_value(v):
 
 
 def write_record(path, spec) -> bool:
-    """knobs.json for a modified run: values, digest, override and the full
-    effective table. Nothing for a shipped run (its files are unchanged)."""
+    """knobs.json for a modified run: values, digest, override, the full
+    effective table, and, for a run of the filter, whether it takes the
+    Oracle step (`oracle`, a field of its own: the step is no knob, and no
+    digest holds it). Nothing for a shipped run (its files are unchanged)."""
     rec = record_of(spec)
     if not rec:
         return False
     import os
     from pathlib import Path
-    body = {**summary(rec, override_reason(spec)),
+    step = {}
+    if "pf" in ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH):
+        none = str(_extra_of(spec).get("oracle") or "") == "none"
+        step = {"oracle": "none" if none else ORACLE_APPLIED}
+    body = {**summary(rec, override_reason(spec)), **step,
             "effective": [{**r, "value": _json_value(r["value"]),
                            "default": _json_value(r["default"])}
                           for r in effective(spec)]}

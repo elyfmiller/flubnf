@@ -565,6 +565,11 @@ def test_start_refuses_the_settings_and_answers_complete(here, monkeypatch):
     r = _cmd("experiment", "start", " sihrs ", " 2024-25", "--size", " ",
              "--json")
     assert (r.exit_code, _doc(r)["id"]) == (3, SMOKE)
+    # the default a new start takes, not the meaning of an old file
+    with monkeypatch.context() as m:
+        m.setattr(X, "ORACLE_ON_BY_DEFAULT", ())
+        r = _cmd("experiment", "start", "sihrs", "2024-25", "--json")
+        assert (r.exit_code, _doc(r)["id"]) == (3, "sihrs_2024-25_smoke")
     here.console = False
     r = _cmd("experiment", "start", " ", "2024-25", "--json")
     assert r.exit_code == 1

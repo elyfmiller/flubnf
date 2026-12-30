@@ -56,7 +56,8 @@ from flubnf.settings import LOCATIONS
 #: quantiles.null has them). Never in the quantile sidecar, scored or shown.
 FILTER_KEY = "pf_filter"
 
-#: the spec.extra key; "none" asks for the plain filter (a research run)
+#: the spec.extra key: "applied" (runs.ORACLE_APPLIED), or "none" for the
+#: plain filter (a research run)
 OPTION_KEY = "oracle"
 
 PROVENANCE_NAME = "oracle.json"
@@ -69,7 +70,10 @@ MEMBER_NAME = "Oracle SIHRS"
 
 
 def wanted(extra) -> bool:
-    """Whether a spec asks for the step: everything but `oracle = "none"`."""
+    """Whether a spec asks for the step: everything but `oracle = "none"`.
+    A record without the key took the step, for good: no stored run on
+    FluSight's data says otherwise. Another default belongs on the form,
+    which writes what it asks for, never here."""
     extra = extra if isinstance(extra, dict) else {}
     return str(extra.get(OPTION_KEY) or "") != "none"
 

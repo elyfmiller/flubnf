@@ -266,11 +266,56 @@ def test_rerun_reposts_the_stored_spec_verbatim(tmp_path, monkeypatch):
     # as real-time)
     import dataclasses
     # Since the model knobs, a value off the shipped one (here replicates
-    # and weeks to drop) is recorded as a knob by the NEW run.
+    # and weeks to drop) is recorded as a knob by the NEW run. The row's
+    # settings table is its own: the new run writes one as it opens.
     assert started[0].to_json() == dataclasses.replace(
         spec, extra={"mode": "realtime",
                      "knobs": {"pf.replicates": 2,
                                "run.weeks_to_drop": 1}}).to_json()
+
+
+def _strip_record(rid):
+    """A row as one was written before 2026-12-30: no settings table."""
+    import json
+    db = runs_mod.Ledger()._db
+    d = json.loads(db.execute("SELECT spec_json FROM runs WHERE run_id=?",
+                              (rid,)).fetchone()[0])
+    assert d["extra"].pop("settings_table")
+    db.execute("UPDATE runs SET spec_json=? WHERE run_id=?",
+               (json.dumps(d, sort_keys=True), rid))
+    db.commit()
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_rerun_never_takes_a_default_that_has_moved(tmp_path, monkeypatch,
+                                                    old):
+    """A shipped run stores no value it left alone, so its re-run takes the
+    form's: refused, in words, once one of them is another."""
+    import dataclasses
+
+    from app.core import knobs as K
+    rid = _ledger_row(tmp_path, monkeypatch, runs_mod.RunSpec(
+        engine="all", forecast_date=SATURDAY, locations=["Ohio", "US"]))
+    if old:
+        _strip_record(rid)
+    monkeypatch.setattr(ui_retro_seasons, "RETRO_ROOT", tmp_path / "retro")
+    monkeypatch.setattr(ui_retro_seasons, "RETRO_SEAL", tmp_path / "noseal")
+    monkeypatch.setattr(core_data, "vintage_path", lambda d: tmp_path)
+    started = []
+    monkeypatch.setattr(ui_pipeline, "_run_all", lambda s: started.append(s))
+    ui_state._status.update({"running": None})
+    client.post(f"/runs/{rid}/rerun", follow_redirects=False)
+    assert len(started) == 1 and "oracle" not in started[0].extra
+    ui_state._status.update({"running": None})
+    reg = tuple(dataclasses.replace(k, default=0.25)
+                if k.key == "oracle.w" else k for k in K.REGISTRY)
+    monkeypatch.setattr(K, "REGISTRY", reg)
+    monkeypatch.setattr(K, "BY_KEY", {k.key: k for k in reg})
+    r = client.post(f"/runs/{rid}/rerun", follow_redirects=False)
+    assert r.status_code == 303 and len(started) == 1
+    assert ui_state._status.get("running") is None
+    assert ui_state._status.get("flash", "") == (
+        "Not re-run: Oracle blend weight was 0.5 by default and is 0.25 now.")
 
 
 def test_rerun_refused_when_settings_were_not_recorded(tmp_path, monkeypatch):

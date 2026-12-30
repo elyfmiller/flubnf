@@ -1342,7 +1342,7 @@ def _experiment_start(raw: dict, as_json: bool):
         return RedirectResponse(to, status_code=303)
 
     try:
-        s = X.read(raw)
+        s = X.read(X.asked(raw))
         eid = X.experiment_id(s)
     except Refusal as e:
         return refused(e.findings)
