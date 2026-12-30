@@ -1007,9 +1007,13 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
                        " forecast.")
 
     if src["kind"] == "run":
-        prov = (f'made {_e(src["asof"])} by run {_e(src["run_id"])} '
-                "&middot; live weekly forecast")
-        badge = f'this week &middot; <b>{_e(src["asof"])}</b>'
+        # the run's own label is on this line too (src["label"], below)
+        live = src.get("mode", "realtime") == "realtime"
+        prov = (f'run {_e(src["run_id"])} &middot; '
+                + ("live weekly forecast" if live else
+                   "vintage run, made later on the data of its week"))
+        badge = (("this week" if live and not src.get("pinned") else "week of")
+                 + f' &middot; <b>{_e(src["asof"])}</b>')
     else:
         prov = (f'made {_e(src["asof"])} &middot; observations: '
                 f'{_e(src.get("observations", "as archived"))} '

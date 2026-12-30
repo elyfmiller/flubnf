@@ -35,8 +35,9 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sqlite3
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from app.core import horizons as hz
@@ -495,73 +496,228 @@ def _cards_from_quantiles(models: dict, truth_by_loc: dict, asof: str) -> dict:
 def _usable_cards(bundle: dict) -> dict:
     """{model: {fips: card}} from a bundle's cards_by_model, keeping only
     cards with a fips and probabilities, and only models with any."""
-    by_model = {m: {c["fips"]: c for c in (cards or {}).values()
+    stored = bundle.get("cards_by_model")
+    by_model = {m: {c["fips"]: c for c in cards.values()
                     if isinstance(c, dict) and c.get("fips") and c.get("probs")}
-                for m, cards in (bundle.get("cards_by_model") or {}).items()}
+                for m, cards in (stored if isinstance(stored, dict)
+                                 else {}).items() if isinstance(cards, dict)}
     return {m: c for m, c in by_model.items() if c}
 
 
-def _newest_run_source() -> tuple:
-    """(run_id, bundle, results) for the newest run that can serve as a
-    national outlook, or (None, None, None).
+def _json_of(path: Path) -> dict:
+    """A stored JSON object, {} when it is missing or cannot be read."""
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
 
-    A run qualifies only with per-model outlook cards for at least
+
+def _day_of(value) -> str:
+    """A date's YYYY-MM-DD, "" when it is not one."""
+    try:
+        return date.fromisoformat(str(value or "")[:10]).isoformat()
+    except ValueError:
+        return ""
+
+
+def _run_asof(results: dict) -> str:
+    """A stored run's forecast date (YYYY-MM-DD), "" when it says none."""
+    from app.core.runs import _spec_dict
+    return _day_of(results.get("forecast_date")) or _day_of(
+        _spec_dict(results.get("spec", "")).get("forecast_date"))
+
+
+def _own_data(spec) -> bool:
+    """Whether a run was made on a dataset of the user's own."""
+    from app.core.runs import _spec_dict
+    extra = _spec_dict(spec).get("extra")
+    return isinstance(extra, dict) and bool(extra.get("dataset"))
+
+
+def _ledger_rows() -> dict:
+    """{run id: {"spec", "status", "outcome"}} from the runs' ledger, read
+    only (a build never makes or changes one); {} when there is none."""
+    db = APP_STATE / "ledger.sqlite"
+    if not db.is_file():
+        return {}
+    try:
+        con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            got = con.execute("SELECT run_id, spec_json, status, "
+                              "outcome_json FROM runs").fetchall()
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return {}
+    return {str(r[0]): {"spec": r[1] or "", "status": str(r[2] or ""),
+                        "outcome": r[3] or ""} for r in got}
+
+
+def _unfit(folder: Path, results: dict) -> tuple:
+    """(bundle, why): the run's report bundle, and why the run cannot be the
+    home map, "" when it can.
+
+    A run can with per-model outlook cards for at least
     MIN_OUTLOOK_LOCATIONS jurisdictions AND quantile grids in results.json
     (the fans come from there: the bundle's fans are the PF's alone).
+    Research runs and runs on your own data never reach the public site
+    (older ones: by their spec).
     """
     from app.core import report_v2
+    from app.core.runs import is_research
+    spec = results.get("spec", "")
+    if _own_data(spec):
+        return {}, "a run on your own data"
+    if results.get("research") or is_research(spec):
+        return {}, "a research run"
+    bundle = _json_of(folder / report_v2.BUNDLE_NAME)
+    if bundle.get("version") not in report_v2.SUPPORTED_BUNDLE_VERSIONS:
+        return bundle, "no report the site can read"
+    most = max((len(c) for c in _usable_cards(bundle).values()), default=0)
+    if most < MIN_OUTLOOK_LOCATIONS:
+        return bundle, (f"{most} location{'' if most == 1 else 's'}, and the "
+                        f"map needs {MIN_OUTLOOK_LOCATIONS}")
+    if not (results.get("models") or {}).get("pf"):
+        return bundle, "no forecast from the filter"
+    return bundle, ""
+
+
+def _named_run_source(run_id: str) -> tuple:
+    """(run_id, bundle, results) for the run `--run` names, whatever its
+    week or mode; a BuildError says why it cannot be the home map."""
+    from app.core.runs import is_run_id
+    folder = APP_STATE / "workroots" / run_id
+    results = _json_of(folder / "results.json") if is_run_id(run_id) else {}
+    if not results:
+        raise BuildError(f"--run {run_id}: no stored run with that id has "
+                         "results.")
+    bundle, why = _unfit(folder, results)
+    if why or not _run_asof(results):
+        raise BuildError(f"--run {run_id}: {why or 'no forecast date'}.")
+    return run_id, bundle, results
+
+
+def _newest_run_source() -> tuple:
+    """(run_id, bundle, results) for the run the home map shows when none is
+    named, or (None, None, None) with no stored run.
+
+    It is the real-time run of the newest forecast date any run on
+    FluSight's data was made for, never one of an older week: a newer week
+    whose runs stored no results (still going, or failed) stops the build
+    too, until their folders are deleted (Storage). Where several can be
+    shown, the one that matches the hub's files for the round
+    (submitted.rank); a BuildError names them when that does not leave one,
+    and when the week has runs and none can be shown.
+    """
+    from app.core import submitted
+    from app.core.archive_record import realtime_of
+    from app.core.runs import _spec_dict, is_run_id
 
     roots = APP_STATE / "workroots"
     if not roots.is_dir():
         return None, None, None
-    for d in sorted((p for p in roots.iterdir() if p.is_dir()),
+    stored = []
+    # a folder that is no run's (a copy made by hand) is not read
+    for d in sorted((p for p in roots.iterdir()
+                     if p.is_dir() and is_run_id(p.name)),
                     key=lambda p: p.name, reverse=True):
-        b, r = d / report_v2.BUNDLE_NAME, d / "results.json"
-        if not b.is_file() or not r.is_file():
+        results = _json_of(d / "results.json")
+        asof = _run_asof(results)
+        if asof and not _own_data(results.get("spec", "")):
+            stored.append((asof, d, results))
+    if not stored:
+        return None, None, None
+    week = max(asof for asof, _d, _r in stored)
+    fit, left = [], []
+    have = {d.name for _asof, d, _r in stored}
+    newer = {rid: (_day_of(_spec_dict(row["spec"]).get("forecast_date")), row)
+             for rid, row in _ledger_rows().items()
+             if rid not in have and (roots / rid).is_dir()
+             and not _own_data(row["spec"])}
+    newer = {rid: v for rid, v in newer.items() if v[0] > week}
+    if newer:
+        week = max(asof for asof, _row in newer.values())
+        left = [f"{rid} (no stored results; its status is "
+                f"{row['status'] or 'unknown'})"
+                for rid, (asof, row) in sorted(newer.items()) if asof == week]
+    for asof, d, results in stored:
+        if asof != week:
             continue
-        try:
-            bundle = json.loads(b.read_text(encoding="utf-8"))
-            results = json.loads(r.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        # research runs never reach the public site (older ones: by their spec)
-        from app.core.runs import is_research
-        if results.get("research") or is_research(results.get("spec", "")):
-            continue
-        if bundle.get("version") not in report_v2.SUPPORTED_BUNDLE_VERSIONS:
-            continue
-        by_model = _usable_cards(bundle)
-        if not by_model:
-            continue
-        if max(len(c) for c in by_model.values()) < MIN_OUTLOOK_LOCATIONS:
-            continue
-        if not (results.get("models") or {}).get("pf"):
-            continue
-        return d.name, bundle, results
-    return None, None, None
+        bundle, why = _unfit(d, results)
+        if not why and not realtime_of(results.get("spec")):
+            why = "a vintage run"
+        if why:
+            left.append(f"{d.name} ({why})")
+        else:
+            fit.append((d.name, bundle, results))
+    if not fit:
+        raise BuildError(
+            f"no run of the newest week, {week}, can be the home map: "
+            + "; ".join(left) + ". Name a run with --run, or a week of a "
+            "replay with --season and --asof; a run deleted on Storage no "
+            "longer counts.")
+    if len(fit) > 1:
+        ranks = [submitted.rank(week, rid) or 0 for rid, _b, _r in fit]
+        if max(ranks):
+            fit = [f for f, k in zip(fit, ranks) if k == max(ranks)]
+    if len(fit) > 1:
+        raise BuildError(
+            f"{len(fit)} real-time runs of {week} can be the home map: "
+            + ", ".join(rid for rid, _b, _r in fit)
+            + ". Name one with --run.")
+    return fit[0]
 
 
-def build_outlook(seasons: dict, pin: tuple | None = None) -> dict:
+def _run_words(run_id: str, asof: str, results: dict) -> dict:
+    """How the page names a run: its label (run_label, the year always
+    said, since the page stays up), whether its model settings were
+    changed, and its mode."""
+    from app.core import run_label
+    from app.core.archive_record import realtime_of
+    from app.core.runs import is_modified, read_close_record
+    folder = APP_STATE / "workroots" / run_id
+    outcome = (_ledger_rows().get(run_id) or read_close_record(folder)
+               or {}).get("outcome")
+    spec = results.get("spec", "")
+    said = run_label.text(
+        asof, run_label.data_through(asof, outcome, folder),
+        today="1900-01-01", fitted=run_label.fitted_through(outcome))
+    modified = bool(is_modified(spec))
+    live = realtime_of(spec)
+    return {"mode": "realtime" if live else "vintage", "modified": modified,
+            "origin": "live run" if live else "vintage run",
+            "label": (said or f"forecast date {asof}")
+            + (" · model settings changed from the defaults"
+               if modified else "")}
+
+
+def build_outlook(seasons: dict, pin: tuple | None = None,
+                  run: str | None = None) -> dict:
     """The home map and its per-model fills, plus the week's fans.
 
-    Source: the newest run bundle covering the country, else the newest
-    retrospective week; the source is named on the page. `pin` (season,
-    asof) overrides the retrospective week explicitly and is recorded; the
-    default never picks a photogenic week.
+    Source: the newest week's real-time run (_newest_run_source), else,
+    with no stored run, the newest retrospective week; the source is named
+    on the page. `run` (a run id) or `pin` (season, asof) names the run or
+    the retrospective week instead and is recorded; the default never picks
+    a photogenic week.
     """
     from app.core import playback, usmap
     from app.core.report_v2 import MODEL_LABEL
 
-    rid, bundle, results = (None, None, None) if pin \
-        else _newest_run_source()
+    if run and pin:
+        raise BuildError("--run names a run and --season or --asof a week of "
+                         "a replay: give one of them.")
+    rid, bundle, results = _named_run_source(run) if run \
+        else (None, None, None) if pin else _newest_run_source()
     if bundle is not None:
         cards_by_model = _usable_cards(bundle)
         from app.core.report_v2 import bundle_asof
-        asof = results.get("forecast_date") or bundle_asof(bundle)
+        asof = _run_asof(results) or bundle_asof(bundle)
         ox = results.get("oracle")
         source = {"kind": "run", "run_id": rid, "asof": asof,
-                  "season": None, "origin": "live run",
-                  "label": f"this week's run, forecast date {asof}",
+                  "season": None, "pinned": bool(run),
+                  **_run_words(rid, asof, results),
                   # what the fan's mechanistic median is: the member when
                   # the run recorded the step's bank label, else the filter
                   # (runs.oracle_applied)
@@ -1058,13 +1214,19 @@ def cross_check(scored: list, placement: dict,
 # ------------------------------------------------------------------ payload
 
 def build_payload(seasons: dict | None = None,
-                  pin: tuple | None = None) -> dict:
+                  pin: tuple | None = None, run: str | None = None) -> dict:
     """Everything the page renders as numbers, in one JSON-ready dict."""
     from app.core.scoring import load_truth
     from app.ui.server import RUNNING_SHA, VERSIONS
 
     t0 = time.time()
     seasons = discover_seasons() if seasons is None else seasons
+    # one outlook computation: build() renders the map from the same _cards
+    # the toggle's fills came from. First, so that a build that stops on its
+    # run stops before the scoring
+    outlook = build_outlook(seasons, pin, run)
+    fans = outlook.pop("fans")
+
     truth, n2f = load_truth()
     bases_cache: dict = {}
 
@@ -1088,11 +1250,6 @@ def build_payload(seasons: dict | None = None,
         # withdrawn" and draws no percentile bars
         if stand:
             s["placement"] = stand
-
-    # one outlook computation: build() renders the map from the same _cards
-    # the toggle's fills came from
-    outlook = build_outlook(seasons, pin)
-    fans = outlook.pop("fans")
 
     loc = _locations_frame()
     f2n = {f: n for n, f in zip(loc.location_name,
@@ -1128,7 +1285,7 @@ def build_payload(seasons: dict | None = None,
 # ------------------------------------------------------------------- render
 
 def build(out_dir: Path | None = None, seasons: dict | None = None,
-          pin: tuple | None = None) -> dict:
+          pin: tuple | None = None, run: str | None = None) -> dict:
     """Write the whole site. Returns a summary for the CLI to print."""
     from app.core import usmap
     from app.core.site_page import render_page
@@ -1136,7 +1293,7 @@ def build(out_dir: Path | None = None, seasons: dict | None = None,
 
     out = Path(out_dir or OUT_DIR)
     t0 = time.time()
-    payload = build_payload(seasons, pin)
+    payload = build_payload(seasons, pin, run)
     cards = payload["outlook"].pop("_cards")
 
     page = render_page(
