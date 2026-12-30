@@ -169,7 +169,9 @@ details.bngl pre{font-family:"DM Mono",ui-monospace,monospace;font-size:.8rem;
 footer{margin-top:4rem;padding-top:1.2rem;border-top:1px solid var(--line);
  color:var(--mut);font-size:.85rem}
 .scroll{overflow-x:auto}
-#usmap [data-fips]{cursor:pointer}
+/* the map's own card, whose inline colours are the dark console's */
+#usmap-tip{background:var(--card)!important;color:var(--ink)!important;
+ border-color:var(--line)!important}
 
 /* the harvested console Methods markup, restyled onto the site's tokens so
    it reads as one page rather than an embedded screenshot of another app */
@@ -318,8 +320,13 @@ JS = r"""
       var p = MAP.querySelector('[data-fips="'+fips+'"]');
       if (p){ p.setAttribute('fill', f[fips].f);
               p.setAttribute('fill-opacity', f[fips].o);
-              p.setAttribute('data-hover', f[fips].h); }
+              // as the map was drawn: a state with a fan says so
+              p.setAttribute('data-hover', f[fips].h +
+                (p.getAttribute('data-abbr') ? '<br>click for details' : ''));
+              p.setAttribute('aria-label', f[fips].a); }
     }
+    document.querySelectorAll('[data-tally]').forEach(function(x){
+      x.hidden = x.getAttribute('data-tally') !== model; });
     // same sentence the server rendered, so a toggle click cannot quietly
     // restate the coverage the page loaded with
     var lab = document.getElementById('maplabel');
@@ -450,49 +457,22 @@ JS = r"""
   lock.addEventListener('change', function(){ draw(sel.value); });
   sel.value = NAMES.indexOf('Texas') >= 0 ? 'Texas' : NAMES[0];
 
-  // ---- map hover card + click-through to the fan ------------------------
-  var HOV = D.outlook.hover, F2N = D.fips_to_name;
-  var CATN = {large_decrease:'large decrease', decrease:'decrease',
-              stable:'stable', increase:'increase',
-              large_increase:'large increase'};
-  var TIP = document.createElement('div');
-  TIP.style.cssText = 'position:fixed;z-index:60;pointer-events:none;'+
-    'display:none;background:var(--card);border:1px solid var(--line);'+
-    'border-radius:10px;padding:.55rem .75rem;font-size:.85rem;'+
-    'color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.35);'+
-    'font-family:"DM Sans",system-ui,sans-serif;max-width:16rem';
-  document.body.appendChild(TIP);
-  if (MAP) MAP.addEventListener('mousemove', function(e){
-    var t = e.target.closest('[data-fips]');
-    var h = t && HOV[t.getAttribute('data-fips')];
-    if(!h){ TIP.style.display='none'; return; }
-    var rows = Object.keys(CATN).map(function(k){
-      var v = Math.round((h.probs[k]||0)*100);
-      return '<div style="display:flex;justify-content:space-between;gap:1rem">'+
-             '<span style="color:var(--mut)">'+CATN[k]+'</span><span>'+v+
-             '%</span></div>'; }).join('');
-    TIP.innerHTML = '<b>'+h.name+'</b><div style="color:var(--mut);'+
-      'margin:.15rem 0 .35rem">current '+
-      Math.round(h.current).toLocaleString()+' · 1-wk median '+
-      Math.round(h.median1).toLocaleString()+'</div>'+rows+
-      (F[h.name] ? '<div style="color:var(--accent);margin-top:.35rem;'+
-        'font-size:.8rem">tap or click for the full forecast</div>' : '');
-    TIP.style.display='block';
-    TIP.style.left = Math.min(e.clientX+14, window.innerWidth-260)+'px';
-    TIP.style.top  = Math.min(e.clientY+14, window.innerHeight-230)+'px';
-  });
-  if (MAP) MAP.addEventListener('mouseleave', function(){
-    TIP.style.display='none'; });
-  if (MAP) MAP.addEventListener('click', function(e){
-    var p = e.target.closest('[data-fips]'); if(!p) return;
+  // ---- the map's click-through to the fan --------------------------------
+  // the card over a state is the map's own (usmap): it says what the model
+  // chosen above gives that state
+  var F2N = D.fips_to_name;
+  function toFan(e){
+    // the states the map drew as buttons (site_build._map_svg)
+    var p = e.target.closest('[data-abbr]'); if(!p) return;
     var name = F2N[p.getAttribute('data-fips')];
     if (name && F[name]){
-      // a tap fires mousemove too: the card would stay over the fan
-      TIP.style.display = 'none';
       pick(name);
       document.getElementById('fan').closest('.card')
         .scrollIntoView({behavior:'smooth', block:'center'}); }
-  });
+  }
+  if (MAP) MAP.addEventListener('click', toFan);
+  if (MAP) MAP.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' ') toFan(e); });
 
   // ---- accessibility pickers -------------------------------------------
   // the page keeps each choice itself and saves it where storage allows,
@@ -986,13 +966,14 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     # (site_build: the member when the run or week carries the Oracle step)
     fan_name = "Oracle SIHRS" if fan_mech["oracle"] else SIHRS_FILTER
 
-    tally = ol.get("modal_tally") or {}
-    if tally:
-        parts = [f"{n} {k.replace('_', ' ')}" for k, n in tally.items()]
-        tally_line = "Most likely category this week: " + \
-            ", ".join(parts) + "."
-    else:
-        tally_line = ""
+    # one sentence per model; the model toggle shows its own
+    tally_html = "".join(
+        f'<span data-tally="{_e(m)}"'
+        f'{"" if m == ol["default_model"] else " hidden"}>'
+        "Most likely category this week: " + ", ".join(
+            f"{n} {_e(k.replace('_', ' '))}" for k, n in tally.items())
+        + ".</span>" for m, tally in ol["modal_tallies"].items() if tally)
+    tally_line = ""
 
     # name the forecast jurisdictions the Albers map cannot draw
     unmapped = ol.get("unmapped") or []
@@ -1167,7 +1148,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     <p class="asof" id="maplabel" style="margin:.6rem 0 0">{_e(ol["labels"][ol["default_model"]])}
      &middot; {ol["coverage"]} jurisdictions forecast, {ol.get("mapped", ol["coverage"])} drawn
      &middot; {_e(src["label"])}</p>
-    <p class="sub" style="margin:.5rem 0 0;font-size:.88rem">{_e(tally_line)}
+    <p class="sub" style="margin:.5rem 0 0;font-size:.88rem">{tally_html}{_e(tally_line)}
     Each state is coloured by its most likely change category and shaded by
     how likely that category is; tap or hover for the full distribution.</p>
   </div>

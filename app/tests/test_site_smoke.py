@@ -12,6 +12,8 @@ import json
 import math
 import random
 import re
+import shutil
+import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -325,6 +327,146 @@ def test_the_page_is_addressable_and_shareable(site):
     assert "'fan=' + encodeURIComponent" in js and "showTab(h)" in js
     assert "visible:'legendonly'" not in js
     assert "displayModeBar = false" in js
+
+
+# the page's own parts for the map, run on stand-ins for its elements
+MAP_JS = r"""
+const X = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+let made = 0, picked = [], scrolled = 0;
+function el(attrs, tag){
+  const L = {};
+  const me = {attrs, tag, style:{}, innerHTML:'', offsetWidth:90, offsetHeight:40,
+    classList:{add(){}, remove(){}}, parentNode:null, kids:[],
+    dataset:new Proxy({}, {get:(_, k) => attrs['data-' + k]}),
+    getAttribute:k => k in attrs ? attrs[k] : null,
+    setAttribute:(k, v) => { attrs[k] = String(v); },
+    addEventListener:(t, f) => { (L[t] = L[t] || []).push(f); },
+    fire:(t, e) => { (L[t] || []).forEach(f => f({
+      clientX:5, clientY:5, preventDefault(){}, ...e})); },
+    getBoundingClientRect:() => ({left:0, top:0, right:9, width:900, height:600}),
+    querySelector:q => me.kids.find(k => q.includes('"' + k.attrs['data-fips'] + '"')),
+    querySelectorAll:q => q === 'button' ? me.kids : [],
+    closest:q => q === '.card' ? {scrollIntoView(){ scrolled++; }}
+      : q === 'button' ? me : (/\[(.*)\]/.exec(q)[1] in attrs ? me : null)};
+  return me;
+}
+const svg = el({}, 'svg'), tip = el({}, 'div'), mt = el({}, 'div');
+svg.kids = X.paths.map(a => el(a, 'path'));
+mt.kids = X.payload.outlook.models.map(m => el({'data-m':m}, 'button'));
+const ids = {'usmap':svg, 'usmap-wrap':el({}, 'div'), 'usmap-tip':tip,
+             'mtoggle':mt, 'maplabel':el({}, 'p'), 'fan':el({}, 'div')};
+const tallies = X.tallies.map(([m, hidden]) => Object.assign(
+  el({'data-tally':m}, 'span'), {hidden}));
+const document = {getElementById:i => ids[i] || null,
+  querySelectorAll:q => q === '[data-tally]' ? tallies : [],
+  createElement:() => { made++; return el({}, 'div'); },
+  body:{appendChild(){}}};
+const window = {addEventListener(){}, innerWidth:900, innerHeight:600};
+const D = X.payload, F = D.fans, pick = n => picked.push(n);
+(() => { eval(X.usmap); })();
+(() => { eval(X.site); })();
+const said = {}, counted = {};
+for (const m of [null, ...D.outlook.models]) {
+  if (m) mt.fire('click', {target:mt.kids.find(k => k.attrs['data-m'] === m)});
+  counted[m || 'loaded'] = tallies.filter(t => !t.hidden)
+    .map(t => t.attrs['data-tally']);
+  said[m || 'loaded'] = Object.fromEntries(svg.kids.map(p => {
+    svg.fire('mousemove', {target:p});
+    return [p.attrs['data-fips'], [tip.innerHTML, tip.style.display,
+                                   p.attrs['aria-label']]]; }));
+}
+const [a, b, bare] = svg.kids;
+svg.fire('click', {target:a});
+svg.fire('click', {target:bare});
+svg.fire('keydown', {target:b, key:' '});
+svg.fire('keydown', {target:b, key:'Enter'});
+svg.fire('keydown', {target:b, key:'Tab'});
+console.log(JSON.stringify({said, counted, made, picked, scrolled}));
+"""
+
+
+def _chances(card: str) -> dict:
+    """{category: percent} as a card says them."""
+    return {k: int(v) for k, v in re.findall(
+        r"((?:large )?(?:decrease|increase)|stable): (\d+)%", card)}
+
+
+def _states(svg: str) -> list:
+    """The map's states as tags: a card's "<br>" stands inside one."""
+    return [p for p in re.findall(r'<path (?:[^">]|"[^"]*")*>', svg)
+            if "data-fips=" in p]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="no node")
+def test_the_maps_card_is_the_chosen_models(site, tmp_path):
+    """One card, the map's: it follows the model switch, and a click,
+    Enter or Space on a state with a fan opens it."""
+    import html as h
+    _o, _r, page, payload = site
+    paths = [{k: h.unescape(v) for k, v in re.findall(
+        r'([\w-]+)="([^"]*)"', p)} for p in _states(page)]
+    # one as the map draws a state with no fan
+    hinted = "<br>click for details"
+    bare = paths[2]
+    del bare["data-abbr"]
+    bare["data-hover"] = bare["data-hover"].removesuffix(hinted)
+    tallies = re.findall(
+        r'<span data-tally="(\w+)"( hidden)?>(.*?)</span>', page)
+    script = page[page.index("// ---- outlook model toggle"):]
+    fan = script.index("// ---- the forecast fan")
+    click = script.index("// ---- the map's click-through")
+    end = script.index("// ---- accessibility pickers")
+    (tmp_path / "run.js").write_text(MAP_JS, encoding="utf-8")
+    (tmp_path / "x.json").write_text(json.dumps({
+        "paths": paths, "payload": payload,
+        "tallies": [(m, bool(off)) for m, off, _t in tallies],
+        "usmap": re.search(r"<script>(\s*\(function\(\) \{\s*const svg.*?)"
+                           r"</script>", page, re.S).group(1),
+        "site": script[:fan] + script[click:end]}), encoding="utf-8")
+    out = subprocess.run(
+        [shutil.which("node"), str(tmp_path / "run.js"),
+         str(tmp_path / "x.json")],
+        capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr[-600:]
+    got, ol = json.loads(out.stdout), payload["outlook"]
+    assert len(paths) == 51 and len(ol["models"]) == 2
+    f2n = payload["fips_to_name"]
+    for m, cards in got["said"].items():
+        fills = ol["fills"][ol["default_model"] if m == "loaded" else m]
+        for fips, (card, shown, label) in cards.items():
+            hint = "" if fips == bare["data-fips"] else hinted
+            assert card == fills[fips]["h"] + hint and shown == "block"
+            assert label == fills[fips]["a"]
+    one, two = (got["said"][m] for m in ol["models"])
+    assert one != two
+    # and so does the sentence that counts the categories
+    default = ol["default_model"]
+    assert got["counted"] == {
+        "loaded": [default], **{m: [m] for m in ol["models"]}}
+    for m, _off, words in tallies:
+        top = [max(c, key=c.get) for c in (
+            _chances(f["h"]) for f in ol["fills"][m].values()) if c]
+        n = {k: int(v) for v, k in re.findall(r"(\d+) ([a-z ]+)[,.]", words)}
+        # Puerto Rico and US are counted and have no shape
+        assert 0 <= sum(n.values()) - len(top) <= 2
+        assert all(0 <= n[k] - top.count(k) <= 2 for k in set(top))
+    assert len({words for _m, _off, words in tallies}) == 2
+    assert got["made"] == 0                     # no second card
+    assert got["picked"] == [
+        f2n[paths[k]["data-fips"]] for k in (0, 1, 1)]
+    assert got["scrolled"] == 3
+    assert "#usmap-tip{background:var(--card)!important" in page
+
+
+def test_a_state_with_no_fan_is_no_button():
+    cards = {f: {"name": n, "abbr": a, "fips": f, "hover_html": n,
+                 "probs": {"stable": 1.0}}
+             for f, n, a in (("39", "Ohio", "OH"), ("48", "Texas", "TX"))}
+    svg = sb._map_svg(cards, {"Texas": {}})
+    ohio, texas = (next(p for p in _states(svg) if f'data-fips="{f}"' in p)
+                   for f in ("39", "48"))
+    assert 'role="button"' in texas and "click for details" in texas
+    assert 'role="button"' not in ohio and "click for details" not in ohio
 
 
 def test_drift_alarm_reaches_home():
