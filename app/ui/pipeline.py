@@ -1204,6 +1204,10 @@ def _run_all(spec: RunSpec) -> None:
                                               mode=str(_mode),
                                               floor=_least).items())}
                        for m, rows in zip(_knobs.MEMBERS, (pf_rows, an_rows))}
+            pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"],
+                                            mode=str(_mode), floor=_least)
+            an_rows, _cap_an = _tc.cap_rows(an_rows, _lim["analogue"],
+                                            mode=str(_mode), floor=_least)
             outcome["tail_cap"] = {"n": float(_cap_n), "mode": str(_mode),
                                    "level": _level, "levels": _levels,
                                    "recent_weeks": _tc.RECENT_WEEKS,
