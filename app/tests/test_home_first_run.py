@@ -270,7 +270,7 @@ def test_the_weekly_view_keeps_the_map_first(empty, tmp_path, monkeypatch):
     p = _get()
     # the map's run under its heading, by its name: the newest week of the
     # series it stored (it recorded none) and the weeks after its as-of
-    assert ("Data through Dec 27, 2097 · forecasts for weeks ending Jan 10 "
+    assert ("Data through Jan 3, 2098 · forecasts for weeks ending Jan 10 "
             "to Jan 31, 2098") in _text(p.by_id("hm-run"))
     start, outlook = p.card("hm-start"), p.card("hm-outlook")
     assert p.at(outlook) < p.at(start)
