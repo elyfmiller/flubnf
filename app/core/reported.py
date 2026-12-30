@@ -261,7 +261,8 @@ class Report:
     error: str = ""
     refused: bool = False
     #: how many values the hub's earlier file held and this one lacks, and a
-    #: sentence naming where (target_file.lost)
+    #: sentence naming where (target_file.lost); the sentence alone when the
+    #: two files could not be compared
     lost: int = 0
     lost_words: str = ""
 
@@ -280,6 +281,18 @@ class Report:
         """What a real-time run asks the forecaster to confirm first; "" for
         nothing, and for a file no run may read."""
         return "" if self.refused else self.problem or self.lost_words
+
+    @property
+    def confirms(self) -> str:
+        """What a confirmation stands for (target_file.mark): the values
+        gone, by name; for a check or a comparison that failed, that alone,
+        since its reason may read differently each time it is tried."""
+        if self.refused:
+            return ""
+        if self.error:
+            return "not checked"
+        return (self.lost_words if self.lost or not self.lost_words
+                else "not compared")
 
     @property
     def max_lag(self) -> int:
@@ -308,7 +321,7 @@ class Report:
     def clean(self) -> bool:
         """Complete, no newest week reads 0 or collapsed, and no earlier
         value is gone."""
-        return not (self.gaps or self.error or self.lost)
+        return not (self.gaps or self.error or self.lost_words)
 
     def _counts(self) -> list:
         """'2 not reported', '5 read 0', '1 collapsed', as they apply."""
@@ -323,6 +336,8 @@ class Report:
         if self.lost:
             bits.append(f"{self.lost:,} earlier value"
                         f"{'s' if self.lost != 1 else ''} gone")
+        elif self.lost_words:
+            bits.append("not compared with the earlier file")
         return bits
 
     def line(self) -> str:
@@ -374,7 +389,7 @@ class Report:
         for (what, then), locs in groups.items():
             out.append(f"{what[0].upper() + what[1:]}: {', '.join(locs)}. "
                        f"{then}.")
-        if self.lost:
+        if self.lost_words:
             out.append(f"{self.lost_words}. A real-time run asks you to "
                        "confirm first.")
         if self.gaps:
@@ -514,8 +529,8 @@ def check(zero_rule: str = MS.TRAILING_ZERO, week: Optional[str] = None,
           partial_rule: str = "") -> Optional[Report]:
     """The newest week's report (or `week`'s, from the file a run anchored
     there reads), or None when there is no hub data; a report with an
-    `error` when the file is refused or the check fails. `zero_rule` is the "Newest weeks reading 0" setting a run would
-    use ("keep", the shipped default, or "missing"), `partial_rule` its
+    `error` when the file is refused or the check fails. `zero_rule` is
+    the "Newest weeks reading 0" setting a run would use ("keep", the shipped default, or "missing"), `partial_rule` its
     "Collapsed newest week" setting, `weeks_to_drop` and `drop_same_day`
     its two trims: they move the week a state is forecast from."""
     from app.core import data as D
@@ -530,6 +545,8 @@ def check(zero_rule: str = MS.TRAILING_ZERO, week: Optional[str] = None,
                 week, "realtime" if week == newest else "vintage")
         except FileNotFoundError:
             return None
+        if not Path(path).is_file():
+            return None                  # gone since it was found
         why = TF.refusal(path)
         if why:
             return Report(week, kind, 0, error=why, refused=True)
@@ -542,8 +559,14 @@ def check(zero_rule: str = MS.TRAILING_ZERO, week: Optional[str] = None,
                                 str(partial_rule or ""))
         except _WalkFailed as e:
             rep = e.report
-        n, words = TF.lost(path, week) if week == newest else (0, "")
-        return replace(rep, lost=n, lost_words=words) if n else rep
+        if week != newest:
+            return rep
+        try:
+            n, words = TF.lost(path, week)
+        except Exception as e:           # the counts above stand
+            n, words = 0, ("Could not compare the hub's target file with its "
+                           f"earlier one: {D._short_reason(e)}")
+        return replace(rep, lost=n, lost_words=words) if words else rep
     except Exception as e:
         return Report(week or "", kind, 0, error=D._short_reason(e))
 

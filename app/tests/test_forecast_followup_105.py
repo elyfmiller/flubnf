@@ -292,12 +292,13 @@ out.off = state(three, three.sels[0]);
 
 
 def test_the_record_is_never_a_posted_field():
-    """The box posts gap.<fips> and gap._sha only: the record lives in the
-    browser, inside a try (storage may be blocked)."""
+    """The box posts gap.<fips>, gap._sha and the data check's tick
+    (gap._confirm) only: the record lives in the browser, inside a try
+    (storage may be blocked)."""
     text = BOX.read_text(encoding="utf-8")
     markup, script = text.split("<script>", 1)
     names = set(re.findall(r'\bname="([^"{]*)"', markup))
-    assert names == {"gap._sha"}, names
+    assert names == {"gap._sha", "gap._confirm"}, names
     assert len(re.findall(r'\bname="gap\.\{\{ r\.fips \}\}"', markup)) == 1
     assert "var KEY = 'fc-di-sent';" in script
 

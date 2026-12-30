@@ -35,6 +35,7 @@ from app.core import data                           # noqa: E402
 from app.ui import server as srv                    # noqa: E402
 from app.ui import shared as ui_shared              # noqa: E402
 from app.ui import state as ui_state                # noqa: E402
+from app.ui.routes import data as ui_data           # noqa: E402
 from flubnf.settings import HUB_DIRS                # noqa: E402
 
 client = TestClient(srv.app)
@@ -117,6 +118,8 @@ def hub(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "HUB", clone)
     monkeypatch.setattr(data, "ARCHIVE", clone / ARCH)
     monkeypatch.setattr(data, "SHIPPED", tmp_path / "no-shipped")
+    # these files hold the US alone: which states reported is not the matter
+    monkeypatch.setattr(ui_data, "_newest_report", lambda *a, **k: None)
     ui_shared._invalidate_scans()
     return src, clone
 

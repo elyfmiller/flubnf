@@ -566,9 +566,8 @@ def _pull_clause(rep, comp: dict) -> str:
     reported, a comparator missing, or states reading 0 (counts, never
     names: the card names them). A check that failed says so; a file no
     run may read is _pull's own clause."""
-    if rep is not None and rep.error:
-        return ("" if rep.refused
-                else rep.problem[0].lower() + rep.problem[1:])
+    if rep is not None and rep.error and not rep.refused:
+        return rep.problem[0].lower() + rep.problem[1:]
     if rep is not None and rep.unreported:
         n = len(rep.unreported)
         return f"{n} state{'s' if n != 1 else ''} not reported"
@@ -751,7 +750,9 @@ def _pull() -> tuple:
         bits.append(f"the hub's target file cannot be used: {bad}. "
                     f"{_tf.ADVICE}")
         kind = "warn"
-    elif rep is not None and rep.lost:
+    elif rep is not None and rep.lost_words:
+        if rep.lost:             # in place of the pull's own count of them
+            bits = [b for b in bits if not b.endswith(" gone")]
         bits.append(rep.lost_words)
         kind = "warn"
     elif rep is not None and rep.error:
