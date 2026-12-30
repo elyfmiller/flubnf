@@ -1026,12 +1026,12 @@ rem a space in its path made the IF in :recordpublic a syntax error that
 rem closed this window after the engine verified, on every open.
 if defined PUBLICREC set "PUBLICREC=%PUBLICREC:"=%"
 rem Installed, and the lock's? engine_lock.py check: the Liu-West filter
-rem imports, bngsim is the version the lock pins, and pybnf came from the
-rem lock's wheel. A venv that is there but fails it (a new lock, a damaged
+rem imports, pybnf came from the lock's wheel, and every other package is at
+rem the lock's version. A venv that is there but fails it (a new lock, a damaged
 rem install) is stale: :publicdeps puts back what the lock names.
 set "PUBLICSTALE="
 if not exist "%PUBLICPY%" goto :publiclock
-"%PUBLICPY%" "%~dp0scripts\engine_lock.py" check "%ENGINELOCK%" <nul >nul 2>&1
+"%PUBLICPY%" -I "%~dp0scripts\engine_lock.py" check "%ENGINELOCK%" <nul >nul 2>&1
 set "PUBLICCODE=%ERRORLEVEL%"
 if "%PUBLICCODE%"=="0" goto :publicready
 rem 1 is the venv's own answer; 2 is the lock's, said again below.
@@ -1076,7 +1076,7 @@ echo   FluBNF again on another network, such as home Wi-Fi or a phone's
 echo   hotspot.
 goto :publicfailed
 :publiccheck
-"%ENGINEPY%" "%~dp0scripts\engine_lock.py" check "%ENGINELOCK%" <nul
+"%ENGINEPY%" -I "%~dp0scripts\engine_lock.py" check "%ENGINELOCK%" <nul
 if "%ERRORLEVEL%"=="0" goto :publicready
 if defined PUBLICSTALE if not defined PUBLICFORCED goto :publicforce
 echo   The public engine's packages are installed, but the check above

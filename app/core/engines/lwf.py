@@ -159,9 +159,9 @@ def _venv_root(py: Path) -> Path:
 def lock_check(force: bool = False) -> tuple[bool, str]:
     """(ok, line): does the public venv hold what engine-requirements.txt
     names? scripts/engine_lock.py check, run in the public venv's Python:
-    the filter and bngsim import, bngsim is the lock's version, and pip's
-    record of pybnf (direct_url.json) names the lock's wheel and hash. The
-    line is engine_lock's own, in words someone can act on."""
+    the filter and bngsim import, every package is at the lock's version,
+    and pip's record of pybnf (direct_url.json) names the lock's wheel and
+    hash. The line is engine_lock's own, in words someone can act on."""
     py = python()
     lock = lock_path()
     key = (_file_key(py), _file_key(lock),
@@ -1046,6 +1046,8 @@ def weight_ess(cell: dict) -> list[float]:
 
 
 def lock_sha256() -> str:
+    """The lock file's sha256, which a run on the public engine records:
+    every package the filter ran on, by hash. "" when it cannot be read."""
     try:
         return hashlib.sha256(lock_path().read_bytes()).hexdigest()
     except OSError:

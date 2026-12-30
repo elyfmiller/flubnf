@@ -343,7 +343,7 @@ public_route() {
       # pyvenv.cfg was checked above: only a venv is ever removed here.
       warn "its Python is not 3.12, or no longer starts: making it again"
       rm -rf "$PUBLIC_VENV"
-    elif "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK" 2>/dev/null; then
+    elif "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK" 2>/dev/null; then
       record_public
       return 0
     else
@@ -396,13 +396,13 @@ public_route() {
   fi
   pip_lock
   if [ -n "$_stale" ] \
-     && ! "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK" >/dev/null 2>&1; then
+     && ! "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK" >/dev/null 2>&1; then
     warn "still not what the lock names: installing every package again"
     pip_lock --force-reinstall
   fi
 
   say "verify"
-  if ! "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK"; then
+  if ! "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK"; then
     warn "the public engine is NOT ready (see the reason above)"
     exit 1
   fi
@@ -419,15 +419,33 @@ fi
 # only where FLUBNF_ENGINE=private is set or recorded.
 
 # The import every generated runner does (checkout first on sys.path). It
-# gates the record at the end, and the switch below. $1 and $2: a venv's
-# Python and a checkout, by default this run's.
+# gates the record at the end, and the switch below: a venv with another
+# bngsim is not ready. $1 and $2: a venv's Python and a checkout, by default
+# this run's.
+# bngsim 0.15.1: measured bit-identical (ODE, filter, WIS) to the unreleased
+# build behind every published number; 0.13.0, the version that build
+# reported, is not.
+PRIVATE_BNGSIM="0.15.1"
 verify_private() {
-  "${1:-$ENGINE_VENV/bin/python}" - "${2:-$PYBNF}" <<'PYEOF'
+  "${1:-$ENGINE_VENV/bin/python}" - "${2:-$PYBNF}" "$PRIVATE_BNGSIM" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import bngsim, pybnf
 from pybnf.pf import ParticleFilter  # the point of the whole exercise
+if bngsim.__version__ != sys.argv[2]:
+    sys.exit(f"  ! bngsim here is {bngsim.__version__}; the private engine "
+             f"runs on {sys.argv[2]}")
 print(f"  + pybnf with fit_type=pf, bngsim {bngsim.__version__} -- engine ready")
+# the rest is installed by name, so what came is said (a run records it too)
+from importlib.metadata import version
+held = []
+for p in ("numpy", "scipy", "pandas", "dask", "distributed", "msgpack",
+          "pyparsing", "tornado", "libroadrunner", "python-libsbml"):
+    try:
+        held.append(f"{p} {version(p)}")
+    except Exception:
+        held.append(f"{p} not found")
+print("  + with " + ", ".join(held))
 PYEOF
 }
 
@@ -487,7 +505,7 @@ if [ -n "$RECORD_ROUTE" ]; then
     fi
   done
   if [ -z "$_swpy" ]; then
-    ok "not installed yet, or it does not load: installing it"
+    ok "not installed yet, does not load, or runs on another bngsim: installing it"
   elif [ -n "$(replacing_archive "$_swpf")" ]; then
     # A different engine archive is offered for this copy: the install
     # below puts it in place of the one on disk, in this venv.
@@ -826,22 +844,30 @@ say "private engine venv (the fallback)"
   || { warn "dependency install failed (see pip's output above)"; exit 1; }
 
 say "bngsim"
-if "$ENGINE_VENV/bin/python" -c "import bngsim" 2>/dev/null; then
-  ok "bngsim already importable"
+bngsim_here() {
+  "$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)' 2>/dev/null
+}
+_have="$(bngsim_here)"
+if [ "$_have" = "$PRIVATE_BNGSIM" ]; then
+  ok "bngsim $_have already installed"
 else
-  # Pinned to 0.15.1: measured bit-identical (ODE, filter, WIS) to the
-  # unreleased build behind every published number; 0.13.0, the version that
-  # build reported, is not. From PyPI or not at all: the source build from the
-  # head of elyfmiller/bngsim that used to follow here was unpinned, so it
-  # could install a bngsim no published number was made with.
-  if ! "$ENGINE_VENV/bin/pip" install -q "bngsim==0.15.1"; then
-    warn "pip could not install bngsim 0.15.1 into $ENGINE_VENV (its error is"
+  [ -n "$_have" ] && ok "bngsim here is $_have: installing $PRIVATE_BNGSIM, the one the private engine runs on"
+  # The pin, from PyPI or not at all: the source build from the head of
+  # elyfmiller/bngsim that used to follow here was unpinned, so it could
+  # install a bngsim no published number was made with.
+  if ! "$ENGINE_VENV/bin/pip" install -q "bngsim==$PRIVATE_BNGSIM"; then
+    warn "pip could not install bngsim $PRIVATE_BNGSIM into $ENGINE_VENV (its error is"
     warn "above), so the engine is NOT ready. No other bngsim is tried: with"
     warn "the network up, run this again; if it fails the same way, send Ely"
     warn "this window. The console still runs, analogue forecasts only."
     exit 1
   fi
-  ok "bngsim installed: $("$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)')"
+  # Another one still: pip had the pin on record already and changed
+  # nothing. Its files alone (numpy stays below 2, and the install above saw
+  # to what bngsim needs).
+  [ "$(bngsim_here)" = "$PRIVATE_BNGSIM" ] \
+    || "$ENGINE_VENV/bin/pip" install -q --force-reinstall --no-deps "bngsim==$PRIVATE_BNGSIM"
+  ok "bngsim installed: $(bngsim_here)"
 fi
 
 say "PyBNF install"

@@ -128,9 +128,11 @@ def test_an_unusable_lock_is_refused_with_its_reason(tmp_path, case, says):
 
 
 def _site(tmp_path: Path, *, url: str = URL, sha: str | None = SHA,
-          bngsim: str = "0.15.1", direct: bool = True, lwf: bool = True) -> Path:
+          bngsim: str = "0.15.1", direct: bool = True, lwf: bool = True,
+          numpy: str = "2.5.4") -> Path:
     """A stand-in for the public venv's site-packages: pybnf with (or
-    without) the Liu-West filter and pip's PEP 610 record, and bngsim."""
+    without) the Liu-West filter and pip's PEP 610 record, bngsim, and
+    what pip records of numpy."""
     site = tmp_path / "site"
     filters = site / "pybnf" / "algorithms" / "filters"
     filters.mkdir(parents=True)
@@ -139,7 +141,8 @@ def _site(tmp_path: Path, *, url: str = URL, sha: str | None = SHA,
     if lwf:
         (filters / "liu_west.py").write_text("class LiuWestFilter: pass\n")
     (site / "bngsim.py").write_text(f"__version__ = '{bngsim}'\n")
-    for name, ver in (("pybnf", "1.8.1"), ("bngsim", bngsim)):
+    for name, ver in (("pybnf", "1.8.1"), ("bngsim", bngsim),
+                      ("numpy", numpy)):
         info = site / f"{name}-{ver}.dist-info"
         info.mkdir()
         (info / "METADATA").write_text(
@@ -157,6 +160,7 @@ def _site(tmp_path: Path, *, url: str = URL, sha: str | None = SHA,
     ("other-wheel", 1, "the lock names " + URL),
     ("other-sha", 1, "the lock names " + SHA),
     ("other-bngsim", 1, "bngsim here is 0.16.0; the lock pins 0.15.1"),
+    ("other-numpy", 1, "numpy here is 2.5.3; the lock pins 2.5.4"),
     ("not-from-a-wheel", 1, "not installed from a wheel address"),
     ("no-filter", 1, "does not load in this venv"),
 ])
@@ -167,6 +171,7 @@ def test_check_holds_the_venv_to_the_lock(tmp_path, case, rc, says):
         "other-wheel": {"url": URL.replace("8410f794", "deadbeef")},
         "other-sha": {"sha": "ef" * 32},
         "other-bngsim": {"bngsim": "0.16.0"},
+        "other-numpy": {"numpy": "2.5.3"},
         "not-from-a-wheel": {"direct": False},
         "no-filter": {"lwf": False},
     }.get(case, {}))
@@ -197,13 +202,16 @@ def _setup(repo: Path, home: Path, *args: str, **env) -> subprocess.CompletedPro
 
 def _ready_venv(venv: Path, site: Path) -> Path:
     """A public venv stand-in whose python is 3.12 to the version test and
-    runs this interpreter on the stand-in site otherwise."""
+    runs this interpreter on the stand-in site otherwise. The site reaches
+    it as PYTHONPATH, which the callers' -I would leave out, so -I is
+    dropped here (test_engine_pins.py asks a real venv with it)."""
     (venv / "bin").mkdir(parents=True)
     (venv / "pyvenv.cfg").write_text("version = 3.12.7\n")
     py = venv / "bin" / "python"
     py.write_text(
         "#!/bin/sh\n"
         'case "$*" in *"version_info[:2] == (3, 12)"*) exit 0 ;; esac\n'
+        '[ "$1" = -I ] && shift\n'
         f'PYTHONPATH="{site}" exec "{sys.executable}" "$@"\n')
     py.chmod(0o755)
     return py
@@ -339,7 +347,8 @@ def test_private_records_first_and_switches_with_no_install_when_it_loads(tmp_pa
     assert f'export FLUBNF_PYBNF="{eng["FLUBNF_PYBNF"]}"' in text
     # the verify only: no pip, no venv, nothing fetched
     asked = calls.read_text().splitlines()
-    assert asked and all(a == f"- {eng['FLUBNF_PYBNF']}" for a in asked), asked
+    assert asked and all(
+        a == f"- {eng['FLUBNF_PYBNF']} 0.15.1" for a in asked), asked
     assert not (home / ".venvs").exists()
 
     # a plain run keeps the record (here the shell names public for once)
@@ -490,7 +499,8 @@ def test_a_venv_that_holds_another_wheel_gets_pybnf_again_then_everything(tmp_pa
 
 def test_the_private_route_takes_bngsim_from_pypi_or_not_at_all():
     src = SETUP.read_text(encoding="utf-8")
-    assert '"bngsim==0.15.1"' in src
+    assert 'PRIVATE_BNGSIM="0.15.1"' in src
+    assert 'install -q "bngsim==$PRIVATE_BNGSIM"' in src
     assert "git+" not in src and "FLUBNF_BNGSIM_REMOTE" not in src
     # and the private pins stay on the private route
     private = src.split("# ===== the private engine (the fallback)", 1)[1]

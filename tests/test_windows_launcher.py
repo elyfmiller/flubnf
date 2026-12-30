@@ -1016,7 +1016,7 @@ def test_the_lock_is_read_only_through_engine_lock_py():
                        + ' wheel "%ENGINELOCK%" <nul >nul')
     assert code[wheel + 1] == 'if not "%ERRORLEVEL%"=="0" goto :publicnolock'
     assert wheel < code.index('set "PUBLICROUTE=1"') < code.index("goto :enginevenv")
-    ready = code.index(f'"%PUBLICPY%" {tool} check "%ENGINELOCK%" <nul >nul 2>&1')
+    ready = code.index(f'"%PUBLICPY%" -I {tool} check "%ENGINELOCK%" <nul >nul 2>&1')
     assert code[ready + 1:ready + 3] == [
         'set "PUBLICCODE=%ERRORLEVEL%"', 'if "%PUBLICCODE%"=="0" goto :publicready']
     assert ready < wheel
@@ -1099,7 +1099,7 @@ def test_the_public_install_is_hash_checked_and_its_python_is_3_12():
     force = _code(_after_label("\r\n".join(block), "publicforce").splitlines())
     assert force[1:3] == ['set "PUBLICFORCED=--force-reinstall"', "goto :publicpip"], force
     check = _code(_after_label("\r\n".join(block), "publiccheck").splitlines())
-    assert check[0] == ('"%ENGINEPY%" "%~dp0scripts\\engine_lock.py" check '
+    assert check[0] == ('"%ENGINEPY%" -I "%~dp0scripts\\engine_lock.py" check '
                         '"%ENGINELOCK%" <nul')
     assert check[1] == 'if "%ERRORLEVEL%"=="0" goto :publicready'
     gate = _public_gate()

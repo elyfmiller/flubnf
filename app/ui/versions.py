@@ -73,6 +73,13 @@ for p in ("pybnf", "bngsim"):
         d[p] = version(p)
     except Exception:
         d[p] = "not installed"
+d["engine_runtime"] = {}
+for p in ("numpy", "scipy", "pandas", "dask", "distributed", "msgpack",
+          "pyparsing", "tornado", "libroadrunner", "python-libsbml"):
+    try:
+        d["engine_runtime"][p] = version(p)
+    except Exception:
+        pass
 try:
     import pybnf
     src = open(os.path.join(os.path.dirname(pybnf.__file__), "pybnf.py")).read()
@@ -123,14 +130,17 @@ def _component_versions() -> dict:
         except Exception:
             pass
     out["pybnf"] = out["bngsim"] = "not installed"
-    out.update(_engine_component_versions())
+    now = _engine_component_versions()
+    now.pop("engine_runtime", None)          # a run's record, not a page's row
+    out.update(now)
     return out
 
 
 def _engine_component_versions() -> dict:
     """The components a fit runs on, read now: BioNetGen from the VERSION
     file beside BNG2.pl, pybnf and bngsim from the engine venv's own
-    interpreter (_VERSION_PROBE; about half a second). A component that
+    interpreter (_VERSION_PROBE; about half a second), and, under
+    engine_runtime, the packages those two compute with. A component that
     could not be read is "not installed" or not in the answer."""
     import json
     import subprocess
@@ -301,12 +311,31 @@ def _engine_versions_for_ledger(engines: str) -> dict:
     The versions and the engine build (pybnf_build: branch, commit, local
     edits) are read as the run starts, so the row names what it used and
     not what the app found when it was opened; one that cannot be read now
-    is left out. app_build is the app's own (runs.app_build)."""
+    is left out. app_build is the app's own (runs.app_build); console, the
+    Python, numpy and pandas that make every row of a hub file here;
+    engine_runtime, the packages under the filter, and engine_lock, the
+    sha256 of the lock that pins them on the public engine."""
+    import platform
     from app.core import engine_build as _eb
     from app.core import runs as _runs
     out = {"engines": engines}
     now = _engine_component_versions()
+    runtime = now.pop("engine_runtime", None)
     VERSIONS.update(now)
+    # as loaded here, never VERSIONS' (the last launch's until the warm ends)
+    import numpy
+    import pandas
+    out["console"] = {"python": platform.python_version(),
+                      "numpy": numpy.__version__, "pandas": pandas.__version__}
+    if runtime:
+        out["engine_runtime"] = runtime
+    try:
+        from flubnf.settings import engine_public
+        if engine_public():
+            from app.core.engines import lwf
+            out["engine_lock"] = lwf.lock_sha256()
+    except Exception:
+        pass
     for key in ("pybnf", "bngsim", "bionetgen"):
         v = now.get(key)
         if v and v not in ("not installed", "installed"):

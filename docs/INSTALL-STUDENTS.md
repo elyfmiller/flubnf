@@ -266,7 +266,7 @@ whoami /groups | findstr /c:"S-1-5-32-544" >nul && echo admin || echo standard
 where perl & perl -e "print $^O"
 dir /b "%SystemDrive%\Strawberry\perl\bin\perl.exe" "%USERPROFILE%\Downloads\pybnf*.tar.gz"
 type .flubnf.env.cmd .venv\engine-attempt.txt .venv\perl-offer.txt "%LOCALAPPDATA%\FluBNF\perl\flubnf-perl.ok"
-"%LOCALAPPDATA%\FluBNF\venv-public\Scripts\python.exe" scripts\engine_lock.py check
+"%LOCALAPPDATA%\FluBNF\venv-public\Scripts\python.exe" -I scripts\engine_lock.py check
 "%USERPROFILE%\.venvs\flubnf-engine\Scripts\python.exe" -c "import sys, sysconfig; print(sysconfig.get_platform()); sys.path.insert(0, sys.argv[1]); import bngsim, pybnf.pf; print('engine imports')" "%LOCALAPPDATA%\FluBNF\PyBNF-Private"
 FluBNF.bat
 ```
@@ -462,7 +462,7 @@ for the public engine). For the public engine, this line in the FluBNF
 folder prints what is installed, the same on every machine that matches
 the lock:
 
-    ~/.venvs/flubnf-public/bin/python scripts/engine_lock.py check
+    ~/.venvs/flubnf-public/bin/python -I scripts/engine_lock.py check
 
 (on Windows, the `engine_lock.py check` line under "If it still does not
 work (Windows)"). For the private engine, each snapshot carries a `VERSION`
