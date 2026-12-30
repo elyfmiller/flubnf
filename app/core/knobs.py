@@ -296,6 +296,21 @@ REGISTRY: tuple = (
          "Which of the five logged donor-draw seeds is submitted.",
          choices=tuple(OR.SEEDS),
          card=(ORACLE_CARD, {OR.SEEDS[0]: "the first is submitted"})),
+    # RESEARCH, off at 0: the level screen
+    # (docs/team/model-level-screen-2026-12/). Each path's donor is drawn
+    # with weight by its share of its own season's total against the
+    # state's newest count over its expected season total.
+    Knob("oracle.stage_sd", "Stage-matched donor draw", PF_ONLY, "step",
+         "method", "float", OR.SHIPPED_STAGE_SD, "flubnf.oracle:SHIPPED_STAGE_SD",
+         "Width of the weight on donor paths at a similar share of their "
+         "season's total; 0 is off.",
+         lo=0.0, hi=5.0),
+    Knob("oracle.stage_side", "Stage-matched donors reached", PF_ONLY, "step",
+         "method", "choice", AN.SHIPPED_STAGE_SIDE,
+         "flubnf.analogue:SHIPPED_STAGE_SIDE",
+         "Which donors the stage weight reaches: all (both), or those below "
+         "the state's stage (below).",
+         choices=AN.STAGE_SIDES),
     Knob("oracle.bandwidth", "Oracle donor window", PF_ONLY, "step", "method",
          "int", AN.DEFAULT_BANDWIDTH, "flubnf.analogue:DEFAULT_BANDWIDTH",
          "Donor weeks within this many epiweeks of the forecast week.",
@@ -375,6 +390,12 @@ REGISTRY: tuple = (
          "Log-growth width of the weight on donor weeks that grew like the "
          "newest three; 0 is off.",
          lo=0.0, hi=1.0),
+    Knob("groundhog.stage_side", "Stage-matched donors reached", GH_ONLY,
+         "groundhog", "method", "choice", AN.SHIPPED_STAGE_SIDE,
+         "flubnf.analogue:SHIPPED_STAGE_SIDE",
+         "Which donors the stage weight reaches: all (both), or those below "
+         "the state's stage (below).",
+         choices=AN.STAGE_SIDES),
     Knob("groundhog.bandwidth", "Groundhog donor window", GH_ONLY, "groundhog",
          "method", "int", AN.DEFAULT_BANDWIDTH,
          "flubnf.analogue:DEFAULT_BANDWIDTH",
@@ -813,6 +834,13 @@ def _read(knob: Knob, spec, extra: Mapping, default):
         # as the engine ran it: the pooled form reads neither (0)
         cfg = EA.effective_local_pools(extra) or {}
         return float(cfg.get(key.removeprefix("groundhog."), 0.0))
+    if key == "groundhog.stage_side":
+        # read only beside a stage weight, and by the name the record gives:
+        # the engine's own form leaves out the side that is shipped now
+        cfg = EA.effective_local_pools(extra) or {}
+        named = ((extra.get("knobs") or {}).get(key)
+                 or (extra.get("local_pools") or {}).get("stage_side"))
+        return str(named if named and cfg.get("stage_sd") else default)
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
     return (extra.get("knobs") or {}).get(key, default)
 
@@ -933,10 +961,14 @@ def jsonable(values: Mapping) -> dict:
     return {k: _json_value(v) for k, v in sorted(values.items())}
 
 
-#: the upper-tail cap's own settings: with the cap at 0 none of them acts, so
-#: a run neither records them nor reads modified by them (resolve,
-#: mark_changed; model_settings.js CAPPED)
-CAPPED_KEYS = ("output.tail_mode", "output.tail_floor", "output.tail_level")
+#: settings that act only beside another one, and that one: while it is at 0 a
+#: run neither records them nor reads modified by them (resolve,
+#: mark_changed; model_settings.js NEEDS)
+NEEDS = {"output.tail_mode": "output.tail_cap",
+         "output.tail_floor": "output.tail_cap",
+         "output.tail_level": "output.tail_cap",
+         "oracle.stage_side": "oracle.stage_sd",
+         "groundhog.stage_side": "groundhog.stage_sd"}
 
 
 def rate_change_conflict(values: Mapping) -> str:
@@ -969,8 +1001,8 @@ def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
     knob set off its default, a knob the scope cannot carry, a prior
     knob with the two-strain member (its parameters differ), and
     rate-change rows with the upper-tail cap or the historical ceiling
-    (rate_change_conflict). With the cap at 0 its own settings
-    (CAPPED_KEYS) are left out: they change nothing.
+    (rate_change_conflict). A setting whose other one is at 0 (NEEDS: the
+    cap's own, a stage weight's side) is left out: it changes nothing.
     `check_dates`: further dates a date knob must also precede (a
     season's later weeks)."""
     typed = parse(form, engine, forecast_date=forecast_date,
@@ -1008,9 +1040,8 @@ def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
     why = rate_change_conflict(nd)
     if why:
         raise KnobError(why)
-    if not nd.get("output.tail_cap", BY_KEY["output.tail_cap"].default):
-        nd = {k: v for k, v in nd.items() if k not in CAPPED_KEYS}
-    return nd
+    return {k: v for k, v in nd.items() if k not in NEEDS
+            or nd.get(NEEDS[k], BY_KEY[NEEDS[k]].default)}
 
 
 def from_record(record: Mapping) -> dict:
@@ -1149,14 +1180,16 @@ DEFAULTS_KEY = "shipped_defaults"
 #: The shipped defaults as they stood on 2026-12-30, the day a run's record
 #: began to keep its own table. A record without one was made under these (of
 #: the defaults that moved before that day, the spec has always held the value:
-#: the jitter, the same-day week, the local pools), so this table never
+#: the jitter, the same-day week, the local pools), so no value here ever
 #: changes: when a default moves, its new value goes in the engine's constant,
 #: and the local pools it leaves in EARLIER_SHIPPED_LOCAL_POOLS too. A setting
-#: made after that day joins at the value that changes nothing, which is what
-#: these runs did (the filter's narrowing): without it they would follow its
-#: default when that moves. A table without a key is older than the setting
-#: and reads it from here too; so a setting a replay's table leaves out
-#: (replay_defaults) is brought in before its default moves, not after.
+#: that runs without a table were made with is here too (the Oracle's stage
+#: weight, the two sides); one made after that day joins at the value that
+#: changes nothing, which is what these runs did (the filter's narrowing):
+#: without it they would follow its default when that moves. A table without a
+#: key is older than the setting and reads it from here too; so a setting a
+#: replay's table leaves out (replay_defaults) is brought in before its
+#: default moves, not after.
 DEFAULTS_BEFORE_TABLES: Mapping = {
     "pf.particles": 10_000,
     "pf.replicates": 3,
@@ -1183,11 +1216,14 @@ DEFAULTS_BEFORE_TABLES: Mapping = {
     "oracle.count_floor": 10.0,
     "oracle.min_donor_seasons": 2,
     "oracle.min_paths": 30,
+    "oracle.stage_sd": 0.0,
+    "oracle.stage_side": "both",
     "groundhog.aux": "flusurv",
     "groundhog.aux_weight": 0.5,
     "groundhog.own_share": 0.5,
     "groundhog.kernel_sd": 1.0,
     "groundhog.stage_sd": 0.0,
+    "groundhog.stage_side": "both",
     "groundhog.trend_sd": 0.0,
     "groundhog.bandwidth": 2,
     "groundhog.min_donors": 30,
@@ -1256,23 +1292,36 @@ def recorded(spec) -> list:
     return effective(spec, shipped_then(spec))
 
 
+def _acts(key: str, ran: Callable[[str], object]) -> bool:
+    """Whether a setting did anything in a run: not one that acts beside
+    another (NEEDS) where that one ran at 0. `ran`: a key's value there."""
+    return key not in NEEDS or bool(ran(NEEDS[key]))
+
+
 def moved_defaults(spec) -> list:
     """[(label, the default then, the default now)] for the settings a run
     left at a default that has moved since: running its record again would
     take the new one. Not among them: the fields a spec always holds, the
-    donor bank (a re-run asks for the row's own), and a setting of the local
-    pools where the run did not have the shipped one."""
+    donor bank (a re-run asks for the row's own), a setting of the local
+    pools where the run did not have the shipped one, and one that did
+    nothing in the run (_acts)."""
     rec, then, extra = record_of(spec), shipped_then(spec), _extra_of(spec)
     held = {*rec, *_SPEC_FIELDS, "groundhog.aux"}
     if not extra.get("local_pools"):            # the pooled form reads none
         held |= {"groundhog.stage_sd", "groundhog.trend_sd"}
+
+    def value(key):
+        return _read(BY_KEY[key], spec, extra,
+                     then.get(key, BY_KEY[key].default))
     out = []
     for k in REGISTRY:
         if (k.key in held or then.get(k.key, k.default) == k.default
                 or not _applies_to(k, spec)):
             continue
         try:
-            ran = _read(k, spec, extra, then[k.key])
+            if not _acts(k.key, value):
+                continue
+            ran = value(k.key)
         except (KnobError, TypeError, ValueError):
             continue        # unreadable: the re-run's own comparison says so
         if ran == then[k.key]:
@@ -1472,22 +1521,31 @@ def replay_differences(prior: Mapping, knobs: Mapping, *,
     not. Knobs that reach none of the replay's `members`, or the Oracle step
     when it is off, are left out unless one side records them; so is the
     donor preset where the record names it (week_extra), which --aux sets
-    without a knob: retro_settings.donor_change compares those names."""
+    without a knob: retro_settings.donor_change compares those names; so is
+    a setting that did nothing in the replay (_acts)."""
     prior = prior if isinstance(prior, Mapping) else {}
     then = prior.get(DEFAULTS_KEY)
     then = {**DEFAULTS_BEFORE_TABLES,
             **(then if isinstance(then, Mapping) else {})}
     had, want = legacy_settings_knobs(prior), jsonable(knobs)
     named = {"groundhog.aux"} if prior.get("week_extra") else set()
+
+    def now(key):
+        default = BY_KEY[key].default
+        return (MS.ZERO_ANCHOR_LEGACY if key == MS.ZERO_ANCHOR_KEY
+                else None if callable(default) else default)
+
+    def ran(key):
+        return _json_value(had.get(key, then.get(key, now(key))))
     out = []
     for k in REGISTRY:
         if k.key in named or not (k.key in had or k.key in want or (
                 in_scope(k.key, "retro") and applies(k, members, step))):
             continue
-        now = (MS.ZERO_ANCHOR_LEGACY if k.key == MS.ZERO_ANCHOR_KEY
-               else None if callable(k.default) else k.default)
-        a = _json_value(had.get(k.key, then.get(k.key, now)))
-        b = _json_value(want.get(k.key, now))
+        if not _acts(k.key, ran):
+            continue
+        a = ran(k.key)
+        b = _json_value(want.get(k.key, now(k.key)))
         if a != b:
             out.append((k, a, b))
     return out
@@ -1658,8 +1716,8 @@ def mark_changed(groups, members=BOTH) -> bool:
     holds a value off its default (_held, _differs), it applies to a member
     the page's model select runs (`members`; the page hides the other
     member's rows), it is no donor weight while the panel's bank holds
-    "none" (the page turns those off), and it is none of the upper-tail
-    cap's own settings while the cap is at 0. Never a coming-later or
+    "none" (the page turns those off), and the setting it acts beside
+    (NEEDS), where the panel has that, is not at 0. Never a coming-later or
     optional row. Each row also gets "held", what its control holds, trimmed as the
     script trims it. A caller that drops rows (datasets_ui.dataset_panel
     drops the bank) marks again."""
@@ -1668,15 +1726,18 @@ def mark_changed(groups, members=BOTH) -> bool:
     bank = next((r for r in rows if r["key"] == "groundhog.aux"
                  and not r["later"]), None)
     bare = bank is not None and _held(bank) == "none"
-    cap = next((r for r in rows if r["key"] == "output.tail_cap"), None)
-    uncapped = cap is not None and not _js_float(
-        _held(cap).strip(_JS_SPACE) or cap["default"]) > 0
+    by = {r["key"]: r for r in rows}
+
+    def idle(key) -> bool:
+        need = by.get(NEEDS.get(key))
+        return need is not None and not _js_float(
+            _held(need).strip(_JS_SPACE) or need["default"]) > 0
     for r in rows:
         held = r["held"] = _held(r).strip(_JS_SPACE)
         r["changed"] = (not (r["later"] or r["optional"])
                         and bool(members & set(r["affects"].split()))
                         and not (bare and r["key"] in BARE_KEYS)
-                        and not (uncapped and r["key"] in CAPPED_KEYS)
+                        and not idle(r["key"])
                         and _differs(r, held))
     return any(r["changed"] for r in rows)
 
