@@ -1068,6 +1068,17 @@ def latest_results_for(ds_id: str):
 #: knobs a dataset form never shows or records: its FluSurv-NET box
 #: decides the Groundhog's auxiliary bank
 AUX_KEYS = ("groundhog.aux", "groundhog.aux_weight")
+def _refused() -> dict:
+    """{knob: why} of the settings a dataset form does not show and refuses
+    when a form or a stored record sends one changed."""
+    from app.core.custom_run import POOLED, UNREAD
+    return {**dict.fromkeys(UNREAD, "applies to FluSight runs only; a run on "
+                            "your data would record it and not use it"),
+            **dict.fromkeys(POOLED, "applies to FluSight runs only; on your "
+                            "data donor weeks are drawn from every group, "
+                            "unweighted")}
+
+
 #: knobs that apply to counts alone (a rate dataset is never floored), with
 #: the help their hint carries on a dataset
 COUNT_ONLY = {"output.floor_lam": "Poisson noise floor so no cell is a "
@@ -1091,7 +1102,8 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
     """The Model settings panel (forms._knob_panel) as a dataset run or
     replay reads it: no Oracle step (it does not run on
     custom data), no auxiliary-bank rows, no optional hub rows (no hub
-    file is written), no partial-week rule (missing.HUB_ONLY_KEYS: its
+    file is written), none of the settings only FluSight runs use
+    (_refused), no partial-week rule (missing.HUB_ONLY_KEYS: its
     floor assumes admission counts), no hub-name override (there is none), the groups named as the members run on the data.
 
     `kind`: the dataset's kind; a rate dataset has no floor row, and ''
@@ -1101,7 +1113,7 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
     if not panel:
         return panel
     from app.core import missing as _missing
-    by_key = forms._knobs.BY_KEY
+    by_key, refused = forms._knobs.BY_KEY, _refused()
     groups = []
     for g in panel["groups"]:
         if g["id"] == "step":
@@ -1111,6 +1123,8 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
             r = dict(r)
             if r["key"] in AUX_KEYS or r["key"] in forms._knobs.OPTIONAL_KEYS:
                 continue            # no hub files on custom data
+            if r["key"] in refused:
+                continue
             if r["key"] in _missing.HUB_ONLY_KEYS:
                 continue            # its floor assumes admission counts
             if r["key"] in COUNT_ONLY:
@@ -1152,10 +1166,17 @@ def _shown_engine(form: dict, view: dict) -> str:
 def knob_values(ds, knob_fields, knobs_json) -> dict:
     """The knob channel's raw values as a dataset form posts them, less
     what a dataset never records: the auxiliary-bank knobs, and the
-    counts-only knobs on a rate dataset, and the optional hub rows."""
+    counts-only knobs on a rate dataset, and the optional hub rows. A
+    setting only FluSight runs use is dropped at its default and refused
+    (KnobError) changed."""
+    K = forms._knobs
     fields = {} if knob_fields is None else knob_fields  # keeps .repeated
-    return {k: v for k, v in forms._knob_raw(fields, knobs_json).items()
-            if k not in AUX_KEYS and k not in forms._knobs.OPTIONAL_KEYS
+    raw = forms._knob_raw(fields, knobs_json)
+    for k, why in _refused().items():
+        if k in raw and K.resolve({k: raw.pop(k)}, "all", scope="forecast"):
+            raise K.KnobError(f"{k}: {why}")
+    return {k: v for k, v in raw.items()
+            if k not in AUX_KEYS and k not in K.OPTIONAL_KEYS
             and not (k in COUNT_ONLY and ds.kind != "count")}
 
 
@@ -2151,9 +2172,11 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
         # recorded only off the shipped values, as a hub replay's is; in
         # words, less the weeks dropped listed above
         try:
+            from app.core import custom_run
             K = forms._knobs
             settings.append(("model settings", K.words(
-                K.from_record(meta["knobs"]), skip={"run.weeks_to_drop"})))
+                K.from_record(meta["knobs"]), skip={"run.weeks_to_drop"},
+                notes=custom_run.KNOB_NOTES)))
         except Exception:
             settings.append(("model settings",
                              "modified (unreadable record)"))
