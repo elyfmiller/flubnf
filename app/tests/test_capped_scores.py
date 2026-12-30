@@ -2,6 +2,7 @@
 applied afterwards, and the same method checked on a run's own files."""
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -97,14 +98,15 @@ def test_the_level_reads_the_weeks_the_model_had(stored):
     one = C.had(root, wd.name, flags, names)
     assert one["analogue"]["Ohio"] == [50.0, 4.0, 5.0]
     assert one["pf"] == both["pf"] and one["analogue"]["Utah"] == both["pf"]["Utah"]
-    # and so does the newest week of a replay that left it out
-    (wd / "manifest.json").write_text(json.dumps({"drop_same_day": True}))
-    assert C.had(root, wd.name, {}, names)["pf"]["Ohio"] == [50.0, 4.0, 5.0]
+    # and so does the newest week of a replay that left it out, by the
+    # replay's own record (a pruned week has no manifest)
+    assert not (wd / "manifest.json").exists()
+    left = {"settings": {"drop_same_day": True}}
+    assert C.had(root, wd.name, left, names)["pf"]["Ohio"] == [50.0, 4.0, 5.0]
     # the zero-anchor note sets no week aside
     note = {"data_flags": {wd.name: {"analogue": [
         {"location": "Ohio", "week": wd.name, "value": 9.0,
          "rule": f"{MS.ZERO_ANCHOR_NOTE} level"}]}}}
-    (wd / "manifest.json").unlink()
     assert C.had(root, wd.name, note, names) == both
 
 
@@ -146,6 +148,81 @@ def test_the_season_folder_is_left_as_it_was(stored, tmp_path, capsys):
     assert _tree(root) == before
 
 
+def test_the_options_reach_the_cap_and_the_words(stored, monkeypatch, capsys):
+    root, _name, wd = stored
+    asked = []
+    monkeypatch.setattr(C, "score_replay", lambda root, cap: (
+        asked.append(cap), pd.DataFrame())[1])
+    C.main(["replay", str(root)])
+    C.main(["replay", str(root), "--cap", "12", "--mode", "shrink",
+            "--level", "larger", "--floor", "0.35"])
+    # the clip form has no exponent to hold up
+    C.main(["replay", str(root), "--floor", "0.35"])
+    assert asked == [_cap(), _cap(n=12.0, mode="shrink", level="larger",
+                                  floor=0.35), _cap()]
+    monkeypatch.undo()
+
+
+def test_the_printed_figures_are_the_pooled_ones(stored, monkeypatch, capsys):
+    """The national row is scored but is not in a pooled figure; each model
+    has its page's name; the season page's own figure stands beside the new
+    one only where the two differ."""
+    root, name, wd = stored
+    real = C.score_replay
+
+    def with_us(root, cap):
+        df = real(root, cap)
+        us = df[df["location"] == "Ohio"].assign(location="US", wis=9999.0)
+        return pd.concat([df, us], ignore_index=True)
+    monkeypatch.setattr(C, "score_replay", with_us)
+    df = real(root, _cap())
+    assert C.main(["replay", str(root)]) == 0
+    text = capsys.readouterr().out
+    for m, title in C.names_for_root(root).items():
+        one = df[df["model"] == m]
+        if not len(one):
+            continue
+        part = text.split(f"\n{title}: 1 weeks, {wd.name} to {wd.name}, "
+                          "8 cells", 1)[1].split("\n\n", 1)[0]
+        for form, words in (("replayed", "as replayed"),
+                            ("whole", "in whole admissions"),
+                            ("capped", "capped")):
+            f = one[one["form"] == form]
+            rel = f["wis"].sum() / f["base_wis"].sum()
+            line = next(x for x in part.splitlines()
+                        if x.strip().startswith(words))
+            assert f"relWIS {rel:.4f} " in line
+    # scored as it stands now: nothing to add
+    retro.finalize_season(root, name, force=True)
+    monkeypatch.setattr(C, "score_replay", real)
+    C.main(["replay", str(root)])
+    assert "on the season page" not in capsys.readouterr().out
+    # scored on another truth
+    old = pd.read_json(root / "scores.json")
+    old.assign(wis=old["wis"] * 2).to_json(root / "scores.json",
+                                           orient="records")
+    C.main(["replay", str(root)])
+    assert capsys.readouterr().out.count("on the season page") == 3
+
+
+def test_an_old_quantiles_file_is_not_trusted(stored):
+    """Older than the week's samples: read from the samples, as the page
+    does, and left alone."""
+    root, _name, wd = stored
+    RS.week_member_quantiles(root, wd.name)
+    sf, samples = wd / RS.QUANTILES_NAME, RS.samples_file(wd)
+    want = C.week_quantiles(root, wd.name)
+    raw = json.loads(sf.read_text())
+    one = next(iter(raw["pf"]["Ohio"].values()))
+    one.update({k: 1.0 for k in one})
+    sf.write_text(json.dumps(raw))
+    assert C.week_quantiles(root, wd.name) != want           # current: read
+    t = samples.stat().st_mtime - 10
+    os.utime(sf, (t, t))
+    assert C.week_quantiles(root, wd.name) == want
+    assert json.loads(sf.read_text()) == raw
+
+
 # --------------------------------------------------------- runs' own files
 
 def _folder(out) -> Path:
@@ -155,6 +232,8 @@ def _folder(out) -> Path:
 @pytest.mark.parametrize("choice, knobs", [
     (None, CAP), (SET_ASIDE, CAP), (None, {"output.tail_cap": 0.0}),
     (None, {**CAP, "output.tail_mode": "shrink", "output.tail_floor": 0.35}),
+    (None, {**CAP, "output.tail_mode": "shrink", "output.tail_floor": 0.0}),
+    (None, {**CAP, "output.tail_level": "larger"}),
 ])
 def test_a_runs_file_is_reproduced_from_its_kept_forecast(
         seen, truth, capsys, choice, knobs):  # noqa: F811
@@ -207,7 +286,13 @@ def test_one_admission_off_is_the_reports_rounding_only_beside_a_half(
     assert same is False and "1 of 23 values differ" in line
     kept["39"][lv] = 9.5                                     # may be 9.49999
     line, same = C.check_run(tmp_path, truth, names)
-    assert same is True and "22 of 23 values as in the file, 1 one admission off" in line
+    assert same is True
+    assert "22 of 23 values as in the file, and 1 too once a value" in line
+    # the half explains its own value, not another one beside it
+    theirs[8]["value"] += 1
+    line, same = C.check_run(tmp_path, truth, names)
+    assert same is False and "2 of 23 values differ" in line
+    theirs[8]["value"] -= 1
     kept["39"][lv] = 10.5                                    # rounds to 10
     theirs[3]["value"] = 8
     line, same = C.check_run(tmp_path, truth, names)
@@ -221,3 +306,33 @@ def test_what_the_check_cannot_repeat_is_said(seen, truth, tmp_path, capsys):  #
     text = capsys.readouterr().out
     assert "used the historical ceiling, which this script does not apply" in text
     assert "none: its report's inputs cannot be read" in text
+
+
+def test_a_run_is_checked_with_its_own_cap(seen, truth, monkeypatch):  # noqa: F811
+    """Its number, form, smallest exponent and level, as its record has
+    them, whether or not they move this file."""
+    seen["set_ohio"](5.0)
+    _, out = _run(knobs={"output.tail_cap": 7.0, "output.tail_mode": "shrink",
+                         "output.tail_floor": 0.35,
+                         "output.tail_level": "larger"})
+    given = []
+    real = C.capped_rows
+    monkeypatch.setattr(C, "capped_rows", lambda *a: (
+        given.append(a[-2:]), real(*a))[1])
+    _line, same = C.check_run(_folder(out), *scoring.load_truth())
+    assert same is True
+    assert given == [({"n": 7.0, "mode": "shrink", "floor": 0.35}, "larger")]
+
+
+def test_a_run_with_horizon_minus_one_rows_is_not_checked(
+        seen, truth, monkeypatch, capsys):  # noqa: F811
+    seen["set_ohio"](5.0)
+    _, out = _run()
+    real = C.written
+
+    def with_past(folder, model):
+        f, rows = real(folder, model)
+        return f, rows + [{**rows[0], "horizon": "-1"}]
+    monkeypatch.setattr(C, "written", with_past)
+    assert C.main(["runs", str(_folder(out))]) == 2
+    assert "capped its horizon -1 rows too" in capsys.readouterr().out
