@@ -21,10 +21,11 @@ from pathlib import Path
 LAST_FORM_NAME = "last_form.json"
 
 #: fields never kept across a restart: the date (the form opens on the
-#: newest week), what belongs to one week's data or one refusal, and the
-#: override with its reason (one run's decision, never the next one's)
+#: newest week), what belongs to one week's data or one refusal, and one
+#: run's decisions, never the next one's: the override with its reason, and
+#: the Oracle step turned off
 _NOT_KEPT = ("forecast_date", "season_start", "data_choices", "ms_refused",
-             "submit_modified", "modified_reason")
+             "submit_modified", "modified_reason", "oracle")
 
 #: the hub publishes a week's data on the Wednesday after it (Saturday + 4)
 _PUBLISH_LAG_DAYS = 4
@@ -517,8 +518,8 @@ def last_run_values(ledger_rows: list) -> dict | None:
     """What the latest hub run was given, as the form's controls hold it:
     {"run" (its short id, the six characters after the dash, as the
     ledger names a run), "engine", "locations" (the names, "all" for the
-    53), "knobs": {key: the panel's raw value}} for the knobs that applied
-    to it, and for a run with modified settings "hub_names", whether its
+    53), "oracle" ("on", "none", or "" with no filter), "knobs": {key: the panel's raw value}}
+    for the knobs that applied to it, and for a run with modified settings "hub_names", whether its
     files took the hub names by override (the box starts unticked each
     run); None without a run or a readable spec. The season start is left
     out (it follows the date)."""
@@ -528,6 +529,7 @@ def last_run_values(ledger_rows: list) -> dict | None:
         return None
     from app.core import knobs as K
     from app.core import us_national as _usn
+    from app.core.oracle import wanted
     locs = list(spec.get("locations") or [])
     # a state left out in Data issues was still picked: the form's pick is
     # the run's before the box's choices
@@ -563,6 +565,9 @@ def last_run_values(ledger_rows: list) -> dict | None:
            "engine": str(spec.get("engine") or "all"),
            "locations": (["all"] if (len(states) >= 52 and us)
                          else sorted(states) + (["US"] if us else [])),
+           "oracle": ("" if K.MEMBERS[0] not in K.members_for(
+                          str(spec.get("engine") or "all"))
+                      else "on" if wanted(spec.get("extra")) else "none"),
            "knobs": kn}
     if K.modified(spec):
         out["hub_names"] = K.hub_names(spec)

@@ -742,7 +742,8 @@ def _run_all(spec: RunSpec) -> None:
             # (additive keys; data.blob_record never raises)
             outcome["data_source"].update(_data.blob_record(_snap, src_path))
             try:
-                run_locs = _data.copy_whole(_data.LOCATIONS, _snap.parent)
+                run_locs = _data.copy_whole(_data.locations_file(),
+                                            _snap.parent)
                 outcome["data_source"]["locations_sha256"] = \
                     _data.file_sha256(run_locs)
             except FileNotFoundError:

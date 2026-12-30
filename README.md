@@ -62,6 +62,7 @@ for the dated snapshots that retrospectives replay, and
 `model-output/FluSight-baseline/` for scoring. Eight scored weeks the hub
 archive skipped ship with FluBNF as [`data/vintages/`](data/vintages/),
 copied from the hub's own published files ([data/README.md](data/README.md)).
+With no hub clone at all, Forecast's Vintage runs the weeks in that folder.
 The shipped forecast reads nothing else; the research two-strain member,
 off the default path, can fetch NREVSS series from the Delphi Epidata API,
 cached under `app/state`.

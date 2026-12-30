@@ -10,7 +10,7 @@ from markupsafe import Markup
 
 from app.core import oracle_text as ot
 from app.core import runs as _runs
-from app.ui import forecast_aids, pipeline, shared, templating
+from app.ui import forecast_aids, pipeline, shared, state, templating
 from app.ui.forms import _default_forecast_date, _knobs
 from app.ui.shared import _run_label, _run_name
 from app.ui.state import REPO, _last_form, _status
@@ -287,6 +287,8 @@ def model_page(request: Request, name: str):
         "bngl_src": bngl_src, "bngl_file": bngl_file,
         "bngl_lines": len(bngl_src.splitlines()),
         "form": form, "status": _status,
+        # no hub folder: a Quick run is of one of these
+        "example_weeks": state.data_mod.example_weeks(),
         # the Oracle SIHRS's runs (its quick run, the research run) need the
         # particle-filter engine: why not, else ''
         "pf_missing": pipeline._pf_engine_missing(pipeline._pf_engine_state()),

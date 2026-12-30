@@ -150,10 +150,16 @@
         });
       });
     }
+    // the Oracle step's own settings go with it: off (the form's control),
+    // the run takes and records none of them (knobs.applies)
+    function stepOff() {
+      var s = form && form.querySelector('select[name="oracle"]');
+      return !!s && s.value === 'none';
+    }
     function filter() {
-      var ms = members(), kind = box.dataset.kind || '';
+      var ms = members(), kind = box.dataset.kind || '', off = stepOff();
       box.querySelectorAll('.ms-row').forEach(function (n) {
-        n.hidden = !applies(n, ms)
+        n.hidden = !applies(n, ms) || (off && !!n.dataset.step)
           || !!(kind && n.dataset.only && n.dataset.only !== kind);
         setLimits(n, !n.hidden);
       });
@@ -300,6 +306,7 @@
     if (form) form.addEventListener('change', function (e) {
       var t = e.target;
       if (t && (t === engineSelect() || t.id === 'model-pick' || t.id === 'retro-engine'
+                || t.name === 'oracle'
                 || t.name === 'forecast_date' || t.name === 'season'
                 || t.name === 'dataset')) {
         syncSeason(t.name === 'season'); filter(); update();
@@ -308,6 +315,9 @@
     // the page says the kind of data changed (the own-data replay's
     // dataset select): refilter without waiting for a form change
     box.addEventListener('ms-refilter', function () { syncSeason(); filter(); update(); });
+    // Back puts the fields' values back after this ran, with no event
+    if (typeof addEventListener === 'function')
+      addEventListener('pageshow', function () { bare(); filter(); update(); });
     bare(); syncSeason(); filter(); update();
   }
   document.querySelectorAll('details[data-scope]').forEach(init);

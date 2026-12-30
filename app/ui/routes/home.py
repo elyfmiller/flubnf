@@ -648,6 +648,8 @@ def home(request: Request, tab: str = ""):
         # the Forecast step's (home.html start_here)
         "start_first": first, "start_states": states,
         "start_newest": newest, "start_data_why": data_why,
+        "start_examples": len(state.data_mod.example_weeks()) if states
+        else 0,
         "start_pf_state": _start_pf_state() if states else ""})
 
 

@@ -262,6 +262,17 @@ def test_forecast_with_a_dataset_lists_groups_and_its_weeks():
     assert 'id="ms-step"' not in page and "groundhog.aux" not in page
 
 
+def test_a_dataset_form_has_no_oracle_step(monkeypatch):
+    """The step does not run on custom data. With the engine there the
+    FluSight form has the control, so its absence here is the page's."""
+    monkeypatch.setattr(ui_pipeline, "_pf_engine_state", lambda *a: "ready")
+    ds = stored()
+    own = client.get(f"/forecast?source={ds.id}").text
+    assert 'action="/run/dataset"' in own and 'name="oracle"' not in own
+    hub = client.get("/forecast?tab=hub").text
+    assert 'action="/run"' in hub and 'name="oracle"' in hub
+
+
 def test_api_series_with_a_source_returns_the_dataset():
     ds = stored()
     got = client.get(f"/api/series?source={ds.id}&locs=Adult|Nope").json()

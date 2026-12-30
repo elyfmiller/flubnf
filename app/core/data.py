@@ -38,6 +38,11 @@ from flubnf.settings import ARCHIVE, HUB, HUB_DIRS, LOCATIONS  # noqa: F401
 #: empty folder, the way they repoint ARCHIVE
 SHIPPED = shipped_vintages.VINTAGES_DIR
 
+#: the locations table that ships with FluBNF (settings.load_locations'
+#: fallback)
+PACKAGED_LOCATIONS = (Path(shipped_vintages.__file__).resolve().parent
+                      / "data" / "locations.csv")
+
 
 def truth_mtime() -> float:
     """mtime of the hub's current target file, the settled truth every
@@ -111,6 +116,22 @@ def hub_missing(data: bool = True) -> str:
         "folder": f"the hub folder {HUB} has no auxiliary-data folder and "
                   "is not a git clone; move or rename it first",
     }.get(state, "")
+
+
+def example_weeks() -> list:
+    """The past weeks a run can use with no hub folder at all: the shipped
+    snapshots, ascending. Empty with anything at the hub path: a clone
+    that lacks its data is to be mended, not worked around."""
+    return shipped_weeks() if hub_state() == "absent" else []
+
+
+def locations_file() -> Path:
+    """The locations table a run copies: the hub's, or the packaged one
+    for a run of an example week (the same codes and populations). A clone
+    without its table is not covered: each reader says so."""
+    if not LOCATIONS.is_file() and hub_state() == "absent":
+        return PACKAGED_LOCATIONS
+    return LOCATIONS
 
 
 def vintage_path(date: str) -> Path:

@@ -234,8 +234,10 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
             "replicates": 3, "members": 2, "season_start": "",
             **_last_form}
     # a refusal over the model settings opens the panel on this page only;
-    # a later visit shows it as the user left it
+    # a later visit shows it as the user left it. The Oracle step a refused
+    # run had off is shown off once, for the retry: a later visit has it on
     _last_form.pop("ms_refused", None)
+    _last_form.pop("oracle", None)
     # the fans draw the newest run, its settings modified or not (badged)
     # and whatever its week; Home and Output keep to the newest real-time one
     rid, res = shared._latest_results(newest=True)
@@ -374,6 +376,8 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         "live_only": live_only, "live_running": running,
         # no hub clone: every run reads its data, so the page says so
         "hub_missing": state.data_mod.hub_missing(),
+        # and the past weeks that ship with FluBNF, which still run
+        "example_weeks": state.data_mod.example_weeks(),
         "default_date": _default_forecast_date(),
         "locations_error": locations_error, "form": form,
         # the particle-filter engine's state: without it the run refuses
@@ -1349,7 +1353,7 @@ def api_settings_digest(forecast_date: str = Form(""),
         _nd, extra = _knob_run_parts(
             kraw, engine, forecast_date, members,
             mode if mode in ("realtime", "vintage") else "realtime",
-            aux, oracle,
+            aux, _form_step(oracle, engine),
             legacy={"particles": particles, "replicates": replicates,
                     "season_start": season_start,
                     "weeks_to_drop": weeks_to_drop,
@@ -1503,9 +1507,11 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
 
     aux: None = shipped (analogue.SHIPPED_AUX, digests recorded), a preset
     name, or "" = bare analogue (research; file withheld).
-    oracle: "applied" = shipped Oracle SIHRS, "none" = plain filter
-    (research; its file an export), None = as "applied", with no key in
-    the record; anything else raises."""
+    oracle: "none" = plain filter (research; its file an export); "on"
+    (the Forecast form's), "" or None = the shipped step, with no key in
+    the record, so a spec with no key has always taken it; "applied" = the
+    same, recorded (a replay's, passed on by a re-run); anything else
+    raises."""
     from app.core.engines import analogue as _an
     mode = mode if mode in ("realtime", "vintage") else "realtime"
     extra = {"mode": mode}
@@ -1520,13 +1526,22 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
         # reproduces it and a row from before 2026-10-15 (no key) reads as
         # the pooled form it ran; the bare analogue stays the pooled form
         extra["local_pools"] = _an.shipped_local_pools()
-    if oracle is not None and str(oracle) != "":
+    if oracle is not None and str(oracle) not in ("", "on"):
         if str(oracle) not in (_runs.ORACLE_APPLIED, "none"):
-            raise ValueError(f"oracle must be {_runs.ORACLE_APPLIED!r}, "
+            raise ValueError(f"oracle must be 'on', "
+                             f"{_runs.ORACLE_APPLIED!r}, "
                              f"'none' (the plain filter, a research run) or "
                              f"absent, not {oracle!r}")
         extra["oracle"] = str(oracle)
     return extra
+
+
+def _form_step(oracle, engine: str):
+    """The Forecast form's Oracle step control as a run takes it. It says
+    nothing of a run without the filter, whose form hides it: "none" there
+    would make the week's other model a research run."""
+    runs_it = _knobs.ENGINE_MEMBERS.get(engine, _knobs.BOTH)
+    return oracle if _knobs.MEMBERS[0] in runs_it else None
 
 
 def _knob_run_parts(kraw: dict, engine: str, forecast_date: str,
@@ -1664,7 +1679,9 @@ def run_models(request: Request,
                # shipped config; /runs/{id}/rerun passes the row's values
                drop_same_day: int = Form(0),
                aux: str | None = Form(None),    # Groundhog donors; "" = bare
-               oracle: str | None = Form(None),  # "none" = plain filter
+               # the Oracle step: "on" or "none" (the filter alone); a
+               # post with no field has it on
+               oracle: str | None = Form(None),
                # the Model settings panel (app/core/knobs.py): knob.<key>
                # fields, or one JSON dict (the re-run path); the override
                # exports a modified run under the hub names, with a reason
@@ -1712,6 +1729,7 @@ def run_models(request: Request,
     reason = _str_field(modified_reason).strip()
     from app.ui import forecast_aids as _fa
     if own:
+        oracle = _form_step(oracle, engine)
         kept, kept_fields = _kept_settings(
             _last_form, kraw, getattr(knob_fields, "sent", None), engine,
             oracle)
@@ -1731,6 +1749,8 @@ def run_models(request: Request,
                                                 if isinstance(v, str)}},
                            "submit_modified": override,
                            "modified_reason": reason, "ms_refused": False,
+                           "oracle": ("none" if str(oracle or "") == "none"
+                                      else "on"),
                            **kept_fields})
         # kept across a restart (its non-date fields; display memory only)
         _fa.save_last_form(_last_form)
@@ -1766,12 +1786,19 @@ def run_models(request: Request,
         return _back(request, "/forecast")
     # every run reads the hub's data (the locations table, the truth):
     # refused here, where a missing clone used to end the run with a raw
-    # file error
-    why = state.data_mod.hub_missing()
+    # file error. With no hub folder at all, a vintage run of a week that
+    # ships with FluBNF reads the shipped files instead
+    why = no_hub = state.data_mod.hub_missing()
     if why:
-        _flash(f"Not run: no FluSight data ({why}).", "warn",
-               detail=f"To fetch it, {templating.hub_setup_text()}.")
-        return _back(request, "/forecast")
+        examples = state.data_mod.example_weeks()
+        if mode != "vintage" or forecast_date not in examples:
+            also = (f" Without it, Forecast's Vintage runs the "
+                    f"{len(examples)} past weeks that come with FluBNF."
+                    if examples else "")
+            _flash(f"Not run: no FluSight data ({why}).", "warn",
+                   detail=f"To fetch it, {templating.hub_setup_text()}."
+                          + also)
+            return _back(request, "/forecast")
     if _d is None:
         # a blank or typed non-date (the model page's text field) is said
         # as such, never "no data for <text> yet"
@@ -1960,9 +1987,12 @@ def run_models(request: Request,
             extra["mode"] = mode
             _flash(f"Recorded as a vintage run: {forecast_date} is not the "
                    f"newest week ({newest}).")
-        elif newest and forecast_date == newest and mode != "realtime":
+        elif (newest and forecast_date == newest and mode != "realtime"
+                and not no_hub):
             # the newest week IS real-time data whatever the pill said; recorded
             # so, which lets the run read the live file when it is not archived
+            # (not so of the newest of the weeks that ship with FluBNF, which
+            # is a past week)
             mode = "realtime"
             extra["mode"] = mode
         spec = RunSpec(engine=engine, forecast_date=forecast_date,
@@ -1981,13 +2011,16 @@ def run_models(request: Request,
             # 'analogue' = the same pipeline with the PF block skipped
             background.add_task(pipeline._run_all, spec)
             queued = True
-            # the override and its reason are this run's alone (a fresh
-            # decision each time, as a re-run's): the form after it starts
-            # unticked and blank. A refusal above keeps them for the retry;
-            # a run the form did not post leaves the form's own
+            # the override and its reason, and the Oracle step turned off,
+            # are this run's alone (a fresh decision each time, as a
+            # re-run's): the form after it starts unticked and blank, with
+            # the step on. A refusal above keeps them for the retry (the
+            # step for the next page only); a run the form did not post
+            # leaves the form's own
             if own:
                 _last_form["submit_modified"] = False
                 _last_form["modified_reason"] = ""
+                _last_form.pop("oracle", None)
         else:
             _flash(f"Not run: '{engine}' is not an available engine.",
                    "warn")

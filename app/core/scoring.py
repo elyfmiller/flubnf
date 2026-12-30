@@ -193,6 +193,12 @@ def _baseline_frame(forecast_date: str, fips_set, truth) -> pd.DataFrame:
     log_wis per cell). Raises when the clone lacks FluSight-baseline."""
     from flubnf.baseline import baseline_cells
     from flubnf.settings import HUB as _HUB
+    if not _HUB.exists():
+        # a run of a week that ships with FluBNF (data.example_weeks): there
+        # is no clone to update
+        raise FileNotFoundError(
+            "scores are relative to the hub's FluSight-baseline, and there "
+            f"is no hub folder at {_HUB}.")
     if not (_HUB / "model-output" / "FluSight-baseline").is_dir():
         raise FileNotFoundError(
             "the hub clone has no model-output/FluSight-baseline (sparse "

@@ -176,6 +176,7 @@ def _data_context(loc: str = "", vintage: str = "", freshness=None) -> dict:
     # no clone at all: the card says so and what fetches it (nothing on
     # this page can; Update data pulls an existing clone)
     ctx["hub_missing"] = state.data_mod.hub_missing()
+    ctx["example_weeks"] = state.data_mod.example_weeks()
     # no folder at all: a pull is refused (_pull), so it is never primary
     ctx["hub_absent"] = bool(state.data_mod.hub_missing(data=False))
     # the newest week's reporting, from the file a real-time run reads

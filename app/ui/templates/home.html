@@ -48,7 +48,7 @@
    start_first) puts the card before the map too when no run is stored, so
    the reload leaves it there; its steps stay plain until that reload,
    which reads the data #}
-{% macro start_here(states=False, newest="", pf_state="", why="") %}
+{% macro start_here(states=False, newest="", pf_state="", why="", examples=0) %}
 <div class="card hm-start">
  <h2>Start here</h2>
  {% if states %}
@@ -57,7 +57,9 @@
                   "meta": ("through " ~ newest) if newest else why},
                  {"label": "Forecast", "href": "/forecast",
                   "state": "current" if newest else "todo",
-                  "meta": "Groundhog only on this computer" if pf_state == "absent" else ""},
+                  "meta": ("The " ~ examples ~ " past weeks that come with FluBNF run without it." if examples else "")
+                          ~ (" " if examples and pf_state == "absent" else "")
+                          ~ ("Groundhog only on this computer" if pf_state == "absent" else "")},
                  {"label": "Output", "href": "/output", "state": "todo"}] %}
  {% else %}
  {% set steps = [{"label": "Data", "href": "/data"},
@@ -77,7 +79,8 @@
 {% set start_said = start_states if start_states is defined else start_top %}
 {% if start_top %}{{ start_here(start_said, start_newest if start_newest is defined else "",
                                 start_pf_state if start_pf_state is defined else "",
-                                start_data_why if start_data_why is defined else "") }}{% endif %}
+                                start_data_why if start_data_why is defined else "",
+                                start_examples if start_examples is defined else 0) }}{% endif %}
 
 <div class="card hm-outlook">
  {# the h2 names the payload; the run it shows sits under it by its name,

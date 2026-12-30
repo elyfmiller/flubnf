@@ -25,7 +25,7 @@
 {# one knob's row: its label, its control and its hint (a later knob's
    off, its group named as a tag) #}
 {% macro ms_row(r, px, tips) -%}{% set rid = px ~ r.id %}
-  <div class="ms-row{% if r.later %} ms-later{% endif %}" data-affects="{{ r.affects }}"{% if r.only %} data-only="{{ r.only }}"{% endif %}{% if r.mark %} style="--ms-mark:'{{ r.mark }}'"{% endif %}>
+  <div class="ms-row{% if r.later %} ms-later{% endif %}" data-affects="{{ r.affects }}"{% if r.only %} data-only="{{ r.only }}"{% endif %}{% if r.step_only %} data-step="1"{% endif %}{% if r.mark %} style="--ms-mark:'{{ r.mark }}'"{% endif %}>
    {{ tips.label(r.label, rid ~ "-tip", "", for_=rid) }}
    {% set hint = (' aria-describedby="' ~ rid ~ '-hint"') | safe if r.hint else "" %}
    {% if r.kind in ("choice", "bool") %}
