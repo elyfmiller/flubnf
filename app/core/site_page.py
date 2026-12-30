@@ -28,6 +28,7 @@ import re
 
 from app.core import horizons as hz, relwis
 from app.core.html_page import esc as _e
+from app.core.runs import SIHRS_FILTER
 from app.core.usmap import CATS  # the map's category scale, one source
 
 # ------------------------------------------------------ 1. CSS, BOOT, JS
@@ -274,7 +275,7 @@ JS = r"""
   // the fan's mechanistic median, named for what the source stored
   var FANNAME = ((D.outlook && D.outlook.source && D.outlook.source.pf_label)
                  || 'Oracle SIHRS') === 'Oracle SIHRS'
-                ? 'Oracle SIHRS' : 'particle filter';
+                ? 'Oracle SIHRS' : 'SIHRS (Liu-West filter)';
   window.FLUBNF = D;
   // phones: no Plotly toolbar over the chart, a two-column legend
   var NARROW = !!(window.matchMedia &&
@@ -384,7 +385,7 @@ JS = r"""
        hoverinfo:'skip'},
       {x:fx, y:lo5, mode:'lines', fill:'tonexty', fillcolor:rgba(acc,.28),
        line:{width:0}, name:NARROW ? '50%' : '50% interval', hoverinfo:'skip'},
-      {x:fx, y:med, mode:'lines+markers', name:NARROW ? (FANNAME === 'Oracle SIHRS' ? 'Oracle' : 'filter') + ' median' : FANNAME+' median',
+      {x:fx, y:med, mode:'lines+markers', name:NARROW ? (FANNAME === 'Oracle SIHRS' ? 'Oracle' : 'SIHRS') + ' median' : FANNAME+' median',
        line:{color:acc,width:2.5}, marker:{size:6},
        hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>'+FANNAME+' median</extra>'}
     ];
@@ -696,14 +697,14 @@ def _season_table(payload: dict) -> str:
                          "variation.")
     if pf_name == sb.PF_LABEL_MIXED:
         note += (" The mechanistic column is what each season's replay "
-                 f"stored, named beside the season: the {_ORACLE}, or the "
-                 "particle filter alone where the replay ran without the "
+                 f"stored, named beside the season: the {_ORACLE}, or "
+                 f"{sb.PF_LABEL_FILTER} where the replay ran without the "
                  "Oracle step, which blends the filter's forecast growth with past "
                  "seasons' at the same calendar week. The Oracle step's own "
                  "record is on the Methods tab.")
     elif pf_name != "Oracle SIHRS":
         # sealed replays predate the Oracle step: say the column is the plain filter
-        note += (" The mechanistic column is the particle filter alone: "
+        note += (f" The mechanistic column is {sb.PF_LABEL_FILTER}: "
                  "these replays predate the Oracle step, which blends the "
                  "filter's forecast growth with past seasons' at the same "
                  "calendar week. The Oracle step's own record is on the "
@@ -906,11 +907,11 @@ def _mech(label) -> dict:
                 "what": ("a mechanistic transmission model fitted each week "
                          "whose forecast growth is blended with past "
                          "seasons' growth at the same calendar week")}
-    return {"oracle": False, "name": str(label), "the": "the particle filter",
-            "plain": str(label).lower(),
+    return {"oracle": False, "name": str(label), "the": str(label),
+            "plain": str(label),
             "what": ("the mechanistic transmission model fitted each week, "
-                     "shown here as the particle filter alone: these "
-                     "replays predate the Oracle step, which blends its "
+                     "shown here without the Oracle step: these "
+                     "replays predate that step, which blends its "
                      "forecast growth with past seasons'")}
 
 
@@ -983,7 +984,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
 
     # the fan's mechanistic median, named for what the source stored
     # (site_build: the member when the run or week carries the Oracle step)
-    fan_name = "Oracle SIHRS" if fan_mech["oracle"] else "particle filter"
+    fan_name = "Oracle SIHRS" if fan_mech["oracle"] else SIHRS_FILTER
 
     tally = ol.get("modal_tally") or {}
     if tally:
@@ -1048,12 +1049,12 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
                        "and the Groundhog, a calendar analogue. Some of "
                        "these replays blend the mechanistic model's forecast "
                        f"growth with past seasons' (the {_ORACLE}); the "
-                       "others show the particle filter alone.")
+                       f"others show {SIHRS_FILTER}, without that step.")
     else:
         models_line = ("a mechanistic transmission model fitted each week "
                        "and the Groundhog, a calendar analogue. These "
-                       "replays show the mechanistic model as the particle "
-                       "filter alone, before the Oracle step that blends its "
+                       f"replays show {SIHRS_FILTER}: the mechanistic "
+                       "model without the Oracle step, which blends its "
                        "forecast growth with past seasons'.")
     banner = ("<b>FluBNF</b> forecasts weekly US influenza hospital "
               "admissions for every reporting jurisdiction with two models, "

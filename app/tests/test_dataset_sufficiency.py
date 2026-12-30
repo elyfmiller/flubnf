@@ -58,7 +58,7 @@ def test_the_check_says_when_the_data_are_too_short_for_the_groundhog(
     # 2026-11-27 user review, B5), then the Groundhog's count under it;
     # two groups, so a donor week counts once in each (review 3, finding 14)
     assert ("Can't forecast yet. Add a population column or a locations file and set up the "
-            "engine so the Liu-West filter can fit it, or give about 1 more "
+            "engine so SIHRS (Liu-West filter) can fit it, or give about 1 more "
             "earlier season of data.") in html
     assert html.index("Can't forecast yet.") < html.index(
         "Too little history for the Groundhog")
@@ -110,21 +110,21 @@ def test_the_one_series_file_names_its_fix_and_a_badge_per_model(
         monkeypatch):
     monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "ready")
     html = check(one_series_bytes())["html"]
-    assert _fix(html) == ("Add a population column so the Liu-West filter "
+    assert _fix(html) == ("Add a population column so SIHRS (Liu-West filter) "
                           "can fit it, or give about 3 more earlier seasons "
                           "of data.")
     assert _models(html) == [("Groundhog (own data)", "warn",
                               "too little history"),
-                             ("Liu-West filter", "warn", "needs a population")]
+                             ("SIHRS (Liu-West filter)", "warn", "needs a population")]
     monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "absent")
     html = check(one_series_bytes())["html"]
-    assert _models(html)[1] == ("Liu-West filter", "warn",
+    assert _models(html)[1] == ("SIHRS (Liu-West filter)", "warn",
                                 "needs a population and the engine")
 
 
 @pytest.mark.parametrize("pop, rate, state, fix, pf", [
     # a population already: never asked for again
-    (True, False, "absent", "Set up the engine so the Liu-West filter can "
+    (True, False, "absent", "Set up the engine so SIHRS (Liu-West filter) can "
      "fit it, or give about 1 more earlier season of data.",
      ("warn", "needs the engine")),
     (True, False, "ready", "Give about 1 more earlier season of data.",
@@ -142,7 +142,7 @@ def test_the_fix_never_asks_for_what_cannot_help(monkeypatch, pop, rate,
                     files={"file": ("d.csv", raw, "text/csv")},
                     data={"kind": "rate" if rate else "count"}).json()
     assert _fix(j["html"]) == fix
-    assert _models(j["html"])[1] == ("Liu-West filter", *pf)
+    assert _models(j["html"])[1] == ("SIHRS (Liu-West filter)", *pf)
 
 
 def test_a_rich_file_shows_no_notice_and_both_models_ready(monkeypatch):
@@ -150,7 +150,7 @@ def test_a_rich_file_shows_no_notice_and_both_models_ready(monkeypatch):
     html = check(grouped_bytes())["html"]
     assert "Too little history" not in html
     assert _models(html) == [("Groundhog (own data)", "ok", "ready"),
-                             ("Liu-West filter", "ok", "ready")]
+                             ("SIHRS (Liu-West filter)", "ok", "ready")]
 
 
 def test_the_stored_notice_keeps_its_words():

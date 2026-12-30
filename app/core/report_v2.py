@@ -116,7 +116,7 @@ CAT_FORECAST = "categorical forecast"
 #: names, imports this module): keep in step. The retired blend's entry
 #: serves only older bundles.
 MODEL_SHORT = {"ensemble": "FluBNF Ensemble (retired)",
-               "pf": "Oracle SIHRS", "pf_filter": "Liu-West filter",
+               "pf": "Oracle SIHRS", "pf_filter": "SIHRS (Liu-West filter)",
                "analogue": "Groundhog"}
 #: map labels: the display name + " categorical forecast"
 MODEL_LABEL = {m: f"{n} {CAT_FORECAST}" for m, n in MODEL_SHORT.items()}

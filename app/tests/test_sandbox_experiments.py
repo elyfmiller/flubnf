@@ -21,7 +21,8 @@ pages as a console off the runner renders them, from fixed fixtures. It
 was first captured from origin/dev 24ac926, before the runner's branches
 came to the routes and templates, and regenerated when the title mark
 was dropped where the card or alert under it says the state, and when a
-stopped experiment's status became quiet words. Regenerate only for a
+stopped experiment's status became quiet words; the filter without the
+Oracle step then took its one name (runs.SIHRS_FILTER). Regenerate only for a
 deliberate change to those pages, and review its diff:
 
     python app/tests/test_sandbox_experiments.py --write-golden
@@ -319,7 +320,7 @@ def test_the_gallery_offers_the_four_choices_only(world, monkeypatch):
         "full: every location and week, as shipped (about 5.0 to 20.0 h)"]
     assert _options(html, "sbexp-oracle") == [
         (' value="on"', "on"),
-        (' value="off" selected', "off (the Liu-West filter alone)")]
+        (' value="off" selected', "off: SIHRS (Liu-West filter)")]
     assert form.count("<button") == 1
     assert '<button class="gold" data-guard="sandbox-run">Start</button>' in form
     # no "?" beside the card's heading or its fields (the card alone: the
@@ -497,7 +498,7 @@ def test_a_start_with_findings_says_them(world, monkeypatch):
                            "compare it with.")
     assert got["codes"] == [{
         "code": "NO_REFERENCE", "tier": "warning",
-        "text": "no shipped replay of 2024-25 here holds the Liu-West filter "
+        "text": "no shipped replay of 2024-25 here holds SIHRS (Liu-West filter) "
         "on the shipped settings: the summary will have no shipped side"}]
     assert got["plan"]["reference"] is None
     _join()
@@ -677,7 +678,7 @@ def test_each_refusal_carries_its_code_and_leaves_no_claim(world,
     html = client.get("/sandbox").text
     assert [t for a, t in _options(html, "sbexp-size") if "selected" in a] == [
         "pilot: 10 locations, every other week (about 14 to 56 min)"]
-    assert (' value="off" selected', "off (the Liu-West filter alone)") in \
+    assert (' value="off" selected', "off: SIHRS (Liu-West filter)") in \
         _options(html, "sbexp-oracle")
     html = client.get("/sandbox").text
     assert [t for a, t in _options(html, "sbexp-size") if "selected" in a] == [
@@ -1040,7 +1041,7 @@ def test_the_compare_page_reads_summary_json_only(world, truth, monkeypatch):
     table = head.split("<table", 1)[1].split("</table>", 1)[0]
     rows = re.findall(r"<tr><th scope=\"row\">([^<]*)</th>(.*?)</tr>", table)
     assert [n for n, _c in rows] == ["beta2@3",
-                                     "Shipped: Liu-West filter alone",
+                                     "Shipped: SIHRS (Liu-West filter)",
                                      "beta2@3 vs shipped"]
     model, shipped, vs = (c for _n, c in rows)
     assert '<span class="relwis ok">0.750</span>' in model
@@ -1074,7 +1075,7 @@ def test_the_compare_page_reads_summary_json_only(world, truth, monkeypatch):
                  "UTC", "3.3 MB", "engine not recorded · FluBNF 53f1acf",
                  f"the shipped replay of 2024-25 started "
                  f"{X._utc(S1).replace('T', ' ')[:-1]} UTC "
-                 f"({world_root() / '2024-25'}): the Liu-West filter alone, "
+                 f"({world_root() / '2024-25'}): SIHRS (Liu-West filter), "
                  "from a replay with the Oracle step, 3 replicates of 10,000 "
                  "particles",
                  f"2026-11-04 16:02:05 UTC against settled truth "
@@ -1097,8 +1098,8 @@ def test_the_compare_page_reads_summary_json_only(world, truth, monkeypatch):
         **json.loads((folder / X.SUMMARY).read_text(encoding="utf-8"))[
             "shipped"], "member": "pf"})
     html = client.get(f"/sandbox/experiments/{BETA}").text
-    assert floors not in html and "Shipped: Liu-West filter alone" in html
-    assert "alone, replayed without the Oracle step, 3 replicates" in html
+    assert floors not in html and "Shipped: SIHRS (Liu-West filter)" in html
+    assert "SIHRS (Liu-West filter), replayed without the Oracle step, 3 replicates" in html
     # the file is what the page shows
     _hand_written_again(folder, overall=_sums(50.0, 18.0))
     assert X.stale(folder) == ""
@@ -1187,7 +1188,7 @@ def test_the_page_words(world, truth, monkeypatch):
     _hand_written_again(folder, shipped=None)
     html = client.get(url).text.replace("&#39;", "'")
     assert ("<strong>Nothing to compare with.</strong> No shipped replay of "
-            "2024-25 here holds the Liu-West filter alone on the shipped "
+            "2024-25 here holds SIHRS (Liu-West filter) on the shipped "
             "settings, so these figures are this model's against the "
             "FluSight baseline only.") in html
     assert "<h2 id=\"h-sbx-scores\">Scores</h2>" in html

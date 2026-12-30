@@ -1,7 +1,7 @@
 """RESEARCH: forecasts on a user-supplied dataset (app/core/datasets/).
 
 One console run on a custom dataset: the Groundhog and, for counts with a
-population, the plain SIHRS particle filter, both through the SAME engines
+population, the SIHRS (Liu-West filter), both through the SAME engines
 as the hub path (they read the dataset because the spec names it in
 extra["dataset"]). What differs from app/ui/pipeline._run_all, and why:
 
@@ -39,7 +39,7 @@ from app.core import missing as MS
 from app.core import rescale
 from app.core import run_label
 from app.core import submit as SB
-from app.core.runs import GROUNDHOG_OWN_DATA
+from app.core.runs import GROUNDHOG_OWN_DATA, SIHRS_FILTER
 from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
 
 #: member key -> exported model id (never a registered NAU_PyBNF identity);
@@ -50,7 +50,7 @@ EARLIER_IDS = {"FluBNF-SIHRS-PF": "pf"}
 #: member key -> what pages call it on custom data ("Groundhog (own data)":
 #: the export keeps FluBNF-Groundhog)
 MEMBER_LABELS = {"analogue": GROUNDHOG_OWN_DATA,
-                 "pf": "plain SIHRS particle filter"}
+                 "pf": SIHRS_FILTER}
 #: the baseline every custom relWIS is measured against, by name
 BASELINE = "in-house persistence baseline"
 #: which weeks it is built from, recorded beside every score: nothing a
@@ -453,7 +453,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     pf_q: dict = {}
     # the filter's raise when it was contained (below), else None
     pf_exc = None
-    # 1. the plain SIHRS filter: counts with a population, a ready engine
+    # 1. the SIHRS (Liu-West filter): counts with a population, a ready engine
     if spec.engine in ("all", "pf"):
         if not ds.pf_eligible:
             outcome["pf_skipped"] = ("the dataset is not counts with a "

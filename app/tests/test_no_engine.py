@@ -31,7 +31,7 @@ from test_data_source import (W1, W2, W3, _capture, _hub,     # noqa: E402,F401
                               _isolated, client)
 
 NO_ENGINE = ("Not run: the Oracle SIHRS needs the particle-filter engine, "
-             "which is not installed on this machine. Choose Groundhog only.")
+             "which is not installed on this machine. The Groundhog runs without it.")
 
 
 @pytest.fixture
@@ -49,6 +49,17 @@ def _post(data, referer="/forecast"):
                        follow_redirects=False)
 
 
+@pytest.fixture(autouse=True)
+def _nothing_remembered():
+    """The remembered form is module state: a choice another test left
+    would tick other models than a first visit's."""
+    was = dict(ui_state._last_form)
+    ui_state._last_form.clear()
+    yield
+    ui_state._last_form.clear()
+    ui_state._last_form.update(was)
+
+
 # --------------------------------------------------------------- the refusals
 
 def test_oracle_sihrs_only_is_refused_without_the_engine(started, monkeypatch):
@@ -61,7 +72,7 @@ def test_oracle_sihrs_only_is_refused_without_the_engine(started, monkeypatch):
     assert started == []
     assert ui_state._status["flash"] == (
         "Not run: the Oracle SIHRS needs the particle-filter engine, whose "
-        "install is incomplete. Choose Groundhog only.")
+        "install is incomplete. The Groundhog runs without it.")
 
 
 def test_a_research_run_is_refused_without_the_engine(started):
@@ -84,7 +95,8 @@ def test_both_says_before_the_run_that_the_groundhog_runs_alone(started):
     page = " ".join(client.get("/forecast").text.split())
     assert ("Groundhog only: the particle-filter engine is not installed "
             "on this machine") in page
-    assert '<option value="pf" disabled>Oracle SIHRS only</option>' in page
+    assert ('id="fc-on-1" disabled aria-describedby="fc-pf-off"> '
+            '<b>SIHRS (Liu-West filter)</b>') in page
     assert 'id="fc-engine"' not in page          # no "Engine: Particle filter"
     # Both still runs (the Groundhog's file), its progress with no fits
     _post({"engine": "all"})
@@ -106,14 +118,18 @@ def test_a_half_installed_engine_is_named_not_promised_as_groundhog_only(
     assert '<path d="M8 1.9 14.6 13.5H1.4Z"/>' in icon
     assert "<rect" not in icon
     assert "Groundhog only: the particle-filter engine" not in page
-    assert '<option value="pf" disabled>Oracle SIHRS only</option>' in page
+    # its tick stays, with the reason: a run with it says what is broken
+    assert 'id="fc-on-1" checked aria-describedby="fc-pf-off">' in page
+    for engine in ("pf", "all"):
+        _post({"engine": engine})
+    assert [s.engine for s in started] == ["all"]
     assert 'id="fc-engine"' not in page
 
 
 def test_with_the_engine_the_form_is_as_before(started, pf_engine_ready):
     page = " ".join(client.get("/forecast").text.split())
     assert "Groundhog only: the particle-filter engine" not in page
-    assert '<option value="pf" >Oracle SIHRS only</option>' in page
+    assert 'id="fc-on-1" checked> <b>SIHRS (Liu-West filter)</b>' in page
     assert 'id="fc-engine"' in page
     _post({"engine": "all"})
     assert ui_state._status["expected_total"] == 3   # 1 location x 3

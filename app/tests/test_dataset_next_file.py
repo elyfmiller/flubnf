@@ -188,7 +188,7 @@ def test_populations_are_compared_too():
                                         "2 populations changed, "
                                         "no earlier value changed.")
     assert DU.what_changed(a, none)[1] == [
-        "The file before had populations and this one has none: the "
+        "The file before had populations and this one has none: "
         f"{DU.FILTER} cannot run on it."]
 
 

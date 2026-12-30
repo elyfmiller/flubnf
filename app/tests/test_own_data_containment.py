@@ -584,7 +584,7 @@ def test_a_replay_with_no_forecast_and_a_filter_raise_ends_in_error(
     out, meta = _replay(ds, WEEKS[:2], engine="all", pf_state="ready")
     assert meta["status"] == "error" and meta["weeks_completed"] == 2
     assert meta["error"] == (
-        f"The plain SIHRS particle filter failed in 2 of 2 weeks and no "
+        f"SIHRS (Liu-West filter) failed in 2 of 2 weeks and no "
         f"model forecast any week (first, {WEEKS[0]}: prepare: "
         f"{ALL_FAILED}).")
     assert CX.read_meta(out)["status"] == "error"
@@ -599,7 +599,7 @@ def test_a_one_week_replay_with_no_forecast_says_week(monkeypatch):
     monkeypatch.setattr(AN, "run", lambda spec, **k: {})
     _out, meta = _replay(ds, WEEKS[:1], engine="all", pf_state="ready")
     assert meta["error"] == (
-        f"The plain SIHRS particle filter failed in 1 of 1 week and no "
+        f"SIHRS (Liu-West filter) failed in 1 of 1 week and no "
         f"model forecast any week (first, {WEEKS[0]}: prepare: no).")
 
 

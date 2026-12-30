@@ -115,7 +115,8 @@ NAMED = {
     "snapshot": ("Snapshot", ["as_of date", "shipped snapshot", "your own data"]),
     "reference-date": ("Reference date", ["newest week plus 7 days", "FluSight round"]),
     "round": ("FluSight round", ["reference date", "FluSight window", "11 PM Eastern"]),
-    "donor": ("Donor weeks", ["within two epiweeks"]),
+    "donor": ("Donor weeks", ["within two epiweeks", "Oracle donor step",
+                         "FluSurv-NET donors"]),
     "horizon": ("Horizon", ["h3 is horizon 3"]),
 }
 

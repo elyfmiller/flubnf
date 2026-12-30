@@ -343,8 +343,9 @@ def test_no_bare_model_name_in_the_sandbox_pages(hub):
         # the compartment model the member is built on keeps its own name,
         # as on every other page (test_oracle_text._ALLOWED): an example's
         # note says "the SIHRS compartment model"
+        # (and the filter without the Oracle step has its own)
         bare = [text[max(0, m.start() - 20):m.end() + 10]
-                for m in re.finditer(r"(?<!Oracle )SIHRS(?! compartment)", text)]
+                for m in re.finditer(r"(?<!Oracle )SIHRS(?! compartment| \(Liu-West)", text)]
         assert not bare, (page, bare)
         # no placeholder reaches a page outside the editor
         assert "{{" not in text, page

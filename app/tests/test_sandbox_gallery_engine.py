@@ -235,7 +235,7 @@ def test_on_the_public_engine_the_two_strain_model_cannot_be_picked(
         ("sihrs-natg", "sihrs-natg · with a national-growth factor "
          "(research)", False)]
     assert _texts(got, "sbexp-oracle") == ["on",
-                                           "off (the Liu-West filter alone)"]
+                                           "off: SIHRS (Liu-West filter)"]
     # public: listed, said, and not pickable
     _on(monkeypatch, tmp_path, "public")
     _html, got = _gallery(tmp_path, "return [state(), choose('model', "

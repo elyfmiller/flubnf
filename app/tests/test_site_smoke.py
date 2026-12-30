@@ -280,7 +280,7 @@ def test_a_filter_tree_never_names_the_oracle_sihrs(site):
         assert "Oracle SIHRS" in outside_methods
     else:
         assert "Oracle SIHRS" not in outside_methods
-        assert "Particle filter alone" in outside_methods
+        assert "SIHRS (Liu-West filter)" in outside_methods
 
 
 def test_home_carries_the_record_and_the_wording(site):

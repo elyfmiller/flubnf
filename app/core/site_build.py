@@ -42,7 +42,7 @@ from pathlib import Path
 from app.core import horizons as hz
 #: the console's state folder (FLUBNF_STATE_DIR moves it): the season
 #: roots and run workroots are read where the console writes them
-from app.core.runs import APP_STATE, oracle_applied
+from app.core.runs import APP_STATE, SIHRS_FILTER, oracle_applied
 
 APP = Path(__file__).resolve().parents[1]
 REPO = APP.parent
@@ -108,7 +108,7 @@ class BuildError(RuntimeError):
 #: (every sealed record) store the plain filter under pf; and the season
 #: tables' column where some seasons store the one and some the other
 PF_LABEL_ORACLE = "Oracle SIHRS"
-PF_LABEL_FILTER = "Particle filter alone"
+PF_LABEL_FILTER = SIHRS_FILTER
 PF_LABEL_MIXED = "Mechanistic model"
 
 #: the Groundhog column's names: the shipped form (own past weeks at half

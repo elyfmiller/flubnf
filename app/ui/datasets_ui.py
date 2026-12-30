@@ -48,7 +48,7 @@ from fastapi.responses import (HTMLResponse, JSONResponse, PlainTextResponse,
 from starlette.concurrency import run_in_threadpool
 
 from app.core import runs as _runs
-from app.core.runs import GROUNDHOG_OWN_DATA, Ledger
+from app.core.runs import GROUNDHOG_OWN_DATA, SIHRS_FILTER, Ledger
 from app.ui import (forms, pipeline, retro_seasons, run_marker, shared,
                    source, templating, versions)
 from app.ui import forecast_aids as _fa
@@ -74,15 +74,18 @@ _STORED: dict = {}
 
 #: the Groundhog wherever it runs on a dataset (exported as FluBNF-Groundhog)
 GROUNDHOG = GROUNDHOG_OWN_DATA
+#: the SIHRS on a dataset, which never takes the Oracle step (exported as
+#: FluBNF-SIHRS)
+FILTER = SIHRS_FILTER
 #: the dataset members as the Forecast form names them
-ENGINE_NAMES = {"all": f"Both: plain SIHRS particle filter + {GROUNDHOG}",
-                "pf": "plain SIHRS particle filter only",
+ENGINE_NAMES = {"all": f"Both: {FILTER} + {GROUNDHOG}",
+                "pf": f"{FILTER} only",
                 "analogue": f"{GROUNDHOG} only"}
 #: the members as the Retrospective card's replay form names them
 REPLAY_ENGINE_NAMES = {"analogue": f"{GROUNDHOG} only",
-                       "all": f"{GROUNDHOG} and plain SIHRS particle filter"}
+                       "all": f"{GROUNDHOG} and {FILTER}"}
 #: fan and table names on dataset pages
-MEMBER_NAMES = {"pf": "plain SIHRS PF", "analogue": GROUNDHOG}
+MEMBER_NAMES = {"pf": FILTER, "analogue": GROUNDHOG}
 #: the upload body may exceed the file by a locations file (at most
 #: datasets.PLACES_BYTES) and the multipart framing and fields
 FORM_SLACK = 5_000_000 + 64 * 1024
@@ -235,7 +238,7 @@ def what_changed(old, new) -> tuple:
                        else "."))
     if pa and not pb:
         warn.append(f"The file before had populations and this one has none: "
-                    f"the {FILTER} cannot run on it.")
+                    f"{FILTER} cannot run on it.")
     if old.kind != new.kind:
         words = {"count": "counts", "rate": "rates"}
         warn.append(f"Read as {words.get(new.kind, new.kind)}; the file "
@@ -405,10 +408,6 @@ def _render_data(request, _code: int = 200, **extra):
 
 
 
-#: the SIHRS member on a dataset, in the check's words
-FILTER = "Liu-West filter"
-
-
 def donor_unit(groups: int) -> str:
     """What a donor count counts, in words: the Groundhog's 30 are of
     group and week pairs, so with several groups a week counts once in
@@ -492,8 +491,8 @@ def model_view(rep, chk: dict, kind: str = "") -> dict:
                   # which names its locations: a file of one series has none
                   f"{'' if rep.series else ' or a locations file'}"
                   f"{'' if ready else ' and set up the engine'}"
-                  f" so the {FILTER} can fit it" if count and not pop else
-                  f"Set up the engine so the {FILTER} can fit it"
+                  f" so {FILTER} can fit it" if count and not pop else
+                  f"Set up the engine so {FILTER} can fit it"
                   if count and not ready else "")
         if k is None:
             # a horizon the file's own seasons give nothing: no figure
@@ -1084,7 +1083,7 @@ def _refused() -> dict:
 COUNT_ONLY = {"output.floor_lam": "Poisson noise floor so no cell is a "
                                   "point mass; applied to counts only."}
 #: a dataset panel's group titles
-PANEL_GROUPS = {"data": "Fit window", "fit": "Particle filter (plain SIHRS)",
+PANEL_GROUPS = {"data": "Fit window", "fit": FILTER,
                 "groundhog": GROUNDHOG, "output": "Output"}
 #: what the panel's "i" says a change does, on a run and on a replay
 PANEL_ABOUT = {
@@ -1152,15 +1151,13 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
 
 def _shown_engine(form: dict, view: dict) -> str:
     """The engine a dataset's Forecast form shows as it draws (forecast.html,
-    its dataset select): the remembered one, or the first choice not
-    turned off (where the particle filter cannot run on the data, only
-    the choice that runs the analogue alone is on)."""
-    engine = form.get("engine")
-    if engine in ui_state.ENGINES:
-        return engine
+    its model rows): the remembered one, or the first choice that can run
+    (where the particle filter cannot run on the data, or its engine has
+    gone since, only the choice that runs the analogue alone)."""
     K = forms._knobs
-    return next(e for e in ui_state.ENGINES if view.get("pf_ok")
-                or K.ENGINE_MEMBERS[e] == K.GH_ONLY)
+    can = [e for e in ui_state.ENGINES if view.get("pf_ok")
+           or K.ENGINE_MEMBERS[e] == K.GH_ONLY]
+    return form.get("engine") if form.get("engine") in can else can[0]
 
 
 def knob_values(ds, knob_fields, knobs_json) -> dict:
@@ -1264,6 +1261,9 @@ def forecast_page(request: Request, ds):
                                   form.get("forecast_date", ""), anchor),
                               engine=_shown_engine(form, view)),
             kind=ds.kind),
+        "mr": _fa.member_rows(_shown_engine(form, view), dataset=True,
+                              fits=view["pf_ok"],
+                              flusurv=bool(form.get("flusurv"))),
         "elapsed0": shared._console_elapsed(),
         "series_json": templating._script_json(series),
         "fanq_json": templating._script_json(fanq),
@@ -1398,9 +1398,9 @@ def _start_run(request, background, ds_id, forecast_date, locations, engine,
         return RedirectResponse(here, status_code=303)
     view = _dataset_view(ds)
     if engine in ("all", "pf") and not view["pf_ok"]:
-        shared._flash(f"Not run: the plain SIHRS filter cannot run on "
+        shared._flash(f"Not run: {FILTER} cannot run on "
                       f"{ds.name}.", "warn",
-                      detail=f"{view['pf_why']}. Choose {GROUNDHOG} only.")
+                      detail=f"{view['pf_why']}. {GROUNDHOG} runs without it.")
         return RedirectResponse(here, status_code=303)
     groups = [x.strip() for l in locations for x in str(l).split("|")
               if x.strip()]
@@ -2014,12 +2014,12 @@ def replay_start(background: BackgroundTasks, dataset: str = Form(...),
     if shared._refuse_if_restart_pending():
         return back
     if engine not in CX.ENGINES:
-        shared._flash(f"Not started: choose {GROUNDHOG}, alone or with the "
-                      "plain SIHRS filter.", "warn")
+        shared._flash(f"Not started: choose {GROUNDHOG}, alone or with "
+                      f"{FILTER}.", "warn")
         return back
     if engine == "all" and not (ds.pf_eligible
                                 and pipeline._pf_engine_state() == "ready"):
-        shared._flash(f"Not started: the plain SIHRS filter cannot replay "
+        shared._flash(f"Not started: {FILTER} cannot replay "
                       f"{ds.name}.", "warn",
                       detail=f"{_dataset_view(ds)['pf_why']}.")
         return back
@@ -2230,8 +2230,10 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
     from app.core import missing as _missing
     summ = meta.get("summary") or {}
     abst = meta.get("abstained") or {}
-    pf = meta.get("pf") or ("not run: " + meta["pf_skipped"]
-                            if meta.get("pf_skipped") else "not run")
+    # a replay stored before the filter had one name holds an older one
+    pf = FILTER if meta.get("pf") else ("not run: " + meta["pf_skipped"]
+                                        if meta.get("pf_skipped")
+                                        else "not run")
     settings = [
         ("data", f"{ds.name} ({meta.get('replay_kind', '')})"),
         ("weeks", f"{meta.get('total_weeks', 0)} ({meta.get('first')} to "

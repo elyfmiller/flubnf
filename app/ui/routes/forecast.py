@@ -59,6 +59,10 @@ RERUN_STATUSES = ("stopped", "error", "failed", "interrupted", "partial")
 #: the Run row's time line names the models the form runs (run_words)
 RUN_MODELS = {"all": " and ".join(_runs.HUB_MEMBER_NAMES.values()),
               **_runs.HUB_MEMBER_NAMES}
+#: and with the Oracle step off, when the filter runs by its own name
+RUN_MODELS_OFF = {k: v.replace(next(iter(_runs.HUB_MEMBER_NAMES.values())),
+                               _runs.SIHRS_FILTER)
+                  for k, v in RUN_MODELS.items()}
 #: the Groundhog alone on the hub, said without a figure: the cost model
 #: (app/core/estimates.py) prices fits only. Its donor search is a few
 #: seconds or less for the 53 locations (UX review F1, F55), but a whole
@@ -84,9 +88,10 @@ def _whole_field(text, default):
 
 def run_words(engine: str, locations: int, replicates, particles,
               anchor: str, season_start: str = "", ratio=None,
-              pf_state: str = "ready") -> str:
+              pf_state: str = "ready", oracle: str = "on") -> str:
     """The Run row's time line: the models, the locations and how long,
-    "Oracle SIHRS and Groundhog, 53 locations: about 10 to 40 min".
+    "Oracle SIHRS and Groundhog, 53 locations: about 10 to 40 min"; with
+    the Oracle step off (`oracle` "none") the filter goes by its own name.
 
     With the Liu-West filter: estimates.human of the span of `locations`
     x `replicates` fits (Independent Runs) of `particles` at `anchor`'s
@@ -119,7 +124,8 @@ def run_words(engine: str, locations: int, replicates, particles,
     words = estimates.human(lo, hi)
     if not words:
         return ""
-    return f"{RUN_MODELS[engine]}, {where}: {words}{' here' if ratio else ''}"
+    models = RUN_MODELS_OFF if oracle == "none" else RUN_MODELS
+    return f"{models[engine]}, {where}: {words}{' here' if ratio else ''}"
 
 
 def _shown_engine(form: dict, pf_state: str) -> str:
@@ -176,8 +182,8 @@ def _run_estimate(form: dict, all_locs: list, panel, anchor: str,
     return {"est": estimates.page_params(None),
             "text": run_words(engine, n, knob("pf.replicates"),
                               knob("pf.particles"), anchor, season, ratio,
-                              pf_state),
-            "models": RUN_MODELS,
+                              pf_state, form.get("oracle") or "on"),
+            "models": RUN_MODELS, "models_off": RUN_MODELS_OFF,
             "ratio": ratio, "all": n_all, "pf": pf_state,
             "gh": GROUNDHOG_RUN_WORDS}
 
@@ -384,6 +390,12 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         # Oracle SIHRS only, and Both runs the Groundhog alone (a broken
         # install fails Both at run time), which the form says
         "pf_state": pf_state,
+        # the model rows: a broken install keeps the filter's tick, so its
+        # run says what is broken; no engine turns it off
+        "mr": _fa.member_rows(
+            _shown_engine(form, pf_state), dataset=False,
+            fits=pf_state != "absent", step=form.get("oracle") or "on",
+            bank=_fa.panel_value(knob_panel, "groundhog.aux")),
         "us_choice": US_CHOICE, "us_checked": us_checked,
         "official_json": _script_json(official),
         "knob_panel": knob_panel,
@@ -1782,7 +1794,7 @@ def run_models(request: Request,
         what = "the research run" if members == 3 else "the Oracle SIHRS"
         _flash(f"Not run: {what} needs the particle-filter engine, "
                f"{pipeline._pf_engine_missing(pf_state)}."
-               + (" Choose Groundhog only." if members != 3 else ""), "warn")
+               + (" The Groundhog runs without it." if members != 3 else ""), "warn")
         return _back(request, "/forecast")
     # every run reads the hub's data (the locations table, the truth):
     # refused here, where a missing clone used to end the run with a raw

@@ -186,7 +186,7 @@ def test_a_current_run_stopped_after_its_fits_keeps_the_members_name(
     "stopped" with fits, no bank and no error: its recorded intent keeps
     the Oracle SIHRS name on Storage's row and its run page. A run from
     before the step, which finished with fits and no record, still reads
-    as the Particle filter alone."""
+    as the SIHRS (Liu-West filter)."""
     import app.core.engines.pf as pf_engine
     from app.core import runs
     from app.core.site_build import PF_LABEL_FILTER, PF_LABEL_ORACLE
@@ -452,7 +452,7 @@ def test_a_rows_member_name_is_dated_by_when_the_run_started(
         tmp_path, monkeypatch, run_id, status, outcome, name, step):
     """Rows that record neither the Oracle step's bank nor what they asked
     of it are dated by their start (runs.ORACLE_STEP_SINCE): before the
-    step came in, the Particle filter alone whatever their end; after it,
+    step came in, the SIHRS (Liu-West filter) whatever their end; after it,
     an errored or stopped row keeps the Oracle SIHRS. Storage's chips, the
     run page's results, its failed fits and its settings all agree."""
     from app.core import runs

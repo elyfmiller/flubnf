@@ -99,7 +99,7 @@ def test_a_refused_date_keeps_the_other_choices(state):
     assert form["engine"] == "analogue"
     assert form["knobs"]["groundhog.bandwidth"] == "5"
     page = " ".join(client.get("/forecast").text.split())
-    assert '<option value="analogue" selected>' in page
+    assert 'name="engine" id="model-pick" value="analogue"' in page
     assert f'id="ck-us" name="locations" value="{US_CHOICE}" checked>' in page
     # a blank date keeps them too, and the last date
     _post({"forecast_date": "", "locations": ["Ohio"], "engine": "all"})
@@ -139,7 +139,7 @@ def test_a_model_pages_quick_run_leaves_the_forecast_form(state):
     assert FA.load_last_form() == kept
     page = " ".join(client.get("/forecast").text.split())
     assert 'name="locations" value="Arizona" checked>' not in page
-    assert '<option value="all" selected>' in page
+    assert 'name="engine" id="model-pick" value="all"' in page
 
 
 def test_the_53_by_name_are_all_53_on_the_form(state):

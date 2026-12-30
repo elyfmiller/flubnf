@@ -262,7 +262,7 @@ def test_the_forecast_panel_names_the_members_as_they_run_on_the_data():
     ds = stored()
     html = client.get(f"/forecast?source={ds.id}").text
     panel = html.split('id="model-settings"')[1].split("Fixed by the model")[0]
-    assert "Particle filter (plain SIHRS)" in panel
+    assert "SIHRS (Liu-West filter)" in panel
     assert "Groundhog (own data)" in panel
     assert "Oracle" not in panel
     # the floor's one-line help says it applies to counts only

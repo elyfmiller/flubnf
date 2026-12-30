@@ -75,6 +75,7 @@ from app.core import sandbox as sb
 from app.core.engines.pf import PREPARE_FAILURES_NAME
 from app.core.problem_codes import Refusal, finding
 from app.core.retro_store import DROPPED_NAME, ORACLE_NAME, QUANTILES_NAME
+from app.core.runs import SIHRS_FILTER
 
 SETTINGS = "experiment.json"
 SUMMARY = "summary.json"
@@ -422,7 +423,7 @@ def shipped_words(oracle: bool, member: str) -> str:
     step and the member compared with (reference)."""
     if oracle:
         return "the Oracle SIHRS"
-    return "the Liu-West filter alone, " + (
+    return f"{SIHRS_FILTER}, " + (
         "replayed without the Oracle step" if member == "pf"
         else "from a replay with the Oracle step")
 
@@ -503,7 +504,7 @@ def plan(settings: Mapping, *, retro_root: Path) -> dict:
     if ref is None:
         found.append(finding(
             "NO_REFERENCE", f"no shipped replay of {s['season']} here holds "
-            f"the {'Oracle SIHRS' if s['oracle'] else 'Liu-West filter'} on "
+            f"{'the Oracle SIHRS' if s['oracle'] else SIHRS_FILTER} on "
             "the shipped settings: the summary will have no shipped side"))
     size = SIZES[s["size"]]
     return {"id": eid, "experiment": fp, "model": s["model"],

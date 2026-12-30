@@ -245,8 +245,8 @@ def test_the_retrospective_without_the_engine_shows_the_groundhog(
     assert served["model-settings"]["state"] == ""
 
 
-def _dataset_page(knobs: dict, engine="all") -> str:
-    ds = stored(one_series_bytes(), "Flu")
+def _dataset_page(knobs: dict, engine="all", data=None) -> str:
+    ds = stored(data or one_series_bytes(), "Flu")
     dates = ds.forecast_dates()
     DU._LAST[ds.id] = {"forecast_date": dates[-1], "locations": ["all"],
                        "engine": engine, "weeks_to_drop": 0,
@@ -271,21 +271,24 @@ DATASET = [
 @pytest.mark.parametrize("knobs,engine,word", DATASET)
 def test_a_datasets_panel_as_served_is_what_its_script_shows(
         tmp_path, pf_engine_ready, knobs, engine, word):
-    served = _same(tmp_path, _dataset_page(knobs, engine))
+    # with populations, so the filter can run
+    from test_dataset_engines import grouped_bytes
+    served = _same(tmp_path, _dataset_page(knobs, engine,
+                                           grouped_bytes(pop=True)))
     assert served["model-settings"]["state"] == word
 
 
 @needs_js
 @pytest.mark.parametrize("engine,word", [
     ("", "1 changed"), ("bogus", "1 changed"), ("analogue", "1 changed"),
-    # a remembered choice stays shown though it is now turned off
-    ("all", "2 changed"),
+    # a remembered choice that cannot run now is not shown
+    ("all", "1 changed"), ("pf", "1 changed"),
 ])
 def test_a_dataset_without_the_engine_shows_the_first_choice_still_on(
         tmp_path, monkeypatch, engine, word):
-    """The particle filter cannot run: the select's other choices are
-    turned off, so with none remembered it shows Groundhog only, and the
-    particle filter's rows do not count."""
+    """The particle filter cannot run: its tick is off, so whatever was
+    remembered the form shows the Groundhog alone, and the particle
+    filter's rows do not count."""
     monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "absent")
     served = _same(tmp_path, _dataset_page(
         {"pf.particles": "2000", "groundhog.bandwidth": "3"}, engine))

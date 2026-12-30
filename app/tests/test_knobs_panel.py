@@ -511,7 +511,7 @@ def test_a_groundhog_only_run_keeps_the_filters_settings(tmp_path, monkeypatch,
     assert got["knob.oracle.w"] == "0.25" and got["particles"] == "1000"
     assert got["knob.pf.seed_denominator"] == "season_total_early"
     assert got["replicates"] == "1"
-    assert '<option value="analogue" selected>' in " ".join(page.split())
+    assert ' name="engine" id="model-pick" value="analogue"' in page
     # the Forecast form's own Run keeps today's rule (D9): a setting its
     # run cannot use and did not post stays on the form, and one it could
     # use and did not post is the run's, shipped. (The page posts every

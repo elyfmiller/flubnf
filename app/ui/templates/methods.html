@@ -379,7 +379,7 @@
  </div>
  {# a season label never splits at its hyphen (non-breaking hyphens) #}
  <div class="mt-scroll" tabindex="0" role="region" aria-label="Record by season (scrolls)"><table class="mt-rec">
-  <tr><th>Season</th><th class="num">Oracle SIHRS</th><th class="num">Plain filter</th><th class="num">Cells</th></tr>
+  <tr><th>Season</th><th class="num">Oracle SIHRS</th><th class="num mt-wrap">SIHRS (Liu-West filter)</th><th class="num">Cells</th></tr>
   {% for key, label in [("2023-24", "2023&#8209;24"), ("2024-25", "2024&#8209;25"), ("2025-26", "2025&#8209;26"),
                          ("both", "2024&#8209;25 and 2025&#8209;26"), ("three", "Three seasons")] %}
   {% set r = oracle_text.RECORD[key] %}
@@ -396,7 +396,7 @@
  <p>This family of blends was examined on the same forecasts first.</p>
  <p>{{ oracle_text.BANK_TEXT.coverage }}</p>
  <p>{{ oracle_text.caveat() }}</p>
- <p>The plain filter remains a research run
+ <p>SIHRS (Liu-West filter), without the step, remains a research run
  (<code>flubnf retro --oracle none</code>).</p>
  <p>Source: {{ oracle_text.RECORD_SOURCE }}.</p>
  {% endcall %}
@@ -575,9 +575,9 @@
  ({{ oracle_text.cells(rec["2023-24"].cells) }},
  {{ oracle_text.cells(rec["2024-25"].cells) }} and
  {{ oracle_text.cells(rec["2025-26"].cells) }};
- {{ oracle_text.cells(rec.three.cells) }} pooled, where the plain filter
- scores {{ oracle_text.fmt(rec.three.filter) }}), not the Groundhog's. The
- particle filter alone, the private engine's replay (2fdadee0, production
+ {{ oracle_text.cells(rec.three.cells) }} pooled, where SIHRS (Liu-West filter)
+ scores {{ oracle_text.fmt(rec.three.filter) }}), not the Groundhog's. SIHRS
+ (Liu-West filter) in the private engine's replay (2fdadee0, production
  before the switch; reseal of 2026-09-07, 15,460 cells): 0.840, 0.797 and
  0.846.</p>
  <p>The Groundhog row is its shipped form, on 17,116 cells under
@@ -744,7 +744,7 @@
 <div class="card" id="glossary"><h2>Glossary</h2>
  {% call tips.stats("uk-stats--kv mt-glossary", label="Glossary") %}
   {{ tips.stat("Abstain", "A model gives no forecast for a state and week. The Groundhog abstains with fewer than 30 donors, or when the newest week reads 0 and No forecast is chosen.", anchor="g-abstain") }}
-  {{ tips.stat("Donor weeks", "Weeks from earlier seasons within two epiweeks of the forecast week, whose growth the Groundhog and the Oracle step borrow. The Groundhog needs at least 30 at every horizon; with fewer it abstains.", anchor="g-donor") }}
+  {{ tips.stat("Donor weeks", "Weeks of earlier seasons within two epiweeks of the forecast week, whose growth the Groundhog borrows (at least 30 at every horizon, or it abstains) and the Oracle donor step blends into the filter's. FluSurv-NET donors are such weeks from that network, added to the hub's.", anchor="g-donor") }}
   {{ tips.stat("Final data", "The counts as they read today, after every later correction. A forecast or replay on final data sees revisions no forecaster had at the time, so its scores flatter the model.", anchor="g-final-data") }}
   {{ tips.stat("FluSight round", "One week of the CDC FluSight forecast hub, named by its reference date. The hub takes a round's files from the Sunday to the Wednesday before that date, until 11 PM Eastern: the FluSight window.", anchor="g-round") }}
   {{ tips.stat("Forecasting sample", "The filter's particles after the newest week, each a candidate epidemic whose free parameters drift by the Liu-West kernel. Their spread is the forecast's uncertainty.", anchor="g-forecasting-sample") }}
@@ -757,7 +757,7 @@
      optional output (tagged "optional" in Model settings) adds rows only #}
   {{ tips.stat("Modified settings", "A run made with a Model setting changed from its default, other than one tagged optional: those only add rows, and the upper-tail cap's form, level and floor count only while the cap is on. A hub run's files are then named <hub id>-modified, which is not a hub name, unless exported under the hub names with a reason.", anchor="g-modified") }}
   {% endif %}
-  {{ tips.stat("Oracle step", "The filter's forecast growth blended with past seasons' at the same calendar week.", anchor="g-oracle-step") }}
+  {{ tips.stat("Oracle step", "The filter's forecast growth blended with past seasons' near the same calendar week.", anchor="g-oracle-step") }}
   {{ tips.stat("Quantile", "A forecast is sent as 23 quantiles of each week's admissions. The 50% quantile is the median, and the 97.5% quantile a count the week should stay under 39 times in 40; the 2.5% and 97.5% quantiles bound the central 95% interval.", anchor="g-quantile") }}
   {{ tips.stat("Reference date", "The data's newest week plus 7 days, a Saturday. It names the FluSight round; horizons count from it.", anchor="g-reference-date") }}
   {{ tips.stat("relWIS", "A model's weighted interval score (WIS), which charges for a wide interval and for a miss, summed over the scored cells and divided by a baseline's on the same cells: below 1 beats the baseline, and 0.80 is 20% less error. The baseline is the FluSight baseline on hub data, and on your own data a forecast of the last count, spread by recent week-to-week changes.", anchor="g-relwis") }}

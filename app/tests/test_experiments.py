@@ -403,9 +403,9 @@ def test_with_the_step_on_a_replay_without_it_is_never_the_reference(
 def test_the_shipped_side_in_words():
     assert X.shipped_words(True, "pf") == "the Oracle SIHRS"
     assert X.shipped_words(False, "pf") == (
-        "the Liu-West filter alone, replayed without the Oracle step")
+        "SIHRS (Liu-West filter), replayed without the Oracle step")
     assert X.shipped_words(False, "pf_filter") == (
-        "the Liu-West filter alone, from a replay with the Oracle step")
+        "SIHRS (Liu-West filter), from a replay with the Oracle step")
 
 
 def test_the_floors_are_said_only_where_they_differ():

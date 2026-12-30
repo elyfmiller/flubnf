@@ -414,6 +414,8 @@ var MiniDOM = (function () {
     }
     return true;
   };
+  El.prototype.setCustomValidity = function (t) {
+    this.validationMessage = String(t); };
   El.prototype.fire = function (type) {
     return this.dispatchEvent({type: type, bubbles: true}); };
 

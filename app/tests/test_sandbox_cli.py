@@ -1019,7 +1019,7 @@ def test_show_is_the_experiments_json(world, truth, here, monkeypatch):
                         "40 · 80% 70 · 95% 90")
     assert lines[4] == f"    vs shipped {75 / 80:.3f} (log {18 / 19:.3f})"
     assert lines[5:] == [
-        "  US: n/a", "  shipped replay: the Liu-West filter alone, from a "
+        "  US: n/a", "  shipped replay: SIHRS (Liu-West filter), from a "
         "replay with the Oracle step",
         "  " + X.floor_note(got["summary"]),
         "  model mmmmmmmm · experiment eeeeeeee"]

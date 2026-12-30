@@ -3,7 +3,7 @@
 The shared map calls pf the Oracle SIHRS, but every sealed record and
 pre-Oracle replay stores the particle filter alone under pf. The console
 names pf per tree by site_build.tree_carries_oracle: no oracle.json and no
-run record naming the step means "Particle filter alone" on the index,
+run record naming the step means "SIHRS (Liu-West filter)" on the index,
 season page and exported report; otherwise "Oracle SIHRS". An export built
 before per-tree names is rebuilt, not served.
 """
@@ -37,7 +37,7 @@ W1, W2 = "2098-01-03", "2098-01-10"
 N2F = {"Ohio": "39", "Utah": "49"}
 STAMP_PLAIN, STAMP_ORACLE = "20980204T101500Z", "20980205T101500Z"
 
-FILTER = "Particle filter alone"
+FILTER = "SIHRS (Liu-West filter)"
 ORACLE = "Oracle SIHRS"
 
 PLAYER = Path(__file__).resolve().parents[1] / "ui" / "static" / "player.js"

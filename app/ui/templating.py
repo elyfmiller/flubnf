@@ -236,7 +236,7 @@ templates.env.globals["model_name"] = lambda m: _model_names().get(m, m)
 
 
 def _names_for_root(root) -> dict:
-    """Model-name map for one season tree: pf is "Particle filter alone"
+    """Model-name map for one season tree: pf is "SIHRS (Liu-West filter)"
     unless the tree carries the Oracle step (older records store the bare
     filter under pf). One implementation, report_season.names_for_root, so
     season page, index and exported report agree."""

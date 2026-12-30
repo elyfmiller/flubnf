@@ -370,7 +370,7 @@ def test_pf_refuses_hub_only_variants_on_a_dataset(store, tmp_path,
     for key, val in (("variant", "natg"), ("variant", "2strain"),
                      ("anchor_asof", "2023-11-25"),
                      ("reporting", {"mode": "anchor"})):
-        with pytest.raises(ValueError, match="plain SIHRS filter can"):
+        with pytest.raises(ValueError, match=r"SIHRS \(Liu-West filter\) can"):
             PF.prepare(ds_spec(ds, "2023-12-02", extra={key: val}),
                        tmp_path / f"w-{key}-{len(str(val))}")
 

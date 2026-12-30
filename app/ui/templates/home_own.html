@@ -19,7 +19,7 @@
 </div>
 {% if pf_state != "ready" %}
 {% set go %}<a href="#h-hm-setup">Setup</a>{% endset %}
-{{ tips.alert("warn", "The " ~ groundhog ~ " works without it.", title="The Liu-West filter needs the particle-filter engine.", action=go, id="hm-own-engine", live="") }}
+{{ tips.alert("warn", "The " ~ groundhog ~ " works without it.", title=filter_name ~ " needs the particle-filter engine.", action=go, id="hm-own-engine", live="") }}
 {% endif %}
 <div class="cols">
  <div class="card hm-start">

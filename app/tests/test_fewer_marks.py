@@ -174,8 +174,8 @@ def test_home_how_it_works_is_its_drawing_and_three_named_equations():
 
 def test_home_record_is_read_from_one_line():
     """The record has no "i": one line under its heading says how to read
-    it, and each column's cells and the plain filter's figures are
-    Methods'. The column header is plain text. The line names the unit,
+    it, and each column's cells and the figures without the Oracle step
+    are Methods'. The column header is plain text. The line names the unit,
     so no tag beside the heading repeats it."""
     html = _home()
     assert 'id="tt-hm-perf"' not in html and 'id="tt-home-oracle"' not in html
@@ -189,7 +189,7 @@ def test_home_record_is_read_from_one_line():
                     'below 1.000 beats it. Each column is scored on its own '
                     'cells (placement among teams withdrawn): '
                     '<a href="/methods#performance">Methods</a> has them, the '
-                    "plain filter's record and the "
+                    'record of SIHRS (Liu-West filter) and the '
                     '<a href="/methods#policies">scoring details</a>.')
     assert "frozen-specification replication" not in card
 

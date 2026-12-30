@@ -258,10 +258,14 @@ def data_issues_label(extra: dict) -> str:
 #: the Groundhog wherever it runs on a custom dataset (its export file
 #: keeps the model name FluBNF-Groundhog)
 GROUNDHOG_OWN_DATA = "Groundhog (own data)"
+#: the filter without the Oracle step, by its one name: a FluSight run or
+#: replay that did not take the step, and every run on your own data
+#: (exported as FluBNF-SIHRS)
+SIHRS_FILTER = "SIHRS (Liu-West filter)"
 #: a dataset run's members, as its settings name them
 DATASET_ENGINE_LABELS = {
-    "all": f"{GROUNDHOG_OWN_DATA} and plain SIHRS particle filter",
-    "pf": "plain SIHRS particle filter only",
+    "all": f"{GROUNDHOG_OWN_DATA} and {SIHRS_FILTER}",
+    "pf": f"{SIHRS_FILTER} only",
     "analogue": f"{GROUNDHOG_OWN_DATA} only"}
 
 
