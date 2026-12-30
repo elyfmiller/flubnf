@@ -72,15 +72,17 @@ def test_names_a_hub_refuses_are_refused_here(team, target, says):
 
 
 def test_every_export_name_has_a_legal_hub_name():
-    from app.core import knobs as K
     for m in CR.EXPORT_IDS:
         for modified in (False, True):
-            abbr = HX.model_abbr(CR.export_id(m, modified))
+            mid = CR.export_id(m, modified)
+            abbr = HX.model_abbr(mid)
             assert hubcheck._ABBR.match(abbr), abbr
             assert abbr.endswith("_mod") == modified
+            # and so is the export's own: a team, one hyphen, a model
+            assert all(map(hubcheck._ABBR.match, mid.split("-"))), mid
+            assert len(mid.split("-")) == 2
     assert HX.MODELS == {"FluBNF-Groundhog": "Groundhog",
-                         "FluBNF-SIHRS-PF": "SIHRS"}
-    assert K.MODIFIED_SUFFIX.startswith("-")       # why it is not kept
+                         "FluBNF-SIHRS": "SIHRS"}
 
 
 def test_the_zip_is_a_hubs_model_output_folder_with_the_same_numbers():
@@ -209,14 +211,14 @@ def test_a_model_goes_by_the_name_typed_for_it():
         assert HX.names("Kids", w)["models"] == {GH: "analog_v2"}
     # changed settings: another export, so another name
     (e,) = CR.export_files(w)
-    both = w / "export" / f"{GH}-modified"
+    both = w / "export" / f"{GH}_mod"
     both.mkdir()
-    (both / f"2026-12-26-{GH}-modified.csv").write_bytes(
+    (both / f"2026-12-26-{GH}_mod.csv").write_bytes(
         open(e["path"], "rb").read())
     assert HX.names("Kids", w)["models"] == {
-        GH: "analog_v2", f"{GH}-modified": "Groundhog_mod"}
+        GH: "analog_v2", f"{GH}_mod": "Groundhog_mod"}
     r = client.post(f"/runs/{rid}/hub-names", data={
-        **form, "model_id": [GH, f"{GH}-modified"], "model": ["a", "a"]})
+        **form, "model_id": [GH, f"{GH}_mod"], "model": ["a", "a"]})
     assert "Two models cannot have one name" in r.text
 
 
@@ -272,9 +274,44 @@ def test_two_models_never_share_a_name_across_runs():
         HX.remember("Lab", "t", "Kids", {pf: "OURS"})       # one folder
     assert "one name" in HX.check("Lab", "t", {gh: "abc", pf: "ABC"})
     # a tuned model may go by its plain one's name: no run writes both
-    HX.remember("Lab", "t", "Kids", {gh + HX.MODIFIED_SUFFIX: "Ours"})
+    HX.remember("Lab", "t", "Kids", {gh + HX.MODIFIED: "Ours"})
     assert HX._load()["models"] == {gh: "Ours",
-                                    gh + HX.MODIFIED_SUFFIX: "Ours"}
+                                    gh + HX.MODIFIED: "Ours"}
+
+
+def test_files_an_earlier_version_named_are_read_as_todays():
+    """FluBNF-SIHRS-PF and a "-modified" at the end were no hubverse names.
+    A run that has them makes the same zip as today's, and a name typed for
+    one is kept for its successor."""
+    rid, w = _run(_file(PLAIN, ["A", "B"]))
+    (e,) = CR.export_files(w)
+    now = {"FluBNF-Groundhog-modified": "FluBNF-Groundhog_mod",
+           "FluBNF-SIHRS-PF": "FluBNF-SIHRS",
+           "FluBNF-SIHRS-PF-modified": "FluBNF-SIHRS_mod"}
+    for old, new in now.items():
+        assert CR.current_id(old) == new == CR.current_id(new)
+        d = w / "export" / old
+        d.mkdir()
+        (d / f"2026-12-26-{old}.csv").write_bytes(
+            open(e["path"], "rb").read())
+    for other in ("FluBNF-Other", "FluBNF-SIHRS-PF-PF", "NAU_PyBNF-x", ""):
+        assert CR.current_id(other) == ""
+    assert [x["model"] for x in HX.exports(w)] == [
+        "FluBNF-Groundhog", *now.values()]
+    p = HX._path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"team": "Lab", "targets": {"kids": "t"},
+                             "models": {"FluBNF-SIHRS-PF": "Ours",
+                                        "FluBNF-SIHRS-PF-modified": "Late",
+                                        "FluBNF-SIHRS_mod": "Tuned"}}))
+    hub = HX.names("Kids", w)
+    assert hub["models"] == {
+        "FluBNF-Groundhog": "Groundhog",
+        "FluBNF-Groundhog_mod": "Groundhog_mod",
+        "FluBNF-SIHRS": "Ours", "FluBNF-SIHRS_mod": "Tuned"}
+    _, data = HX.bundle(w, **hub)
+    assert "Lab-Ours/2026-12-26-Lab-Ours.csv" in \
+        zipfile.ZipFile(io.BytesIO(data)).namelist()
 
 
 def test_a_name_kept_from_before_that_a_hub_refuses_says_so():

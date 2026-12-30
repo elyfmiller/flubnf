@@ -257,3 +257,47 @@ def test_the_pipeline_keeps_a_complete_archive_from_a_run_with_a_dropped_locatio
         Path(first["submissions"]["NAU_PyBNF-OracleSIHRS"]).read_bytes()
     assert by["NAU_PyBNF-GroundHogCGR"]["path"] == \
         second["submissions"]["NAU_PyBNF-GroundHogCGR"]
+
+
+# ------------------------------------------- complete: what the run asked for
+
+def _wrote(root, *folders):
+    for f in folders:
+        d = root / f
+        d.mkdir(parents=True)
+        (d / "2098-01-17-x.csv").write_text("location\n")
+    return root
+
+
+def test_complete_is_every_model_the_run_asked_for(tmp_path):
+    """A run of one model is whole with its one file, and a run without the
+    Oracle step with the filter's export: never with a file under the
+    Oracle SIHRS's name. (Neither is the week's run: its readers ask
+    one_model and is_research first.)"""
+    from app.core.submit import PLAIN_ID
+    pf, gh = "submission/NAU_PyBNF-OracleSIHRS", \
+        "submission/NAU_PyBNF-GroundHogCGR"
+    own = f"export/{PLAIN_ID}"
+    w = {k: _wrote(tmp_path / k, *v) for k, v in {
+        "both": (pf, gh), "gh": (gh,), "pf": (pf,),
+        "plain": (own, gh), "tuned": (own + "_mod", gh + "-modified"),
+        "own": (own,)}.items()}
+    ran, off = {"oracle": "flusurv@12345678"}, {"oracle": "none"}
+
+    def whole(folder, outcome, **spec):
+        return AR.run_complete(outcome, spec, w[folder])
+    assert whole("both", ran, engine="all")
+    assert not whole("gh", ran, engine="all")
+    assert not whole("both", {"oracle": "failed"}, engine="all")
+    assert whole("gh", {}, engine="analogue")
+    assert whole("pf", ran, engine="pf") and not whole("gh", ran, engine="pf")
+    for folder in ("plain", "tuned"):
+        assert whole(folder, off, engine="all", extra=off)
+    assert whole("own", off, engine="pf", extra=off)
+    # the step was asked for and the filter's own export is what there is
+    assert not whole("plain", off, engine="all")
+    # the member's file does not stand for the filter's
+    assert not whole("both", off, engine="all", extra=off)
+    # its own locations count as the member's do: this file holds none
+    assert not whole("plain", off, engine="all", extra=off,
+                     locations=["Ohio"])

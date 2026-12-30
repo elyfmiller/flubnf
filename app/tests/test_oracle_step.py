@@ -640,12 +640,12 @@ def test_a_console_run_applies_the_step_by_default(console):
     assert (w / oracle_mod.BANK_DIRNAME).is_dir()
 
 
-def test_oracle_none_is_a_research_run_with_its_file_withheld(console):
+def test_oracle_none_is_a_research_run_with_its_file_an_export(console):
     srv, raw = console
     spec, row, outcome, w = _run(srv, oracle="none")
     assert outcome["oracle"] == "none"
-    assert "Oracle SIHRS" in outcome["submission_withheld"]
-    assert "oracle = none" in outcome["submission_withheld"]
+    assert "submission_withheld" not in outcome
+    assert set(outcome["exports"]) == {"FluBNF-SIHRS"}
     assert "NAU_PyBNF-OracleSIHRS" not in outcome["submissions"]
     assert "NAU_PyBNF-GroundHogCGR" in outcome["submissions"]
     assert outcome["archived"] == "skipped: research run"
@@ -654,7 +654,8 @@ def test_oracle_none_is_a_research_run_with_its_file_withheld(console):
     prov = oracle_mod.read_provenance(w)
     assert prov["applied"] is False
     assert not (w / oracle_mod.FILTER_RECORD_NAME).exists()
-    assert "submission withheld" in ui_shared._outcome_chips(json.dumps(outcome))
+    chips = ui_shared._outcome_chips(json.dumps(outcome))
+    assert "1 export file" in chips and "withheld" not in chips
 
 
 def test_a_console_run_of_the_plain_filter_takes_its_narrowing(console,

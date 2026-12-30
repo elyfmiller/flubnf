@@ -284,12 +284,12 @@ def test_pf_runs_plain_on_an_eligible_dataset(tmp_path, monkeypatch):
     outcome, fails = CR.run(spec_for(ds, engine="all"), ds, tmp_path,
                             pf_state="ready")
     assert seen and seen[0].extra["oracle"] == "none"
-    assert set(outcome["exports"]) == {"FluBNF-Groundhog", "FluBNF-SIHRS-PF"}
+    assert set(outcome["exports"]) == {"FluBNF-Groundhog", "FluBNF-SIHRS"}
     assert outcome["oracle"] == "none" and outcome["pf_cells"] == 3
     assert not (tmp_path / "oracle.json").exists()
     res = json.loads((tmp_path / "results.json").read_text())
     assert set(res["models"]) == {"pf", "analogue"}
-    pf = pd.read_csv(outcome["exports"]["FluBNF-SIHRS-PF"])
+    pf = pd.read_csv(outcome["exports"]["FluBNF-SIHRS"])
     assert (pf.value == pf.value.round()).all()             # whole counts
 
 
@@ -310,12 +310,12 @@ def test_the_filters_narrowing_acts_on_a_run_of_your_own_data(tmp_path,
                       tmp_path / name, pf_state="ready")
         assert ("knobs" in o) is bool(extra)
         # a modified run's files say so in their names
-        assert all(m.endswith("-modified") is bool(extra)
+        assert all(m.endswith("_mod") is bool(extra)
                    for m in o["exports"])
-        res[name] = {m.replace("-modified", ""): pd.read_csv(f)
+        res[name] = {m.replace("_mod", ""): pd.read_csv(f)
                      for m, f in o["exports"].items()}
     a, b = res["a"], res["b"]
-    other, pf = "FluBNF-Groundhog", "FluBNF-SIHRS-PF"
+    other, pf = "FluBNF-Groundhog", "FluBNF-SIHRS"
     pd.testing.assert_frame_equal(a[other], b[other])
     key = [c for c in a[pf].columns if c != "value"]
     m = a[pf].merge(b[pf], on=key, suffixes=("_a", "_b"))
@@ -410,11 +410,53 @@ def test_a_cell_collect_could_not_read_is_a_named_pf_failure(tmp_path,
     assert outcome["pf_failures"] == {lost: why}
 
 
+def test_a_group_with_bad_rows_costs_the_file_only_itself(tmp_path,
+                                                          monkeypatch):
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    bad = sorted(ds.groups)[0]
+    key = CR.source_keys(ds)[bad]
+    rows_of = CR.export_rows
+
+    def flat(q, ds, as_of, **kw):
+        rows = rows_of(q, ds, as_of, **kw)
+        for r in rows:
+            if r[CR.key_col(ds)] == key and r["horizon"] == 1:
+                r["value"] = 7                  # one value at every level
+        return rows
+    monkeypatch.setattr(CR, "export_rows", flat)
+    o, _ = CR.run(spec_for(ds), ds, tmp_path)
+    (f,) = o["exports"].values()
+    got = set(pd.read_csv(f, dtype=str)[CR.key_col(ds)])
+    assert got == {str(k) for n, k in CR.source_keys(ds).items() if n != bad}
+    assert "export_errors" not in o
+    (why,) = o["export_dropped"]["analogue"].values()
+    assert list(o["export_dropped"]["analogue"]) == [bad]
+    assert why == "h=1: degenerate (zero-width) distribution"
+    from app.core.runs import dataset_results_html
+    assert (f'file</th><td>{bad} (h=1: degenerate (zero-width) '
+            "distribution)</td>") in dataset_results_html(o, {})
+    # the lists of runs say so too
+    from app.ui import shared
+    from app.ui.datasets_ui import outcome_chips
+    gap = "1 location left out of an export file"
+    assert gap in outcome_chips(o)
+    assert gap in [i["text"] for i in shared._outcome_items(o)]
+    # every group bad: no file, and the reason
+    monkeypatch.setattr(CR, "export_rows", lambda *a, **k: [
+        dict(r, value=7) for r in rows_of(*a, **k)])
+    (tmp_path / "all").mkdir()
+    o, _ = CR.run(spec_for(ds), ds, tmp_path / "all")
+    assert not o["exports"] and "export_dropped" not in o
+    assert "zero-width" in o["export_errors"]["FluBNF-Groundhog"]
+    assert "1 export file refused" in outcome_chips(o)
+
+
 def test_modified_settings_export_under_a_suffixed_non_hub_name(tmp_path):
     ds = D.ingest(grouped_bytes(), "wave", kind="count")
     spec = spec_for(ds, extra={"knobs": {"groundhog.bandwidth": 3}})
     o, _ = CR.run(spec, ds, tmp_path)
-    assert list(o["exports"]) == ["FluBNF-Groundhog-modified"]
+    assert list(o["exports"]) == ["FluBNF-Groundhog_mod"]
+    assert o["knobs"]["files"] == "non-hub names (<model>_mod)"
     assert (tmp_path / "knobs.json").is_file()
 
 

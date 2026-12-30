@@ -1387,13 +1387,29 @@ def same_fits(a, b) -> bool:
             and fits(a) == fits(b))
 
 
-def summary(record: Mapping, override: str = "") -> dict:
-    """What a modified run's records carry (results.json, knobs.json)."""
+def file_marks(spec) -> str:
+    """How a modified run's files are named: hub files "<hub id>-modified",
+    exports (a run on a user's own data, the filter without the Oracle
+    step) "<model>_mod"."""
+    from app.core.submit import MODIFIED_EXPORT
+    extra = _extra_of(spec)
+    hub, own = f"<hub id>{MODIFIED_SUFFIX}", f"<model>{MODIFIED_EXPORT}"
+    if extra.get("dataset"):
+        return own
+    runs = ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH)
+    if MEMBERS[0] not in runs or str(extra.get("oracle") or "") != "none":
+        return hub
+    return own if len(runs) == 1 else f"{hub}, exports {own}"
+
+
+def summary(record: Mapping, override: str = "", spec=None) -> dict:
+    """What a modified run's records carry (results.json, knobs.json);
+    `spec`: the run's, for its files' names (file_marks)."""
     return {"values": jsonable(record), "digest": digest(record),
             "label": label(from_record(record)),
             "override": ({"reason": override} if override else None),
             "files": ("hub names, by override" if override
-                      else f"non-hub names (<hub id>{MODIFIED_SUFFIX})")}
+                      else f"non-hub names ({file_marks(spec)})")}
 
 
 def _json_value(v):
@@ -1414,7 +1430,7 @@ def write_record(path, spec) -> bool:
     if "pf" in ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH):
         none = str(_extra_of(spec).get("oracle") or "") == "none"
         step = {"oracle": "none" if none else ORACLE_APPLIED}
-    body = {**summary(rec, override_reason(spec)), **step,
+    body = {**summary(rec, override_reason(spec), spec), **step,
             "effective": [{**r, "value": _json_value(r["value"]),
                            "default": _json_value(r["default"])}
                           for r in effective(spec)]}

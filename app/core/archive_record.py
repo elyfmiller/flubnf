@@ -183,6 +183,16 @@ def one_model(spec) -> bool:
     return str(_spec_dict(spec).get("engine") or "all") in MODEL_ABBR
 
 
+def export_member(model_dir: str) -> str:
+    """The member key (knobs.MEMBERS) a hub run's export folder is of: the
+    filter's, for a run without the Oracle step (submit.PLAIN_ID); "" for
+    any other folder."""
+    from app.core.knobs import MEMBERS
+    from app.core.submit import MODIFIED_EXPORT, PLAIN_ID
+    return (MEMBERS[0] if model_dir in (PLAIN_ID, PLAIN_ID + MODIFIED_EXPORT)
+            else "")
+
+
 def _member(model_dir: str) -> str:
     """The member key (knobs.MEMBERS) of a submission folder under its hub
     name or its -modified one; "" for any other folder."""
@@ -236,7 +246,8 @@ def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
         if (o.get(key) or {}).get(model_dir):
             return False
     mech = MEMBERS[0]
-    if path is None or _member(model_dir) != mech:
+    if path is None or mech not in (_member(model_dir),
+                                    export_member(model_dir)):
         return True
     from app.core.runs import _spec_dict
     from app.core.us_national import is_us
@@ -253,24 +264,41 @@ def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
 def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     """Whether a run is complete, the one reading for the archive step and
     the Output page: it finished (status "ok", or "partial" for a failed
-    fit or a contained step), applied the Oracle step, withheld no file,
-    left no location without a cap or ceiling its settings ask for
-    (tail_cap["unapplied"], tail_hist["unapplied"]), wrote a file for both
-    models (under the hub name or the -modified one) and each of its files
-    is complete by itself (file_complete)."""
+    fit or a contained step), applied the Oracle step where it asked for
+    it, withheld no file, left no location without a cap or ceiling its
+    settings ask for (tail_cap["unapplied"], tail_hist["unapplied"]),
+    wrote a file for every model it asked for (under the hub name or the
+    -modified one; the filter's export for a run without the step) and each
+    of its files is complete by itself (file_complete). Whether such a run
+    may be the week's is asked first, by its readers (one_model,
+    runs.is_research)."""
+    from app.core.custom_run import EXPORT_DIR
     from app.core.knobs import MEMBERS
-    from app.core.runs import oracle_applied
-    from app.core.submit import hub_model_id
+    from app.core.oracle import wanted
+    from app.core.runs import _spec_dict, oracle_applied
     o = outcome if isinstance(outcome, dict) else {}
+    d = _spec_dict(spec)
+    extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
+    asked = ([d["engine"]] if one_model(d) else list(MEMBERS))
+    plain = not wanted(extra)
     # a record that does not say ("oracle" absent: from before the step was
     # recorded) is not held incomplete for it
     if status not in ("ok", "partial") or o.get("submission_withheld") \
-            or ("oracle" in o and not oracle_applied(o["oracle"])) \
+            or (MEMBERS[0] in asked and not plain and "oracle" in o
+                and not oracle_applied(o["oracle"])) \
             or any((o.get(k) or {}).get("unapplied")
                    for k in ("tail_cap", "tail_hist")):
         return False
     files = sorted(Path(folder).glob("submission/*/*.csv"))
-    if not {hub_model_id(m) for m in MEMBERS} <= members_of(folder):
+    # the member each folder's file is of; without the step, the filter's
+    # is its export, and no file under the member's hub name stands for it
+    has = {_member(p.parent.name) for p in files}
+    if plain:
+        own = sorted(Path(folder).glob(f"{EXPORT_DIR}/*/*.csv"))
+        has.discard(MEMBERS[0])
+        has |= {export_member(p.parent.name) for p in own}
+        files += own
+    if not set(asked) <= has:
         return False
     return all(file_complete(o, p.parent.name, spec, p) for p in files)
 
