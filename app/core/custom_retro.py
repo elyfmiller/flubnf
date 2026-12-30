@@ -31,6 +31,7 @@ from pathlib import Path
 import pandas as pd
 
 from app.core import custom_run as CR
+from app.core import fitted
 from app.core import horizons as hz
 from app.core import missing as MS
 from app.core.runs import RunSpec, default_season_start
@@ -349,12 +350,14 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                 if not failed:
                     if count:
                         # the recent level a collapsed cell is floored at,
-                        # as a run of the same week floors it
-                        obs = CR.observed(ds, asof, groups,
-                                          drop_same_day=drop_same_day)
+                        # of the weeks its fits used, as a run of the same
+                        # week floors it
+                        recent = fitted.filter_values(
+                            CR.observed(ds, asof, groups,
+                                        drop_same_day=drop_same_day),
+                            weeks_to_drop, pf_cells)
                         samples = {n: floor_samples(
-                                       s, n, asof, recent=[
-                                           v for _, v in obs.get(n, [])],
+                                       s, n, asof, recent=recent.get(n, []),
                                        **fkw) for n, s in samples.items()}
                     pq = {n: CR.quantiles_from_samples(s)
                           for n, s in samples.items()}

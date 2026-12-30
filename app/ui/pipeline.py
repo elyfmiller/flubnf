@@ -10,7 +10,7 @@ the dataset workers) and pipeline._pf_engine_state at call time.
 
 Sections, in file order: the forecast pipeline (_harvest_params,
 _WinSleepGuard / _sleep_guard, _write_weekly_report, _build_pairs,
-_pf_engine_state, _optional_rows, _fitted_obs, _run_all) | the forecast archive
+_pf_engine_state, _optional_rows, _run_all) | the forecast archive
 (_archive_run).
 """
 from __future__ import annotations
@@ -141,7 +141,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                          outcome: dict, an_q: dict | None = None,
                          ens_q: dict | None = None,
                          scores: dict | None = None,
-                         run_row: dict | None = None) -> None:
+                         run_row: dict | None = None,
+                         left_out: dict | None = None) -> None:
     """Step 5b of _run_all: build the report inputs bundle, save it as
     report_inputs.json, then render report.html FROM it (one render path,
     so _report_for_serving can rebuild after a design change).
@@ -153,8 +154,11 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     (retired blend) is accepted and ignored. `scores`: model -> its scored frame (`df` is the
     PF's); the accuracy card covers each model that ran. `run_row`: the
     run's ledger row, whose recorded build and engine versions the settings
-    block names (as the run page does); without one, this process's. Mutates
-    `outcome`; the caller contains failures."""
+    block names (as the run page does); without one, this process's.
+    `left_out`: {model: {location: [weeks]}} of `obs` each model left out
+    of its fit (fitted.by_member); its categories are measured from the newest
+    week it used. Mutates `outcome`; the caller contains failures."""
+    from app.core import fitted as _fitted
     import json as _json
     from datetime import date as _dd
     from datetime import timedelta as _tdd
@@ -185,45 +189,52 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     pf_q = {loc: _ens.member_quantiles_from_samples(s)
             for loc, s in pf_samples.items()}
 
-    def _last_obs(loc):
-        o = obs.get(loc) or []
-        if o:
-            return float(o[-1][1])
-        for c in cells:               # degraded runs: cells.json still
-            if c.get("location") == loc:  # knows the anchor value
-                return float(c.get("last_observed", 0.0))
-        return None
+    def _last_obs(loc, model=None):
+        """The count a change is measured from (fitted.Basis): the newest
+        reported or, with `model`, the newest it used."""
+        b = _fitted.basis(obs.get(loc),
+                          ((left_out or {}).get(model) or {}).get(loc),
+                          spec.forecast_date)
+        if b.value is None:
+            for c in cells:               # degraded runs: cells.json still
+                if c.get("location") == loc:  # knows the anchor value
+                    return _fitted.Basis(float(c.get("last_observed", 0.0)))
+        return b
+
+    def _span(b):
+        """What a card keeps of a change over more than one week."""
+        return {"weeks": b.weeks, "since": b.week} if b.behind else {}
 
     def _q1_of(qd):
         q1 = (qd or {}).get("0", (qd or {}).get(0))   # one week ahead
         return q1 if isinstance(q1, dict) and q1 else None
 
-    def _q_cards(q_by_loc):
+    def _q_cards(q_by_loc, model):
         """abbr -> hover card from ONE model's quantiles."""
         out = {}
         for loc, qd in (q_by_loc or {}).items():
             q1 = _q1_of(qd)
-            lo = _last_obs(loc)
-            if q1 is None or lo is None or loc not in n2a:
+            lo = _last_obs(loc, model)
+            if q1 is None or lo.value is None or loc not in n2a:
                 continue
             probs = categorical_probs_from_quantiles(
-                q1, lo, int(n2p.get(loc, 0)), 0)
+                q1, lo.value, int(n2p.get(loc, 0)), lo.horizon)
             if not probs:
                 continue
             med1 = float(min(q1.items(),
                              key=lambda kv: abs(float(kv[0]) - 0.5))[1])
             # hover_html reaches innerHTML: escape the name
-            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>latest: {lo:,.0f}"
+            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>{lo.words}"
                      f"<br>next week's median: {med1:,.0f}<br>" +
                      "<br>".join(f"{c.replace('_',' ')}: "
                                  f"{probs.get(c,0):.0%}" for c in CATS
                                  if probs.get(c, 0) >= 0.005))
             out[n2a[loc]] = {"probs": probs, "name": loc,
                              "abbr": n2a[loc], "fips": n2f.get(loc, ""),
-                             "hover_html": hover}
+                             "hover_html": hover, **_span(lo)}
         return out
 
-    def _q_nat_card(q_by_loc):
+    def _q_nat_card(q_by_loc, model):
         """The national card from the SAME model's quantiles (never
         cross-filled from another member)."""
         us_names = [n for n in (q_by_loc or {}) if n2f.get(n) == "US"] or \
@@ -231,27 +242,28 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                     if "US" in n or "national" in n.lower()]
         un = us_names[0] if us_names else None
         q1 = _q1_of((q_by_loc or {}).get(un)) if un else None
-        lo_us = _last_obs(un) if un else None
-        if q1 is None or lo_us is None:
+        lo_us = _last_obs(un, model) if un else _fitted.Basis(None)
+        if q1 is None or lo_us.value is None:
             return None
         probs_us = categorical_probs_from_quantiles(
-            q1, lo_us, us_pop, 0)
+            q1, lo_us.value, us_pop, lo_us.horizon)
         if not probs_us:
             return None
         med_us = float(min(q1.items(),
                            key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-        hover_us = ("<b>United States</b><br>latest: "
-                    f"{lo_us:,.0f}<br>next week's median: {med_us:,.0f}")
+        hover_us = (f"<b>United States</b><br>{lo_us.words}"
+                    f"<br>next week's median: {med_us:,.0f}")
         return {"probs": probs_us, "name": "United States",
-                "abbr": "US", "fips": "US", "hover_html": hover_us}
+                "abbr": "US", "fips": "US", "hover_html": hover_us,
+                **_span(lo_us)}
 
     cards_by_model = {}
     nat_cards = {}
     for model, q_by_loc in (("pf", pf_q), ("analogue", an_q)):
-        c = _q_cards(q_by_loc)
+        c = _q_cards(q_by_loc, model)
         if c:
             cards_by_model[model] = c
-            nc = _q_nat_card(q_by_loc)
+            nc = _q_nat_card(q_by_loc, model)
             if nc:
                 nat_cards[model] = nc
     # PF colors the rendered map; the toggle offers the Groundhog
@@ -267,7 +279,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     from app.core.coverage import missing_reason
     _in_scope = [l for l in spec.locations
                  if n2f.get(l) and n2f.get(l) != "US"]
-    gap_fips = sorted({n2f[l] for l in _in_scope if _last_obs(l) is None})
+    gap_fips = sorted({n2f[l] for l in _in_scope if _last_obs(l).value is None})
     no_forecast = {}
     for model in ("pf", "analogue"):
         if model != cards_model and model not in cards_by_model:
@@ -337,21 +349,22 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
         o_t = [d for d, _ in obs_pairs]
         o_v = [v for _, v in obs_pairs]
         try:
-            lo_l = o_v[-1] if o_v else 0.0
+            b_l = _last_obs(loc, model)
+            lo_l = b_l.value or 0.0
             pop_l = us_pop if fips_l == "US" else int(n2p.get(loc, 1e6))
             if model == "pf":
                 q_by_t = report_v2.fan_quantiles(
                     f_t, {f_t[h]: src[str(h)] for h in (0, 1, 2, 3)})
                 # one week ahead = canonical "0", matching the fan above
                 probs_l = categorical_probs(
-                    _np.asarray(src["0"], float), lo_l, pop_l, 0)
+                    _np.asarray(src["0"], float), lo_l, pop_l, b_l.horizon)
             else:
                 grid = {h: (src.get(str(h)) or src.get(h))
                         for h in (0, 1, 2, 3)}
                 q_by_t = report_v2.fan_quantiles_from_grid(
                     f_t, {f_t[h]: grid[h] for h in (0, 1, 2, 3)})
                 probs_l = categorical_probs_from_quantiles(
-                    grid[0], lo_l, pop_l, 0)
+                    grid[0], lo_l, pop_l, b_l.horizon)
             key = "US" if fips_l == "US" else n2a.get(loc, loc)
             meds = [q_by_t[t]["0.5"] for t in f_t]
             # the off-season reading is the mechanistic model's
@@ -371,7 +384,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                         "forecast_times": f_t, "quantiles": q_by_t,
                         "title": title,
                         "settled": settled_by_loc.get(loc)},
-                "cat_probs": probs_l or {},
+                "cat_probs": probs_l or {}, **_span(b_l),
                 "table_rows": [(d, v) for d, v in obs_pairs[-6:]]}
         except Exception:
             continue
@@ -402,7 +415,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                    for l in spec.locations}
         grid = report_grid.grid_data(
             spec.forecast_date, list(spec.locations), g_keys, g_names, obs,
-            {"pf": pf_q, "analogue": an_q}, history)
+            {"pf": pf_q, "analogue": an_q}, history, left_out)
         # what this run's Oracle SIHRS US row is (its own oracle.json)
         grid["us_step"] = us_step
     except Exception as e:     # the report never waits on its grid
@@ -631,51 +644,13 @@ def _unapplied(record: dict, forecast: dict, has) -> None:
         record["unapplied"] = out
 
 
-def _fitted_obs(obs, weeks_to_drop, outcome, scope=None) -> tuple:
-    """The observed weeks each member fitted, for the cap's level: per
-    member (knobs.MEMBERS), `obs` (the reported weeks as ISO dates, without
-    the same-day row when the run drops it) less its newest `weeks_to_drop`
-    rows and less the weeks that member's engine treated as unreported
-    (missing.aside_weeks: a week set aside in the Data issues box, or one a
-    missing-data rule flagged). The rows aside_weeks drops leave no week
-    out: a zero-anchor row records how a member forecast a newest week that
-    reads 0 (its level, extend or blend rule), not a week it treated as
-    unreported, and a left-out row names a state with no forecast.
-    `scope` ({member: locations}) limits what left_out names, per member;
-    None names every location of `obs`.
-
-    Returns (series, left_out): series {member: {location: [[week,
-    value], ...]}}; left_out {member: {location: [weeks]}}, oldest first,
-    of the weeks left out. With no choice, no rule and no weeks_to_drop,
-    left_out is empty and every member's series holds `obs`'s rows."""
-    from app.core import missing as _ms
-    k = max(int(weeks_to_drop or 0), 0)
-    aside = _ms.aside_weeks(outcome)
-    series: dict = {}
-    left_out: dict = {}
-    for m in _knobs.MEMBERS:
-        mine = aside.get(m) or {}
-        names = None if scope is None else set(scope.get(m) or ())
-        series[m] = {}
-        for loc, rows in (obs or {}).items():
-            rows = list(rows or ())
-            skip = set(mine.get(loc) or ())
-            n = max(len(rows) - k, 0)
-            fitted = [i < n and str(r[0])[:10] not in skip
-                      for i, r in enumerate(rows)]
-            series[m][loc] = [r for r, f in zip(rows, fitted) if f]
-            if not all(fitted) and (names is None or loc in names):
-                left_out.setdefault(m, {})[loc] = [
-                    str(r[0])[:10] for r, f in zip(rows, fitted) if not f]
-    return series, left_out
-
-
 @run_marker.marks("forecast", label=lambda spec: spec.forecast_date)
 def _run_all(spec: RunSpec) -> None:
     """The competition path: engines in ascending cost, then the two
     standalone submissions (no blend; each under its own hub identity,
     submit.MODEL_ABBR), scoring and the weekly report. One workroot, one
     ledger row."""
+    from app.core import fitted as _fitted
     import pandas as pd
     from app.core import rescale as _rescale
     from app.core import run_label as _run_label_mod
@@ -934,9 +909,11 @@ def _run_all(spec: RunSpec) -> None:
                 pass
             # output floor: no cell leaves as a point mass (see app/core/floor.py)
             from app.core.floor import floor_samples
+            _recent = _fitted.filter_values(obs, spec.weeks_to_drop,
+                                            workroot / "cells.json")
             pf_samples = {loc: floor_samples(
                               s, loc, spec.forecast_date,
-                              recent=[v for _, v in obs.get(loc, [])],
+                              recent=_recent.get(loc, []),
                               **_fkw)
                           for loc, s in pf_samples.items()}
         elif not (pf_wanted and pf_state == "ready"):
@@ -948,7 +925,7 @@ def _run_all(spec: RunSpec) -> None:
         # control), in a pf2s subdir of the same workroot (one row, one archive).
         # The public engine has no two-strain counterpart: the member is
         # skipped there with its reason, as pf_skipped records the filter's
-        pf2s_samples = {}
+        pf2s_samples, _left2s = {}, {}
         members3 = ((spec.extra or {}).get("members") == 3
                     and pf_wanted and pf_state == "ready")
         from flubnf.settings import engine_public as _engine_public
@@ -1000,9 +977,15 @@ def _run_all(spec: RunSpec) -> None:
             except Exception:
                 pass
             from app.core.floor import floor_samples as _floor2s
+            _cells2s = _fitted.read_cells(w2 / "cells.json")
+            _recent2s = _fitted.filter_values(obs, spec.weeks_to_drop,
+                                              _cells2s)
+            _left2s = _fitted.one_member(
+                obs, spec.weeks_to_drop, _fitted.filter_weeks(_cells2s),
+                pf2s_samples)[1]
             pf2s_samples = {loc: _floor2s(
                                 s, loc, spec.forecast_date,
-                                recent=[v for _, v in obs.get(loc, [])],
+                                recent=_recent2s.get(loc, []),
                                 **_fkw)
                             for loc, s in pf2s_samples.items()}
         # Stop pressed (its STOP file): the run ends stopped before the
@@ -1170,18 +1153,20 @@ def _run_all(spec: RunSpec) -> None:
         # left alone.
         # the historical ceiling (knob output.tail_hist, flubnf/tailcap.py):
         # before the n-cap, each horizon's levels above the median clipped at
-        # the recent level times what history produced at this calendar
-        # position; off (0) is the registered form.
+        # the recent level (of the weeks each member fitted) times what
+        # history produced at this calendar position; off (0) is the
+        # registered form.
         _hist_q = _knobs.value_of(spec.extra, "output.tail_hist")
         # the locations each member forecast, by its rows
         _forecast = {"pf": {loc for loc in pf_samples if loc in n2f},
                      "analogue": {loc for loc in an_q if loc in n2f}}
-        # the weeks each member fitted (_fitted_obs): the cap's levels, and
+        # the weeks each member fitted (fitted.by_member): the ceiling's and the
+        # cap's levels, the latest count the report measures from, and
         # the newest week the forecasts use, which names the run beside the
         # file's own newest (run_label.fitted_through); a run of one member
         # counts that member's alone
-        _fit, _level_left = _fitted_obs(obs, spec.weeks_to_drop, outcome,
-                                        _forecast)
+        _fit, _level_left = _fitted.by_member(
+            obs, spec.weeks_to_drop, outcome, _forecast)
         _newest = max((_run_label_mod.series_through(
                            {loc: _fit[m].get(loc) for loc in _forecast[m]},
                            spec.forecast_date) for m in _knobs.MEMBERS
@@ -1190,13 +1175,27 @@ def _run_all(spec: RunSpec) -> None:
             outcome["data_through"] = _newest
         if _hist_q:
             from flubnf import tailcap as _tc
-            _ratios = _tc.history_ratios(hist_series, spec.forecast_date,
-                                         level=float(_hist_q))
-            _hl = {n2f[loc]: _tc.history_limits(
-                       _ratios, _tc.recent_level([v for _, v in obs.get(loc, [])]))
-                   for loc in set(pf_samples) | set(an_q) if loc in n2f}
-            pf_rows, _hist_pf = _tc.clip_rows_by_horizon(pf_rows, _hl)
-            an_rows, _hist_an = _tc.clip_rows_by_horizon(an_rows, _hl)
+            # history's growth from the week each level ends at: a level
+            # that ends k weeks early is k more weeks from the target
+            _ends = {m: {loc: _fitted.basis(_fit[m].get(loc), (),
+                                            spec.forecast_date).behind
+                         for loc in set().union(*_forecast.values())}
+                     for m in _knobs.MEMBERS}
+            _by_lag = {k: _tc.ratios_behind(hist_series, spec.forecast_date,
+                                            k, level=float(_hist_q))
+                       for k in {0}.union(*(e.values()
+                                            for e in _ends.values()))}
+            _ratios = _by_lag[0]
+            _now = {m: {loc: _tc.recent_level(
+                            [v for _, v in _fit[m].get(loc, [])])
+                        for loc in ends} for m, ends in _ends.items()}
+            _hl = {m: {n2f[loc]: _tc.history_limits(
+                           _by_lag[_ends[m][loc]], r)
+                       for loc, r in now.items()} for m, now in _now.items()}
+            pf_rows, _hist_pf = _tc.clip_rows_by_horizon(
+                pf_rows, _hl[_knobs.MEMBERS[0]])
+            an_rows, _hist_an = _tc.clip_rows_by_horizon(
+                an_rows, _hl[_knobs.MEMBERS[1]])
             outcome["tail_hist"] = {"level": float(_hist_q),
                                     "window": _tc.HIST_WINDOW, "floor": _tc.HIST_FLOOR,
                                     "ratios": {str(h): (r if _math.isfinite(r) else None)
@@ -1205,8 +1204,21 @@ def _run_all(spec: RunSpec) -> None:
             # locations with no ceiling at any horizon: no level, or no
             # history at this vintage (the history could not be read)
             _unapplied(outcome["tail_hist"], _forecast, lambda m, loc: any(
-                _math.isfinite(x) for x in _hl[n2f[loc]].values())
-                or _tc.recent_level([v for _, v in obs.get(loc, [])]) == 0)
+                _math.isfinite(x) for x in _hl[m][n2f[loc]].values())
+                or _now[m][loc] == 0)
+            if _level_left:
+                outcome["tail_hist"]["level_left_out"] = _level_left
+            # the levels that end before the as-of week, by how many weeks,
+            # and the ratios they were multiplied by (none: no key)
+            if len(_by_lag) > 1:
+                outcome["tail_hist"]["weeks_behind"] = {
+                    m: {loc: k for loc, k in sorted(ends.items())
+                        if k and loc in _forecast[m]}
+                    for m, ends in _ends.items()}
+                outcome["tail_hist"]["ratios_behind"] = {
+                    str(k): {str(h): (r if _math.isfinite(r) else None)
+                             for h, r in rs.items()}
+                    for k, rs in sorted(_by_lag.items()) if k}
         _cap_n = _knobs.value_of(spec.extra, "output.tail_cap")
         if _cap_n:
             from flubnf import tailcap as _tc
@@ -1216,7 +1228,7 @@ def _run_all(spec: RunSpec) -> None:
                          or _tc.LEVEL_PRODUCTION)
             _levels = _tc.member_levels(_level)
             # each member's level reads the weeks that member fitted
-            # (_fitted_obs); with no Data issues choice, no missing-data
+            # (fitted.by_member); with no Data issues choice, no missing-data
             # rule and no weeks_to_drop that is obs itself, so the limits
             # and files are as before
             _scope = set().union(*_forecast.values())
@@ -1384,10 +1396,14 @@ def _run_all(spec: RunSpec) -> None:
             _write_weekly_report(spec, workroot, pf_samples, obs, df, locs,
                                  n2f, _time.time() - t_start, outcome,
                                  an_q=an_q, scores=score_frames,
-                                 run_row=ledger.row(run_id))
+                                 run_row=ledger.row(run_id),
+                                 left_out=_level_left)
         except Exception as e:
             outcome["report_error"] = str(e)[:200]
         # 6. results index for the run page
+        # the weeks each model left out of its fit, the two-strain one's
+        # its own
+        _left = {**_level_left, **({"pf2s": _left2s} if _left2s else {})}
         _phase_mark("writing the results")
         import json as _json
         import numpy as _np
@@ -1415,6 +1431,9 @@ def _run_all(spec: RunSpec) -> None:
             # modified model settings only (a shipped results.json is unchanged)
             **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
             "observed": obs,
+            # the weeks of it each member left out of its fit (no key when
+            # none was)
+            **({_fitted.KEY: _left} if _left else {}),
             "params": params,
             # STORED horizon convention (old workroots use it too), recorded
             # so readers (horizons.models_to_canonical) never guess it

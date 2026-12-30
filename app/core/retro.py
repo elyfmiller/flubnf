@@ -41,6 +41,7 @@ sys.path.insert(0, str(REPO))
 from app.core import data as _data                    # noqa: E402
 from app.core.engines import analogue as an_engine    # noqa: E402
 from app.core.engines import pf as pf_engine          # noqa: E402
+from app.core import fitted                          # noqa: E402
 from app.core import horizons as hz
 from app.core import missing as MS                   # noqa: E402
 from app.core import oracle as oracle_mod             # noqa: E402
@@ -828,16 +829,20 @@ def _run_round(root: Path, wd: Path, pending: list, width: int) -> None:
         raise RuntimeError("PF runners exited without completing any fit")
 
 
-def _floor_recent(spec, locations: list, drop_same_day: bool) -> dict:
+def _floor_recent(spec, locations: list, drop_same_day: bool,
+                  cells=()) -> dict:
     """The observations the output floor's adaptive rate reads, per location,
     from the week's own vintage (floor.recent_observed, as the console
-    builds them); {} when the file cannot be read (the floor then keeps its
-    default rate everywhere)."""
+    builds them), less the weeks the filter left out of its fits (`cells`,
+    prepare()'s, whose flags name them); {} when the file cannot be read
+    (the floor then keeps its default rate everywhere)."""
     from app.core import data as _data
     try:
         path, _kind = _data.spec_source(spec)
         return recent_observed(path, locations, spec.forecast_date,
-                               drop_same_day=drop_same_day)
+                               drop_same_day=drop_same_day,
+                               weeks_to_drop=int(spec.weeks_to_drop or 0),
+                               left_out=fitted.filter_weeks(cells))
     except Exception:
         return {}
 
@@ -961,7 +966,7 @@ def run_week(root: Path, season: str, asof: str, locations: list,
     # the output floor after the Oracle step, as the console applies it
     # (app/core/floor.py, the default rate): the stored week is what a
     # submission would carry, never a point mass
-    recent = _floor_recent(spec, locations, drop_same_day)
+    recent = _floor_recent(spec, locations, drop_same_day, cells)
     stored = {"pf": {loc: floor_samples(s, loc, asof,
                                         recent=recent.get(loc, []))
                      for loc, s in member.items()}}

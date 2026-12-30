@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from app.core import fitted
 from app.core import horizons as hz
 from app.core import missing as MS
 from app.core import rescale
@@ -461,8 +462,11 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                                   tag_of=pf_engine.dataset_tag).items()
                               if k not in fails})
                 outcome["pf_failures"] = fails
+            # the floor's rate reads the weeks the fits used (app/core/fitted)
+            recent = fitted.filter_values(obs, spec.weeks_to_drop,
+                                          workroot / "cells.json")
             samples = {n: floor_samples(s, n, spec.forecast_date,
-                                        recent=[v for _, v in obs.get(n, [])],
+                                        recent=recent.get(n, []),
                                         **fkw) if count else s
                        for n, s in samples.items()}
             pf_q = {n: quantiles_from_samples(s) for n, s in samples.items()}
@@ -529,13 +533,11 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                             if set(names) - set(members[m])}
     # the newest week the forecasts use, beside the data's own newest
     # (run_label.fitted_through): the console's record of the same name
-    k = max(int(spec.weeks_to_drop or 0), 0)
-    aside = MS.aside_weeks(outcome)
+    fit, left_out = fitted.by_member(obs, spec.weeks_to_drop, outcome,
+                                     scope=members)
     newest = max((run_label.series_through(
-                      {n: [r for r in rows[:max(len(rows) - k, 0)]
-                           if str(r[0])[:10] not in (aside.get(m) or {}).get(
-                               n, ())]
-                       for n, rows in obs.items() if n in members[m]},
+                      {n: rows for n, rows in fit[m].items()
+                       if n in members[m]},
                       spec.forecast_date) for m in members), default="")
     if newest:
         outcome["data_through"] = newest
@@ -585,7 +587,11 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
         "oracle": "none", "baseline": BASELINE,
         "baseline_rule": BASELINE_RULE,
         **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
-        "observed": obs, "params": {},
+        "observed": obs,
+        # the weeks of it each member left out of its fit (no key when none
+        # was), as the console's run records them
+        **({fitted.KEY: left_out} if left_out else {}),
+        "params": {},
         "scores": scores,
         hz.CONVENTION_KEY: hz.STORED,
         "models": hz.models_to_stored({m: {n: five(q) for n, q in qd.items()}

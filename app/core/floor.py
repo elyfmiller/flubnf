@@ -61,13 +61,17 @@ def floor_samples(samples_by_h: dict, location: str, date: str,
 
 
 def recent_observed(path, locations, asof: str, drop_same_day: bool = False,
-                    n: int = 15) -> dict:
+                    n: int = 15, weeks_to_drop: int = 0,
+                    left_out: dict | None = None) -> dict:
     """{location name: [value, ...]}: the newest `n` rows at or before
     `asof` in an observed file, oldest first, non-finite values left out.
     The console builds the same list for `recent` (pipeline._run_all's
     obs): the same-day row is left out under drop_same_day, as the engines
-    leave it out. A location with no rows gets []."""
+    leave it out, and so are the newest `weeks_to_drop` rows and the weeks
+    `left_out` ({location: [weeks]}) names (fitted.split). A location with
+    no rows gets []."""
     import pandas as pd
+    from app.core import fitted
     from flubnf.settings import load_locations
     lo = load_locations()          # the hub's table, else the packaged copy
     n2f = dict(zip(lo.location_name, lo.location.str.zfill(2)))
@@ -81,7 +85,10 @@ def recent_observed(path, locations, asof: str, drop_same_day: bool = False,
     for loc in locations:
         g = t[t.location == n2f.get(loc, "")].sort_values("date").tail(n)
         vals = pd.to_numeric(g["value"], errors="coerce")
-        out[loc] = [float(v) for v in vals if np.isfinite(v)]
+        rows = [(str(d)[:10], float(v)) for d, v in zip(g["date"], vals)
+                if np.isfinite(v)]
+        out[loc] = fitted.values(rows, weeks_to_drop,
+                                 (left_out or {}).get(loc))
     return out
 
 

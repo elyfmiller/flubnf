@@ -99,8 +99,8 @@ def main() -> None:
 
     orig_recent = retro._floor_recent
 
-    def recent_kept(spec, locations, drop_same_day):
-        rec = orig_recent(spec, locations, drop_same_day)
+    def recent_kept(spec, locations, drop_same_day, *cells):
+        rec = orig_recent(spec, locations, drop_same_day, *cells)
         d = keep_dir(str(spec.forecast_date))
         (d / "floor_recent.json").write_text(json.dumps(
             {"asof": str(spec.forecast_date), "drop_same_day": bool(drop_same_day),
