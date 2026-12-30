@@ -234,12 +234,13 @@ def test_a_damaged_dataset_is_not_stored_rather_than_an_error():
 
 def test_the_newest_forecast_is_of_the_dataset_the_steps_name(monkeypatch):
     from app.ui.routes import output
-    stored(name="Alpha")
+    ds = stored(name="Alpha")
     row = {"run_id": "20240706T000000-aaaaaa", "asof": "2024-07-06",
            "name": {"text": "x"}, "files": []}
     monkeypatch.setattr(output, "own_forecasts", lambda today=None: [
-        {**row, "dataset": "Beta"}, {**row, "dataset": "Alpha",
-                                     "run_id": "20240705T000000-bbbbbb"}])
+        {**row, "dataset": "Beta"}, {
+            **row, "dataset": "Alpha", "dataset_id": ds.id,
+            "run_id": "20240705T000000-bbbbbb"}])
     page = client.get("/?tab=own").text
     assert page.count("uk-step--done") == 2
     assert 'href="/runs/20240705T000000-bbbbbb">Open' in page
