@@ -1284,10 +1284,17 @@ def build_payload(seasons: dict | None = None,
 
 # ------------------------------------------------------------------- render
 
+def _map_svg(cards: dict, fans: dict) -> str:
+    """The home map: a state with a fan on the page opens it, and only
+    such a state's card says so."""
+    from app.core import usmap
+    return usmap.svg_map(cards, dom_id="usmap", clickable={
+        c.get("abbr") for c in cards.values() if c.get("name") in fans})
+
+
 def build(out_dir: Path | None = None, seasons: dict | None = None,
           pin: tuple | None = None, run: str | None = None) -> dict:
     """Write the whole site. Returns a summary for the CLI to print."""
-    from app.core import usmap
     from app.core.site_page import render_page
     from app.ui.server import VERSIONS
 
@@ -1298,7 +1305,7 @@ def build(out_dir: Path | None = None, seasons: dict | None = None,
 
     page = render_page(
         payload,
-        map_svg=usmap.svg_map(cards, dom_id="usmap", interactive=True),
+        map_svg=_map_svg(cards, payload["fans"]),
         methods_html=harvest_methods(VERSIONS),
         bibliography=harvest_bibliography(),
         bngl=harvest_bngl())

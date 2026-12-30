@@ -169,7 +169,9 @@ details.bngl pre{font-family:"DM Mono",ui-monospace,monospace;font-size:.8rem;
 footer{margin-top:4rem;padding-top:1.2rem;border-top:1px solid var(--line);
  color:var(--mut);font-size:.85rem}
 .scroll{overflow-x:auto}
-#usmap [data-fips]{cursor:pointer}
+/* the map's own card, whose inline colours are the dark console's */
+#usmap-tip{background:var(--card)!important;color:var(--ink)!important;
+ border-color:var(--line)!important}
 
 /* the harvested console Methods markup, restyled onto the site's tokens so
    it reads as one page rather than an embedded screenshot of another app */
@@ -318,7 +320,10 @@ JS = r"""
       var p = MAP.querySelector('[data-fips="'+fips+'"]');
       if (p){ p.setAttribute('fill', f[fips].f);
               p.setAttribute('fill-opacity', f[fips].o);
-              p.setAttribute('data-hover', f[fips].h); }
+              // as the map was drawn: a state with a fan says so
+              p.setAttribute('data-hover', f[fips].h +
+                (p.getAttribute('data-abbr') ? '<br>click for details' : ''));
+              p.setAttribute('aria-label', f[fips].a); }
     }
     // same sentence the server rendered, so a toggle click cannot quietly
     // restate the coverage the page loaded with
@@ -450,49 +455,21 @@ JS = r"""
   lock.addEventListener('change', function(){ draw(sel.value); });
   sel.value = NAMES.indexOf('Texas') >= 0 ? 'Texas' : NAMES[0];
 
-  // ---- map hover card + click-through to the fan ------------------------
-  var HOV = D.outlook.hover, F2N = D.fips_to_name;
-  var CATN = {large_decrease:'large decrease', decrease:'decrease',
-              stable:'stable', increase:'increase',
-              large_increase:'large increase'};
-  var TIP = document.createElement('div');
-  TIP.style.cssText = 'position:fixed;z-index:60;pointer-events:none;'+
-    'display:none;background:var(--card);border:1px solid var(--line);'+
-    'border-radius:10px;padding:.55rem .75rem;font-size:.85rem;'+
-    'color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.35);'+
-    'font-family:"DM Sans",system-ui,sans-serif;max-width:16rem';
-  document.body.appendChild(TIP);
-  if (MAP) MAP.addEventListener('mousemove', function(e){
-    var t = e.target.closest('[data-fips]');
-    var h = t && HOV[t.getAttribute('data-fips')];
-    if(!h){ TIP.style.display='none'; return; }
-    var rows = Object.keys(CATN).map(function(k){
-      var v = Math.round((h.probs[k]||0)*100);
-      return '<div style="display:flex;justify-content:space-between;gap:1rem">'+
-             '<span style="color:var(--mut)">'+CATN[k]+'</span><span>'+v+
-             '%</span></div>'; }).join('');
-    TIP.innerHTML = '<b>'+h.name+'</b><div style="color:var(--mut);'+
-      'margin:.15rem 0 .35rem">current '+
-      Math.round(h.current).toLocaleString()+' · 1-wk median '+
-      Math.round(h.median1).toLocaleString()+'</div>'+rows+
-      (F[h.name] ? '<div style="color:var(--accent);margin-top:.35rem;'+
-        'font-size:.8rem">tap or click for the full forecast</div>' : '');
-    TIP.style.display='block';
-    TIP.style.left = Math.min(e.clientX+14, window.innerWidth-260)+'px';
-    TIP.style.top  = Math.min(e.clientY+14, window.innerHeight-230)+'px';
-  });
-  if (MAP) MAP.addEventListener('mouseleave', function(){
-    TIP.style.display='none'; });
-  if (MAP) MAP.addEventListener('click', function(e){
+  // ---- the map's click-through to the fan --------------------------------
+  // the card over a state is the map's own (usmap): it says what the model
+  // chosen above gives that state
+  var F2N = D.fips_to_name;
+  function toFan(e){
     var p = e.target.closest('[data-fips]'); if(!p) return;
     var name = F2N[p.getAttribute('data-fips')];
     if (name && F[name]){
-      // a tap fires mousemove too: the card would stay over the fan
-      TIP.style.display = 'none';
       pick(name);
       document.getElementById('fan').closest('.card')
         .scrollIntoView({behavior:'smooth', block:'center'}); }
-  });
+  }
+  if (MAP) MAP.addEventListener('click', toFan);
+  if (MAP) MAP.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' ') toFan(e); });
 
   // ---- accessibility pickers -------------------------------------------
   // the page keeps each choice itself and saves it where storage allows,
