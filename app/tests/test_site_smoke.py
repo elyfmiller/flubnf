@@ -8,6 +8,7 @@ and one name for the mechanistic member (a tree replayed by the plain
 filter never names the Oracle SIHRS outside Methods, which describes it).
 The numbers are invented and asserted on nowhere.
 """
+import html as html_mod
 import json
 import math
 import random
@@ -34,7 +35,7 @@ SEASONS = {"2023-24": "2023-12-30", "2024-25": "2025-02-01"}
 WEEKS = 4
 
 
-def _truth():
+def _truth(peaks=None):
     from flubnf.settings import load_locations
     loc = load_locations()
     loc = loc[loc.location != "US"]
@@ -42,7 +43,7 @@ def _truth():
     pop = dict(zip(loc.location_name, loc.population.astype(float)))
     rng = random.Random(3)
     truth = {}
-    for season, peak in SEASONS.items():
+    for season, peak in (peaks or SEASONS).items():
         pk = pd.Timestamp(peak)
         start = pd.Timestamp(f"{season[:4]}-10-05")
         start += pd.Timedelta(days=(5 - start.weekday()) % 7)
@@ -59,7 +60,10 @@ def _truth():
     return truth, n2f
 
 
-def _tree(root: Path, season: str, truth, n2f, oracle: bool):
+def _tree(root: Path, season: str, truth, n2f, oracle: bool, pf_on=None,
+          status="done", total=WEEKS):
+    """One replay of WEEKS weeks. `pf_on`: the locations the filter ran on
+    (None: all; (): a Groundhog-only replay)."""
     from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
     rng = random.Random(season)
     y = int(season[:4])
@@ -82,11 +86,13 @@ def _tree(root: Path, season: str, truth, n2f, oracle: bool):
                 if h >= 1:
                     an[name][str(h)] = {str(L): max(0.0, at + (L - .5) * sd)
                                         for L in QL}
+        if pf_on is not None:
+            pf = {n: q for n, q in pf.items() if n in pf_on}
         (wd / "samples.json").write_text(json.dumps(
-            {"asof": asof, "pf": pf, "analogue": an}))
+            {"asof": asof, "analogue": an, **({"pf": pf} if pf else {})}))
         (wd / "oracle.json").write_text(json.dumps({"applied": oracle}))
-    retro.write_meta(root, {"season": season, "status": "done",
-                            "total_weeks": WEEKS, "weeks_completed": WEEKS,
+    retro.write_meta(root, {"season": season, "status": status,
+                            "total_weeks": total, "weeks_completed": WEEKS,
                             "settings": {"season": season, "engine": "pf",
                                          "locations": sorted(n2f)}})
     return weeks
@@ -130,12 +136,8 @@ def _pages(html: str) -> dict:
     return {k: " ".join(" ".join(v).split()) for k, v in p.text.items()}
 
 
-@pytest.fixture(scope="module", params=[False, True],
-                ids=["filter-tree", "oracle-tree"])
-def site(request, tmp_path_factory):
-    oracle = request.param
-    mp = pytest.MonkeyPatch()
-    truth, n2f = _truth()
+def _world(mp, tmp, truth, n2f):
+    """The settled truth, a baseline and a hub folder of the test's own."""
     n2f_all = dict(n2f, US="US")
     for mod in (scoring, playback):
         mp.setattr(mod, "load_truth", lambda: (truth, dict(n2f_all)))
@@ -144,7 +146,6 @@ def site(request, tmp_path_factory):
                 (f, pd.Timestamp(asof) + pd.Timedelta(days=7 * (h + 1))),
                 0) + 2)
             for f in fips_set for h in range(4)})
-    tmp = tmp_path_factory.mktemp("site_smoke")
     mp.setattr(playback, "HUB", tmp / "hub")
     mp.setattr(data_mod, "truth_mtime", lambda: 0.0)
 
@@ -153,6 +154,16 @@ def site(request, tmp_path_factory):
     mp.setattr(data_mod, "load_vintage", no_vintage)
     mp.setattr(data_mod, "vintage_path", no_vintage)
     mp.setattr(sb, "_newest_run_source", lambda: (None, None, None))
+
+
+@pytest.fixture(scope="module", params=[False, True],
+                ids=["filter-tree", "oracle-tree"])
+def site(request, tmp_path_factory):
+    oracle = request.param
+    mp = pytest.MonkeyPatch()
+    truth, n2f = _truth()
+    tmp = tmp_path_factory.mktemp("site_smoke")
+    _world(mp, tmp, truth, n2f)
     # the builder here has no engine: the page must not say so
     from app.ui import server
     for k in sb.ENGINE_KEYS:
@@ -191,7 +202,7 @@ def test_the_tree_decides_the_groundhog_name(site):
     assert payload["gh_label"] == sb.GH_LABEL_POOLED
     text = " ".join(_pages(html).values())
     assert f'<th class="n">{sb.GH_LABEL_POOLED}</th>' in html
-    assert f"{sb.GH_LABEL_POOLED}, pooled relWIS" in text
+    assert f"{sb.GH_LABEL_POOLED}, relWIS over 2023-24 and 2024-25" in text
     assert ("The Groundhog column is the pooled form these replays ran; "
             "since 2026-10-15 the shipped Groundhog gives each "
             "jurisdiction's own past weeks half of the donor weight, and "
@@ -467,6 +478,343 @@ def test_a_state_with_no_fan_is_no_button():
                    for f in ("39", "48"))
     assert 'role="button"' in texas and "click for details" in texas
     assert 'role="button"' not in ohio and "click for details" not in ohio
+
+
+def _ensemble_files(hub, weeks, truth, n2f):
+    """The hub's ensemble files for `weeks`: each week's outcome, a little
+    off."""
+    from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
+    d = hub / "model-output" / "FluSight-ensemble"
+    d.mkdir(parents=True, exist_ok=True)
+    for asof in weeks:
+        ref = pd.Timestamp(asof) + pd.Timedelta(days=7)
+        rows = ["location,horizon,target,output_type,output_type_id,value"]
+        for i, fips in enumerate(sorted(n2f.values())):
+            for h in range(4):
+                at = truth[(fips, ref + pd.Timedelta(days=7 * h))]
+                rows += [f"{fips},{h},{playback.TARGET},quantile,{L},"
+                         f"{at * (1 + .02 * i) + (L - .5) * (1 + .3 * at)}"
+                         for L in QL]
+        (d / f"{ref.date()}-FluSight-ensemble.csv").write_text(
+            "\n".join(rows) + "\n")
+
+
+@pytest.fixture(scope="module")
+def uneven(tmp_path_factory):
+    """Three replays that do not match: the Groundhog alone, both models
+    with the filter on fewer states, and the Groundhog alone again."""
+    peaks = {"2022-23": "2022-12-31", "2023-24": "2023-12-30",
+             "2024-25": "2025-02-01"}
+    truth, n2f = _truth(peaks)
+    tmp = tmp_path_factory.mktemp("site_uneven")
+    few = sorted(n2f)[:20]
+    mp = pytest.MonkeyPatch()
+    _world(mp, tmp, truth, n2f)
+    try:
+        seasons = {}
+        for s in peaks:
+            weeks = _tree(tmp / s, s, truth, n2f, True,
+                          pf_on=few if s == "2023-24" else ())
+            _ensemble_files(tmp / "hub", weeks, truth, n2f)
+            seasons[s] = {"root": tmp / s, "origin": "lab run",
+                          "weeks": weeks}
+        sb.build(out_dir=tmp / "out", seasons=seasons)
+
+        def score(only):
+            """Those seasons' payloads scored by hand: {model: [wis, base,
+            cells]}, the ensemble cut to the filter's states when asked."""
+            t = {}
+            for s in only:
+                for w in seasons[s]["weeks"]:
+                    p = playback.build_week(tmp / s, s, w)
+                    sb._accumulate(t, sb._score_payload(p, truth, n2f, {}))
+                    q = {k: v for k, v in p["official"][
+                        "FluSight-ensemble"].items() if k in few}
+                    cut = sb._score_payload(
+                        {"asof": w, "models": {"pf": q}}, truth, n2f, {})
+                    sb._accumulate(t, {"few": cut["pf"]})
+            return t
+        by_hand = {"2023-24": score(["2023-24"]), "all": score(peaks)}
+    finally:
+        mp.undo()
+    return ((tmp, truth, n2f), seasons, json.loads(
+        (tmp / "out" / sb.PAYLOAD_NAME).read_text(encoding="utf-8")),
+        (tmp / "out" / sb.PAGE_NAME).read_text(encoding="utf-8"), by_hand)
+
+
+def _rows(html: str) -> list:
+    """The season table's rows as lists of words."""
+    table = html.split('<th>Season</th>', 1)[1].split("</table>", 1)[0]
+    return [re.findall(r"<td[^>]*>([^<]*)</td>", r)
+            for r in table.split("<tr")[1:]]
+
+
+def test_each_model_is_pooled_over_its_own_seasons(uneven):
+    _w, _s, payload, html, by_hand = uneven
+    pf, gh = payload["pooled"]["pf"], payload["pooled"]["analogue"]
+    assert set(payload["pooled"]) == {"pf", "analogue"}
+    assert pf["seasons"] == ["2023-24"] and pf["weeks"] == WEEKS
+    assert gh["seasons"] == ["2022-23", "2023-24", "2024-25"]
+    assert gh["weeks"] == 3 * WEEKS and gh["cells"] > 3 * pf["cells"]
+    # the ensemble beside each is on that model's cells
+    one, every = by_hand["2023-24"], by_hand["all"]
+    assert pf["rel"] == round(sb._rel(one["pf"]), 4)
+    assert pf["beside"] == {"rel": round(sb._rel(one["few"]), 4),
+                            "cells": pf["cells"]}
+    assert gh["rel"] == round(sb._rel(every["analogue"]), 4)
+    assert gh["beside"]["cells"] == gh["cells"]
+    assert gh["beside"]["rel"] == round(
+        sb._rel(every["FluSight-ensemble@analogue"]), 4)
+    assert abs(pf["beside"]["rel"] - gh["beside"]["rel"]) > 0.01
+
+    def n(v):
+        return f"{v:.3f}"
+    rows = _rows(html)
+    assert [r[0] for r in rows] == [
+        "2022-23", "2023-24", "2024-25",
+        f"{sb.PF_LABEL_ORACLE}, 2023-24",
+        f"{payload['gh_label']}, 2022-23 to 2024-25"]
+    assert rows[3][1:] == [n(pf["rel"]), "", n(pf["beside"]["rel"]),
+                           str(WEEKS), f"{pf['cells']:,}"]
+    assert rows[4][1:] == ["", n(gh["rel"]), n(gh["beside"]["rel"]),
+                           str(3 * WEEKS), f"{gh['cells']:,}"]
+    # a season's row has the ensemble on the filter's cells where it ran
+    mid = payload["seasons"][1]["models"]
+    assert mid["FluSight-ensemble"] == pf["beside"]
+    assert rows[1][1:] == [n(mid["pf"]["rel"]), n(mid["analogue"]["rel"]),
+                           n(pf["beside"]["rel"]), f"{WEEKS} of {WEEKS}",
+                           f"{pf['cells']:,}"]
+    assert rows[0][1] == "not scored" and rows[0][2] == n(
+        payload["seasons"][0]["models"]["analogue"]["rel"])
+    # and the record card names the seasons of each figure
+    home = _pages(html)["p-home"]
+    assert f"{sb.PF_LABEL_ORACLE}, relWIS over 2023-24" in home
+    assert (f"{payload['gh_label']}, relWIS over 2022-23 to 2024-25"
+            in home)
+    assert "The two cover different seasons" in home
+    said = _pages(html)["p-retro"]
+    assert "on the same cells, so" not in said and "Both members" not in said
+
+
+@pytest.mark.parametrize("gap, cells, level", [
+    (0.019, 9, True), (0.021, 9, False), (0.0, 8, False)])
+def test_level_is_said_of_one_set_of_cells(gap, cells, level):
+    """The gap between the filter and the ensemble on the filter's cells;
+    an ensemble on fewer is not beside it either."""
+    pay = {"seasons": [{"season": "2023-24", "models": {
+        "pf": {"rel": .7, "cells": 9},
+        "FluSight-ensemble": {"rel": .7, "cells": 9}}}],
+        "pf_label": sb.PF_LABEL_MIXED, "pooled": {"pf": {
+            "name": sb.PF_LABEL_ORACLE,
+            "rel": .7, "cells": 9, "weeks": 5, "seasons": ["2023-24"],
+            "beside": {"rel": round(.7 - gap, 4), "cells": cells}}}}
+    out = site_page._season_table(pay)
+    assert ("are level: a gap of 0.019 over 5 forecast weeks" in out) is level
+    assert (f"the {sb.PF_LABEL_ORACLE} and the comparator are level"
+            in out) is level
+    assert "A bottom row pools one model" in out
+    assert "A bottom row pools" not in site_page._season_table(
+        dict(pay, pooled={}))
+    foot = _rows(out)[-1]
+    assert foot[3] == ("partly scored" if cells != 9 else f"{.7 - gap:.3f}")
+    assert ("Partly scored: the ensemble's files leave out" in out) is (
+        cells != 9)
+
+
+def test_an_ensemble_on_fewer_cells_is_not_beside_a_model(
+        uneven, tmp_path, monkeypatch):
+    """Its files begin with the second season, and leave out states then."""
+    (_tmp, truth, n2f), first, *_ = uneven
+    _world(monkeypatch, tmp_path, truth, n2f)
+    # trees of its own: a week once read keeps the hub files it was read with
+    seasons = {s: dict(info, root=tmp_path / s, weeks=_tree(
+        tmp_path / s, s, truth, n2f, True,
+        pf_on=sorted(n2f)[:20] if s == "2023-24" else ()))
+        for s, info in first.items()}
+    _ensemble_files(tmp_path / "hub", seasons["2023-24"]["weeks"], truth,
+                    dict(sorted(n2f.items())[:10]))
+    _ensemble_files(tmp_path / "hub", seasons["2024-25"]["weeks"], truth, n2f)
+    p = sb.build_payload(seasons)
+    table = site_page._season_table(p)
+    assert [r[3] for r in _rows(table)] == [
+        "not scored", "partly scored",
+        f"{p['seasons'][2]['models']['FluSight-ensemble']['rel']:.3f}",
+        "partly scored", "partly scored"]
+    assert "Partly scored: the ensemble's files leave out" in table
+
+
+def test_a_week_without_a_baseline_has_no_score(uneven, monkeypatch):
+    """The season still counts, and its row prints the weeks."""
+    world, seasons, *_ = uneven
+    _world(monkeypatch, *world)
+    base = scoring._baseline_cells
+    gone = seasons["2024-25"]["weeks"][-1]
+    for mod in (scoring, playback):
+        monkeypatch.setattr(mod, "_baseline_cells", lambda asof, f, tr: (
+            {} if asof == gone else base(asof, f, tr)))
+    p = sb.build_payload(seasons)
+    s, gh = p["seasons"][2], p["pooled"]["analogue"]
+    assert (s["scored_weeks"], s["season_weeks"]) == (WEEKS - 1, WEEKS)
+    assert not s["short"] and "2024-25" in gh["seasons"]
+    assert gh["weeks"] == 3 * WEEKS - 1
+    says = "A replayed week has no score when FluSight has no baseline"
+    table = site_page._season_table(p)
+    assert says in table and _rows(table)[2][4] == f"{WEEKS - 1} of {WEEKS}"
+    assert says not in site_page._season_table(uneven[2])
+
+
+def test_a_rows_weeks_are_those_of_the_model_its_cells_are():
+    """The filter missed two of the four weeks the Groundhog has."""
+    truth, n2f = _truth()
+    got = {"pf": 2, "analogue": 4}
+
+    def models(k):
+        return {m: {} for m, n in got.items() if k < n}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(playback, "build_week", lambda root, season, asof: {
+            "k": int(asof[-1])})
+        mp.setattr(sb, "_score_payload", lambda p, *a: {
+            m: [1.0, 2.0, 5] for m in models(p["k"])})
+        s = sb.score_season("2023-24", {
+            "root": Path("/nonexistent"), "origin": "lab run",
+            "weeks": [f"2023-12-0{k}" for k in range(4)]}, truth, n2f)
+    assert s["scored_weeks"] == 2 and s["models"]["pf"]["cells"] == 10
+    assert s["_weeks"] == got
+
+
+def test_a_pooled_row_has_the_name_of_its_own_seasons(uneven, tmp_path,
+                                                      monkeypatch):
+    """A filter-only season that is not complete is in the table's mixed
+    column, and not in the pooled row nor its name."""
+    (tmp, truth, n2f), seasons, *_ = uneven
+    _world(monkeypatch, tmp, truth, n2f)
+    weeks = _tree(tmp_path / "s", "2024-25", truth, n2f, False,
+                  status="stopped")
+    p = sb.build_payload({**seasons, "2024-25": {
+        "root": tmp_path / "s", "origin": "lab run", "weeks": weeks}})
+    assert p["pf_label"] == sb.PF_LABEL_MIXED
+    pf = p["pooled"]["pf"]
+    assert (pf["name"], pf["seasons"]) == (sb.PF_LABEL_ORACLE, ["2023-24"])
+    foot = _rows(site_page._season_table(p))[3]
+    assert foot[0] == f"{sb.PF_LABEL_ORACLE}, 2023-24"
+    assert f"{sb.PF_LABEL_ORACLE}, relWIS over 2023-24" in \
+        site_page._standing(p)
+
+
+def test_the_groundhogs_name_is_of_the_seasons_it_was_scored_in(
+        uneven, monkeypatch):
+    world, seasons, *_ = uneven
+    _world(monkeypatch, *world)
+    asked = []
+    monkeypatch.setattr(sb, "gh_label",
+                        lambda s: asked.append(sorted(s)) or "Groundhog")
+    real = sb.score_season
+
+    def without(season, *a, **k):
+        got = real(season, *a, **k)
+        if season == "2022-23":
+            for d in (got["models"], got["_totals"], got["_weeks"]):
+                d.pop("analogue")
+        return got
+    monkeypatch.setattr(sb, "score_season", without)
+    sb.build_payload(seasons)
+    assert asked and all(s == ["2023-24", "2024-25"] for s in asked)
+
+
+def test_the_page_says_what_was_compared_beside_a_mismatch():
+    ok = {"what": "2023-24 x relWIS", "computed": .7, "app": .7, "ok": True}
+    bad = {"what": "2024-25 x relWIS", "computed": .8, "app": .7, "ok": False}
+    left = [{"season": "2026-27", "why": "no published figure"}]
+
+    def note(checks, left):
+        return site_page._consistency_note(
+            {"consistency": checks, "unchecked": left})
+    both = note([ok, bad], left)
+    says = ("Seasons of the mechanistic model compared with the figure the "
+            "console publishes: ")
+    assert (says + "2 of 3, 1 matching. Not compared: 2026-27 (no published "
+            "figure).") in html_mod.unescape(both)
+    assert "Scores disagree with the console" in both
+    one = html_mod.unescape(note([ok], []))
+    assert says + "1 of 1, 1 matching." in one
+    assert "Not compared" not in one and "disagree" not in one
+    none = html_mod.unescape(note([], left))
+    assert says + "0 of 1. Not compared: 2026-27" in none
+    assert note([], []) == ""
+    # which seasons those are
+    whole = {"season": "2026-27", "models": {"pf": {"rel": .7}}}
+    assert sb.unchecked([whole], lambda s: {}) == left
+    assert sb.unchecked([whole], lambda s: {"2026-27": {
+        "app_rel": .7}}) == []
+    assert sb.unchecked([dict(whole, models={})], lambda s: {}) == []
+
+
+@pytest.mark.parametrize("change", [
+    {"status": "stopped"}, {"status": "running"}, {"total": WEEKS + 3}])
+def test_part_of_a_season_is_in_no_pooled_figure(uneven, tmp_path,
+                                                 monkeypatch, change):
+    (tmp, truth, n2f), seasons, *_ = uneven
+    _world(monkeypatch, tmp, truth, n2f)
+    weeks = _tree(tmp_path / "s", "2023-24", truth, n2f, True, **change)
+    info = {"root": tmp_path / "s", "origin": "lab run", "weeks": weeks}
+    p = sb.build_payload({**seasons, "2023-24": info})
+    s = p["seasons"][1]
+    of = change.get("total", WEEKS)
+    assert s["short"] and (s["scored_weeks"], s["season_weeks"]) == (WEEKS, of)
+    assert "pf" in s["models"] and "pf" not in p["pooled"]
+    whole = p["pooled"]["analogue"]
+    assert whole["seasons"] == ["2022-23", "2024-25"]
+    assert whole["cells"] == whole["beside"]["cells"] == sum(
+        p["seasons"][k]["models"]["analogue"]["cells"] for k in (0, 2))
+    # nor is it held to the figure published for the whole season
+    assert p["consistency"] == []
+    assert p["unchecked"] == [{"season": "2023-24", "why": (
+        f"{WEEKS} of {of} weeks replayed" if of > WEEKS
+        else "replay not finished")}]
+    table = site_page._season_table(p)
+    assert "<td>2023-24, replay not complete</td>" in table
+    assert f"<td class=\"n\">{WEEKS} of {of}</td>" in table
+    assert "2023-24: the replay is not complete, so no bottom row" in table
+    # every week it has is scored: the rest were not replayed
+    assert "A replayed week has no score" not in table
+    assert "2022-23 and 2024-25</td>" in table
+
+
+def test_a_week_that_cannot_be_read_stops_the_build(uneven, monkeypatch):
+    world, seasons, *_ = uneven
+    _world(monkeypatch, *world)
+    real = playback.build_week
+
+    def torn(root, season, asof):
+        if asof == seasons["2022-23"]["weeks"][2]:
+            raise ValueError("torn file")
+        return real(root, season, asof)
+    monkeypatch.setattr(playback, "build_week", torn)
+    with pytest.raises(sb.BuildError, match="2022-23: week .* torn file"):
+        sb.build_payload(seasons)
+
+
+def test_a_seasons_ensemble_is_on_one_models_cells():
+    """The filter's for the whole season, though it missed a week in which
+    the ensemble stood on the Groundhog's."""
+    a, b, c = [1., 2., 3], [4., 8., 9], [5., 10., 12]
+    assert sb._as_published({
+        "pf": a, "analogue": b, "FluSight-ensemble": c,
+        "FluSight-ensemble@pf": a, "FluSight-ensemble@analogue": b}) == {
+            "pf": a, "analogue": b, "FluSight-ensemble": a}
+    assert sb._as_published({"analogue": b, "FluSight-ensemble": b,
+                             "FluSight-ensemble@analogue": b}) == {
+        "analogue": b, "FluSight-ensemble": b}
+
+
+def test_seasons_in_words():
+    for given, says in ((["2024-25"], "2024-25"),
+                        (["2023-24", "2024-25"], "2023-24 and 2024-25"),
+                        (["2025-26", "2023-24", "2024-25"],
+                         "2023-24 to 2025-26"),
+                        (["2022-23", "2023-24", "2025-26"],
+                         "2022-23, 2023-24 and 2025-26")):
+        assert sb.span(given) == says
 
 
 def test_drift_alarm_reaches_home():

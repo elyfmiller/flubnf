@@ -136,6 +136,7 @@ tr:last-child td{border-bottom:none}
 td.n,th.n{text-align:right}
 td.n{font-family:"DM Mono",monospace}
 .total td{font-weight:700}
+#p-retro td.n{white-space:nowrap}
 .okc{color:var(--ok);font-weight:700}.badc{color:var(--bad);font-weight:700}
 .na{color:var(--mut);font-style:italic}
 .pct{display:flex;align-items:center;gap:.7rem;margin:.45rem 0}
@@ -617,6 +618,10 @@ def _score_td(v) -> str:
 LEVEL_GAP = 0.02
 
 
+#: ends one paragraph of the table's note and begins the next
+PARA = '</p><p class="sub" style="margin:.6rem 0 0;font-size:.85rem">'
+
+
 def _season_table(payload: dict) -> str:
     from app.core import site_build as sb
     seasons = payload["seasons"]
@@ -629,52 +634,83 @@ def _season_table(payload: dict) -> str:
     head = ('<tr><th>Season</th><th class="n">' + _e(pf_name) + '</th>'
             '<th class="n">' + _e(gh_name) + '</th>'
             '<th class="n">FluSight Ensemble</th>'
-            '<th class="n">Cells</th></tr>')
+            '<th class="n">Weeks</th><th class="n">Cells</th></tr>')
+
+    partly = []
+
+    def tail(ens, weeks, cells):
+        """The ensemble's score on the row's cells, then the weeks and the
+        cells. One on fewer cells does not compare, and is not printed."""
+        if ens and ens["cells"] != cells:
+            partly.append(ens)
+            td = '<td class="n na">partly scored</td>'
+        else:
+            td = _score_td((ens or {}).get("rel"))
+        return (td + f'<td class="n">{weeks}</td>'
+                + (f'<td class="n">{cells:,}</td></tr>' if cells else
+                   '<td class="n na">not scored</td></tr>'))
 
     rows = []
     for s in seasons:
         pf = (s["models"].get("pf") or {})
         gh = (s["models"].get("analogue") or {})
         cells = pf.get("cells") or gh.get("cells")
-        r = (f'<tr><td>{_e(_season_name(payload, s))}</td>'
-             + _score_td(pf.get("rel"))
-             + _score_td(gh.get("rel"))
-             + _score_td((s["models"].get("FluSight-ensemble")
-                          or {}).get("rel")))
-        r += f'<td class="n">{cells:,}</td>' if cells else \
-             '<td class="n na">not scored</td>'
-        rows.append(r + "</tr>")
-
-    p = pooled.get("pf") or {}
-    pg = pooled.get("analogue") or {}
-    prow = ('<tr class="total"><td>Pooled</td>' + _score_td(p.get("rel"))
-            + _score_td(pg.get("rel"))
-            + _score_td((pooled.get("FluSight-ensemble") or {}).get("rel")))
-    prow += (f'<td class="n">{(p.get("cells") or pg.get("cells") or 0):,}'
-             '</td></tr>')
-    table = "<table>" + head + "".join(rows) + prow + "</table>"
+        done, of = s.get("scored_weeks"), s.get("season_weeks")
+        rows.append(
+            f'<tr><td>{_e(_season_name(payload, s))}</td>'
+            + _score_td(pf.get("rel")) + _score_td(gh.get("rel"))
+            + tail(s["models"].get("FluSight-ensemble"),
+                   f"{done} of {of}" if of else "", cells))
+    # a pooled row per model: the two need not cover the same seasons, and
+    # each has the ensemble on its own cells beside it
+    for m in ("pf", "analogue"):
+        p = pooled.get(m)
+        if p:
+            own, other = _score_td(p["rel"]), '<td class="n"></td>'
+            rows.append(
+                f'<tr class="total"><td>{_e(p["name"])}, '
+                f'{_e(sb.span(p["seasons"]))}</td>'
+                + (own + other if m == "pf" else other + own)
+                + tail(p.get("beside"), p["weeks"], p["cells"]))
+    table = "<table>" + head + "".join(rows) + "</table>"
 
     # name the convention here too (imported, never retyped)
-    note = ("Every column is relWIS against the same CDC FluSight baseline "
-            "on the same cells, so lower is better and below 1.000 beats "
-            "that baseline. " + relwis.PUBLISHED_CONVENTION_NOTE)
+    note = ("Every column is relWIS against the same CDC FluSight baseline, "
+            "so lower is better and below 1.000 beats that baseline. Each "
+            "model is scored on the cells it forecast. The ensemble is "
+            "scored on the cells of the model beside it: the mechanistic "
+            "model's in a season that has one, otherwise the Groundhog's; "
+            "weeks and cells are that model's too.")
+    if partly:
+        note += (" Partly scored: the ensemble's files leave out some of "
+                 "those cells, so its score is not printed.")
+    if pooled:
+        note += (" A bottom row pools one model over the seasons it names.")
+    if any((s.get("scored_weeks") or 0) < (s.get("weeks") or 0)
+           for s in seasons):
+        note += (" A replayed week has no score when FluSight has no "
+                 "baseline for it, or its target weeks are not in yet.")
+    part = [s["season"] for s in seasons if s.get("short")]
+    if part:
+        note += (f" {' and '.join(part)}: the replay is not complete, so no "
+                 "bottom row counts it.")
+    note += " " + relwis.PUBLISHED_CONVENTION_NOTE + PARA
     if has_official:
-        note += (" The comparator is the hub's own combination of every "
+        note += ("The comparator is the hub's own combination of every "
                  "team's forecasts, a strong reference rather than a naive "
                  "one.")
         # computed, not typed; withheld when the gap exceeds LEVEL_GAP
-        off = (pooled.get("FluSight-ensemble") or {}).get("rel")
-        # weeks where both the PF and the ensemble scored (not scored_weeks)
-        weeks = sum(1 for s in seasons for w in s.get("weekly") or []
-                    if "pf" in w.get("week", {})
-                    and "FluSight-ensemble" in w.get("week", {}))
-        if p.get("rel") is not None and off is not None and weeks:
-            gap = abs(p["rel"] - off)
+        p = pooled.get("pf") or {}
+        off = p.get("beside") or {}
+        # and when the ensemble did not forecast every cell of the row's
+        if off and off["cells"] == p["cells"]:
+            gap = abs(p["rel"] - off["rel"])
             if gap <= LEVEL_GAP:
-                note += (f" Pooled, the PF and the comparator are level: a "
-                         f"gap of {gap:.3f} over {weeks} forecast weeks, "
-                         "inside the sealed record's measured week-to-week "
-                         "variation.")
+                note += (f" Pooled over {_e(sb.span(p['seasons']))}, the "
+                         f"{_e(p['name'])} and the comparator are level: a "
+                         f"gap of {gap:.3f} over {p['weeks']} forecast "
+                         "weeks, inside the sealed record's measured "
+                         "week-to-week variation.")
     if pf_name == sb.PF_LABEL_MIXED:
         note += (" The mechanistic column is what each season's replay "
                  f"stored, named beside the season: the {_ORACLE}, or "
@@ -762,11 +798,13 @@ _MEMBER_STYLE = {"pf": ("--accent", "solid"), "analogue": ("--gold", "dash"),
 
 def _season_name(payload: dict, s: dict) -> str:
     """A season as the tables name it: beside it, what its replay stored as
-    the mechanistic model where the seasons differ (site_build.pf_label)."""
+    the mechanistic model where the seasons differ (site_build.pf_label),
+    and that its replay is not complete where it is short."""
     from app.core.site_build import PF_LABEL_MIXED
+    part = ", replay not complete" if s.get("short") else ""
     if payload.get("pf_label") == PF_LABEL_MIXED and s.get("pf_label"):
-        return f'{s["season"]} ({s["pf_label"]})'
-    return s["season"]
+        return f'{s["season"]}{part} ({s["pf_label"]})'
+    return s["season"] + part
 
 
 def _cum_charts(payload: dict) -> str:
@@ -812,16 +850,26 @@ def _drift_items(bad: list) -> str:
 
 
 def _consistency_note(payload: dict) -> str:
+    """How many of the mechanistic model's seasons were held to the figure
+    the console publishes, which were not, and any that disagree."""
     checks = payload.get("consistency") or []
-    if not checks:
+    left = payload.get("unchecked") or []
+    if not checks and not left:
         return ""
     bad = [c for c in checks if not c["ok"]]
+    n, k = len(checks) + len(left), len(checks) - len(bad)
+    said = ["Every score here was recomputed for this build from the stored "
+            "forecasts. Seasons of the mechanistic model compared with the "
+            f"figure the console publishes: {len(checks)} of {n}"
+            + (f", {k} matching." if checks else ".")]
+    if left:
+        said.append("Not compared: " + ", ".join(
+            f"{u['season']} ({u['why']})" for u in left) + ".")
+    line = ('<p class="sub" style="margin:.9rem 0 0;font-size:.85rem">'
+            f"{_e(' '.join(said))}</p>")
     if not bad:
-        return ('<p class="sub" style="margin:.9rem 0 0;font-size:.85rem">'
-                f"Every one of these {len(checks)} scores was recomputed for "
-                "this build from the stored forecasts and matches the figure "
-                "the console publishes for the same season.</p>")
-    return ('<div class="placecard" style="border-color:var(--bad);'
+        return line
+    return line + ('<div class="placecard" style="border-color:var(--bad);'
             'color:var(--bad);text-align:left"><b>Scores disagree with the '
             'console.</b><ul>' + _drift_items(bad) + "</ul>The numbers above "
             "are the ones computed from the forecasts on disk. Reconcile "
@@ -901,25 +949,29 @@ def _favicon() -> str:
     return "data:image/svg+xml," + quote(_MARK, safe=" =:/,.-")
 
 
-def _standing(payload: dict, mech: dict, span: str) -> str:
-    """Home's record card: the pooled figures first, the convention behind
-    a disclosure."""
-    seasons = payload["seasons"]
+def _standing(payload: dict) -> str:
+    """Home's record card: the pooled figures first, each with the seasons
+    it covers, the convention behind a disclosure."""
+    from app.core.site_build import span
     pooled = payload["pooled"]
-    figs = []
-    for m, name in (("pf", mech["name"]),
-                    ("analogue", payload.get("gh_label") or "Groundhog")):
-        v = (pooled.get(m) or {}).get("rel")
-        if v is None:
+    figs, spans = [], []
+    for m in ("pf", "analogue"):
+        if m not in pooled:
             continue
+        v, name = pooled[m]["rel"], pooled[m]["name"]
         cls = "okc" if v < 1 else "badc"
+        spans.append(pooled[m]["seasons"])
         figs.append(f'<div class="fig"><span class="fv {cls}">{v:.3f}</span>'
-                    f'<span class="fl">{_e(name)}, pooled relWIS</span></div>')
-    if figs and seasons:
-        n = len(seasons)
-        lead = (f'<div class="figs">{"".join(figs)}</div><p>Pooled over {n} '
-                f'replayed season{"s" if n != 1 else ""} ({span}); below 1 '
-                "beats the CDC baseline. Placement among all submitting "
+                    f'<span class="fl">{_e(name)}, relWIS over '
+                    f'{_e(span(spans[-1]))}</span></div>')
+    if figs:
+        apart = ("The two cover different seasons, so they do not compare "
+                 "the models: the Retrospectives tab has each season. "
+                 if any(s != spans[0] for s in spans) else "")
+        lead = (f'<div class="figs">{"".join(figs)}</div><p>Each is pooled '
+                "over the replayed seasons it names; below 1 "
+                f"beats the CDC baseline. {apart}"
+                "Placement among all submitting "
                 "teams is not published: the earlier standings were "
                 "withdrawn because the scorer that produced them does not "
                 f'survive (<a href="{RELEASE_URL}">release record</a>).</p>'
@@ -927,8 +979,8 @@ def _standing(payload: dict, mech: dict, span: str) -> str:
                 f"</summary><p>{_e(relwis.PUBLISHED_CONVENTION_NOTE)}</p>"
                 "</details>")
     else:
-        lead = ("<p>No season has been scored yet. The record fills in as "
-                "retrospectives complete.</p>")
+        lead = ("<p>No whole season has been scored yet. The record fills "
+                "in as retrospectives complete.</p>")
     return ('<div class="banner standing"><span class="k">Retrospective '
             f"record</span>{lead}</div>")
 
@@ -1018,13 +1070,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
                         "settled, depending on the location; the overlay is "
                         "drawn only for the weeks that have landed.")
 
-    span = ""
-    if seasons:
-        span = (f'{_e(seasons[0]["season"])} to '
-                f'{_e(seasons[-1]["season"])}' if len(seasons) > 1
-                else _e(seasons[0]["season"]))
-
-    standing = _standing(payload, mech, span)
+    standing = _standing(payload)
 
     if mech["oracle"]:
         models_line = (f"{mech['the']}, {mech['what']}, and the Groundhog, "
@@ -1226,7 +1272,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
 <div class="page" id="p-retro">
   <section style="margin-top:1rem">
     <div class="kick">Measured performance</div>
-    <p class="sub">Both members, every season, re-run week by week on the
+    <p class="sub">Each season as it was replayed: week by week, on the
     data archived at each forecast date.</p>
     <div class="card scroll">
       {_season_table(payload)}

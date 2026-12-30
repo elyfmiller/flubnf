@@ -164,11 +164,18 @@ def site_build_cmd(
                   + (f" (run {src['run_id']})" if src.get("run_id") else ""))
     console.print(f"  locations {res['locations']}")
     console.print(f"  seasons   {', '.join(res['seasons']) or 'none'}")
-    if res["pooled"] is not None:
-        console.print(f"  pooled    {res['pf_label']} relWIS "
-                      f"{res['pooled']:.4f}")
+    for name, rel, over in res["pooled"]:
+        console.print(f"  pooled    {name} relWIS {rel:.4f} ({over})")
     console.print(f"  built in  {res['elapsed_s']:.1f}s")
 
+    left = res["unchecked"]
+    if res["compared"] or left:
+        n = res["compared"] + len(left)
+        console.print(
+            f"  compared  {res['compared']} of {n} "
+            f"season{'' if n == 1 else 's'} of {res['pf_label']}" + (
+                "; not " + ", ".join(f"{u['season']} ({u['why']})"
+                                     for u in left) if left else ""))
     if res["mismatches"]:
         console.print("[red]scores disagree with the console:[/red]")
         for m in res["mismatches"]:
