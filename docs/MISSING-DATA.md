@@ -121,11 +121,12 @@ minutes, until the hub replaced it. `app/core/target_file.py` reads the file bef
   nor blank, or a file that cannot be read. Update data, the Data tab and the Forecast tab say so, no run
   starts on it, and a run whose own copy has such a fault stops. None of the 111 archived and shipped files
   has one.
-- **Confirmed first:** values the newest earlier archived file held and this one lacks. A run on the newest
-  week needs Run anyway ticked on the Forecast tab, for that file and that reason, and records it
+- **Confirmed first:** values the newest whole earlier archived file held and this one lacks. A run on the newest
+  week needs Run anyway ticked on the Forecast tab, for that file and those values, and records it
   (`outcome["data_source"]["confirmed"]`, "data check" on the run page). No archived file has lost a value.
 - **A check that fails** says "Could not check which states reported" and its reason, and asks for the same
-  confirmation; it never refuses a run. A failure of this file check inside a run is recorded
+  confirmation; it never refuses a run. So does a comparison with the earlier file that fails, and the states
+  found are kept. A failure of this file check inside a run is recorded
   (`outcome["data_source"]["unchecked"]`) and the run goes on.
 
 ## What a run records of its data
