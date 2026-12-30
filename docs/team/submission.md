@@ -14,14 +14,18 @@ and CDC's rules. The season's facts are in
   - PAST REPLAYS AT THE END OF DECEMBER, placed among that season's real
     teams: Oracle 2 of 27, 2 of 28, 5 of 40; Groundhog 4, 1, 1 (2023-24,
     2024-25, 2025-26). At season's end Oracle 2, 4, 17; Groundhog 2, 1, 11.
-  - THE REPLAYS FLATTER US: the settings were chosen on those seasons. Live,
-    we were 33 and 37 of 55 before the December dip (targets to 12-05).
+  - THE REPLAYS FLATTER US: they see only the data known each week, but the
+    settings were chosen by comparing scores on those seasons
+    (ORACLE-SIHRS.md calls 2026-27 the first prospective test). Live, we
+    were 33 and 37 of 55 before the December dip (targets to 12-05).
   - What moved us since: 66% of the Oracle's excess over the ensemble is
     target weeks 12-12, 12-19 and 12-26; 52% is horizon 3 (Groundhog 54% in
     12-12 and 12-19, 54% horizon 3). FL, TX, PA most (Groundhog CA, FL, TX).
   - Still open: 59, 84 and 69% of the season's baseline error came after
     this point in the past three seasons. But places are sticky: of 29
     teams in the bottom 30% at the end of December, 1 ended in the top half.
+    19 stayed in the bottom 30%, 9 ended between; of 24 near our own place
+    (0.65 to 0.90), 11 ended in the bottom 30% and 2 in the top half.
     In the replays our own relWIS rose by 0.1 to 0.2 from December to late
     February, so no recovery by itself.
   - Same rounds (11-14, 11-21, 11-28, 12-12): stage 0.5 places 25 of 65, as
