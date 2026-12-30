@@ -149,6 +149,36 @@ def rank(asof, run_id, model_dir: str | None = None) -> int | None:
     return int(rid in ((files.get(_base(model_dir)) or {}).get("runs") or []))
 
 
+def forecasts(asof, timeout: float = 60) -> dict:
+    """What the hub's own files say for an as-of date's round, {model:
+    report_grid.file_fans' forecasts}: read from the clone's git by the ids
+    the record holds, no network. An OSError when one cannot be read, {}
+    with none in the record."""
+    import csv
+
+    from app.core.knobs import MEMBERS
+    from app.core.report_grid import file_fans, location_keys
+    from app.core.submit import hub_model_id
+    files = (week(asof) or {}).get("files") or {}
+    blobs = {m: files[hub_model_id(m)]["blob"] for m in MEMBERS
+             if hub_model_id(m) in files}
+    if not blobs:
+        return {}
+    raw = _contents(list(blobs.values()), timeout)
+    keys, out = location_keys(), {}
+    for m, blob in blobs.items():
+        if blob not in raw:
+            raise OSError(f"the hub clone does not hold {hub_model_id(m)}'s "
+                          "file; press Update data")
+        try:
+            out[m] = file_fans(csv.DictReader(io.StringIO(
+                raw[blob].decode("utf-8-sig"))), keys)
+        except (KeyError, ValueError) as e:
+            raise OSError(f"{hub_model_id(m)}'s file on the hub cannot be "
+                          f"read ({e})") from e
+    return out
+
+
 def matched(asof) -> list:
     """Every run that matches a file the hub holds for an as-of date's
     round, those that match every file first; [] for none."""

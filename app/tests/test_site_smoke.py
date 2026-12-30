@@ -838,7 +838,7 @@ def stored(tmp_path, monkeypatch):
     from app.core import report_v2, submitted
     monkeypatch.setattr(sb, "APP_STATE", tmp_path)
     monkeypatch.setattr(sb, "MIN_OUTLOOK_LOCATIONS", 1)
-    monkeypatch.setattr(submitted, "rank", lambda asof, rid: None)
+    monkeypatch.setattr(submitted, "week", lambda asof: None)
 
     def store(rid, asof="2098-01-04", extra=None, cards=True, **said):
         w = tmp_path / "workroots" / rid
@@ -886,16 +886,17 @@ def test_two_runs_of_the_week_are_named_not_chosen(stored, monkeypatch):
         sb._newest_run_source()
     assert A in str(e.value) and B in str(e.value) and "--run" in str(e.value)
     assert C not in str(e.value)
-    # the one that matches the hub's files for the round is the week's
+    # with files of the round on the hub, those are what is shown
+    # (test_site_sent_files.py): the run that wrote the most of them, the
+    # newest of several, lends its observations
+    monkeypatch.setattr(submitted, "week", lambda asof: {"files": {"x": {}}})
     monkeypatch.setattr(submitted, "rank", lambda asof, rid: 2 * (rid == A))
     assert sb._newest_run_source()[0] == A
-    # one model's file is not both
-    monkeypatch.setattr(submitted, "rank", lambda asof, rid: 1 + (rid == B))
-    assert sb._newest_run_source()[0] == B
-    # both match: named again
-    monkeypatch.setattr(submitted, "rank", lambda asof, rid: 2)
-    with pytest.raises(sb.BuildError):
-        sb._newest_run_source()
+    monkeypatch.setattr(submitted, "rank", lambda asof, rid: 1 + (rid == A))
+    assert sb._newest_run_source()[0] == A
+    for same in (2, 0):
+        monkeypatch.setattr(submitted, "rank", lambda asof, rid: same)
+        assert sb._newest_run_source()[0] == B
 
 
 def test_a_week_with_no_run_to_show_stops_the_build(stored):
@@ -920,7 +921,10 @@ def test_a_run_on_your_own_data_is_no_week_of_the_sites(stored):
 
 def test_a_named_run_is_shown_and_recorded(stored, monkeypatch):
     from app.core import usmap
-    monkeypatch.setattr(sb, "_fans_from_results", lambda r, b: {})
+    monkeypatch.setattr(sb, "_run_files", lambda *a, **k: ({}, False))
+    monkeypatch.setattr(sb, "_cards_from_files", lambda rid, bundle, *a: (
+        sb._usable_cards(bundle)))
+    monkeypatch.setattr(sb, "_fans_from_files", lambda *a: {})
     monkeypatch.setattr(usmap, "state_swap_payload", lambda c: dict(c))
     stored(A), stored(B)
     stored(C, "2097-12-28", extra={"mode": "vintage", "knobs": {
@@ -1058,6 +1062,7 @@ def test_the_build_command_passes_the_run_on(monkeypatch):
 def test_the_page_names_the_run_it_shows(site):
     _o, _res, _html, payload = site
     src = {"kind": "run", "run_id": A, "asof": "2098-01-04", "season": None,
+           "sent": False,
            "pinned": False, "mode": "realtime", "modified": False,
            "origin": "live run", "label": "Data through Jan 4, 2098",
            "pf_label": payload["outlook"]["source"]["pf_label"]}

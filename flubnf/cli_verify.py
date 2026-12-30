@@ -129,9 +129,9 @@ def site_build_cmd(
              "Requires the week to exist in the chosen season."),
     run: str = typer.Option(
         "", "--run",
-        help="Show this run on the home map instead of the newest week's "
-             "real-time run. Needed when that week has more than one and the "
-             "hub's files do not tell them apart; recorded in the payload."),
+        help="Show the files this run wrote on the home map. Needed while "
+             "the hub holds no file of yours for the newest week; recorded "
+             "in the payload."),
     check: bool = typer.Option(
         False, "--check",
         help="Exit non-zero if any computed score disagrees with the "
@@ -141,7 +141,7 @@ def site_build_cmd(
     """Read the app's state and write the static site.
 
     Everything on the page is computed here from the stored forecasts: the
-    outlook map from the newest week's real-time run, the season table from
+    outlook map from the newest week's files, the season table from
     whichever retrospective seasons exist on disk, and Methods from the
     console's own templates. Nothing is copied from a note.
     """

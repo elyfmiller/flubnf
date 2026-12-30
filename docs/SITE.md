@@ -51,14 +51,26 @@ is what would move the published page.
    - `--check`, exit non-zero if any computed score disagrees with the
      console. Worth using before you commit.
    - `--run <run id>`, show this run on the home map. Without it the map is
-     the real-time run of the newest week any run was made for. When that
-     week has several, the one that matches the hub's files for the round is
-     taken; if that does not leave one, or none covers the country, the build
-     stops and names them. It stops too while that week's only run is still
-     going or has failed (name another run, or delete that one on Storage):
-     it never falls back to an older week. A research run or a run on your
-     own data cannot be named, and `--run` does not go with `--season` or
-     `--asof`. The run and whether it was named are in the payload
+     the newest week any real-time run was made for, and what it shows is
+     what was sent for that week: the hub's own copies of the files, as
+     Update data last read them. A file can be put together from several
+     runs or leave locations and weeks out, and the map, its counts and the
+     fan then hold what the file holds. A run lends the observations: the
+     one that wrote the most of those files, the newest of several.
+
+     While the hub holds no file of yours for that week, nothing says which
+     run was sent, so the build stops until Update data has read one or
+     `--run` names the run. A run named so is shown from the files it wrote,
+     whole, and the page says "the file this run wrote; not yet matched to a
+     hub file". Once the hub holds the week's files, only a run that wrote
+     every one of them can be named.
+
+     The build also stops when no run of that week covers the country, or
+     while its only run is still going or has failed (name another run, or
+     delete that one on Storage): it never falls back to an older week. A
+     research run or a run on your own data cannot be named, and `--run`
+     does not go with `--season` or `--asof`. The run, whether it was named
+     and whether the files are the hub's (`sent`) are in the payload
      (`outlook.source`).
    - `--season` / `--asof`, pin the home outlook to a specific stored week
      instead of the newest forecast. The default is deliberately *not*
@@ -88,8 +100,10 @@ Lab members do not push; the site would change only when you push.
 
 | On the page | Read from |
 | --- | --- |
-| Outlook map, per-model cards | the newest week's real-time run covering ≥40 jurisdictions, or the run `--run` names; with no stored run, the newest stored retrospective week |
-| Forecast fans, settled overlays | the same week's playback payload (or the run's `results.json`), with truth after the forecast date |
+| Outlook map, per-model cards | your files on the hub for the newest week a real-time run covering ≥40 jurisdictions was made for (read from the hub clone's git, no network), or the files of the run `--run` names; with no stored run, the newest stored retrospective week |
+| Forecast fans | the same files, or the same week's playback payload |
+| Observations before the forecast date | the run's `results.json`, or the vintage archived on the forecast date |
+| Settled overlays | the hub's target file, for the target weeks that have landed |
 | Season table, per-member scores | every stored week of every discovered season, rescored here |
 | Published relWIS, for the drift alarm; FluSight placements when the table carries them (it does not, as of 2026-08-24) | the `<table class="perf">` in `app/ui/templates/home.html` |
 | Methods prose and diagrams | `app/ui/templates/methods.html`, rendered through the console's own Jinja environment |
