@@ -33,6 +33,7 @@ import pandas as pd
 
 from app.core import oracle as oracle_mod
 from app.core import retro
+from app.core.runs import oracle_applied
 from flubnf.vintages import sha256_of as _sha256
 
 REPO = Path(__file__).resolve().parents[2]
@@ -72,6 +73,20 @@ def guard_out(source, out, force: bool = False) -> Path:
     return dst
 
 
+def _holds_the_step(src: Path, settings: dict, files: list) -> bool:
+    """Whether any stored week took the Oracle step: its oracle.json says
+    so; else, for a week without one, the run record does, or its samples
+    keep the filter beside the member as a backfill writes them."""
+    if retro.stored_oracle_step(src, settings) in ("applied",
+                                                   retro.STEP_MIXED):
+        return True
+    silent = [f for f in files if oracle_mod.week_applied(f.parent) is None]
+    if silent and settings.get("oracle") and oracle_applied(
+            settings["oracle"]):
+        return True
+    return any(retro.FILTER_MEMBER in retro.read_samples(f) for f in silent)
+
+
 def backfill_season(source, out, season: str, *, force: bool = False,
                     keep_filter: bool = True, progress=None) -> dict:
     """The member for every stored week of `source` into `out`. Returns a
@@ -83,13 +98,13 @@ def backfill_season(source, out, season: str, *, force: bool = False,
         raise ValueError(f"no stored weeks under {src}")
     meta_src = retro.read_meta(src)
     settings = dict(meta_src.get("settings") or {})
-    if retro.stored_oracle_step(src, settings) in ("applied",
-                                                   retro.STEP_MIXED):
+    if _holds_the_step(src, settings, files):
         raise ValueError(
-            f"{src} already holds weeks with the Oracle step (its run record "
-            "or a week's oracle.json says applied), and the backfill would "
-            "apply it to them a second time; name a season root of the plain "
-            f"filter (flubnf retro {season} --oracle none)")
+            f"{src} already holds weeks with the Oracle step (by a week's "
+            "oracle.json or samples, or by its run record), and the backfill "
+            "would apply it to them a second time; name a season root of the "
+            f"plain filter (flubnf retro {season} --oracle none --root "
+            "<new root>)")
     k_default = int(settings.get("weeks_to_drop") or 0)
     dst.mkdir(parents=True, exist_ok=True)
     done, skipped = [], []
