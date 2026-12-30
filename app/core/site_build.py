@@ -605,9 +605,10 @@ def _newest_run_source() -> tuple:
     It is the real-time run of the newest forecast date any run on
     FluSight's data was made for, never one of an older week: a newer week
     whose runs stored no results (still going, or failed) stops the build
-    too, until their folders are deleted (Storage). Where several can be shown, the one that matches the hub's files
-    for the round (submitted.rank); a BuildError names them when that does
-    not leave one, and when the week has runs and none can be shown.
+    too, until their folders are deleted (Storage). Where several can be
+    shown, the one that matches the hub's files for the round
+    (submitted.rank); a BuildError names them when that does not leave one,
+    and when the week has runs and none can be shown.
     """
     from app.core import submitted
     from app.core.archive_record import realtime_of
@@ -654,7 +655,8 @@ def _newest_run_source() -> tuple:
         raise BuildError(
             f"no run of the newest week, {week}, can be the home map: "
             + "; ".join(left) + ". Name a run with --run, or a week of a "
-            "replay with --season and --asof.")
+            "replay with --season and --asof; a run deleted on Storage no "
+            "longer counts.")
     if len(fit) > 1:
         ranks = [submitted.rank(week, rid) or 0 for rid, _b, _r in fit]
         if max(ranks):
