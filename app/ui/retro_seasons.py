@@ -100,6 +100,8 @@ def _season_root(season: str, archive: str = "") -> tuple:
 _retro_status: dict = {}
 _retro_stop: set = set()
 _retro_claim_at: dict = {}   # season -> when its in-memory claim was made
+#: seconds a claim may stand before its worker's run record says so
+_CLAIM_GRACE_S = 120
 
 #: statuses that mean a season worker is alive and holding the engine
 _RETRO_ACTIVE = ("running", "stopping", "paused")
@@ -246,7 +248,8 @@ def _season_status(season: str) -> str:
             _retro_stop.discard(season)
             _retro_claim_at.pop(season, None)
             return disk
-        if not meta and claimed_at and time.time() - claimed_at > 120:
+        if (not meta and claimed_at
+                and time.time() - claimed_at > _CLAIM_GRACE_S):
             # no record two minutes after the claim: the worker never started
             _retro_status[season] = ""
             _retro_stop.discard(season)
@@ -257,6 +260,19 @@ def _season_status(season: str) -> str:
         # the record refines running into paused as the worker holds
         return disk if disk in ("running", "paused") else mem
     return mem or disk
+
+
+def _worker_live(season: str) -> bool:
+    """Whether a worker holds the season: its run record says so (a fresh
+    heartbeat of a process still running), or the season was claimed too
+    recently for the worker to have opened its record."""
+    from app.core import retro
+    if retro.effective_status(
+            retro.read_meta(_live_root(season))) in _RETRO_ACTIVE:
+        return True
+    claimed_at = _retro_claim_at.get(season)
+    return (claimed_at is not None
+            and time.time() - claimed_at <= _CLAIM_GRACE_S)
 
 
 # === Retrospective: remaining-time estimate for a live replay ===

@@ -543,15 +543,17 @@ def _retro_bg(season: str, locations: list, width: int,
               week_extra=None, drop_same_day: bool = False):
     """The season worker. `settings` is the form's choices (scope label,
     engine preset); run_season records them with the rest in run_meta.json
-    before the first week."""
+    before the first week. A Stop pressed since the claim is this replay's
+    own (retro_run cleared any older flag), so nothing starts."""
     from app.core import retro
     retro.ON_HOLD = run_marker.paused  # a pause shows in the run marker
     root = retro_seasons.RETRO_ROOT / season
-    _retro_status[season] = "running"
-    _retro_stop.discard(season)     # no stale stop flag from a past run
-    retro.clear_flags(root)         # nor a stale STOP/PAUSE file from one
+    if _retro_status.get(season) != "stopping":
+        _retro_status[season] = "running"
     guard = pipeline._sleep_guard()  # overnight replays must outlive the lid
     try:
+        if season in _retro_stop:
+            raise _RetroStopRequested()
         def _tick(_asof):
             # called after every week: the clean stop point
             if season in _retro_stop:
@@ -641,22 +643,30 @@ def _refused(msg: str, detail: str = "",
     return RedirectResponse("/retro", status_code=303)
 
 
+def _request_season_stop(season: str) -> None:
+    """Ask a replaying season to stop. A replay this console did not start
+    (`flubnf retro`) gets a claim time too, so its "stopping" ends when its
+    record says it has."""
+    from app.core import retro
+    _retro_stop.add(season)
+    _retro_status[season] = "stopping"
+    _retro_claim_at.setdefault(season, time.time())
+    retro.request_stop(_live_root(season))
+
+
 @router.post("/retro/stop")
 def retro_stop():
-    """Stop every live replay after the fits in flight (polled between fits).
+    """Stop every live replay after the fits in flight (polled between fits):
+    each season known here, by this console's claims or by its run record.
     Finished fits are kept and a restart resumes there. Paused seasons stop
     too (request_stop clears the pause)."""
-    from app.core import retro
     _invalidate_scans()
     stopping = []
-    for season, st in list(_retro_status.items()):
-        if st != "running" and _season_status(season) not in ("running",
-                                                              "paused"):
+    for season in retro_seasons._known_seasons():
+        if _season_status(season) not in ("running", "paused"):
             continue
-        _retro_stop.add(season)
-        _retro_status[season] = "stopping"
+        _request_season_stop(season)
         stopping.append(season)
-        retro.request_stop(_live_root(season))
     if stopping:
         _flash("Stopping " + ", ".join(sorted(stopping)) + " after the "
                "fits in flight.", "ok",
@@ -668,7 +678,9 @@ def retro_stop():
 @router.post("/retro/{season}/stop")
 def retro_season_stop(request: Request, season: str):
     """Stop ONE season after the fits in flight. Finished fits are
-    checkpointed and a half-week never writes samples.json."""
+    checkpointed and a half-week never writes samples.json. A second Stop
+    while a worker still holds the season asks again and changes nothing
+    else: the season stays "stopping", so nothing else starts beside it."""
     from app.core import retro
     _invalidate_scans()
     if not _valid_season(season):
@@ -677,17 +689,21 @@ def retro_season_stop(request: Request, season: str):
     if _season_status(season) not in _RETRO_ACTIVE:
         _flash(f"Nothing to stop: {season} is not replaying.", "warn")
         return _back(request, "/retro")
-    retro.request_stop(_live_root(season))
-    _retro_stop.add(season)
     if _season_status(season) in ("running", "paused"):
-        _retro_status[season] = "stopping"
+        _request_season_stop(season)
         _flash(f"Stopping {season} after the fits in flight.", "ok",
                detail="Completed weeks and finished fits are kept; Run "
                "resumes from there.")
+    elif retro_seasons._worker_live(season):
+        _request_season_stop(season)
+        _flash(f"{season} is already stopping.",
+               detail="It ends after the fits in flight. Completed weeks and "
+               "finished fits are kept.")
     else:
         # not replaying: resolve now, never leave an orphan "stopping" claim
         _retro_status[season] = "stopped"
         _retro_stop.discard(season)
+        retro.clear_flags(_live_root(season))
         _flash(f"{season} was not replaying; it is marked stopped.",
                detail="Run will start it fresh or resume it.")
     return _back(request, "/retro")
@@ -713,11 +729,20 @@ def retro_season_pause(request: Request, season: str):
 
 @router.post("/retro/{season}/resume")
 def retro_season_resume(request: Request, season: str):
-    """Release a hold; the elapsed clock resumes, not restarts."""
+    """Release a hold, or a pause asked for and not yet reached; the elapsed
+    clock resumes, not restarts."""
     from app.core import retro
     _invalidate_scans()
     if not _valid_season(season):
         _flash("Not resumed: unrecognized season name.", "warn")
+        return _back(request, "/retro")
+    status = _season_status(season)
+    if status != "paused" and not (
+            status == "running"
+            and retro.pause_path(_live_root(season)).exists()):
+        _flash(f"Not resumed: {season} is not paused.", "warn",
+               detail="" if status in _RETRO_ACTIVE else
+               "To go on with a stopped replay, press Run.")
         return _back(request, "/retro")
     if _refuse_if_restart_pending(
             "Not resumed", more="The replay's finished weeks are kept, and "
@@ -1099,6 +1124,10 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                    "ok",
                    detail="The archive stays viewable from the season "
                    "list.")
+        # a past replay's flags go before the claim: a Stop pressed from
+        # here on is this one's, even before its worker starts
+        _retro_stop.discard(season)
+        retro.clear_flags(live)
         # claim in the request (not the task) so double submits cannot race
         _invalidate_scans()
         _retro_status[season] = "running"
