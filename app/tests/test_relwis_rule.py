@@ -120,7 +120,7 @@ def test_outcome_chips_name_the_mechanistic_member_by_what_the_row_ran():
     now = dict(runs.spec_settings(spec, {"pf_cells": 3,
                                          "oracle": "admissions-fbase@x"}))
     assert now["engine"] == runs.ENGINE_LABELS["all"]
-    assert now["Oracle step"] == "on (console default)"
+    assert now["Oracle step"] == "on, weight not recorded"
     # the engine row is built from the member's name, never by editing
     # the text: a filter-only run is the filter alone, not "... only"
     pf_only = json.dumps({"forecast_date": "2098-01-03", "engine": "pf"})

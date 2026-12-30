@@ -35,6 +35,7 @@ import pandas as pd
 
 from app.core import horizons as hz
 from app.core import missing as MS
+from app.core import run_label
 from app.core import submit as SB
 from app.core.runs import GROUNDHOG_OWN_DATA
 from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
@@ -518,6 +519,18 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     outcome["abstained"] = {m: sorted(set(names) - set(members[m]))
                             for m in ran - failed
                             if set(names) - set(members[m])}
+    # the newest week the forecasts use, beside the data's own newest
+    # (run_label.fitted_through): the console's record of the same name
+    k = max(int(spec.weeks_to_drop or 0), 0)
+    aside = MS.aside_weeks(outcome)
+    newest = max((run_label.series_through(
+                      {n: [r for r in rows[:max(len(rows) - k, 0)]
+                           if str(r[0])[:10] not in (aside.get(m) or {}).get(
+                               n, ())]
+                       for n, rows in obs.items() if n in members[m]},
+                      spec.forecast_date) for m in members), default="")
+    if newest:
+        outcome["data_through"] = newest
     _check_stop(workroot)
     # 3. exports: non-hub names, the dataset's own unit column
     phase("writing the export files")

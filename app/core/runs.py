@@ -370,7 +370,8 @@ def oracle_label(extra: dict | None, spec=None) -> str:
         from app.core import knobs as K
         rec = K.model_record(spec)
         if "oracle.w" in rec:
-            return f"on, weight {K._fmt(K.from_record(rec)['oracle.w'])}"
+            # the one value: a record may hold a setting this version lacks
+            return f"on, weight {K._fmt(rec['oracle.w'])}"
         if any(k.startswith("oracle.") for k in rec):
             return "on"
     return "on (console default)"
