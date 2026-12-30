@@ -231,6 +231,39 @@ def test_a_source_that_holds_the_step_is_refused(source, tmp_path, says,
     assert not out.exists()
 
 
+@pytest.mark.parametrize("record", ["applied", "", "none (the plain filter)"])
+def test_a_week_without_its_record_is_not_taken_for_plain(source, tmp_path,
+                                                          record):
+    """A backfill's own weeks, their oracle.json gone: the samples still
+    keep the filter beside the member."""
+    first = tmp_path / "first"
+    OBF.backfill_season(source, first, "2097-98")
+    for asof in WEEKS:
+        (first / "weeks" / asof / oracle_mod.PROVENANCE_NAME).unlink()
+    meta = retro.read_meta(first)
+    meta["settings"]["oracle"] = record
+    retro.write_meta(first, meta)
+    with pytest.raises(ValueError, match="a second time"):
+        OBF.backfill_season(first, tmp_path / "again", "2097-98")
+    assert not (tmp_path / "again").exists()
+
+
+def test_the_run_record_speaks_for_a_week_without_oracle_json(source,
+                                                              tmp_path):
+    meta = retro.read_meta(source)
+    meta["settings"]["oracle"] = "applied"
+    retro.write_meta(source, meta)
+    oracle_mod.write_provenance(source / "weeks" / WEEKS[1],
+                                {"applied": False})
+    with pytest.raises(ValueError, match="--oracle none --root <new root>"):
+        OBF.backfill_season(source, tmp_path / "out", "2097-98")
+    # each week's own record outranks the root's
+    oracle_mod.write_provenance(source / "weeks" / WEEKS[0],
+                                {"applied": False})
+    out = tmp_path / "out"
+    assert OBF.backfill_season(source, out, "2097-98")["weeks"] == list(WEEKS)
+
+
 def test_a_replay_of_the_plain_filter_is_a_source(source, tmp_path):
     meta = retro.read_meta(source)
     meta["settings"]["oracle"] = "none (the plain filter, a research run)"
