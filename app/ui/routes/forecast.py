@@ -1047,9 +1047,11 @@ def run_report_download(request: Request, run_id: str):
 
 def _data_moved(run_id: str, row: dict, choices, week: str) -> str:
     """How the file a re-run of `week` would read differs from the one the
-    run read: "12 values", or "its values" when only the digest can say
-    (the run's own copy is gone); "" when they are the same, when the run
-    recorded no file, and when there is none to read now."""
+    run read, as a clause: how many of its values changed, or that it is
+    another file when the run's own copy is gone (two files can hold the
+    same values: the hub quotes the dates of its archived copies). "" when
+    the values are the same, when the run recorded no file, and when there
+    is none to read now."""
     import json as _json
     from app.core import target_file as _tf
     try:
@@ -1068,10 +1070,14 @@ def _data_moved(run_id: str, row: dict, choices, week: str) -> str:
         copy = (output_routes._run_folder(run_id) / "observed"
                 / Path(str(src.get("path") or "x")).name)
         if not copy.is_file() or _tf.refusal(copy) or _tf.refusal(now):
-            return "its values"
+            return ("the hub's file is not the one that run read, whose copy "
+                    "is gone")
         n = _tf.changed(copy, now)
-        return f"{n:,} value{'s' if n != 1 else ''}" if n else ""
-    except Exception:
+        return (f"the hub's data changed since that run ({n:,} "
+                f"value{'s' if n != 1 else ''})" if n else "")
+    except Exception as e:
+        _status["log"].append(f"{run_id}: the hub's file was not compared "
+                              f"with the one that run read ({e})")
         return ""
 
 
@@ -1167,18 +1173,33 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
                detail="The console cannot reproduce this run's recorded "
                "settings. Re-run it from a script using its ledger row.")
         return _back(request, "/forecast")
-    # the data as it stands now against the file that run read
+    # the data as it stands now against the file that run read. On the
+    # newest week a re-run starts only where nothing is to be chosen: the
+    # earlier choices were made on other numbers, and one the changed file
+    # calls for would be made for someone who never saw it
     _cc = _cx.get("data_choices")
-    moved = _data_moved(run_id, row, _cc, candidate.forecast_date)
-    if moved and (_cc or {}).get("states") and \
-            candidate.forecast_date == state.data_mod.newest_week():
-        _flash(f"Not re-run: the hub's data changed since that run ({moved}), "
-               "and its Data issues choices were made on the earlier file.",
-               "warn", detail="Choose again on the Forecast tab.")
-        return _back(request, "/forecast")
+    _wk = candidate.forecast_date
+    moved = _data_moved(run_id, row, _cc, _wk)
+    if moved and _wk == state.data_mod.newest_week():
+        _why = ("its Data issues choices were made on the earlier file"
+                if (_cc or {}).get("states") else "")
+        if not _why:
+            _asks = ((_data_choices(
+                _wk, _wk, candidate.engine, locs, {},
+                {**_nd, "run.weeks_to_drop": candidate.weeks_to_drop,
+                 "run.drop_same_day": candidate.drop_same_day})[0]
+                or {}).get("states") or {})
+            if _asks:
+                _who = sorted(_asks)
+                _why = ("Data issues now asks about " + ", ".join(_who[:4])
+                        + (f" and {len(_who) - 4} more" if _who[4:] else ""))
+        if _why:
+            _flash(f"Not re-run: {moved}, and {_why}.", "warn",
+                   detail="Choose on the Forecast tab.")
+            return _back(request, "/forecast")
     if moved:
-        _flash(f"The hub's data changed since that run ({moved}); this one "
-               "reads the file as it is now.")
+        _flash(f"{moved[0].upper()}{moved[1:]}; this one reads the file as "
+               "it is now.")
     if had_override:
         _flash("This re-run's files carry the non-hub name.",
                detail="The earlier run used the hub names by override; an "

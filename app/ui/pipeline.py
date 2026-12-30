@@ -734,7 +734,7 @@ def _run_all(spec: RunSpec) -> None:
                 run_locs = _data.copy_whole(_data.LOCATIONS, _snap.parent)
                 outcome["data_source"]["locations_sha256"] = \
                     _data.file_sha256(run_locs)
-            except OSError:
+            except FileNotFoundError:
                 pass         # no table in the hub: each reader says so
             # the copy is whole (app/core/target_file.py), or the run stops
             # here; a check that itself fails is recorded and stops nothing
@@ -765,9 +765,18 @@ def _run_all(spec: RunSpec) -> None:
                     "The hub's data changed as the run started, after Run "
                     "anyway was ticked for the earlier file. Start the run "
                     "again.")
+            # so were the Data issues choices (a run on an archived week
+            # carries an earlier run's: the engines hold those to the data)
+            _chose = (spec.extra or {}).get("data_choices") or {}
+            if src_kind == "live" and _chose.get("source_sha256") and \
+                    _chose["source_sha256"] != \
+                    outcome["data_source"]["sha256"]:
+                raise RuntimeError(
+                    "The hub's data changed as the run started, after its "
+                    "Data issues choices were made. Start the run again.")
             src_path = _snap
             _data.pin_source(spec, src_path, src_kind, run_locs)
-        except OSError as e:
+        except FileNotFoundError as e:
             src_path, src_kind = None, None
             outcome["data_source_error"] = str(e)[:300]
         # observed admissions per location (vintage-true): floor, report, run

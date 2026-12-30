@@ -317,10 +317,10 @@ def spec_mode(spec) -> str:
     return "vintage" if str(extra.get("mode") or "") == "vintage" else "realtime"
 
 
-#: (forecast date, mode) -> (path, kind) a console run pinned for its whole
-#: length (one run at a time holds the engine): every step of the run reads
-#: the same bytes even if Update data rewrites the hub mid-run:
-#: (as-of, mode) -> (its target file, the kind, its locations table or None)
+#: what a console run pinned for its whole length (one run at a time holds
+#: the engine), so every step of it reads the same bytes even if Update data
+#: rewrites the hub meanwhile: (forecast date, mode) -> (its copy of the
+#: target file, the kind, its copy of the locations table or None)
 _PINNED: dict = {}
 
 
@@ -358,15 +358,29 @@ file_sha256 = shipped_vintages.sha256_of
 def copy_whole(path, folder, tries: int = 5) -> Path:
     """A copy of a hub file in `folder`, of one state of it: copied again
     while Update data rewrites the file underneath (the copy's bytes are
-    then no longer the file's). RuntimeError when it never holds still."""
+    then no longer the file's) or holds it. FileNotFoundError for a file
+    that is not there; RuntimeError for one that never holds still, or that
+    is there and cannot be copied: a run never goes on with the hub's own
+    file in place of its copy."""
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"no file at {path}")
     dst = Path(folder) / Path(path).name
-    dst.parent.mkdir(parents=True, exist_ok=True)
+    why = None
     for k in range(tries):
         if k:
             time.sleep(0.3)
-        shutil.copyfile(path, dst)
-        if file_sha256(path) == file_sha256(dst):
-            return dst
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, dst)
+            if file_sha256(path) == file_sha256(dst):
+                return dst
+            why = None
+        except OSError as e:
+            why = e
+    if why is not None:
+        raise RuntimeError(f"The hub's {dst.name} could not be copied "
+                           f"({why.strerror or type(why).__name__}). Start "
+                           "the run again.") from why
     raise RuntimeError(f"The hub's {dst.name} kept changing while it was "
                        "copied. Run again once Update data has finished.")
 

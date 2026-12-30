@@ -31,7 +31,7 @@ from app.ui import shared as ui_shared                       # noqa: E402
 from app.ui import state as ui_state                         # noqa: E402
 from app.ui.routes import forecast as ui_forecast            # noqa: E402
 
-from test_newest_reported import NEW, WEEKS, _hub            # noqa: E402
+from test_newest_reported import LOCS, NEW, WEEKS, _hub      # noqa: E402
 from test_oracle_step import ASOF, console, hubfiles         # noqa: E402,F401
 
 client = TestClient(srv.app)
@@ -84,6 +84,33 @@ def test_a_file_that_never_holds_still_is_not_read(tmp_path, monkeypatch):
     _pull_after_copy(monkeypatch, f, [lambda t: t + "b"] * 50)
     with pytest.raises(RuntimeError, match="hub.csv kept changing"):
         data.copy_whole(f, tmp_path / "observed")
+
+
+def _held(monkeypatch, name, times=10**6):
+    """`name` cannot be copied: another program holds it, `times` times."""
+    real, left = shutil.copyfile, [times]
+
+    def copyfile(src, dst, **k):
+        if Path(src).name == name and left[0]:
+            left[0] -= 1
+            raise PermissionError(13, "Permission denied", str(src))
+        return real(src, dst, **k)
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+
+
+def test_a_file_held_for_a_moment_is_copied_once_free(tmp_path, monkeypatch):
+    f = tmp_path / "hub.csv"
+    f.write_text("a")
+    _held(monkeypatch, "hub.csv", times=4)
+    assert data.copy_whole(f, tmp_path / "o").read_text() == "a"
+    _held(monkeypatch, "hub.csv")
+    with pytest.raises(RuntimeError, match=r"The hub's hub.csv could not be "
+                       r"copied \(Permission denied\). Start the run again."):
+        data.copy_whole(f, tmp_path / "o")
+    # a file that is not there is another matter: the caller's to answer
+    for gone in (tmp_path / "none.csv", tmp_path):
+        with pytest.raises(FileNotFoundError):
+            data.copy_whole(gone, tmp_path / "o")
 
 
 def test_the_record_is_the_copys(tmp_path, monkeypatch):
@@ -167,6 +194,8 @@ def test_the_record_is_not_the_hubs_later_file(live, monkeypatch):
     assert got["sha256"] == data.file_sha256(folder / live.name)
     assert got["newest_week"] == ASOF and got["path"] == str(live)
     assert got["sha256"] != data.file_sha256(live)
+    assert got["locations_sha256"] == data.file_sha256(
+        folder / "locations.csv")
     # the run's own counts were found, and its files written, by its copy
     # of the table: the hub's names no state now
     assert settings.load_locations().empty
@@ -188,6 +217,40 @@ def test_a_confirmation_of_the_earlier_file_does_not_stand(live, monkeypatch):
     assert out["error"].startswith(
         "The hub's data changed as the run started, after Run anyway was "
         "ticked")
+
+
+def test_choices_made_on_the_earlier_file_do_not_stand(live):
+    dc = {"week": ASOF, "source_sha256": data.file_sha256(live), "states": {}}
+    _, row, out = _ran({"data_choices": dc})
+    assert row["status"] == "ok", out.get("error")
+    live.write_text(live.read_text() + "\n")
+    _, row, out = _ran({"data_choices": dc})
+    assert row["status"] == "error" and not out.get("submissions")
+    assert out["error"] == (
+        "The hub's data changed as the run started, after its Data issues "
+        "choices were made. Start the run again.")
+    # an archived week's re-run carries the choices of the day it was newest
+    arch = data.HUB / "arch"
+    arch.mkdir()
+    f = arch / f"target-hospital-admissions_{ASOF}.csv"
+    f.write_text(live.read_text())
+    data.ARCHIVE = arch
+    live.unlink()
+    _, row, out = _ran({"data_choices": dc})
+    assert out["data_source"]["kind"] == "vintage"
+    assert row["status"] == "ok", out.get("error")
+
+
+@pytest.mark.parametrize("name", ["target-hospital-admissions.csv",
+                                  "locations.csv"])
+def test_a_file_that_cannot_be_copied_stops_the_run(live, monkeypatch, name):
+    """Never a finished run whose engines read the hub's own file."""
+    _held(monkeypatch, name)
+    _, row, out = _ran()
+    assert row["status"] == "error" and not out.get("submissions")
+    assert out["error"] == (f"The hub's {name} could not be copied "
+                            "(Permission denied). Start the run again.")
+    assert not data._PINNED
 
 
 def test_a_week_added_as_a_run_starts_stops_it(live, monkeypatch):
@@ -343,9 +406,12 @@ def test_a_rerun_on_revised_data_says_so(tmp_path, monkeypatch):
     copy.write_text(copy.read_text().replace(f"{WEEKS[0]},49,Utah,40",
                                              f"{WEEKS[0]},49,Utah,44"))
     assert "(1 value)" in _rerun(rid)
-    # the run's copy gone: only the digests can say
+    # the run's copy gone: only that it is another file can be said
     copy.unlink()
-    assert "(its values)" in _rerun(rid) and len(started) == 3
+    assert _rerun(rid) == (
+        "The hub's file is not the one that run read, whose copy is gone; "
+        "this one reads the file as it is now.")
+    assert len(started) == 3
 
 
 def test_a_rerun_does_not_apply_old_choices_to_new_numbers(tmp_path,
@@ -356,8 +422,34 @@ def test_a_rerun_does_not_apply_old_choices_to_new_numbers(tmp_path,
     assert _rerun(rid) == (
         "Not re-run: the hub's data changed since that run (2 values), and "
         "its Data issues choices were made on the earlier file.")
-    assert ui_state._status["flash_detail"] == "Choose again on the Forecast tab."
+    assert ui_state._status["flash_detail"] == "Choose on the Forecast tab."
     assert ui_state._status["flash_kind"] == "warn" and started == []
+
+
+def test_a_rerun_makes_no_choice_nobody_saw(tmp_path, monkeypatch):
+    """The first run had nothing to choose; the hub's newest week has since
+    been revised to a 0, which the run would take back a week and record as
+    a recommendation followed."""
+    root = _hub(tmp_path / "hub", monkeypatch)
+    rid, started = _stored(tmp_path, monkeypatch)
+    live = root / data.LIVE_TARGET
+    was = live.read_text()
+    live.write_text(was.replace(f"{NEW},39,Ohio,40", f"{NEW},39,Ohio,0"))
+    assert live.read_text() != was
+    ui_shared._invalidate_scans()
+    assert _rerun(rid) == (
+        "Not re-run: the hub's data changed since that run (1 value), and "
+        "Data issues now asks about Ohio.")
+    assert ui_state._status["flash_kind"] == "warn" and started == []
+    # a state the run does not forecast is not its to choose
+    other = next((f, n) for f, n in LOCS if n not in ("Ohio", "Utah", "US"))
+    cell = f"{NEW},{other[0]},{other[1]},40"
+    assert cell in was
+    live.write_text(was.replace(cell, cell[:-2] + "0"))
+    ui_shared._invalidate_scans()
+    assert _rerun(rid).startswith("The hub's data changed since that run "
+                                  "(1 value); this one reads")
+    assert len(started) == 1
 
 
 def test_a_rerun_of_an_older_week_keeps_its_choices(tmp_path, monkeypatch):
