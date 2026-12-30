@@ -14,7 +14,7 @@
  <div class="mt-models">
   <section class="mt-model" aria-labelledby="mt-own-gh">
    {{ tips.tag("Counts or rates") }}
-   <h3 id="mt-own-gh">Groundhog</h3>
+   <h3 id="mt-own-gh">{{ own_names[0] }}</h3>
    <ul class="mt-parts">
     <li>growth at the same time of year, from all your groups' earlier weeks</li>
     <li>at least 30 such weeks for each horizon, over all groups</li>
@@ -24,10 +24,10 @@
   </section>
   <section class="mt-model" aria-labelledby="mt-own-pf">
    {{ tips.tag("Counts with a population") }}
-   <h3 id="mt-own-pf">SIHRS (Liu-West filter)</h3>
+   <h3 id="mt-own-pf">{{ own_names[1] }}</h3>
    <ul class="mt-parts">
     <li>the SIHRS compartment model, fitted to each group</li>
-    <li>its fixed values are influenza's: for another disease, use the Groundhog</li>
+    <li>its fixed values are influenza's: for another disease, use the {{ own_names[0] }}</li>
     <li>no Oracle step: past seasons are not blended in</li>
    </ul>
    <p class="mt-links"><a href="#fitting">Fitting</a></p>
