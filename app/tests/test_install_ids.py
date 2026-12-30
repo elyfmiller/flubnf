@@ -182,6 +182,10 @@ def test_names_can_change_until_a_file_carries_them(state):
     assert _names() == {"pf": "Lab-Mech", "analogue": "Lab-Hist"}
     install_ids.enter("Lab", {"pf": "Mech2", "analogue": "Hist"})
     assert _names()["pf"] == "Lab-Mech2"
+    # a start leaves a record that can be read as it is
+    kept = (state / install_ids.NAME).read_bytes()
+    install_ids.ensure()
+    assert (state / install_ids.NAME).read_bytes() == kept
     _file(state, "Lab-Hist")
     assert not install_ids.can_enter()
     with pytest.raises(install_ids.IdsError, match="under Storage"):
@@ -320,6 +324,15 @@ def test_a_run_on_a_fresh_install_writes_exports_only(console, extra, own,  # no
         output._report_suffix(w)
     assert ("&lt;model&gt;_mod" in page) is ("knobs" in extra)
     assert "-modified" not in page.partition('id="modified-note"')[2]
+    if "knobs" in extra:
+        # the run's own records, made before its files were, say the same
+        said = "non-hub names (<model>_mod)"
+        assert json.loads((w / "knobs.json").read_text())["files"] == said
+        assert out["knobs"]["files"] == said
+        # and names typed later do not change what this run wrote
+        install_ids.enter("Lab", {"pf": "Mech", "analogue": "Hist"})
+        page = client.get(f"/runs/{w.name}").text
+        assert "&lt;model&gt;_mod" in page and "hub id" not in page
     # the weekly report, Home's map and the charts draw them
     from app.core import report_grid
     assert set(report_grid.submitted_fans(w)) == set(report_grid.MODELS)
@@ -368,6 +381,17 @@ def test_the_hub_name_override_is_offered_only_where_there_are_names(state):
     assert 'name="submit_modified"' not in page
     _file(state, TODAY["pf"])
     assert 'name="submit_modified"' in client.get("/forecast?tab=hub").text
+
+
+def test_an_override_is_said_of_hub_files_only():
+    from app.core import knobs
+    hub, own = "<hub id>-modified", "<model>_mod"
+    say = knobs.files_named
+    assert say(hub) == f"non-hub names ({hub})"
+    assert say(hub, "why") == "hub names, by override"
+    assert say(own, "why") == f"non-hub names ({own})"
+    assert say(f"{hub}, exports {own}", "why") == \
+        f"hub names, by override; exports {own}"
 
 
 def test_the_registered_names_are_hub_names():

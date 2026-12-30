@@ -1868,10 +1868,15 @@ def _report_suffix(dirpath: Path) -> str:
 
 def _named_as_hub(d: Path, spec) -> bool:
     """Whether a run's report goes under the plain name: registered
-    settings, or an override whose hub files the folder holds (an install
-    with no hub names writes exports whatever the override asks)."""
+    settings, or an override, unless the run wrote exports alone (an
+    install with no hub names does, whatever the override asks)."""
     return _knobs.hub_names(spec) and (
-        not _knobs.modified(spec) or (d / "submission").is_dir())
+        not _knobs.modified(spec) or not _exports_alone(d))
+
+
+def _exports_alone(d: Path) -> bool:
+    from app.core.custom_run import EXPORT_DIR
+    return (d / EXPORT_DIR).is_dir() and not (d / "submission").is_dir()
 
 
 def _folder_suffix(d: Path) -> str:
@@ -1893,7 +1898,7 @@ def _folder_suffix(d: Path) -> str:
     except Exception:
         kn = None
     if isinstance(kn, dict):
-        return ("" if kn.get("override") and (d / "submission").is_dir()
+        return ("" if kn.get("override") and not _exports_alone(d)
                 else _knobs.MODIFIED_SUFFIX)
     try:
         subs = [p.name for p in (d / "submission").iterdir() if p.is_dir()]
