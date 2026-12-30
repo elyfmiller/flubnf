@@ -1193,8 +1193,9 @@ def _run_all(spec: RunSpec) -> None:
             _mode = (_knobs.value_of(spec.extra, "output.tail_mode")
                      or _tc.MODE_PRODUCTION)
             # the shrink form's smallest exponent (0: none)
-            _least = (float(_knobs.value_of(spec.extra, "output.tail_floor")
-                            or 0.0) if _mode == "shrink" else 0.0)
+            _least = _knobs.value_of(spec.extra, "output.tail_floor")
+            _least = 0.0 if _mode != "shrink" else float(
+                _tc.FLOOR_PRODUCTION if _least is None else _least)
             # what the cap does to each location, read from the rows it is
             # given (tailcap.cap_record): its level, limit and exponent, the
             # horizon that set it, and what to look at. It moves no value

@@ -99,6 +99,13 @@ def test_a_run_with_a_floor_holds_the_exponent_and_records_it(engines):  # noqa:
     assert held["analogue"]["Ohio"]["k"] == 0.6
     assert "floor_bound" in held["analogue"]["Ohio"]["flags"]
     assert held["pf"]["Ohio"]["k"] == free["pf"]["Ohio"]["k"]
+    # a run that names none takes the shipped one, whatever it is
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("flubnf.tailcap.FLOOR_PRODUCTION", 0.6)
+        _, out = _run()
+        assert out["tail_cap"]["floor"] == 0.6
+        _, out = _run(knobs={**CAP, "output.tail_floor": 0.0})
+        assert "floor" not in out["tail_cap"]
     # the clip form has no exponent, so no floor to record
     _, out = _run(knobs={**CAP, "output.tail_floor": 0.6,
                          "output.tail_mode": "clip"})
