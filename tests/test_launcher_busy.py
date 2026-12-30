@@ -163,7 +163,7 @@ def _went_on(clone: Path, out, was: str) -> None:
     assert SAYS not in out.stdout and STARTS in out.stdout
     assert "· updated: 1 new commit(s)" in out.stdout
     assert _head(clone) != was
-    said = _calls(clone)
+    said = [c for c in _calls(clone) if c != "python -c"]    # the check's
     assert "move_home --relink" in said
     assert any(c.startswith("python -m pip install") for c in said), said
     assert "setup_engine FLUBNF_ENGINE=public " in said
