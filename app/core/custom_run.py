@@ -129,11 +129,34 @@ def five(qd: dict) -> dict:
 
 # ------------------------------------------------------------------ export
 
+def week_end_offset(ds) -> int:
+    """Days from a week's Saturday, which a dataset stores it under, to the
+    day the upload's own weeks end on, which its export files are dated: a
+    column that names week ends keeps its own day, one that names week
+    starts (or holds Mondays, as ISO weeks start) ends six days after its
+    dates. 0, the Saturday itself, for any other column: its dates do not
+    say which day of the week they are."""
+    from app.core.datasets.parsing import _week_side
+    shift = int((ds.meta.get("options") or {}).get("date_shift_days") or 0)
+    side = _week_side((ds.meta.get("columns") or {}).get("date") or "")
+    if side == "end":
+        return -shift
+    return 6 - shift if side == "start" or shift == 5 else 0
+
+
+def reference_date(ds, as_of: str) -> pd.Timestamp:
+    """The export's reference_date: the as-of + 7 days
+    (submit.hub_reference_date, the hub's frozen join), on the day the
+    upload's own weeks end (week_end_offset)."""
+    return SB.hub_reference_date(as_of) + pd.Timedelta(
+        days=week_end_offset(ds))
+
+
 def export_rows(q_by_name: dict, ds, as_of: str, *, integer: bool) -> list:
-    """Hubverse model-output rows keyed by the dataset's own unit column.
-    reference_date is the as-of + 7 days (submit.hub_reference_date, the
-    hub's frozen join); counts are whole numbers, rates keep 6 decimals."""
-    ref = SB.hub_reference_date(as_of)
+    """Hubverse model-output rows keyed by the dataset's own unit column,
+    dated from reference_date; counts are whole numbers, rates keep 6
+    decimals."""
+    ref = reference_date(ds, as_of)
     col, tgt, keys = key_col(ds), target_name(ds), source_keys(ds)
     rows = []
     for name, qs in q_by_name.items():
@@ -162,9 +185,10 @@ def export_id(model: str, modified: bool = False) -> str:
     return EXPORT_IDS[model] + (K.MODIFIED_SUFFIX if modified else "")
 
 
-def write_export(rows: list, model_id: str, as_of: str, workroot: Path,
+def write_export(rows: list, model_id: str, workroot: Path,
                  key: str) -> Path:
-    """<workroot>/export/<model_id>/<reference_date>-<model_id>.csv, after
+    """<workroot>/export/<model_id>/<reference_date>-<model_id>.csv, the
+    rows' own reference date, after
     submit.validate's structural checks (23 levels, monotone, non-negative,
     not zero-width). Atomic: a reader never sees half a file."""
     df = pd.DataFrame(rows)
@@ -172,7 +196,7 @@ def write_export(rows: list, model_id: str, as_of: str, workroot: Path,
     if problems:
         raise ValueError("export failed validation:\n  "
                          + "\n  ".join(problems[:10]))
-    ref = str(SB.hub_reference_date(as_of).date())
+    ref = rows[0]["reference_date"]
     d = Path(workroot) / EXPORT_DIR / model_id
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{ref}-{model_id}.csv"
@@ -451,8 +475,8 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
         mid = export_id(m, modified)
         try:
             rows = export_rows(q, ds, spec.forecast_date, integer=count)
-            exports[mid] = str(write_export(rows, mid, spec.forecast_date,
-                                            workroot, key_col(ds)))
+            exports[mid] = str(write_export(rows, mid, workroot,
+                                            key_col(ds)))
         except Exception as e:
             errors[mid] = str(e)[:400]
     outcome["exports"] = exports

@@ -80,10 +80,10 @@ def test_the_review_files_map_with_no_choice():
     assert rep.columns["group"] == "region"
     rep = no_choice(D.validate(au_flu(date(2023, 9, 2))))
     assert rep.ok and rep.columns["group"] == "state"
-    # Sunday week ends: mapped with no choice, then refused for the weekday
-    # (F24, a separate rule), never for a column
+    # Sunday week ends: read as the weeks to the Saturdays before
     rep = no_choice(D.validate(au_flu(date(2023, 9, 3))))
-    assert rep.codes == ["weekday_end"]
+    assert rep.ok and rep.summary["date_shift_days"] == -1
+    assert rep.summary["first"] == "2023-09-02"
 
 
 def test_the_upload_check_reads_them_as_ready(monkeypatch):

@@ -268,20 +268,21 @@ def _check(header, rows):
 
 def test_the_week_rules_the_page_states():
     """A plain date header moves a Sunday 6 days on; a week-ending header
-    refuses it; daily rows are refused."""
+    moves it to the day before; daily rows are refused."""
     sundays = _weeks("2024-01-07", 4)
     r = _check(["date", "group", "value"], [(d, "A", 10) for d in sundays])
     assert r.ok and r.summary["first"] == "2024-01-13"
     assert any("+6 days" in w for w in r.warnings)
     for header in ("week_ending", "target_end_date"):
         r = _check([header, "location", "value"], [(d, "A", 10) for d in sundays])
-        assert "weekday_end" in r.codes, (header, r.codes)
+        assert r.ok and r.summary["first"] == "2024-01-06", (header, r.codes)
     r = _check(["date", "group", "value"],
                [(d, "A", 10) for d in _weeks("2024-01-01", 21, step=1)])
     assert not r.ok
     own = _flat(_row_text("Your own weekly data"))
     assert "a Sunday moves 6 days on" in own
-    assert "a Sunday, Monday or Tuesday is refused" in own
+    assert ("a Sunday, Monday or Tuesday moves back to the Saturday before it"
+            in own)
     assert "Daily rows are refused." in own
 
 

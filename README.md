@@ -132,7 +132,8 @@ other groups, not pooled with them. Renamed, or alone in its file, Overall
 is an ordinary group. Comma, semicolon
 or tab separated; UTF-8, UTF-16 or Windows-1252; dates as YYYY-MM-DD,
 M/D/YYYY or M/D/YY on one weekday, moved to the Saturday that ends each
-week. For a true retrospective,
+week, or, in a column of week ends that are Sundays, Mondays or Tuesdays,
+to the Saturday before. For a true retrospective,
 give the data as each week saw it: one CSV with an as_of column, or a
 folder of snapshot files, one per as_of, each named by its date
 (2024-10-05.csv, admissions_2024-10-05.csv) or holding an as_of column.

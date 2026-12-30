@@ -434,22 +434,40 @@ def test_one_week_per_group_written_month_or_day_first_is_refused(raw, eg,
                                     "target_end_date"])
 @pytest.mark.parametrize("back,name", [(6, "Sunday"), (5, "Monday"),
                                        (4, "Tuesday")])
-def test_week_ends_on_a_sunday_monday_or_tuesday_are_refused(header, back,
-                                                              name):
-    """Most of a week ending on these days lies in the MMWR week before;
-    moving each to the Saturday after would label every week a week
-    late."""
+def test_week_ends_on_a_sunday_monday_or_tuesday_move_back(header, back,
+                                                           name):
+    """Most of a week ending on these days lies in the MMWR week before,
+    so each is that week: moved to the Saturday after, every week would be
+    labelled a week late."""
     rows = [f"{(d - timedelta(days=back)).isoformat()},A,{i}"
             for i, d in enumerate(sats("2024-01-13"))]
-    rep = D.validate(csv_text(f"{header},target_group,value", rows).encode())
-    p = only(rep, "weekday_end")
-    first = date(2024, 1, 13) - timedelta(days=back)
-    assert f"its dates are {name}s" in p.message
-    assert f"{first.isoformat()} -> 2024-01-06" in p.message
-    assert p.rows == (2, 3, 4, 5, 6, 7)
+    raw = csv_text(f"{header},target_group,value", rows).encode()
+    rep = ok(D.validate(raw))
+    n = 7 - back
+    assert rep.summary["date_shift_days"] == -n
+    assert rep.summary["first"] == "2024-01-06"
+    assert rep.summary["weekday"] == name
+    assert rep.warnings[0] == (
+        f"Dates moved to week-ending Saturdays: -{n} day{'s' if n > 1 else ''}"
+        f" (each {name} to the Saturday before, whose week holds most of its "
+        f"days). Export files keep your {name}s.")
     # the same dates as week starts (or any date) move forward
     rep = ok(D.validate(csv_text("date,target_group,value", rows).encode()))
     assert rep.summary["first"] == "2024-01-13"
+
+
+def test_a_snapshot_still_holds_no_week_that_ends_after_it():
+    """Weeks moved back are weighed against the as_of as the file writes
+    them: a Sunday week end is after the Saturday before it."""
+    head = "as_of,target_end_date,location,observation"
+    def rep(asof):
+        return D.validate(csv_text(head, [
+            f"{asof},{(d + timedelta(days=1)).isoformat()},AZ,{i}"
+            for i, d in enumerate(sats("2024-01-06", 5))]).encode())
+    p = only(rep("2024-02-03"), "as_of_before_date")
+    assert "2024-02-04 (week ending 2024-02-03) in as_of 2024-02-03" \
+        in p.message and "moved" not in p.message
+    assert ok(rep("2024-02-04")).summary["last"] == "2024-02-03"
 
 
 def test_week_ends_on_a_wednesday_or_friday_move_forward():
@@ -468,10 +486,9 @@ def test_a_mapped_column_named_for_week_ends_is_guarded_too(header):
     (Sunday)' column of Sundays moved +6, a week late."""
     rows = [f"{(d - timedelta(days=6)).isoformat()},A,{i}"
             for i, d in enumerate(sats("2024-01-13"))]
-    rep = D.validate(csv_text(f"{header},target_group,value", rows).encode(),
-                     columns={"date": header})
-    p = only(rep, "weekday_end")
-    assert "2024-01-07 -> 2024-01-06" in p.message
+    rep = ok(D.validate(csv_text(f"{header},target_group,value",
+                                 rows).encode(), columns={"date": header}))
+    assert rep.summary["first"] == "2024-01-06"
 
 
 @pytest.mark.parametrize("back,name", [(0, "Saturday"), (1, "Friday"),

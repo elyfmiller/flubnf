@@ -1495,6 +1495,7 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
     why = hub_export.check(**hub)
     ready = not why
     after = {}
+    exports = custom_run.export_files(workroot)
     ds = get_dataset((res.get("dataset") or {}).get("id"))
     if ds is not None and fd:
         # what the dataset holds after the as-of, five weeks out (if any)
@@ -1510,7 +1511,7 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
             after = {}
     return {"dataset": res.get("dataset"),
             "dataset_members": MEMBER_NAMES,
-            "exports": custom_run.export_files(workroot),
+            "exports": exports, "export_days": _export_days(exports, ds),
             # the names a hub knows the files by, and the files the zip
             # holds once both are typed
             # and, once a team is typed, what still keeps it back
@@ -1525,6 +1526,26 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
                 "observed": res.get("observed") or {},
                 "after": after, "date": fd, "names": MEMBER_NAMES,
                 "colors": templating._member_colors()})}
+
+
+def _export_days(exports: list, ds) -> str:
+    """Which day of the week a run's export files are dated, when that is
+    not a Saturday or the upload's own dates were not (``ds`` None once the
+    dataset is deleted); "" when both are."""
+    import datetime as _dt
+    from app.core.datasets.checks import WEEKDAYS
+    try:
+        day = WEEKDAYS[_dt.date.fromisoformat(
+            exports[0]["name"][:10]).weekday()]
+    except (IndexError, ValueError):
+        return ""
+    said = f"Dated by week-ending {day}s"
+    if day != "Saturday":
+        return said + ", as your file's weeks end."
+    shift = ((ds.meta.get("options") or {}).get("date_shift_days")
+             if ds is not None else 0)
+    return (f"{said}; your file's dates are {WEEKDAYS[(5 - shift) % 7]}s."
+            if shift else "")
 
 
 # ----------------------------------------------------------- Storage tab
