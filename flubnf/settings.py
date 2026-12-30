@@ -78,7 +78,7 @@ _PATH_LINE = re.compile(
     r"""(?:export\s+)?(FLUBNF_[A-Z_]+)=
         (?: '([^']*)' | "([^"`\\]*)"
           | ((?:\$\{\w+\} | [^\s'"`\\;&|<>(){}*?\[\]])*) )
-        \s*;?(?:\s+\#.*|\s*)""", re.VERBOSE)
+        (?:\s*;)?\s*(?:(?<=\s)\#.*)?""", re.VERBOSE)
 #: the same for cmd: from the line's start (inside an `if (` it is indented)
 _PATH_LINE_WIN = re.compile(r'@?set\s+("?)(FLUBNF_[A-Z_]+)=(.*)',
                             re.IGNORECASE)

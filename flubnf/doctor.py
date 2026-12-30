@@ -184,18 +184,19 @@ def _check_paths() -> "CheckResult":
             where = f"found here; {where} names {named}, which holds no engine"
         elif not Path(used).exists():
             where += "; not there"
-            hints.append(f"Correct {where.split(';')[0]}, or remove it to use "
-                         "the usual place.")
+            hints.append(f"Correct {where.split(';')[0]}, remove it to use "
+                         "the usual place, or run setup again.")
         if src == "environment" and recorded and Path(recorded) != Path(used):
             where += f"; {record} names {recorded}"
         lines.append(f"{words}: {used} ({where})")
     if unread:
         load = (f"call {record}" if record.endswith(".cmd")
                 else f". ./{record}")
-        lines.append(f"{record} sets {', '.join(unread)} in a way only the "
-                     "launcher can follow, so this Terminal does not use it")
-        hints.append(f"Write it in {record} as one whole path on a line of "
-                     f"its own, or run `{load}` in the FluBNF folder first.")
+        names = ", ".join(unread)
+        lines.append(f"{record} sets {names} in a way only the launcher can "
+                     "follow, so this Terminal does not use it")
+        hints.append(f"Write {names} in {record} as one whole path on a line "
+                     f"of its own, or run `{load}` in the FluBNF folder first.")
     return CheckResult("paths", Status.WARN if hints else Status.OK,
                        "\n".join(lines), " ".join(hints))
 
