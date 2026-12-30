@@ -317,6 +317,8 @@ def test_home_map_renders_the_reports_exact_cards(tmp_path, monkeypatch):
     assert cards == expect                          # exact, not recomputed
     # nothing narrowed the run's files
     assert meta.pop("tail") == ""
+    # the models by the names that run gives them
+    assert meta.pop("names")["pf"] == "Oracle SIHRS"
     assert meta == {"model": "pf", "approx": False,
                     "label": "Oracle SIHRS categorical forecast",
                     # the v4 scope record: which card-less states were unfitted

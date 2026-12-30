@@ -394,8 +394,9 @@ def test_forecast_script_blob_cannot_close_its_script_element(monkeypatch):
     # the forecast page embeds the model-name map in an inline script the
     # template marks | safe; a name carrying markup must not escape it
     evil = "</script><script>alert(1)</script>"
+    # (pf's name comes from the run's record, runs.results_pf_name)
     monkeypatch.setattr(ui_templating, "_model_names",
-                        lambda: {"pf": evil, "ensemble": "Ensemble"})
+                        lambda: {"pf": "Oracle SIHRS", "ensemble": evil})
     html_text = client.get("/forecast").text
     assert evil not in html_text
     assert "\\u003c/script" in html_text

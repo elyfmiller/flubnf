@@ -147,11 +147,11 @@ def test_the_models_page_says_when_its_run_had_no_step(run, oracle, own,
     """The page describes the Oracle SIHRS; the forecasts it draws may be a
     run's without the step."""
     run(oracle)
-    said = re.search(r'id="md-ranas">([^<]*)<',
-                     OT.client.get("/model/pf").text)
-    assert (said and said.group(1)) == (
+    page = OT.client.get("/model/pf").text
+    said = re.search(r'id="md-ranas">([^<]*)</span>([^<]*)<', page)
+    assert (said and (said.group(1), said.group(2).strip())) == (
         None if own == PF_LABEL_ORACLE else
-        f"{PF_LABEL_FILTER}: this run did not apply the Oracle step.")
+        (PF_LABEL_FILTER, "(this run did not apply the Oracle step)"))
     assert 'id="md-ranas"' not in OT.client.get("/model/analogue").text
 
 
