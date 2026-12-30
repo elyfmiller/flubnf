@@ -334,7 +334,7 @@ ENVF="$HERE/.flubnf.env"
   echo "export FLUBNF_PY_ENGINE=\"$ENGINE_VENV/bin/python\""
   echo "export FLUBNF_PYBNF=\"$PYBNF\""
   [ -z "$KEPT" ] || printf '%s\n' "$KEPT"; } > "$ENVF"
-ok "wrote $ENVF  (source it, or add to your shell profile)"
+ok "wrote $ENVF  (the launcher and the flubnf commands read it)"
 
 say "doctor"
 # shellcheck disable=SC1090
