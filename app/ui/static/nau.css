@@ -450,6 +450,15 @@ header.nav .navtabs{display:flex;align-items:center;gap:.15rem;
   flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:thin;
   scrollbar-color:color-mix(in srgb,var(--nav-ink) 35%,transparent) transparent}
 header.nav .navtabs a.tab{white-space:nowrap;flex:none}
+/* the data source (Your data | FluSight), between the brand and the tabs it
+   sets: the kit's segmented switch on the header's own surface, its words
+   on one line at any width */
+header.nav .srcswitch{flex:none;margin-right:clamp(.2rem,.8vw,.7rem);
+  border-color:color-mix(in srgb,var(--nav-ink) 35%,transparent)}
+header.nav .srcswitch > *{padding:.3rem .6em;white-space:nowrap}
+header.nav .srcswitch > a{color:var(--nav-ink)}
+header.nav .srcswitch > a:hover{
+  background:color-mix(in srgb,var(--nav-ink) 8%,transparent)}
 /* native controls (scrollbars, selects, date pickers, the range) follow
    the theme's scheme */
 html{color-scheme:var(--scheme,light)}
@@ -1404,15 +1413,6 @@ table.sbkeys code{white-space:nowrap}
   table.sbkeys td:nth-child(2){flex:1 1 auto;min-width:0}
   table.sbkeys td:last-child{color:var(--mut)}}
 
-/* the Forecast data source: two tabs under the page title (FluSight hub,
-   Your data), underlined like the header's tabs, not pills */
-.srctabs{display:flex;gap:.2rem;border-bottom:1px solid var(--line);margin:-.2rem 0 .9rem}
-.srctabs a{padding:.45rem .8rem;color:var(--mut);text-decoration:none;font-weight:600;
-  border-bottom:3px solid transparent;margin-bottom:-1px}
-.srctabs a:hover{color:var(--ink)}
-.srctabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent-ink)}
-.srctabs a:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
-
 /* round2: global layout and leftovers */
 /* fold markers: every details summary's triangle keeps a gap from its
    text (the glyphs carry no trailing space; a CSS escape eats one) */
@@ -1553,6 +1553,17 @@ header.nav .navtabs.more-l{-webkit-mask-image:linear-gradient(to left,#000 calc(
 header.nav .navtabs.more-l.more-r{
   -webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+/* a window too narrow for the switch, nine tabs and a worded button: the
+   tabs sit closer and the Display button is its icon alone, named by its
+   aria-label */
+@media (max-width:1120px){
+  header.nav .navtabs{gap:0}
+  header.nav a.tab{padding-left:.33em;padding-right:.33em}
+  header.nav .srcswitch > *{padding-left:.45em;padding-right:.45em}
+  header.nav details.display > summary .dm-word{position:absolute;width:1px;
+    height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  header.nav details.display > summary .uk-icon{font-size:1.3em}
+}
 /* phone header (under 640px): the brand and the Display button (its icon
    alone, named by its aria-label) share the first row; the nine tabs take
    the rows under it and wrap, so every tab is in view, none behind a

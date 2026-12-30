@@ -72,7 +72,7 @@ def test_upload_stores_and_lists_the_dataset():
     assert r.headers["location"].startswith("/data?source=kids-")
     (ds,) = D.list_datasets()
     assert ds.groups == ["Adult", "Overall", "Pediatric"]
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     assert "Your datasets" in page and ">Kids</a>" in page
     assert 'href="/forecast?source=' + ds.id in page
     assert "dataset-template.csv" in page
@@ -179,16 +179,19 @@ def test_browse_view_plots_a_group_with_group_wording():
     assert 'id="dv-vintage"' not in page
 
 
-def test_unknown_source_falls_back_to_the_hub():
+def test_an_unknown_dataset_stays_with_your_data():
+    """A dataset since deleted says so on your data's pages, never on the
+    FluSight hub's, whose form would submit another source's forecast."""
+    for url in ("/data?source=nope-000000000000",
+                "/forecast?source=nope-000000000000"):
+        page = client.get(url).text
+        assert "That dataset is not stored." in page, url
+        assert '<span aria-current="true">Your data</span>' in page
+        assert "hubcard" not in page and 'action="/run"' not in page
+    ds = stored()
     page = client.get("/data?source=nope-000000000000").text
-    # the hub view, not a dataset view: no dataset links in the browser card
-    assert '<div class="card hubcard">' in page
-    assert (page.index('<div class="card hubcard">')
-            < page.index('<h2 id="h-hub">FluSight hub</h2>'))
-    assert "Back to the FluSight hub" not in page
-    # the browser card shows only when there is something to browse
-    from app.ui import state as ui_state
-    assert ("Vintage browser" in page) == bool(ui_state.data_mod.vintages())
+    assert "That dataset is not stored." in page
+    assert f'name="source" value="{ds.id}"' in page        # one that is
 
 
 def test_delete_needs_the_name_and_is_refused_while_busy():
@@ -222,15 +225,16 @@ def test_hub_forecast_page_is_unchanged_without_datasets():
     assert "const SRCQ = \"\";" in page
 
 
-def test_the_source_is_two_tabs_and_your_data_opens_a_dataset():
+def test_the_header_names_the_source_and_your_data_opens_a_dataset():
     page = client.get("/forecast").text
-    assert '<a href="/forecast" aria-current="page">FluSight hub</a>' in page
+    assert '<span aria-current="true">FluSight</span>' in page
     assert '<a href="/forecast?tab=own">Your data</a>' in page
     # no dataset yet: the Your data tab points to the Data tab's upload box
     own = client.get("/forecast?tab=own").text
     assert 'href="/data?then=forecast#datasets"' in own
     assert 'id="fcform"' not in own and "data-dsup" not in own
-    assert '<a href="/forecast?tab=own" aria-current="page">Your data</a>' in own
+    assert '<span aria-current="true">Your data</span>' in own
+    assert '<a href="/forecast">FluSight</a>' in own
     ds = stored()
     page = client.get("/forecast").text
     assert 'id="fc-source"' not in page and 'action="/run"' in page   # the hub tab
@@ -403,7 +407,7 @@ def test_a_real_run_shows_fans_and_exports_and_stays_off_the_hub(monkeypatch):
 
 def test_retro_has_its_own_tab_for_datasets():
     page = client.get("/retro").text
-    assert '<a href="/retro" aria-current="page">FluSight hub</a>' in page
+    assert '<span aria-current="true">FluSight</span>' in page
     assert '<a href="/retro?tab=own">Your data</a>' in page
     assert 'id="dataset-replay"' not in page and 'action="/retro/run"' in page
     # no dataset yet: the Your data tab points to the Data tab's upload box
@@ -411,7 +415,8 @@ def test_retro_has_its_own_tab_for_datasets():
     assert 'id="dataset-replay"' in own
     assert 'href="/data?then=replay#datasets"' in own and "data-dsup" not in own
     assert 'id="dsr-form"' not in own and 'action="/retro/run"' not in own
-    assert '<a href="/retro?tab=own" aria-current="page">Your data</a>' in own
+    assert '<span aria-current="true">Your data</span>' in own
+    assert '<a href="/retro">FluSight</a>' in own
     ds = stored()
     r = client.get("/retro?tab=own", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == \

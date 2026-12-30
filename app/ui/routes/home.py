@@ -451,8 +451,50 @@ def _setup_gaps(missing: list, versions: dict,
     return names
 
 
+def _template_head(rows: int = 3) -> list:
+    """The hubverse template's header and first ``rows`` rows, without its
+    location_name column (Home shows what a hub's file looks like, and most
+    hold codes alone); [] when it cannot be read."""
+    import csv
+    from itertools import islice
+    p = Path(__file__).resolve().parents[1] / "static" \
+        / "dataset-template-hubverse.csv"
+    try:
+        with p.open(encoding="utf-8", newline="") as f:
+            got = list(islice(csv.reader(f), rows + 1))
+        k = got[0].index("location_name")
+        return [r[:k] + r[k + 1:] for r in got]
+    except (OSError, ValueError, IndexError):
+        return []
+
+
+def _own_home(request: Request):
+    """Home for your own data (home_own.html): the dataset last opened, the
+    newest forecast on any of them and whether the filter's engine is
+    here."""
+    from app.ui import datasets_ui as _dsu, source as _source
+    from app.ui.routes.output import own_forecasts
+    ds = _dsu.get_dataset(_source.pick(i for i, _ in _dsu.choices()))
+    own = own_forecasts()
+    return templates.TemplateResponse(request, "home_own.html", {
+        **_source.page(_source.OWN), "active": "Home",
+        "dataset": ({"id": ds.id, "name": ds.name,
+                     "last": ds.meta["date_range"][-1]}
+                    if ds is not None else None),
+        "latest": own[0] if own else None,
+        "example": _template_head() if ds is None and not own else [],
+        "filter_name": _dsu.FILTER, "pf_state": _start_pf_state()})
+
+
 @router.get("/", response_class=HTMLResponse)
-def home(request: Request):
+def home(request: Request, tab: str = ""):
+    """The FluSight forecast, or your own data's Home: the one the header's
+    switch names (tab=own, tab=hub), else the source last shown."""
+    from app.ui import source as _source
+    if tab == "own" or (tab != "hub" and _source.current() == _source.OWN):
+        return _own_home(request)
+    if tab == "hub":
+        _source.remember(_source.HUB)
     _t0 = time.perf_counter()
     state._trace("home: request begin")
     try:
@@ -492,7 +534,8 @@ def home(request: Request):
     state._trace(f"home: outlook ready at +{time.perf_counter() - _t0:.2f}s "
                  f"(pending={pending}), rendering")
     return templates.TemplateResponse(request, "home.html", {
-        "active": "Home", "map_svg": ob["map_svg"],
+        "active": "Home", "page_source": _source.HUB,
+        "map_svg": ob["map_svg"],
         "outlook_date": ob["outlook_date"],
         # the round the date answers, as Output and the report head it
         "outlook_ref": (_reference_date(ob["outlook_date"])

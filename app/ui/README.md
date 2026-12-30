@@ -12,8 +12,9 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | `server.py` | builds the app, in this order: `app` and the `/static` mount; the middleware (the same-host guard, then the sandbox engine guard, which wraps it, then the no-store header around both, then the slow-request log, outermost); the tab routers, in the order of the **Tabs** rows below; the `sandbox_storage` Jinja global; `datasets_ui.py`'s router, last, and the `dataset_upload_mb` global; then the startup warm thread (`_start_background_warm`: version probe, home template and outlook, latest vintage frame, report modules), started last. Its public names are `app`, `templates`, `VERSIONS` and `RUNNING_SHA` (`app/core/site_build.py` reads the last three there) | every module here |
 | **Support** (`app/ui/`) | | |
 | `state.py` | `REPO` and `UI_DIR`; the startup trace (`_trace`, on `FLUBNF_STARTUP_TRACE`); `ENGINES`; `_status` (flash, log, phase, the run claim), `_last_form`, `_engine_lock`, `_WARM_DONE`, `_sandbox_status`; `data_mod` (`app.core.data`, loaded on first use) | none (stdlib only) |
+| `source.py` | which data the console shows, your own or the FluSight hub: the header's switch and tab links (`header`), the source and dataset last shown (`app/state/last_source.json`), and what a new console opens on (`default`) | none |
 | `versions.py` | the build SHA (`RUNNING_SHA`) and restart banner; component versions (`VERSIONS`, probed by `_warm_versions`); the engine versions a run records | none |
-| `templating.py` | `templates`, the one Jinja env, with its globals and filters; model names and colors; the season month axis; the harmonic figure | `state`, `versions` |
+| `templating.py` | `templates`, the one Jinja env, with its globals and filters; model names and colors; the season month axis; the harmonic figure | `source`, `state`, `versions` |
 | `shared.py` | the same-host (CSRF) guard; the cache headers (`_no_store`: `Cache-Control: no-store` on every response but `/static/`'s, `no-cache` on `/static/`'s with their ETag and 304s, a route's own header kept); request helpers (`_flash`, `_back`, `_phase`, `_console_elapsed`); the cached disk scans and their one invalidation hook; run labels, a run's outcome facts (`_outcome_chips`, `_outcome_items`), `_latest_results`; the readers of the sandbox's engine claim | `state` |
 | `forms.py` | the model-settings (knob) form channel and field coercions; anchor dates (`resolve_anchor`) | `state` |
 | `perflog.py` | the slow-request log (`app/state/logs/slow_requests.log`, middleware `slow_request_log` and `POST /api/perf`), and `append`, the rolling append both logs here use | none |
@@ -23,7 +24,7 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | `pipeline.py` | the forecast pipeline `_run_all` (engines, submissions, scoring, weekly report, forecast archive); the OS sleep guard | `state`, `shared`, `forms`, `versions` |
 | **Tabs** (`routes/`, each an APIRouter, included in this order) | | |
 | `routes/shell.py` | no tab: the endpoints `base.html` itself uses (versions poller, favicon, busy guard) | support modules |
-| `routes/home.py` | Home: the outlook and its cache, cold-start readiness (`home.html`) | support modules |
+| `routes/home.py` | Home: the outlook and its cache, cold-start readiness (`home.html`); your data's Home (`home_own.html`) | support modules |
 | `routes/data.py` | Data: the TTL-cached vintage readers, `_data_context` (also `datasets_ui.py`'s), hub pull, freshness (`data.html`) | support modules |
 | `routes/storage.py` | Storage: the disk inventory, the ledger, delete, clear and reclaim (`runs.html`); on the runner computer's main console only, the students' experiments by folder, outside the total (`app/core/runner.py`) | support modules |
 | `routes/forecast.py` | Forecast: POST `/run` and the builders of its spec, stop, the progress and series APIs, the run pages (`forecast.html`, `run.html`) | support modules, `routes/data.py`, `routes/output.py` |
@@ -55,10 +56,10 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | Method | Path | Module | Handler | Template | Caller |
 |---|---|---|---|---|---|
 | **Home** | | | | | |
-| GET | `/` | `routes/home.py` | `home` | `home.html` | nav |
+| GET | `/` | `routes/home.py` | `home` (the source last shown; `?tab=own` or `?tab=hub` names one) | `home.html`, `home_own.html` | nav; the header's switch |
 | GET | `/api/outlook-ready` | `routes/home.py` | `api_outlook_ready` | | `home.html` poll |
 | **Data** | | | | | |
-| GET | `/data` | `routes/data.py` | `data_page` (`?source=<dataset>`: `datasets_ui.data_context`) | `data.html` | nav; `data.html` vintage form |
+| GET | `/data` | `routes/data.py` | `data_page` (the FluSight hub; `?tab=own` your data on the dataset last opened, `?source=<dataset>` on that one: `datasets_ui.data_context`) | `data.html` | nav; `data.html` vintage form |
 | POST | `/data/datasets/check` | `datasets_ui.py` | `check` | JSON: the result box's HTML (`_dataset_check.html`), the inferred kind, the targets | `static/dataset_upload.js` |
 | POST | `/data/datasets` | `datasets_ui.py` | `upload` | `data.html` (problems) or redirect to Data, Forecast or Retrospective (`next`) | `_dataset_upload.html` form (Data, Forecast, Retrospective) |
 | POST | `/data/datasets/{id}/delete` | `datasets_ui.py` | `delete` | redirect | `_datasets_card.html` form |
@@ -78,14 +79,14 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | GET | `/runs/{run_id}/report/download` | `routes/forecast.py` | `run_report_download` (as `run_report`) | | `run.html`, `output.html` |
 | POST | `/runs/{run_id}/rerun` | `routes/forecast.py` | `run_rerun` | | `forecast.html`, `run.html` forms |
 | **Output** | | | | | |
-| GET | `/output` | `routes/output.py` | `output_page` | `output.html` | nav |
+| GET | `/output` | `routes/output.py` | `output_page` (the FluSight files; `?tab=own` your data's) | `output.html` | nav |
 | GET | `/api/output/stamp` | `routes/output.py` | `api_output_stamp` (`output_stamp`: the newest run with a `results.json`, and whether a run is on) | | `output.html` reload check |
 | GET | `/output/download` | `routes/output.py` | `output_download` | file | `output.html`, `run.html`, `_dataset_run.html` |
 | POST | `/output/reveal` | `routes/output.py` | `output_reveal` | redirect | `output.html` form, `retro_season.html` fetch |
 | GET | `/output/report` | `routes/output.py` | `output_report` (no date: the newest run's) | weekly report | `output.html` date picker; Home's Weekly report button (`home.html`) and map link (`home.py` MAP_LINK) |
 | GET | `/output/report/download` | `routes/output.py` | `output_report_download` (no date: as `output_report`) | | `output.html` date picker |
 | **Retrospective** | | | | | |
-| GET | `/retro` | `routes/retro.py` | `retro_index` (two tabs: the FluSight hub, or Your data: `?tab=own` opens the first dataset, `?dataset=<id>` that one) | `retro.html` | nav; the upload box's "Replay this" |
+| GET | `/retro` | `routes/retro.py` | `retro_index` (the FluSight hub, or your data: `?tab=own` opens the dataset last opened, `?dataset=<id>` that one) | `retro.html` | nav; the upload box's "Replay this" |
 | POST | `/retro/run` | `routes/retro.py` | `retro_run` | redirect | `retro.html` start and resume forms |
 | POST | `/retro/stop` | `routes/retro.py` | `retro_stop` | redirect | `base.html` guard modal |
 | POST | `/retro/{season}/stop`, `/pause`, `/resume` | `routes/retro.py` | `retro_season_stop`, `_pause`, `_resume` | | `retro.html`, `retro_season.html` forms |
@@ -149,8 +150,8 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | `_dataset_upload.html` | the upload box: `_datasets_card.html`, `forecast.html`, `_dataset_replay.html`; loads `static/dataset_upload.js` |
 | `_dataset_check.html` | the upload box's result (problems, column mapping, preview): `_dataset_upload.html`, and `datasets_ui.render_check` for `/data/datasets/check` |
 | `_dataset_run.html` | `run.html`, for a run on a custom dataset (fans, export files) |
-| `_dataset_replay.html` | `retro.html` (the Your data tab: the upload box, or a dataset's replay settings and its replays); loads `static/dataset_replay.js` |
-| `_model_settings.html` | the Model settings panel: `forecast.html`, `retro.html`, and `_dataset_replay.html` (on the Your data tab: `datasets_ui.dataset_panel`, ids prefixed `dsr-`); loads `static/model_settings.js` |
+| `_dataset_replay.html` | `retro.html` (your data's view: the upload box, or a dataset's replay settings and its replays); loads `static/dataset_replay.js` |
+| `_model_settings.html` | the Model settings panel: `forecast.html`, `retro.html`, and `_dataset_replay.html` (your data's view: `datasets_ui.dataset_panel`, ids prefixed `dsr-`); loads `static/model_settings.js` |
 | `_tips.html` | macros for the "?" tips, imported by most pages (`base.html` loads `static/tips.js`) |
 
 Template names that differ from their tab: `runs.html` is Storage, `run.html` is one run's page, `model.html` is Models.
@@ -162,7 +163,7 @@ Template names that differ from their tab: `runs.html` is Storage, `run.html` is
 | `nau.css` | `base.html` (every page); its token blocks are embedded by `app/core/report_v2.py` and `report_season.py` |
 | `player.js` | `retro_season.html`; inlined by `report_season.py`; its name and color maps are parsed by `templating.py` and the reports |
 | `retro_progress.js` | `retro.html`, `retro_season.html` |
-| `estimate.js` | `retro.html`, on both tabs (the Settings form's Oracle option prices the replay through `retro_progress.js` FluBNFRetroCost; the Your data tab's Replay time line through `dataset_replay.js`), and `forecast.html` (the Run row's time line, through `forecast_form.js`); the browser's copy of `app/core/estimates.py`, reading the `data-est-*` attributes `estimates.page_params()` puts on a run form |
+| `estimate.js` | `retro.html`, in both views (the Settings form's Oracle option prices the replay through `retro_progress.js` FluBNFRetroCost; your data's Replay time line through `dataset_replay.js`), and `forecast.html` (the Run row's time line, through `forecast_form.js`); the browser's copy of `app/core/estimates.py`, reading the `data-est-*` attributes `estimates.page_params()` puts on a run form |
 | `forecast_form.js` | `forecast.html` (the form's two read-only lines, redone on every change of the form: the Run row's time line on the hub form, whose rule on the server is `routes/forecast.run_words`, and a dataset's line when the Groundhog has too little history for the anchor week) |
 | `dataset_replay.js` | `_dataset_replay.html` (beside Replay: the Groundhog donor badge and the Replay time line, redone on every change of the form; `datasets_ui.donor_line` and `replay_estimate` are the same rules on the server) |
 | `plotly.min.js` | `data.html`, `forecast.html`, `model.html`, `retro_season.html`, `retro_dataset.html`, `run.html` (dataset runs), `sandbox.html` |

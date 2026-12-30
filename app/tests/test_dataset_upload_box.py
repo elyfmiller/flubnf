@@ -102,7 +102,7 @@ def test_the_box_is_on_the_data_tab_and_the_forms_link_to_it():
         assert "No datasets yet" in page, url
         assert f'<a class="btn gold" href="{link}">Upload a dataset</a>' \
             in page, url
-    for url in ("/data", "/data?then=forecast", "/data?then=replay"):
+    for url in ("/data?tab=own", "/data?then=forecast", "/data?then=replay"):
         where = "data"
         page = client.get(url).text
         assert boxes(page) == [where], url
@@ -128,7 +128,7 @@ def test_the_box_is_on_the_data_tab_and_the_forms_link_to_it():
         assert "dataset-template.csv" in page
         assert '<option value="" selected>detect</option>' in page
     # the old manual weekday option is gone from every page
-    assert "week-start Sundays" not in client.get("/data").text
+    assert "week-start Sundays" not in client.get("/data?tab=own").text
 
 
 def test_a_dataset_forecast_links_to_the_box_and_the_hub_is_unchanged():
@@ -427,7 +427,7 @@ def test_problems_come_grouped_by_kind_with_rows():
 def test_a_refused_store_without_script_lands_on_its_problems():
     """Without script a refused store reloaded the Data tab at its top,
     the problems far below and not announced."""
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     assert ('<form method="post" action="/data/datasets#datasets" '
             'enctype="multipart/form-data"') in page
     page = client.get("/data?then=forecast").text
@@ -600,7 +600,7 @@ def test_a_status_line_is_read_out_not_the_whole_result():
     a short status line says what the check found instead. The script
     keeps a focused column or target select focused across its re-check
     (it once replaced the result and dropped the focus to the page)."""
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     assert '<p class="dsup-status" data-dsup-status role="status"></p>' in page
     assert "<div class=\"dsup-result\" data-result>" in page
     # led by the outcome line, never "ready" for a file nothing can forecast
@@ -632,7 +632,7 @@ def test_a_kind_filled_in_from_the_values_stays_from_the_values():
                  kind_auto="1").status_code == 303
     (ds,) = D.list_datasets()
     assert ds.kind == "count" and ds.meta["options"]["kind_from"] == "values"
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     assert '<input type="hidden" name="kind_auto" value="" data-kind-auto>' \
         in page
 
@@ -714,11 +714,14 @@ def test_replay_this_opens_the_replay_card_on_its_newest_season():
     last = card.split('id="dsr-last"')[1].split("</select>")[0]
     assert "<option selected>2023-10-07</option>" in first
     assert "<option selected>2024-02-24</option>" in last
-    # an unknown id (a dataset since deleted) opens the first one
+    # an unknown id (a dataset since deleted) says so and opens the one
+    # last opened
     r = client.get("/retro?dataset=nope-000000000000",
                    follow_redirects=False)
     assert r.status_code == 303
-    assert r.headers["location"] == f"/retro?dataset={D.list_datasets()[0].id}"
+    assert r.headers["location"] == f"/retro?dataset={ds.id}"
+    assert "That dataset is not stored." in client.get(
+        r.headers["location"]).text
 
 
 def test_replay_this_says_what_it_stored_in_the_card_it_opens():
@@ -749,7 +752,7 @@ def test_replay_this_says_what_it_stored_in_the_card_it_opens():
 def test_the_data_list_replay_link_preselects():
     loc = store(grouped_bytes()).headers["location"]
     ds_id = loc.split("source=")[1].split("#")[0]
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     assert f'href="/retro?dataset={ds_id}">Replay</a>' in page
 
 

@@ -463,29 +463,36 @@ def _vintage_rows(vs) -> list:
 
 @router.get("/data", response_class=HTMLResponse)
 def data_page(request: Request, loc: str = "", vintage: str = "",
-              source: str = "", then: str = ""):
+              source: str = "", then: str = "", tab: str = ""):
+    """The FluSight hub's cards and vintages, or your data (tab=own, a
+    dataset named by source, or the upload box a form's "Upload a dataset"
+    opens, then=): the upload box and the stored datasets, with one of
+    them in the browser."""
+    from app.ui import datasets_ui as _dsu, source as _source
     # opened from a Forecast or Retrospective form's "Upload a dataset":
     # the upload box's button back to that form is the primary one
-    from app.ui.datasets_ui import UPLOAD_THEN
-    upload_then = then if then in UPLOAD_THEN else ""
-    if source:
-        # browse one custom dataset in the vintage browser's place
-        # (a foreign Host never gets here: shared._same_host_guard)
-        from app.ui import datasets_ui as _dsu
-        ds = _dsu.get_dataset(source)
-        why = _dsu.damaged(ds) if ds is not None else ""
-        if ds is not None and not why:
-            ctx = _data_context()
-            ctx.update(_dsu.data_context(ds, loc, vintage))
-            _dataset_season_vars(ctx, ds)
-            ctx["upload_then"] = upload_then
-            return templates.TemplateResponse(request, "data.html", ctx)
-        _flash(why or "That dataset is not stored; showing the FluSight hub.",
-               "warn")
-    return templates.TemplateResponse(
-        request, "data.html",
-        {**_data_context(loc, vintage, freshness=_take_pulled()),
-         "upload_then": upload_then})
+    upload_then = then if then in _dsu.UPLOAD_THEN else ""
+    if not (source or upload_then or tab == "own"):
+        return templates.TemplateResponse(
+            request, "data.html",
+            {**_data_context(loc, vintage, freshness=_take_pulled()),
+             **_source.page(_source.HUB)})
+    # the dataset named, else on the tab itself the one last opened; none
+    # beside a form's "Upload a dataset" (a foreign Host never gets here:
+    # shared._same_host_guard)
+    ds = _dsu.get_dataset(source) if source else None
+    why = _dsu.damaged(ds) if ds is not None else ""
+    if source and (ds is None or why):
+        _flash(why or "That dataset is not stored.", "warn")
+        ds = None
+    if ds is None and not upload_then:
+        ds = _dsu.get_dataset(_source.pick(i for i, _ in _dsu.choices()))
+    ctx = {**_data_context(), "upload_then": upload_then,
+           **_source.page(_source.OWN, ds.id if ds is not None else "")}
+    if ds is not None:
+        ctx.update(_dsu.data_context(ds, loc, vintage))
+        _dataset_season_vars(ctx, ds)
+    return templates.TemplateResponse(request, "data.html", ctx)
 
 
 def _dataset_season_vars(ctx: dict, ds) -> None:
@@ -741,6 +748,8 @@ def freshness(request: Request):
         return JSONResponse({"ok": True, "fresh": f.is_fresh, "pill": cls,
                              "words": words, "detail": f.detail,
                              "new_data": new, "outcome": outcome})
-    return templates.TemplateResponse(request, "data.html",
-                                      _data_context(freshness=f))
+    from app.ui import source as _source
+    return templates.TemplateResponse(
+        request, "data.html", {**_data_context(freshness=f),
+                               **_source.page(_source.HUB)})
 

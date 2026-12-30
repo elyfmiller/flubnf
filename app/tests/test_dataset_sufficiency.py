@@ -241,7 +241,7 @@ def test_a_dataset_whose_files_went_missing_is_named_not_a_500():
                 "Delete it on the Data tab and upload it again.") in r.text, page
     # the Data tab still lists it, with its Delete; the pickers leave it out
     # and the "Your data" tabs open the whole one
-    assert f'action="/data/datasets/{ds.id}/delete"' in client.get("/data").text
+    assert f'action="/data/datasets/{ds.id}/delete"' in client.get("/data?tab=own").text
     assert DU.choices() == [(whole.id, "Whole")]
     r = client.get("/forecast?tab=own", follow_redirects=False)
     assert r.headers["location"] == f"/forecast?source={whole.id}"

@@ -118,7 +118,7 @@ def test_the_hubverse_template_holds_the_plain_templates_weeks():
 
 
 def test_the_upload_box_says_it_reads_the_hubverse_format():
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     box = page[page.index('id="dsup-data"'):]
     box = box[:box.index("</form>")]
     head = box[:box.index('data-drop="one"')]
