@@ -229,10 +229,11 @@ it an archived run's folder, so the season's own replay stays where it is:
 `flubnf retro 2024-25 --oracle none --national --root
 app/state/retro/2024-25__archived_20261230T000000Z` (US included, as the
 shipped replays have it; the stamp is yours to choose). A summary keeps the
-replay it was first compared with: to compare with a newer one, start a new
-experiment. The output floor is not the same in the second case,
-nor in a replay stored before 2026-09-25, and the page then says that small
-counts are not compared like for like. When the two ran
+replay it was first compared with: to compare with a newer one, delete the
+experiment and start it again. The output floor is not the same when the
+filter comes from a replay with the step, nor in a replay stored before
+2026-09-25, and the page then says that small counts are not compared like
+for like. When the two ran
 on different engines the page says so, "Compared across engines". The
 shipped replays were made on the private engine, so an experiment on the
 public engine carries that note until they are remade on it. US stays apart
