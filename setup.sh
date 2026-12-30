@@ -296,7 +296,7 @@ if [ "$ROUTE" != private ]; then
   if [ -x "$PUBPY" ] && "$PUBPY" -I "$HERE/scripts/engine_lock.py" check >/dev/null 2>&1; then
     ok "public engine venv ready (the default): ${PUBPY%/bin/python}"
   else
-    warn "the public engine (the default) is not installed yet; FluBNF.command installs it on its next open (./setup_engine.sh does it now)"
+    warn "the public engine (the default) is not installed, or a package in it has changed. FluBNF.command installs a missing one on its next open; ./setup_engine.sh --public sets either right now"
   fi
 elif [ -x "$ENGINE_VENV/bin/python" ] \
    && "$ENGINE_VENV/bin/python" -c "import pybnf, bngsim" 2>/dev/null; then

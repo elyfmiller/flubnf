@@ -165,8 +165,10 @@ def replay(root: Path, cap: dict, cells: Path | None) -> int:
                 print(f"  {'in scores.json':20s} {figures(had_page)}  ({len(pooled_frame(had_page))} cells)")
         for form, words in zip(FORMS, ("as replayed", "in whole admissions", "capped")):
             print(f"  {words:20s} {figures(one[one['form'] == form])}")
-        a, b = (pooled_frame(one[one["form"] == f]).set_index(["asof", "fips", "horizon"])["wis"]
-                for f in ("whole", "capped"))
+        r, a, b = (pooled_frame(one[one["form"] == f]).set_index(["asof", "fips", "horizon"])["wis"]
+                   for f in FORMS)
+        if not set(r.index) == set(a.index) == set(b.index):
+            print(f"  not on the same cells ({len(r)}, {len(a)} and {len(b)}): the figures above do not compare")
         moved = (a - b.reindex(a.index))[lambda d: d != 0]
         print(f"  the cap moved the score of {len(moved)} cells: better at {int((moved > 0).sum())}, "
               f"worse at {int((moved < 0).sum())}")

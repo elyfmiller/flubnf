@@ -347,3 +347,16 @@ def test_a_run_with_horizon_minus_one_rows_is_not_checked(
     monkeypatch.setattr(C, "written", with_past)
     assert C.main(["runs", str(_folder(out))]) == 2
     assert "capped its horizon -1 rows too" in capsys.readouterr().out
+
+
+def test_figures_on_different_cells_say_so(stored, monkeypatch, capsys):
+    root, _name, _wd = stored
+    C.replay(root, _cap(), None)
+    says = "not on the same cells"
+    assert says not in capsys.readouterr().out
+    whole = C.score_replay(root, _cap())
+    lost = (whole["form"] == "replayed") & (whole["horizon"] == 3) \
+        & (whole["model"] == "pf")
+    monkeypatch.setattr(C, "score_replay", lambda r, cap: whole[~lost])
+    C.replay(root, _cap(), None)
+    assert capsys.readouterr().out.count(says) == 1

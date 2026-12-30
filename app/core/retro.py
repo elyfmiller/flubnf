@@ -1121,6 +1121,19 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
                                       or _weeks_on_disk(root)):
         # a damaged record, or weeks without one: no experiment
         had = {}
+    # two workers would write one week's folders at once, and the second
+    # would clear the first's pause: the console asks before it starts one,
+    # a Terminal has only this
+    if effective_status(meta) in ACTIVE_STATUSES \
+            and int(meta.get("pid") or os.getpid()) != os.getpid():
+        raise ResumeMismatch(
+            f"{season} at {root} is being replayed now (process "
+            f"{meta['pid']}). Stop that replay, or wait for it.")
+    from app.core.replay_bundle import imported_info
+    if imported_info(root):
+        raise ResumeMismatch(
+            f"{season} at {root} is an imported replay, which is read only: "
+            "weeks added to it would not be in its scores.")
     want = (settings or {}).get("experiment")
     if had is not None and had.get("experiment") != want:
         raise ResumeMismatch(

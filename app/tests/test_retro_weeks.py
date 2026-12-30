@@ -184,3 +184,43 @@ def test_the_four_keys_are_recorded_and_kept(season):
         assert {k: st.get(k) for k in ("model", "model_fingerprint",
                                        "experiment", "weeks")} == {
             **MODEL, "experiment": A, "weeks": [W1, W3]}
+
+
+def test_a_season_another_process_replays_is_left_alone(season):
+    """A Terminal's replay of a season the console holds: nothing is written
+    and its pause stands. One whose worker has ended resumes."""
+    import os
+    import subprocess
+    root = season["root"]
+    root.mkdir(parents=True)
+    worker = subprocess.Popen(["sleep", "60"])
+    try:
+        for status in ("running", "paused", "stopping"):
+            meta = {"season": SEASON, "status": status, "pid": worker.pid,
+                    "heartbeat_utc": retro._now(), "settings": {}}
+            retro.write_meta(root, meta)
+            retro.pause_path(root).write_text("")
+            was = retro.meta_path(root).read_bytes()
+            with pytest.raises(retro.ResumeMismatch,
+                               match=f"now \\(process {worker.pid}\\)"):
+                _run(season)
+            assert season["calls"] == [] and retro.pause_path(root).exists()
+            assert retro.meta_path(root).read_bytes() == was
+    finally:
+        worker.kill()
+        worker.wait()
+    assert _run(season) == [W1, W2, W3]
+    # this process's own record, as a console that resumes has
+    retro.write_meta(root, {**retro.read_meta(root), "status": "running",
+                            "pid": os.getpid()})
+    assert _run(season) == []
+
+
+def test_an_imported_replay_gains_no_weeks(season):
+    from app.core import replay_bundle
+    season["root"].mkdir(parents=True)
+    (season["root"] / replay_bundle.IMPORTED_MARK).write_text(
+        '{"season": "x"}', encoding="utf-8")
+    with pytest.raises(retro.ResumeMismatch, match="read only"):
+        _run(season)
+    assert season["calls"] == []
