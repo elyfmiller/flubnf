@@ -2,8 +2,9 @@
    entry.cov by routes/output._attach_coverage; c.id is the file's handle
    for the ids). Whole: a badge, "all 53 locations", or "1 of 53
    locations" when the run asked for fewer than the hub's. A location
-   missing, written without a horizon, marked by the upper-tail cap, or
-   anchored on an earlier week: a fold whose summary is the
+   missing, written without a horizon, written with one value at every
+   quantile of a horizon, written without its optional rows, marked by the
+   upper-tail cap, or anchored on an earlier week: a fold whose summary is the
    count and a badge per kind, and whose body names each location with
    the run record's reason; a tag says how many of the hub's the run
    asked for. Kit components (docs/UI-KIT.md); an open
@@ -19,10 +20,12 @@
 {%- set count = c.n ~ " of " ~ c.of ~ " " ~ word -%}
 {%- set cid = c.id or "cov" -%}
 {%- set total = c.of + c.not_requested -%}
-{% if c.missing or c.partial or c.cap or c.moved %}
+{% if c.missing or c.partial or c.flat or c.cut or c.cap or c.moved %}
 {%- set kinds -%}
 {% if c.missing %}{{ tips.badge("warn", c.missing | length ~ " missing") }}{% endif %}
 {% if c.partial %}{{ tips.badge("warn", c.partial | length ~ " without every horizon") }}{% endif %}
+{% if c.flat %}{{ tips.badge("warn", c.flat | length ~ " with no spread") }}{% endif %}
+{% if c.cut %}{{ tips.badge("warn", c.cut | length ~ " without optional rows") }}{% endif %}
 {% if c.cap %}{{ tips.badge("warn", c.cap | length ~ " marked by the cap") }}{% endif %}
 {% if c.moved %}{{ tips.badge("info", c.moved | length ~ " anchored earlier") }}{% endif %}
 {% if c.not_requested %}{{ tips.tag(c.of ~ " of " ~ total ~ " asked") }}{% endif %}
@@ -38,6 +41,14 @@
  {% if c.partial %}
  <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} In this file without every horizon</p>
  <ul class="out-cov-list">{% for loc, why in c.partial %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
+ {% endif %}
+ {% if c.flat %}
+ <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} In this file with one value at every quantile</p>
+ <ul class="out-cov-list">{% for loc, why in c.flat %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
+ {% endif %}
+ {% if c.cut %}
+ <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} In this file without its optional rows</p>
+ <ul class="out-cov-list">{% for loc, why in c.cut %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
  {% endif %}
  {% if c.cap %}
  <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} Marked by the upper-tail cap</p>

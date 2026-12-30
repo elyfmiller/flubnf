@@ -433,9 +433,9 @@ REGISTRY: tuple = (
          "Optional; not in the hub's WIS ranking. Adds the five trend "
          "probabilities.",
          note=("The hub's rate-change target for horizons 0 to 3, from each "
-               "model's own forecasts; the Groundhog writes none for a state "
-               "whose starting week it did not see, and the files keep the "
-               "hub names.")),
+               "model's own forecasts, so refused with the Upper-tail cap or "
+               "the Historical ceiling; the Groundhog writes none for a state "
+               "whose starting week it did not see.")),
 )
 
 BY_KEY: dict = {k.key: k for k in REGISTRY}
@@ -904,6 +904,29 @@ def jsonable(values: Mapping) -> dict:
     return {k: _json_value(v) for k, v in sorted(values.items())}
 
 
+#: the upper-tail cap's own settings: with the cap at 0 none of them acts, so
+#: a run neither records them nor reads modified by them (resolve,
+#: mark_changed; model_settings.js CAPPED)
+CAPPED_KEYS = ("output.tail_mode", "output.tail_floor", "output.tail_level")
+
+
+def rate_change_conflict(values: Mapping) -> str:
+    """Why a run cannot write rate-change rows with these settings, '' when
+    it can. The rows are read from each model's own forecast, before the
+    historical ceiling and the upper-tail cap move the quantiles, so a file
+    would hold two forecasts that disagree."""
+    def on(key):
+        return bool(values.get(key, BY_KEY[key].default))
+    acts = [BY_KEY[k].label for k in ("output.tail_cap", "output.tail_hist")
+            if on(k)]
+    if not acts or not on("output.rate_change_pmf"):
+        return ""
+    return (f"{BY_KEY['output.rate_change_pmf'].label} cannot go with the "
+            f"{' or the '.join(acts)}: they are read from each model's "
+            f"forecast before its upper tail is moved, so the file would "
+            f"disagree with itself. Turn one of them off")
+
+
 def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
             forecast_date: Optional[str] = None, oracle_step: bool = True,
             legacy: Optional[Mapping] = None, two_strain: bool = False,
@@ -913,8 +936,11 @@ def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
     raw}, LEGACY_FIELDS). One source of truth: a legacy field left at the
     shipped value yields to its knob; two different off-shipped values are
     refused. Also refuses (KnobError) what parse refuses, a coming-later
-    knob set off its default, a knob the scope cannot carry, and a prior
-    knob with the two-strain member (its parameters differ).
+    knob set off its default, a knob the scope cannot carry, a prior
+    knob with the two-strain member (its parameters differ), and
+    rate-change rows with the upper-tail cap or the historical ceiling
+    (rate_change_conflict). With the cap at 0 its own settings
+    (CAPPED_KEYS) are left out: they change nothing.
     `check_dates`: further dates a date knob must also precede (a
     season's later weeks)."""
     typed = parse(form, engine, forecast_date=forecast_date,
@@ -949,6 +975,11 @@ def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
         if BY_KEY[key].kind == "date":
             for d in check_dates:
                 _coerce(BY_KEY[key], v, d)
+    why = rate_change_conflict(nd)
+    if why:
+        raise KnobError(why)
+    if not nd.get("output.tail_cap", BY_KEY["output.tail_cap"].default):
+        nd = {k: v for k, v in nd.items() if k not in CAPPED_KEYS}
     return nd
 
 
@@ -1338,9 +1369,10 @@ def mark_changed(groups, members=BOTH) -> bool:
     update), and say whether any is. A row is changed when its control
     holds a value off its default (_held, _differs), it applies to a member
     the page's model select runs (`members`; the page hides the other
-    member's rows), and it is no donor weight while the panel's bank holds
-    "none" (the page turns those off). Never a coming-later or optional
-    row. Each row also gets "held", what its control holds, trimmed as the
+    member's rows), it is no donor weight while the panel's bank holds
+    "none" (the page turns those off), and it is none of the upper-tail
+    cap's own settings while the cap is at 0. Never a coming-later or
+    optional row. Each row also gets "held", what its control holds, trimmed as the
     script trims it. A caller that drops rows (datasets_ui.dataset_panel
     drops the bank) marks again."""
     members = frozenset(members)
@@ -1348,11 +1380,15 @@ def mark_changed(groups, members=BOTH) -> bool:
     bank = next((r for r in rows if r["key"] == "groundhog.aux"
                  and not r["later"]), None)
     bare = bank is not None and _held(bank) == "none"
+    cap = next((r for r in rows if r["key"] == "output.tail_cap"), None)
+    uncapped = cap is not None and not _js_float(
+        _held(cap).strip(_JS_SPACE) or cap["default"]) > 0
     for r in rows:
         held = r["held"] = _held(r).strip(_JS_SPACE)
         r["changed"] = (not (r["later"] or r["optional"])
                         and bool(members & set(r["affects"].split()))
                         and not (bare and r["key"] in BARE_KEYS)
+                        and not (uncapped and r["key"] in CAPPED_KEYS)
                         and _differs(r, held))
     return any(r["changed"] for r in rows)
 

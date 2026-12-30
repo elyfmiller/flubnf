@@ -607,7 +607,11 @@ horizon of that location above the median, q' = m (q/m)^k, so the band
 keeps its fan across the weeks and only the worst horizon touches the
 limit. On the replays the clip scores a little better over whole seasons
 and the shrink better in September-October weeks (the Groundhog's
-September-October relWIS 1.02 to 0.91 at 15x, 0.82 at 10x).
+September-October relWIS 1.02 to 0.91 at 15x, 0.82 at 10x). A run that
+writes horizon -1 rows caps them too, so that week can set the exponent.
+With `output.tail_cap` at 0 the form, the level and the floor change
+nothing: a run does not record them, and they do not name its files
+`-modified`.
 `output.tail_level` chooses the level the limit multiplies: `mean` (the
 registered default, `flubnf.tailcap.LEVEL_PRODUCTION`) the mean of the
 last three reported weeks as above; `last` the last reported week;

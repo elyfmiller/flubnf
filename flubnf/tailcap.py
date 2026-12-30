@@ -14,6 +14,8 @@ LEVELS). By the knob output.tail_mode (MODES) the cap clips every quantile
 ABOVE THE MEDIAN of a (location, horizon) block there, or pulls the levels
 above the median in, at every horizon of the location by one exponent, until
 the worst horizon's 97.5% quantile meets it; the 99% can then stay above.
+A run that writes horizon -1 rows caps them too, so that week's quantiles
+can be the ones that set the exponent of the scored horizons.
 Either way the median and every lower quantile are untouched, order is
 preserved, no level goes below the block's own median, and a location whose
 recent level is 0 or unknown is left alone.

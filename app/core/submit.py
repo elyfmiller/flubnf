@@ -123,6 +123,21 @@ def _hub_values(vals) -> list:
     return [int(x) for x in v]
 
 
+#: the key the row builders add to the rows of a quantile block whose
+#: forecast has no width before its values are rounded (a point mass). The
+#: writer reads it and leaves it out of the file. A block of one value
+#: without it was flattened by the rounding to whole admissions, or by the
+#: upper-tail cap: the writer keeps it, with a flag (flat_note)
+POINT = "_point_mass"
+
+
+def _is_point(raw) -> bool:
+    """Whether quantiles, lowest level first, are one value (to within
+    floating point) before any rounding."""
+    lo, hi = float(raw[0]), float(raw[-1])
+    return hi - lo <= 1e-9 * max(1.0, abs(hi))
+
+
 def _key(h: int) -> str:
     """The canonical in-memory key of hub horizon h: "0".."3", and the
     anchor block (horizons.ORIGIN, the as-of week) for -1."""
@@ -147,10 +162,11 @@ def quantile_rows(samples: dict, location_fips: str, asof: str,
         if not s.size:
             continue
         target_end = ref + pd.Timedelta(weeks=h)
-        values = _hub_values(np.quantile(s, QUANTILES))
-        for q, v in zip(QUANTILES, values):
-            rows.append(_quantile_row(reference_date, h, target_end,
-                                      location_fips, q, v))
+        raw = np.quantile(s, QUANTILES)
+        mark = {POINT: True} if _is_point(raw) else {}
+        for q, v in zip(QUANTILES, _hub_values(raw)):
+            rows.append({**_quantile_row(reference_date, h, target_end,
+                                         location_fips, q, v), **mark})
     return rows
 
 
@@ -205,6 +221,20 @@ def validate_split(df: pd.DataFrame, key_col: str = "location") -> tuple:
     """validate's defects split by where they sit: (file-level defects,
     {unit: [defects confined to that unit's rows]}), both in validate's
     order and words."""
+    file_level, blocks = _block_defects(df, key_col)
+    by_unit: dict = {}
+    for (loc, _h), problems in blocks.items():
+        by_unit.setdefault(loc, []).extend(problems)
+    return file_level, by_unit
+
+
+def _block_defects(df: pd.DataFrame, key_col: str = "location",
+                   flat: dict | None = None) -> tuple:
+    """(file-level defects, {(unit, horizon): [defects]}). A block of one
+    value above 0 is a defect; with `flat` given (the hub writer's, whose
+    values are rounded) it is one only when its rows carry POINT, and
+    `flat` receives {(unit, horizon): value} for every other block of one
+    value, 0 included."""
     if df.empty:
         return ["submission is empty"], {}
     q = df[df.output_type == "quantile"].copy()
@@ -215,9 +245,9 @@ def validate_split(df: pd.DataFrame, key_col: str = "location") -> tuple:
         q["_level"] = [round(float(x), 4) for x in q.output_type_id]
     except (TypeError, ValueError):
         return ["quantile rows carry a non-numeric output_type_id"], {}
-    by_unit: dict = {}
+    out: dict = {}
     for (loc, h), g in q.groupby([key_col, "horizon"]):
-        problems = by_unit.setdefault(loc, [])
+        problems = []
         g = g.sort_values("_level")
         levels = list(g["_level"])
         v = g.value.to_numpy()
@@ -229,9 +259,43 @@ def validate_split(df: pd.DataFrame, key_col: str = "location") -> tuple:
             problems.append(f"{loc} h={h}: quantiles not monotone")
         if (v < 0).any():
             problems.append(f"{loc} h={h}: negative quantile value")
-        if v[0] == v[-1] and v[0] > 0:
-            problems.append(f"{loc} h={h}: degenerate (zero-width) distribution")
-    return [], {k: v for k, v in by_unit.items() if v}
+        if v[0] == v[-1]:
+            point = POINT in g.columns and g[POINT].eq(True).any()
+            if v[0] > 0 and (flat is None or point):
+                problems.append(f"{loc} h={h}: degenerate (zero-width) "
+                                "distribution")
+            elif flat is not None:
+                flat[(loc, h)] = v[0]
+        if problems:
+            out[(loc, h)] = problems
+    return [], out
+
+
+def flat_note(by_h: dict) -> str:
+    """{horizon: value} for one location's blocks that hold one value, in
+    words: "horizon 0 is 2 at every quantile; horizons 2 and 3 are 0 at
+    every quantile"."""
+    at: dict = {}
+    for h in sorted(by_h, key=int):
+        at.setdefault(int(by_h[h]), []).append(str(int(h)))
+    bits = []
+    for v, hs in at.items():
+        who = (f"horizon {hs[0]} is" if len(hs) == 1 else
+               f"horizons {', '.join(hs[:-1])} and {hs[-1]} are")
+        bits.append(f"{who} {v:,} at every quantile")
+    return "; ".join(bits)
+
+
+def _optional_rows_of(df: pd.DataFrame, kind: str) -> pd.Series:
+    """The rows of one optional kind (OPTIONAL_KINDS) in a file's frame."""
+    if kind == "horizon -1":
+        return pd.to_numeric(df["horizon"], errors="coerce") == -1
+    return df["output_type"].astype(str) == "pmf"
+
+
+#: the rows a file may carry beside the quantiles of horizons 0 to 3: a
+#: defect in them costs them, never the location's required rows
+OPTIONAL_KINDS = ("rate change", "horizon -1")
 
 
 def _reason(problems: list, strip: str = "") -> str:
@@ -249,7 +313,9 @@ def _reason(problems: list, strip: str = "") -> str:
 def write_submission(all_rows: Iterable[dict], model: str, asof: str,
                      out_dir: Path, suffix: str = "",
                      dropped: dict | None = None,
-                     partial: dict | None = None) -> Path:
+                     partial: dict | None = None,
+                     flat: dict | None = None,
+                     cut: dict | None = None) -> Path:
     """One hub-format CSV per model (identity is the PATH, rule above).
 
     `model` is a MODEL_ABBR key (never a free-text name); `asof` is the
@@ -273,9 +339,28 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
 
     `partial`, when given, receives location code -> reason for each
     location the written file holds without one of the 'wk inc flu hosp'
-    horizons 0..3 (missing_horizons); the file is written as it is."""
+    horizons 0..3 (missing_horizons); the file is written as it is.
+
+    One value at every quantile: a block with no width before its values
+    were rounded (POINT) is a defect, as above. One that only the rounding
+    or the upper-tail cap flattened stays, and `flat`, when given, receives
+    location code -> flat_note for it and for a block of zeros.
+
+    Optional rows (horizon -1, rate change): a defect in them drops them
+    for that location and keeps its horizons 0..3; `cut`, when given,
+    receives location code -> {kind: reason} for each."""
     df = pd.DataFrame(list(all_rows))
-    file_level, by_loc = validate_split(df)
+    flats: dict = {}
+    less: dict = {}
+    file_level, blocks = _block_defects(df, flat=flats)
+    df = df.drop(columns=POINT, errors="ignore")
+    by_loc: dict = {}
+    for (loc, h), problems in blocks.items():
+        if h == -1:
+            less.setdefault(str(loc), {})["horizon -1"] = _reason(
+                problems, f"{loc} h={h}:")
+        else:
+            by_loc.setdefault(loc, []).extend(problems)
     if file_level or (by_loc and set(by_loc) >= set(df["location"])):
         problems = file_level + [m for ms in by_loc.values() for m in ms]
         raise ValueError("submission failed validation:\n  " +
@@ -297,6 +382,10 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
         gone.update({str(loc): _reason(ms, str(loc))
                      for loc, ms in by_loc.items()})
         df = df[~df["location"].isin(list(by_loc))]
+    df = _without_optional(df, less)
+    if df.empty:
+        raise ValueError("submission failed validation:\n  " + "\n  ".join(
+            m for ms in blocks.values() for m in ms[:10]))
     d = Path(out_dir) / model_id
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{ref}-{model_id}.csv"
@@ -306,12 +395,17 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
         # LF on every platform (pandas defaults to os.linesep): the hub's
         # files are LF, and a Windows lab machine writes the same bytes
         df.to_csv(tmp, index=False, lineterminator="\n")
-        bad_locs = _hub_gate(tmp, p.name, d.name, hub_named=not suffix)
-        if bad_locs:
-            # drop the locations the hub's checks fault on their own, then
-            # write the rest and check the whole file again
+        bad_locs, bad_opt = _hub_gate(tmp, p.name, d.name,
+                                      hub_named=not suffix)
+        if bad_locs or bad_opt:
+            # drop the locations the hub's checks fault on their own, and
+            # the optional rows that alone fail them, then write the rest
+            # and check the whole file again
             gone.update(bad_locs)
-            df = df[~df["location"].astype(str).isin(list(bad_locs))]
+            for loc, kinds in bad_opt.items():
+                less.setdefault(loc, {}).update(kinds)
+            df = _without_optional(
+                df[~df["location"].astype(str).isin(list(bad_locs))], bad_opt)
             if df.empty:
                 raise ValueError(
                     "submission failed the hub's checks "
@@ -328,7 +422,31 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
         dropped.update(gone)
     if partial is not None:
         partial.update(missing_horizons(df))
+    left = set(df["location"].astype(str))
+    if cut is not None:
+        cut.update({loc: k for loc, k in less.items() if loc in left})
+    if flat is not None:
+        by: dict = {}
+        for (loc, h), v in flats.items():
+            if str(loc) in left and not (int(h) == -1 and "horizon -1"
+                                         in less.get(str(loc), {})):
+                by.setdefault(str(loc), {})[h] = v
+        flat.update({loc: flat_note(hs) for loc, hs in by.items()})
     return p
+
+
+def _without_optional(df: pd.DataFrame, cut: dict) -> pd.DataFrame:
+    """`df` without the optional rows `cut` names ({location code: {kind:
+    reason}}); `df` itself when it names none."""
+    if not cut:
+        return df
+    code = df["location"].astype(str)
+    gone = pd.Series(False, index=df.index)
+    for kind in OPTIONAL_KINDS:
+        locs = [loc for loc, k in cut.items() if kind in k]
+        if locs:
+            gone |= code.isin(locs) & _optional_rows_of(df, kind)
+    return df[~gone]
 
 
 def missing_horizons(df: pd.DataFrame) -> dict:
@@ -362,7 +480,7 @@ FILE_CHECKS = ("file_name", "file_location", "colnames", "match_round_id")
 
 
 def _hub_gate(tmp: Path, name: str, dir_name: str, hub_named: bool,
-              split: bool = True) -> dict:
+              split: bool = True) -> tuple:
     """The written bytes, checked the way the hub checks them
     (app/core/hubcheck.py, rules from the vendored tasks.json). A
     file-level defect (FILE_CHECKS) is fatal before the file takes its
@@ -371,15 +489,17 @@ def _hub_gate(tmp: Path, name: str, dir_name: str, hub_named: bool,
     the name checks, since its name is deliberately not a hub name.
 
     Any other defect is traced to the locations whose rows fail on their
-    own; with `split` those are returned as {location: reason} for the
-    writer to drop. A defect no single location carries is fatal."""
+    own; with `split` those are returned for the writer to drop: ({location:
+    reason}, {location: {optional kind: reason}}), the second for the
+    locations whose rows pass without those optional rows. A defect no
+    single location carries is fatal."""
     from app.core import hubcheck
     frame = hubcheck.read_text_frame(tmp)
     res = hubcheck.check_frame(frame, name if hub_named else None,
                                dir_name if hub_named else None)
     bad = hubcheck.failures(res)
     if not bad:
-        return {}
+        return {}, {}
 
     def _refuse(lines):
         raise ValueError("submission failed the hub's checks "
@@ -389,17 +509,31 @@ def _hub_gate(tmp: Path, name: str, dir_name: str, hub_named: bool,
             or "location" not in frame.columns:
         _refuse(bad)
     per_loc: dict = {}
+    per_opt: dict = {}
     pops = hubcheck._safe_populations()
-    for loc, g in frame.groupby("location", sort=False):
-        lb = hubcheck.failures(hubcheck.check_frame(
+
+    def _bad(g) -> list:
+        return hubcheck.failures(hubcheck.check_frame(
             g.reset_index(drop=True), None, None, populations=pops))
-        if lb:
+    for loc, g in frame.groupby("location", sort=False):
+        lb = _bad(g)
+        if not lb:
+            continue
+        # the fewest optional rows whose leaving clears it, if any
+        has = [k for k in OPTIONAL_KINDS if _optional_rows_of(g, k).any()]
+        for kinds in [(k,) for k in has] + ([tuple(has)] if len(has) > 1 else []):
+            why = dict.fromkeys(kinds, _reason(lb))
+            rest = _without_optional(g, {str(loc): why})
+            if len(rest) and not _bad(rest):
+                per_opt[str(loc)] = why
+                break
+        else:
             per_loc[str(loc)] = _reason(lb)
-    if not per_loc:
+    if not per_loc and not per_opt:
         _refuse(bad)            # no single location carries the defect
     if set(per_loc) >= set(frame["location"].astype(str)):
         _refuse(bad)            # zero valid locations
-    return per_loc
+    return per_loc, per_opt
 
 
 def rows_from_quantiles(qs: dict, location_fips: str, asof: str,
@@ -418,10 +552,11 @@ def rows_from_quantiles(qs: dict, location_fips: str, asof: str,
             continue
         target_end = ref + pd.Timedelta(weeks=h)
         levels = [l for l in QUANTILES if float(l) in q]
-        values = _hub_values([q[float(l)] for l in levels])
-        for level, v in zip(levels, values):
-            rows.append(_quantile_row(reference_date, h, target_end,
-                                      location_fips, level, v))
+        raw = [q[float(l)] for l in levels]
+        mark = {POINT: True} if raw and _is_point(raw) else {}
+        for level, v in zip(levels, _hub_values(raw)):
+            rows.append({**_quantile_row(reference_date, h, target_end,
+                                         location_fips, level, v), **mark})
     return rows
 
 

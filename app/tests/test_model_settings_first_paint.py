@@ -22,6 +22,7 @@ how its files are named (knobs.modified) are not read here.
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -324,7 +325,7 @@ def _row(key, value):
     ("run.drop_same_day", "1", "1", True),
     ("run.drop_same_day", "true", "0", False),
     ("run.drop_same_day", "0", "0", False),
-    ("output.tail_mode", "shrink", "shrink", True),
+    ("output.tail_mode", "shrink", "shrink", False),    # the cap is at 0
     ("output.tail_mode", "bogus", "clip", False),
     ("run.season_start", "2097-09-15", "2097-09-15", True),
     ("run.season_start", "2097-02-30", "", False),
@@ -387,6 +388,24 @@ def test_the_bank_none_turns_the_donor_weights_off():
         got = {r["key"] for g in p["groups"] for r in g["rows"]
                if r["changed"]}
         assert set(K.BARE_KEYS) <= got
+
+
+def test_the_caps_settings_count_only_with_a_cap():
+    vals = {"output.tail_mode": "shrink", "output.tail_floor": "0.3",
+            "output.tail_level": "larger"}
+    def changed(extra):
+        p = K.panel("forecast", {**vals, **extra})
+        return p["modified"], {r["key"] for g in p["groups"]
+                               for r in g["rows"] if r["changed"]}
+    assert set(vals) == set(K.CAPPED_KEYS)
+    for off in ({}, {"output.tail_cap": "0"}, {"output.tail_cap": "abc"}):
+        assert changed(off) == (False, set()), off
+    assert changed({"output.tail_cap": "10"}) == (
+        True, {"output.tail_cap", *vals})
+    js = (Path(__file__).resolve().parents[1] / "ui" / "static"
+          / "model_settings.js").read_text(encoding="utf-8")
+    listed = re.search(r"var CAPPED = \[([^\]]*)\]", js).group(1)
+    assert tuple(re.findall(r"'([^']+)'", listed)) == K.CAPPED_KEYS
 
 
 def test_shipped_panels_read_shipped():

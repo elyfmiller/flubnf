@@ -77,6 +77,7 @@
     function isModified(el) {
       if (el.disabled) return false;
       if (el.dataset.optional) return false;           // adds hub rows only
+      if (CAPPED.indexOf(el.dataset.knob) >= 0 && uncapped()) return false;
       var v = String(el.value || '').trim(), d = el.dataset.default || '';
       if (el.dataset.knob === 'run.season_start') return v !== '' && v !== seasonDefault();
       if (v === '') return false;                      // blank means the default
@@ -86,6 +87,14 @@
         return a.length !== b.length || a.some(function (x, i) { return x !== b[i]; });
       }
       return v !== d;
+    }
+    // the upper-tail cap's own settings change nothing while it is at 0, so
+    // the run does not record them (knobs.CAPPED_KEYS)
+    var CAPPED = ['output.tail_mode', 'output.tail_floor', 'output.tail_level'];
+    var cap = box.querySelector('[data-knob="output.tail_cap"]');
+    function uncapped() {
+      return !!cap && !(parseFloat(String(cap.value || '').trim()
+                                   || cap.dataset.default) > 0);
     }
     // no auxiliary donor bank is the bare, pooled analogue: the pool
     // weight, the own-state weight and the size-matched kernel do not apply

@@ -1128,18 +1128,25 @@ def _run_all(spec: RunSpec) -> None:
                       "no file under its name")
         # the optional hub rows (knobs output.horizon_minus1 and
         # output.rate_change_pmf, app/core/optional_outputs.py); both off by
-        # default, and then the rows below are exactly the shipped ones
+        # default, and then the rows below are exactly the shipped ones.
+        # Contained: a raise costs the optional rows, never the files
         _m1 = _knobs.optional_output(spec, "output.horizon_minus1")
         _pmf = _knobs.optional_output(spec, "output.rate_change_pmf")
+        _opt_counts = None
         if _m1 or _pmf:
-            pf_rows, an_rows, _opt_counts = _optional_rows(
-                spec, workroot, pf_samples, an_q, locs, n2f, _m1, _pmf, _fkw,
-                vintage=src_path)
-            from app.core.optional_outputs import notes as _opt_notes
-            outcome["optional_rows"] = _opt_notes(
-                {hub_model_id(m) + _suffix: c
-                 for m, c in _opt_counts.items()}, _m1, _pmf)
-        else:
+            try:
+                # (a run set up before the pair was refused still holds it)
+                _why = _knobs.rate_change_conflict(_knobs.record_of(spec))
+                if _why:
+                    raise ValueError(_why)
+                pf_rows, an_rows, _opt_counts = _optional_rows(
+                    spec, workroot, pf_samples, an_q, locs, n2f, _m1, _pmf,
+                    _fkw, vintage=src_path)
+            except pf_engine.RunStopped:
+                raise
+            except Exception as e:
+                outcome["optional_rows_error"] = _step_reason(e)[:300]
+        if _opt_counts is None:
             pf_rows = [r for loc, s in pf_samples.items()
                        for r in quantile_rows(s, n2f[loc], spec.forecast_date)]
             an_rows = [r for loc, q in an_q.items()
@@ -1273,30 +1280,54 @@ def _run_all(spec: RunSpec) -> None:
             # a location whose rows alone fail the checks is dropped and
             # the file written with the rest (recorded by name, per file)
             # a location written without one of the horizons 0..3 is
-            # recorded too (submission_partial): its file is not complete
+            # recorded too (submission_partial): its file is not complete.
+            # So are one written with one value at every quantile of a
+            # horizon (submission_flat), and one written without optional
+            # rows that failed a check (submission_cut)
             _dropped: dict = {}
             _partial: dict = {}
+            _flat: dict = {}
+            _cut: dict = {}
             try:
                 subs[hub_model_id(model) + _suffix] = str(write_submission(
                     rows, model, spec.forecast_date,
                     workroot / "submission",
                     **({"suffix": _suffix} if _suffix else {}),
-                    dropped=_dropped, partial=_partial))
+                    dropped=_dropped, partial=_partial, flat=_flat,
+                    cut=_cut))
             except Exception as e:
                 outcome.setdefault("submission_errors", {})[
                     hub_model_id(model) + _suffix] = str(e)[:400]
             _f2n = {f: n for n, f in n2f.items()}
             for _key, _got in (("submission_dropped", _dropped),
-                               ("submission_partial", _partial)):
+                               ("submission_partial", _partial),
+                               ("submission_flat", _flat),
+                               ("submission_cut", {
+                                   f: "; ".join(f"no {k} rows: {why}"
+                                                for k, why in kinds.items())
+                                   for f, kinds in _cut.items()})):
                 if _got:
                     outcome.setdefault(_key, {})[
                         hub_model_id(model) + _suffix] = {
                             _f2n.get(f, f): why for f, why in _got.items()}
+            if _opt_counts is not None:
+                # what the file holds: less the locations dropped from it
+                # and the optional rows left out of it
+                for _kind, _c, _col, _is in (
+                        ("horizon -1", "m1", "horizon", "-1"),
+                        ("rate change", "pmf", "output_type", "pmf")):
+                    _opt_counts[model][_c] = len(
+                        {r["location"] for r in rows if str(r[_col]) == _is}
+                        - set(_dropped)
+                        - {f for f, kinds in _cut.items() if _kind in kinds})
         outcome["submissions"] = subs
-        if "optional_rows" in outcome:
-            outcome["optional_rows"] = {k: v for k, v in
-                                        outcome["optional_rows"].items()
-                                        if k in subs}
+        if _opt_counts is not None:
+            from app.core.optional_outputs import notes as _opt_notes
+            outcome["optional_rows"] = {
+                k: v for k, v in _opt_notes(
+                    {hub_model_id(m) + _suffix: c
+                     for m, c in _opt_counts.items()}, _m1, _pmf).items()
+                if k in subs}
         # 5. retrospective scoring (once truth exists); contained, like 5b
         _phase_mark("scoring")
         df = pd.DataFrame()
