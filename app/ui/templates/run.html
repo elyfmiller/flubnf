@@ -54,6 +54,10 @@
 {% set sup = run_supersession(run_id) if (status != "running" and not dataset and not files_deleted) else {} %}
 {% if files_deleted %}
 <div class="out-rp-sup" id="run-supersession">{{ tips.alert("info", "This run's files were deleted in Storage.", id="run-deleted", live="") }}</div>
+{% elif off_output and subs %}
+{# a research run (runs.is_research: the filter without the Oracle step
+   among them): Output and the archive pass over its files #}
+<div class="out-rp-sup" id="run-supersession">{{ tips.alert("info", "A research run's files stay on this page: Output and the archive leave them out.", title="Not on Output.", id="run-sup", live="") }}</div>
 {% elif sup %}
 <div class="out-rp-sup" id="run-supersession">
 {% if sup.one_model %}
@@ -258,7 +262,7 @@
  {{ tips.heading(("Median values" if dataset else "Median admissions") ~ ", h0 to h3", "run-med") }}
  {% if med_weeks %}{{ tips.meta([("calendar", "weeks ending " ~ med_weeks[0] ~ " to " ~ med_weeks[1])], label="Weeks") }}{% endif %}
  {% set names = namespace(list=[]) %}
- {% for model in med.models %}{% set names.list = names.list + [(dataset_members or {}).get(model) or model_name(model)] %}{% endfor %}
+ {% for model in med.models %}{% set names.list = names.list + [(dataset_members or run_members).get(model, model)] %}{% endfor %}
  {% if med.models | length > 1 %}
  <div class="out-rp-sw"><div class="uk-seg" role="group" aria-label="Model">
  {% for model in med.models %}<button type="button" data-med="{{ loop.index }}" aria-controls="run-med-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ names.list[loop.index0] }}</button>{% endfor %}

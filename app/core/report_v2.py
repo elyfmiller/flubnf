@@ -120,6 +120,32 @@ MODEL_SHORT = {"ensemble": "FluBNF Ensemble (retired)",
                "analogue": "Groundhog"}
 #: map labels: the display name + " categorical forecast"
 MODEL_LABEL = {m: f"{n} {CAT_FORECAST}" for m, n in MODEL_SHORT.items()}
+
+
+def map_labels(names: dict) -> dict:
+    """MODEL_LABEL for one run's or season's names (MODEL_SHORT's form)."""
+    return {m: f"{n} {CAT_FORECAST}" for m, n in names.items()}
+
+
+def run_names(bundle: dict, folder=None) -> dict:
+    """MODEL_SHORT as one run ran it: pf is the filter alone when the run
+    did not apply the Oracle step (runs.results_pf_name). `bundle`: a
+    report's inputs, which record what the run did ("oracle"), or a run's
+    results.json; one that does not say (an older bundle) is read from the
+    results.json in `folder`, the run's own."""
+    from app.core.runs import results_pf_name
+    b = bundle or {}
+    res = b if b.get("oracle") or "models" in b else {}
+    if not res and folder is not None:
+        try:
+            res = json.loads((Path(folder) / "results.json")
+                             .read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            res = {}
+    if not isinstance(res, dict) or not res:
+        return dict(MODEL_SHORT)
+    return dict(MODEL_SHORT, pf=results_pf_name(
+        res, str(b.get("run_id") or (Path(folder).name if folder else ""))))
 #: outlook toggle order: the shipped models, PF first; a stored blend last
 MODEL_ORDER = ("pf", "pf_filter", "analogue", "ensemble")
 
@@ -298,7 +324,7 @@ def grid_quantiles(fan: dict) -> dict:
 def fan_figure_from_quantiles(observed_times, observed, forecast_times,
                               quantiles_by_time, gaps=(), title="",
                               settled=None, band_color=None, model=None,
-                              others=None):
+                              others=None, names=None):
     """The detail fan, drawn from a stored quantile grid (see
     fan_quantiles). This is the path render_bundle takes, so a rebuilt
     report draws its fans with the current design code rather than
@@ -309,7 +335,9 @@ def fan_figure_from_quantiles(observed_times, observed, forecast_times,
     value}} grid) draws its 95% and 50% bands and its median in its own
     colour, the median joined to the last observed week. The y axis starts
     at 0; the card heading names the chart (`title` is kept for callers
-    and not drawn); the legend is one row, one entry per member."""
+    and not drawn); the legend is one row, one entry per member, under its
+    name in `names` (run_names; MODEL_SHORT without)."""
+    names = names or MODEL_SHORT
     import plotly.graph_objects as go
     if model is None:
         model = next((m for m, c in MEMBER_COLORS.items()
@@ -327,7 +355,7 @@ def fan_figure_from_quantiles(observed_times, observed, forecast_times,
     for m in order:
         qm = members[m]
         col = _member_hex(m)
-        short = MODEL_SHORT.get(m, m)
+        short = names.get(m, m)
         for lo, hi, lvl in FAN_BANDS:
             upper = [_q_at(qm[str(t)], hi) for t in ft]
             lower = [_q_at(qm[str(t)], lo) for t in ft]
@@ -343,7 +371,7 @@ def fan_figure_from_quantiles(observed_times, observed, forecast_times,
     for m in order:
         qm = members[m]
         col = _member_hex(m)
-        short = MODEL_SHORT.get(m, m)
+        short = names.get(m, m)
         xs = list(ft)
         ys = [_q_at(qm[str(t)], 0.5) for t in ft]
         tips = ["%{x|%b %-d}: %{y:,.0f}<extra>" + short + " median</extra>"
@@ -1145,10 +1173,13 @@ def _accuracy_card(summary_html: str, kit) -> str:
     return out
 
 
-def _forecast_numbers(key: str, members: dict, times: list) -> str:
+def _forecast_numbers(key: str, members: dict, times: list,
+                      names: dict | None = None) -> str:
     """The detail's forecast numbers: for each target week and member the
     median and the 50% and 95% intervals. members: model -> {time: {level:
-    value}} (whole admissions where they come from the grid)."""
+    value}} (whole admissions where they come from the grid); `names`:
+    run_names (MODEL_SHORT without)."""
+    names = names or MODEL_SHORT
     order = ([m for m in reversed(FAN_MODELS) if m in members]
              + [m for m in members if m not in FAN_MODELS])
     if not order or not times:
@@ -1159,7 +1190,7 @@ def _forecast_numbers(key: str, members: dict, times: list) -> str:
     head1 = "".join(
         f'<th scope="colgroup" colspan="3"><span class="rp-sw" '
         f'style="background:var(--model-{m},{_member_hex(m)})"></span>'
-        f'{MODEL_SHORT.get(m, m)}</th>' for m in order)
+        f'{names.get(m, m)}</th>' for m in order)
     head2 = "".join('<th class="num">Median</th><th class="num">50%</th>'
                     '<th class="num">95%</th>' for _m in order)
     rows = []
@@ -1213,7 +1244,8 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                  gap_fips=None, no_forecast=None, grid=None,
                  data_through: str = "", fitted_through: str = "",
                  tail_cap=None,
-                 withheld: str = "", tail: str = "") -> Path:
+                 withheld: str = "", tail: str = "",
+                 names: dict | None = None) -> Path:
     """asof: the run's as-of date (the page names the run by it, as every
     page does: the data through it and the target weeks, then its round).
     data_through: the newest week the run recorded reading, when the bundle
@@ -1243,7 +1275,9 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     pages under the detail sections; None (older bundles): no such pages.
     tail_cap: the run's own upper-tail cap (report_grid.cap_settings), which
     every tail figure and the "cap applied" lines are read against; None:
-    no cap, the figures against report_grid.TAIL_X."""
+    no cap, the figures against report_grid.TAIL_X.
+    names: the members' names in this run (run_names); MODEL_SHORT without."""
+    names = names or MODEL_SHORT
     # build-time SVG map (usmap): plotly geo fetches its geometry from a CDN
     svg_map = usmap.svg_map
     cards_by_fips = {c["fips"]: c for c in state_cards.values() if "fips" in c}
@@ -1312,7 +1346,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
           word) for pct, word in ((64, "leaning"), (82, "likely"),
                                   (100, "confident"))],
         label="Confidence", id="map-conf")
-    model_label = model_label or MODEL_LABEL["pf"]
+    model_label = model_label or map_labels(names)["pf"]
     # model toggle only for 2+ models with usable (fips + probs) cards, the
     # bar the home outlook applies; an empty model would be an inert button
     model_toggle_html = ""
@@ -1336,9 +1370,9 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                     (national_map_cards or {}).get(m) or {})}
         # the kit's segmented switch (aria-pressed marks the choice)
         model_toggle_html = usmap.model_toggle(
-            order, MODEL_LABEL, default, payload,
+            order, map_labels(names), default, payload,
             group_id="outlook-model", btn_class="", active_class="on",
-            wrap_class="uk-seg", short_labels=MODEL_SHORT)
+            wrap_class="uk-seg", short_labels=names)
     if model_toggle_html:
         model_toggle_html = ('<span class="rp-ctl"><span class="rp-lbl" '
                              'aria-hidden="true">Model</span>'
@@ -1349,7 +1383,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     grid_panels = {p.get("key"): p for p in (grid or {}).get("panels") or []}
     # the states whose change is over more than one week, under the map
     shown = {m: cbm[m] for m in order} or {default: state_cards}
-    span = fitted.span_note(shown, MODEL_SHORT)
+    span = fitted.span_note(shown, names)
     span_html = f'\n <p class="hint rp-span" id="map-span">{_esc(span)}</p>' \
         if span else ""
     # whether the map reads the run's files, where the cap or the ceiling
@@ -1382,14 +1416,14 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
             f"st-{a}", tail_cap) if d.get("fan_before") else ("", "")
         fan_head = str(kit.heading("Weekly admissions", id=f"fan-{a}",
                                    level=3, aside=Markup(cap_link))) + cap_line
-        who = MODEL_SHORT.get(d.get("model") or "pf", "Oracle SIHRS")
+        who = names.get(d.get("model") or "pf", names["pf"])
         cat_head = str(kit.heading(f"Next week ({who})", id=f"cat-{a}",
                                    level=3)) + _from_line(d) + _span_line(d)
         numbers = _ba_pair(
             a, _forecast_numbers(a, d.get("numbers") or {},
-                                 d.get("times") or []),
+                                 d.get("times") or [], names),
             _forecast_numbers(a + "-before", d.get("numbers_before") or {},
-                              d.get("times") or [])
+                              d.get("times") or [], names)
             if d.get("numbers_before") else "")
         fan_html = _ba_pair(a, _html(d['fan'], lazy=True),
                             _html(d['fan_before'], lazy=True)
@@ -1420,10 +1454,10 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
         nat_cards.append(f'<div class="card">{nat_head}{nat_fan}</div>')
         nat_num = _ba_pair(
             "US", _forecast_numbers("US", national.get("numbers") or {},
-                                    national.get("times") or []),
+                                    national.get("times") or [], names),
             _forecast_numbers("US-before",
                               national.get("numbers_before") or {},
-                              national.get("times") or [])
+                              national.get("times") or [], names)
             if national.get("numbers_before") else "")
         if nat_num:
             nat_cards.append(nat_num)
@@ -1545,7 +1579,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     if report_grid.any_capped(grid):
         cap_html = ('<span class="rp-ctl"><span class="rp-lbl" '
                     'aria-hidden="true">Charts</span>'
-                    f'{report_grid.cap_switch(grid.get("no_file") or (), withheld)}'
+                    f'{report_grid.cap_switch(grid.get("no_file") or (), withheld, grid)}'
                     '</span>')
     controls = (f'{model_toggle_html}'
                 f'<span class="rp-ctlpair">{view_toggle}{natbtn}</span>'
@@ -1791,7 +1825,9 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     # cap), a location opens on the file and switches to the model's own.
     # Its maps and category bars read those files too (app/core/written)
     bundle, submitted, tail = written.of_bundle(bundle, Path(out_path).parent)
-    grid = report_grid.attach_submitted(bundle.get("grid"), submitted)
+    names = run_names(bundle, Path(out_path).parent)
+    grid = report_grid.attach_submitted(
+        report_grid.named(bundle.get("grid"), names), submitted)
     # the run's own upper-tail cap (None for none): the tail figures go red
     # above it. A bundle written since the cap was recorded in it says so
     # itself ("tail_cap", null for none); an older one reads the run's
@@ -1822,7 +1858,8 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
                     fan_in.get("observed_times") or [],
                     fan_in.get("observed") or [],
                     ft, own, title=fan_in.get("title", ""),
-                    settled=settled or None, model=model, others=rest)
+                    settled=settled or None, model=model, others=rest,
+                    names=names)
             fan = _fan(fan_in["quantiles"], others)
             numbers = {model: fan_in["quantiles"], **others}
             row = {
@@ -1870,7 +1907,7 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
         Path(out_path), national_map_html=nat_map_html,
         elapsed_s=bundle.get("elapsed_s"),
         settings_html=bundle.get("settings_html", ""),
-        model_label=MODEL_LABEL.get(cards_model, MODEL_LABEL["pf"]),
+        model_label=map_labels(names).get(cards_model),
         # v3 fields (absent: one model, no toggle)
         cards_by_model=bundle.get("cards_by_model") or {},
         national_map_cards=bundle.get("national_map_cards") or {},
@@ -1891,7 +1928,7 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
         # which file the run withheld, and why (absent: none, or not
         # recorded)
         withheld=str(bundle.get("submission_withheld") or ""),
-        tail=tail)
+        tail=tail, names=names)
 
 
 # ---------------------------------------------------------- 6. serve time

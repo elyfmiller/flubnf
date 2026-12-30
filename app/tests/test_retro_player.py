@@ -322,7 +322,7 @@ def _us_fit(step, weeks=None, pf_filter=None):
     MIXED), with the Liu-West filter's own US figure when the weeks carry
     one (addendum A3)."""
     cov = {"50": 0.2, "80": 0.48, "95": 0.7}
-    return us_national.UsNational(
+    return {"pf_oracle": True, **us_national.UsNational(
         us_national.FITTED,
         scores={"pf": 0.9, "pf_filter": pf_filter, "analogue": 0.58},
         cells={"pf": 96, "pf_filter": 48 if pf_filter else 0,
@@ -331,7 +331,7 @@ def _us_fit(step, weeks=None, pf_filter=None):
                     "analogue": None},
         covs={"pf": cov, "pf_filter": cov if pf_filter else None,
               "analogue": None},
-        pf_step=step, pf_weeks=weeks or {}).as_dict()
+        pf_step=step, pf_weeks=weeks or {}).as_dict()}
 
 
 def _us_page(fit, **kw):
@@ -383,7 +383,7 @@ def test_a_filter_era_us_pf_says_it_is_the_filter_alone():
     assert str(escape(us_national.PF_FILTER_US_WITHHELD)) in page_i
     # a tree without the step names pf for the filter: nothing to add
     plain, _t, _r = _us_page(
-        _us_fit(us_national.FILTER),
+        dict(_us_fit(us_national.FILTER), pf_oracle=False),
         model_name=lambda m: {"pf": "Particle filter alone",
                               "analogue": "Groundhog"}.get(m, m))
     assert note not in plain

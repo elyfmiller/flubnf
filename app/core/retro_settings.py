@@ -27,8 +27,12 @@ ENGINE_LABELS = {"pf": "Oracle SIHRS and the Groundhog",
                  "analogue": "Groundhog only"}
 
 
-def engine_label(engine) -> str:
-    """A preset's plain name; an unknown key reads as itself."""
+def engine_label(engine, member: str = "") -> str:
+    """A preset's plain name; an unknown key reads as itself. `member`: what
+    the filter's member was in one replay (site_build.PF_LABEL_FILTER for
+    one without the Oracle step); the preset's own words without."""
+    if member and str(engine) == ENGINES[0]:
+        return f"{member} and the Groundhog"
     return ENGINE_LABELS.get(str(engine), str(engine))
 
 
@@ -306,9 +310,11 @@ def season_build_label(meta: dict) -> str:
     return "not recorded"
 
 
-def settings_summary(meta: dict) -> list:
+def settings_summary(meta: dict, member: str = "") -> list:
     """The settings that produced a replay, as (label, value) pairs, from
-    its run record; [] when none were recorded (the sealed runs)."""
+    its run record; [] when none were recorded (the sealed runs).
+    `member`: what its weeks hold as the filter's member, where that is not
+    the preset's (engine_label)."""
     s = (meta or {}).get("settings")
     if not isinstance(s, dict) or not s:
         return []
@@ -327,7 +333,8 @@ def settings_summary(meta: dict) -> list:
               if pf and s.get("particles") else ""),
              ("replicates", str(s.get("replicates") or "") if pf else ""),
              ("shard width", str(s.get("width") or "") if pf else ""),
-             ("engine", engine_label(s["engine"]) if s.get("engine") else ""),
+             ("engine", engine_label(s["engine"], member)
+              if s.get("engine") else ""),
              ("PyBNF build", season_build_label(meta) if pf else "")]
     # only a record made through the knob channel says "model settings"
     # (the zero-anchor rule is a data decision, listed on its own line),

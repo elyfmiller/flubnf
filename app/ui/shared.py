@@ -599,6 +599,15 @@ def _latest_results(newest: bool = False):
     return first or (None, None)
 
 
+def _run_model_names(rid, res) -> dict:
+    """The shared model-name map for one run's forecasts: pf under the
+    name the run's own page gives it (runs.results_pf_name), the filter
+    alone for a run without the Oracle step."""
+    from app.ui.templating import _model_names
+    return dict(_model_names(),
+                pf=_runs.results_pf_name(res, str(rid or "")))
+
+
 # === The sandbox's engine claim, read by /api/busy, /run, /retro/run and
 # the sandbox itself ===
 def _sandbox_live() -> str:

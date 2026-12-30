@@ -159,7 +159,8 @@ def site_build_cmd(
     console.print(f"  locations {res['locations']}")
     console.print(f"  seasons   {', '.join(res['seasons']) or 'none'}")
     if res["pooled"] is not None:
-        console.print(f"  pooled    Oracle SIHRS relWIS {res['pooled']:.4f}")
+        console.print(f"  pooled    {res['pf_label']} relWIS "
+                      f"{res['pooled']:.4f}")
     console.print(f"  built in  {res['elapsed_s']:.1f}s")
 
     if res["mismatches"]:
@@ -169,9 +170,12 @@ def site_build_cmd(
                           f"console states {m['app']:.4f}")
         if check:
             raise typer.Exit(1)
-    else:
+    elif res["compared"]:
         console.print("[green]  scores match the console's published "
                       "figures[/green]")
+    else:
+        console.print("[yellow]  no season's score was compared with a "
+                      "published figure[/yellow]")
     missing = res.get("engines_missing") or []
     if missing:
         console.print("[red]engine not installed on this machine: "

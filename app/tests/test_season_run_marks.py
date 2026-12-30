@@ -63,9 +63,11 @@ def _prog(**kw):
 
 
 def _us(provenance=usn.FITTED, step=usn.FILTER):
-    return usn.UsNational(provenance, scores={"pf": 0.9, "analogue": 0.58},
-                          cells={"pf": 96, "analogue": 96}, n_states=52,
-                          pf_step=step).as_dict()
+    # pf_oracle: the season stores the Oracle SIHRS (routes/retro.py)
+    return {**usn.UsNational(
+        provenance, scores={"pf": 0.9, "analogue": 0.58},
+        cells={"pf": 96, "analogue": 96}, n_states=52,
+        pf_step=step).as_dict(), "pf_oracle": True}
 
 
 def _page(**kw):

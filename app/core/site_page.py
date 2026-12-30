@@ -637,6 +637,7 @@ LEVEL_GAP = 0.02
 
 
 def _season_table(payload: dict) -> str:
+    from app.core import site_build as sb
     seasons = payload["seasons"]
     pooled = payload["pooled"]
     has_official = any("FluSight-ensemble" in s["models"] for s in seasons)
@@ -654,7 +655,7 @@ def _season_table(payload: dict) -> str:
         pf = (s["models"].get("pf") or {})
         gh = (s["models"].get("analogue") or {})
         cells = pf.get("cells") or gh.get("cells")
-        r = (f'<tr><td>{_e(s["season"])}</td>'
+        r = (f'<tr><td>{_e(_season_name(payload, s))}</td>'
              + _score_td(pf.get("rel"))
              + _score_td(gh.get("rel"))
              + _score_td((s["models"].get("FluSight-ensemble")
@@ -693,14 +694,20 @@ def _season_table(payload: dict) -> str:
                          f"gap of {gap:.3f} over {weeks} forecast weeks, "
                          "inside the sealed record's measured week-to-week "
                          "variation.")
-    if pf_name != "Oracle SIHRS":
+    if pf_name == sb.PF_LABEL_MIXED:
+        note += (" The mechanistic column is what each season's replay "
+                 f"stored, named beside the season: the {_ORACLE}, or the "
+                 "particle filter alone where the replay ran without the "
+                 "Oracle step, which blends the filter's forecast growth with past "
+                 "seasons' at the same calendar week. The Oracle step's own "
+                 "record is on the Methods tab.")
+    elif pf_name != "Oracle SIHRS":
         # sealed replays predate the Oracle step: say the column is the plain filter
         note += (" The mechanistic column is the particle filter alone: "
                  "these replays predate the Oracle step, which blends the "
                  "filter's forecast growth with past seasons' at the same "
                  "calendar week. The Oracle step's own record is on the "
                  "Methods tab.")
-    from app.core import site_build as sb
     if gh_name != sb.GH_LABEL_SHIPPED:
         # trees replayed under an earlier form: say which
         if gh_name == sb.GH_LABEL_OWN:
@@ -772,6 +779,15 @@ _MEMBER_STYLE = {"pf": ("--accent", "solid"), "analogue": ("--gold", "dash"),
                  "ensemble": ("--ink", "dot")}
 
 
+def _season_name(payload: dict, s: dict) -> str:
+    """A season as the tables name it: beside it, what its replay stored as
+    the mechanistic model where the seasons differ (site_build.pf_label)."""
+    from app.core.site_build import PF_LABEL_MIXED
+    if payload.get("pf_label") == PF_LABEL_MIXED and s.get("pf_label"):
+        return f'{s["season"]} ({s["pf_label"]})'
+    return s["season"]
+
+
 def _cum_charts(payload: dict) -> str:
     """One small chart per season: each member's cumulative relWIS week by
     week (seasons[].weekly[].cum), drawn by the page script when the tab
@@ -798,7 +814,7 @@ def _cum_charts(payload: dict) -> str:
     legend += ('<span><span class="ln" style="border-top:1px dotted '
                'var(--mut)"></span>CDC baseline (1.000)</span>')
     boxes = "".join(
-        f'<div><h3>{_e(s["season"])}</h3><div class="cumchart" '
+        f'<div><h3>{_e(_season_name(payload, s))}</h3><div class="cumchart" '
         f'data-cum="{_e(s["season"])}" role="img" aria-label="Cumulative '
         f'relWIS through the {_e(s["season"])} season"></div></div>'
         for s in seasons)
@@ -852,8 +868,8 @@ def _bibliography(items) -> str:
 
 
 # ------------------------------------------------------------ 4. the page
-#: the mechanistic member's two names (site_build.PF_LABEL_ORACLE and
-#: PF_LABEL_FILTER); the payload's pf_label says which a build stored
+#: the mechanistic member's name (site_build.PF_LABEL_ORACLE); the
+#: payload's pf_label says what a build's replays stored
 _ORACLE = "Oracle SIHRS"
 
 REPO_URL = "https://github.com/elyfmiller/flubnf"
@@ -878,7 +894,12 @@ def _when(iso: str) -> str:
 def _mech(label) -> dict:
     """How the page names the mechanistic member for a pf label: the
     Oracle SIHRS only when the source stored it, else the filter alone,
-    so a filter-only build never names the Oracle SIHRS."""
+    so a filter-only build never names the Oracle SIHRS; the model where
+    the seasons store one or the other (site_build.PF_LABEL_MIXED)."""
+    from app.core.site_build import PF_LABEL_MIXED
+    if label == PF_LABEL_MIXED:
+        return {"oracle": False, "mixed": True, "name": label,
+                "the": "the mechanistic model", "plain": "SIHRS"}
     if (label or _ORACLE) == _ORACLE:
         return {"oracle": True, "name": _ORACLE, "the": "the Oracle SIHRS",
                 "plain": _ORACLE,
@@ -1022,6 +1043,12 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     if mech["oracle"]:
         models_line = (f"{mech['the']}, {mech['what']}, and the Groundhog, "
                        "a calendar analogue.")
+    elif mech.get("mixed"):
+        models_line = ("a mechanistic transmission model fitted each week "
+                       "and the Groundhog, a calendar analogue. Some of "
+                       "these replays blend the mechanistic model's forecast "
+                       f"growth with past seasons' (the {_ORACLE}); the "
+                       "others show the particle filter alone.")
     else:
         models_line = ("a mechanistic transmission model fitted each week "
                        "and the Groundhog, a calendar analogue. These "

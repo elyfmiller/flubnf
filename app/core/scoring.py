@@ -417,7 +417,7 @@ def _member_name(model: str) -> str:
 
 def summary_table_html(df: pd.DataFrame, model: str | None = None,
                        us_step: str | None = None, error: str = "",
-                       note: str = "") -> str:
+                       note: str = "", name: str = "") -> str:
     """The weekly report's accuracy table for one member (`model`, default
     the Oracle SIHRS), folded: the summary line names the member and its
     pooled relWIS over its scored weeks (data-model, data-pooled and data-n
@@ -432,18 +432,19 @@ def summary_table_html(df: pd.DataFrame, model: str | None = None,
     2026-10-07: the figures speak for themselves). `error`: why scoring
     failed, said in place of "no scored weeks yet". `note`: said after the
     pooled figure (runs.score_note: a run whose file is not the forecast
-    scored here)."""
+    scored here). `name`: the member's name in this run
+    (runs.pf_member_name), the shared map's without."""
     from app.core import us_national as usn
+    member = name or _member_name(model or "pf")
     if df.empty:
         if model is None:
             return NO_SCORES_HTML
         if error:
             import html as _html
-            return (f"<p class='hint'>{_member_name(model)} could not be "
+            return (f"<p class='hint'>{member} could not be "
                     f"scored: {_html.escape(error)}</p>")
-        return (f"<p class='hint'>{_member_name(model)}: no scored weeks "
+        return (f"<p class='hint'>{member}: no scored weeks "
                 "yet.</p>")
-    member = _member_name(model or "pf")
     per_loc = (df.groupby("location")
                  .apply(lambda g: g.wis.sum() / g.base_wis.sum(),
                         include_groups=False)

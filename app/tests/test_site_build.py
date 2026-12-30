@@ -301,8 +301,12 @@ def test_every_computed_score_matches_what_the_console_publishes(built):
     assert checks, "nothing was cross-checked"
     # the mechanistic column is named for what the trees store (Oracle SIHRS,
     # or the particle filter for trees that predate it)
-    assert payload["pf_label"] in (sb.PF_LABEL_ORACLE, sb.PF_LABEL_FILTER)
-    assert all(payload["pf_label"] in c["what"] for c in checks)
+    assert payload["pf_label"] in (sb.PF_LABEL_ORACLE, sb.PF_LABEL_FILTER,
+                                   sb.PF_LABEL_MIXED)
+    own = {s["season"]: s["pf_label"] for s in payload["seasons"]
+           if "pf_label" in s}
+    assert all(f"{s} {own[s]} relWIS" in [c["what"] for c in checks]
+               for s in own if s in sb.FILTER_RESEAL_REL)
     seasons = sb.discover_seasons()
     if not all("retro_reseal" in str(v["root"]) for v in seasons.values()):
         pytest.skip("the console publishes the reseal; this machine's "
