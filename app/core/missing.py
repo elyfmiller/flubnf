@@ -107,6 +107,8 @@ COLLAPSED_CHOICES = ("keep", "set_aside", "omit")
 #: look, kept unless the forecaster says otherwise
 FELL_SHARE = 0.8
 FELL_FLOOR = 10.0
+#: the falls the box's fold counts apart (a newest week under this share)
+STEEP_SHARE = 0.6
 #: a state with no row or a blank value: the engines' own walk, or out
 UNREPORTED_CHOICES = ("carry", "omit")
 ISSUE_CHOICES = {"zero": ZERO_CHOICES, "collapsed": COLLAPSED_CHOICES,

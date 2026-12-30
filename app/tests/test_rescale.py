@@ -27,7 +27,7 @@ STORED = Path(__file__).parent / "fixtures" / "rescale_2026-11-14.json"
 
 
 def _stored() -> dict:
-    return {loc: [(last, m, True) for m in meds] for loc, (last, meds) in
+    return {loc: [(last, m, True, 0) for m in meds] for loc, (last, meds) in
             json.loads(STORED.read_text()).items()}
 
 
@@ -54,18 +54,18 @@ def test_a_stored_week_reports_idaho_and_counts_the_fits_outside():
 
 def test_the_band_includes_its_ends_and_ranks_by_distance_from_one():
     by = rescale.record({
-        "low": [(80.0, 100.0, True)], "high": [(125.0, 100.0, True)],
-        "under": [(79.0, 100.0, True)], "over": [(200.0, 100.0, True)],
-        "far under": [(40.0, 100.0, True)]})
+        "low": [(80.0, 100.0, True, 0)], "high": [(125.0, 100.0, True, 0)],
+        "under": [(79.0, 100.0, True, 0)], "over": [(200.0, 100.0, True, 0)],
+        "far under": [(40.0, 100.0, True, 0)]})
     assert [loc for loc, _ in rescale.outside(by)] == [
         "far under", "over", "under"]
-    assert rescale.line(rescale.record({"a": [(9.0, 10.0, True)]})) == \
+    assert rescale.line(rescale.record({"a": [(9.0, 10.0, True, 0)]})) == \
         "none of 1 location outside 0.8 to 1.25"
 
 
 def test_a_location_that_was_not_rescaled_has_no_factor():
-    by = rescale.record({"Ohio": [(0.0, 4.0, False), (0.0, 6.0, False)],
-                         "Utah": [(10.0, 0.0, False), (10.0, 20.0, True)]})
+    by = rescale.record({"Ohio": [(0.0, 4.0, False, 0), (0.0, 6.0, False, 0)],
+                         "Utah": [(10.0, 0.0, False, 0), (10.0, 20.0, True, 0)]})
     assert by["Ohio"] == {"reported": 0.0, "fitted": 5.0}
     # the fits that were rescaled speak for the location
     assert by["Utah"] == {"reported": 10.0, "fitted": 20.0, "factor": 0.5,
@@ -83,13 +83,48 @@ def test_a_fault_costs_the_record_never_the_run():
     assert out == {}
 
 
+def test_a_small_rate_is_never_recorded_as_0():
+    """A dataset of rates: medians and factors under 0.01 keep figures."""
+    by = rescale.record({"Ohio": [(0.0012, 0.0041, True, 0)],
+                         "Utah": [(0.5, 41000.0, True, 0)]})
+    assert by["Ohio"]["fitted"] == 0.0041 and by["Ohio"]["factor"] == 0.2927
+    assert rescale.words(by["Ohio"]) == (
+        "multiplied by 0.29: the newest report is 0.0012, the filter's own "
+        "median for that week 0.0041")
+    assert by["Utah"]["factor"] == 1.22e-05
+    assert rescale.line(by).endswith(": Utah 1.2e-05, Ohio 0.29")
+
+
+def test_an_earlier_last_week_is_said_to_be_earlier():
+    """The newest weeks dropped, set aside or not reported: the report the
+    fit ended on is not the newest one the week has."""
+    by = rescale.record({"Ohio": [(40.0, 100.0, True, 1)],
+                         "Utah": [(40.0, 100.0, True, 2)],
+                         "Iowa": [(40.0, 100.0, True, 0)]})
+    assert [by[n].get("weeks_back") for n in ("Ohio", "Utah", "Iowa")] == [
+        1, 2, None]
+    said = rescale.words(by["Ohio"])
+    assert "the newest report fitted (1 week before the as-of) is 40" in said
+    assert "(2 weeks before the as-of)" in rescale.words(by["Utah"])
+    assert "the newest report is 40" in rescale.words(by["Iowa"])
+
+
+def test_a_fit_without_a_number_is_left_out_of_the_median():
+    nan = float("nan")
+    by = rescale.record({"Ohio": [(10.0, nan, False, 0), (10.0, 20.0, True, 0)],
+                         "Utah": [(10.0, nan, False, 0)]})
+    assert by["Ohio"]["fitted"] == 20.0 and by["Ohio"]["cells"] == [0.5]
+    assert by["Utah"] == {"reported": 10.0, "fitted": None}
+    json.dumps(by, allow_nan=False)
+
+
 # --- collect ------------------------------------------------------------------
 
 def test_collect_records_each_fit_and_moves_nothing(tmp_path):
     # n_obs 3, column j holds j: the origin's median is 2, the report 10
     d = pf_engine.collect(_fake_cell(tmp_path, n_obs=3, n_cols=7, k=0))
     assert d["Ohio"]["0"] == [15.0, 15.0]
-    assert d.rescale == {"Ohio": [(10.0, 2.0, True)]}
+    assert d.rescale == {"Ohio": [(10.0, 2.0, True, 0)]}
     assert rescale.record(d.rescale)["Ohio"]["factor"] == 5.0
 
 
@@ -100,12 +135,13 @@ def test_a_zero_report_pins_the_as_of_week_only_when_it_is_that_week(
                                      last_observed=0.0))
     assert d["Ohio"][hz.ORIGIN] == [0.0, 0.0]
     assert d["Ohio"]["0"] == [3.0, 3.0]
-    assert d.rescale == {"Ohio": [(0.0, 2.0, False)]}
+    assert d.rescale == {"Ohio": [(0.0, 2.0, False, 0)]}
     # one week trimmed: the as-of week is the filter's forecast for it
     d = pf_engine.collect(_fake_cell(tmp_path / "b", 3, 8, 1,
                                      last_observed=0.0))
     assert d["Ohio"][hz.ORIGIN] == [3.0, 3.0]
     assert d["Ohio"]["0"] == [4.0, 4.0]
+    assert d.rescale == {"Ohio": [(0.0, 2.0, False, 1)]}
 
 
 # --- the pages ----------------------------------------------------------------
@@ -127,8 +163,8 @@ def test_a_run_records_the_rescale_and_its_pages_flag_it(
 
     def collect(w):
         d = pf_engine.Draws(fixed(w))
-        d.rescale = {n: [(50.0, 50.0, True)] for n in pipeline_env["names"]}
-        d.rescale["Ohio"] = [(17.0, 38.0, True), (17.0, 36.0, True)]
+        d.rescale = {n: [(50.0, 50.0, True, 0)] for n in pipeline_env["names"]}
+        d.rescale["Ohio"] = [(17.0, 38.0, True, 0), (17.0, 36.0, True, 0)]
         return d
     _, before = _default_run(pipeline_env["names"])
     assert "rescale" not in before
@@ -161,7 +197,7 @@ def test_the_same_files_leave_a_run_that_records_the_rescale(
 
     def collect(w):
         d = pf_engine.Draws(fixed(w))
-        d.rescale = {"Ohio": [(17.0, 38.0, True)]}
+        d.rescale = {"Ohio": [(17.0, 38.0, True, 0)]}
         return d
     kept = {m: Path(p).read_bytes() for m, p in before["submissions"].items()}
     monkeypatch.setattr(pf_engine, "collect", collect)
@@ -176,7 +212,7 @@ def test_the_results_row_names_the_locations_and_says_why():
     assert head == "Rescaled to the newest report"
     assert cell.startswith("1 of 2 locations outside 0.8 to 1.25: Ohio 0.47")
     assert "Ohio: multiplied by 0.47: the newest report is 17" in cell
-    assert "changes nothing" in cell
+    assert "changes no number" in cell
     assert runs_mod.rescale_row({}) is None
     # an own-data run's table carries it too
     assert "Rescaled to the newest report" in runs_mod.dataset_results_html(
@@ -239,7 +275,7 @@ def test_an_own_data_run_records_the_rescale_too(tmp_path, monkeypatch):
 
     def collect(w):
         d = pf_engine.Draws(fixed(w))
-        d.rescale = {ds.groups[0]: [(17.0, 34.0, True)]}
+        d.rescale = {ds.groups[0]: [(17.0, 34.0, True, 0)]}
         return d
     monkeypatch.setattr(pf_engine, "collect", collect)
     out, _ = CR.run(spec_for(ds, engine="all"), ds, tmp_path / "w",

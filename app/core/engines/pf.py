@@ -2742,9 +2742,10 @@ def _pool(by_loc: Draws, c: dict, origin, as_of, horizons) -> None:
     # 0 is an earlier week's report.
     applied = last > 0 and med > 0
     scale = last / med if applied else 1.0
-    trimmed = int(c.get("weeks_dropped", 0) or 0) > 0
-    origin_scale = scale if (last > 0 or trimmed) else 0.0
-    by_loc.rescale.setdefault(c["location"], []).append((last, med, applied))
+    back = int(c.get("weeks_dropped", 0) or 0)
+    origin_scale = scale if (last > 0 or back > 0) else 0.0
+    by_loc.rescale.setdefault(c["location"], []).append(
+        (last, med, applied, back))
     # Canonical keys (app.core.horizons): anchor under hz.ORIGIN, physical
     # week h under hub label h-1 (an anchor keyed "0" would shift every
     # submitted row a week early).

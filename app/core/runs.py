@@ -1054,12 +1054,12 @@ def results_html(outcome, spec, heading: bool = True,
 
 
 #: what the rescale row's "?" says before the locations it flags
-RESCALE_TIP = ("The Liu-West filter's draws are multiplied, location by "
-               "location, by the newest report over the filter's own median "
-               "for that week, so the forecast starts from the report. A "
-               "factor under 0.8 or over 1.25 says the two disagree: the "
-               "report may be a partial one. It is recorded and changes "
-               "nothing.")
+RESCALE_TIP = ("The Liu-West filter's forecasting sample is multiplied, "
+               "location by location, by the newest report it fitted over "
+               "its own median for that week, so the forecast starts from "
+               "the report. A factor under 0.8 or over 1.25 says the two "
+               "disagree: the report may be a partial one. This row flags "
+               "them and changes no number.")
 
 
 def rescale_row(outcome: dict) -> tuple | None:

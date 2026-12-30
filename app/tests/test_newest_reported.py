@@ -212,11 +212,13 @@ def test_a_fall_is_listed_apart_and_leaves_the_week_clean(
     rows = reported.box_rows(r)
     assert [x["issue"] for x in rows] == ["fell", "fell"]
     md = WEEKS[-2][5:]
-    assert rows[0]["options"] == [("keep", "Keep 31"),
+    # the steepest fall first
+    assert [x["name"] for x in rows] == ["Wyoming", "Ohio"]
+    assert rows[1]["options"] == [("keep", "Keep 31"),
                                   ("set_aside", f"Both from {md}"),
                                   ("omit", "Leave out")]
-    assert rows[0]["rec"] == "keep" and rows[0]["rules"] == []
-    assert rows[0]["aside"] == [[NEW, 31.0]]
+    assert rows[1]["rec"] == "keep" and rows[1]["rules"] == []
+    assert rows[1]["aside"] == [[NEW, 31.0]]
 
 
 def test_a_fall_from_a_small_week_is_not_listed(tmp_path, monkeypatch):

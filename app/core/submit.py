@@ -29,7 +29,7 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
-from flubnf.tailcap import FLATTENED
+from flubnf.tailcap import FLATTENED, has_width
 
 #: optional hub outputs, off by default (the knobs output.horizon_minus1
 #: and output.rate_change_pmf read their defaults here)
@@ -125,17 +125,10 @@ def _hub_values(vals) -> list:
     return [int(x) for x in v]
 
 
-#: the least share of its highest quantile that a forecast's range may be and
-#: still count as width: 7 to 7.4 has it and 500 to 500.3 does not. A range
-#: that rounds to one whole number is under 1, so above 100 nothing passes
-WIDTH_SHARE = 0.01
-
-
 def _rounded_flat(raw, whole) -> bool:
-    """Whether quantiles, lowest level first, had width (WIDTH_SHARE) before
-    they were rounded to `whole` and are one value since."""
-    lo, hi = float(raw[0]), float(raw[-1])
-    return whole[0] == whole[-1] and hi - lo >= WIDTH_SHARE * abs(hi) > 0
+    """Whether quantiles, lowest level first, had width (tailcap.has_width)
+    before they were rounded to `whole` and are one value since."""
+    return whole[0] == whole[-1] and has_width(raw)
 
 
 def _key(h: int) -> str:
