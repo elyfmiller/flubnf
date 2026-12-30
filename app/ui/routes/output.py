@@ -1397,15 +1397,17 @@ def has_hub_names() -> bool:
 def _ids() -> dict:
     """The Output page's Hub names card (app/core/install_ids.py): the names
     this install's hub files carry, whether they can still be changed, what
-    the form's fields hold and, with none, the newest run whose files are
-    exports."""
+    the form's fields hold; and the newest run whose files are exports, for a
+    page with no hub file to list."""
     from app.core import install_ids
-    from app.core.runs import HUB_MEMBER_NAMES, Ledger
+    from app.core.custom_run import EXPORT_DIR
+    from app.core.runs import APP_STATE, HUB_MEMBER_NAMES, Ledger
     from app.core.submit import MODEL_ABBR
     ids = install_ids.read() or {}
-    latest = "" if ids else next(
-        (r["run_id"] for r in Ledger().rows(200)
-         if (o := _outcome_of(r)).get("exports") and not o.get("dataset_id")),
+    latest = next(
+        (r["run_id"] for r in Ledger().rows(200, hub_only=True)
+         if _outcome_of(r).get("exports")
+         and (APP_STATE / "workroots" / r["run_id"] / EXPORT_DIR).is_dir()),
         "")
     return {"team": ids.get("team", ""),
             "models": {m: (HUB_MEMBER_NAMES[m],

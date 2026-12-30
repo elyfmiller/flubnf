@@ -239,13 +239,19 @@ def test_the_names_are_typed_on_output(state):
     assert _names()["pf"] == "Lab-Mech"
 
 
-def test_output_leads_to_a_runs_exports_until_there_are_names(console):  # noqa: F811
+def test_output_leads_to_a_runs_exports_until_there_are_files(console):  # noqa: F811
     empty = "No forecasts yet"
     assert empty in client.get("/output?tab=hub").text
     _r, _o, w = _run()
-    page = client.get("/output?tab=hub").text
-    assert empty not in page and "No hub files yet" in page
-    assert f'href="/runs/{w.name}#run-exports"' in page
+    for _ in range(2):
+        page = client.get("/output?tab=hub").text
+        assert empty not in page and "No hub files yet" in page
+        assert f'href="/runs/{w.name}#run-exports"' in page
+        # names typed since make no file of what is written
+        install_ids.enter("Lab", {"pf": "Mech", "analogue": "Hist"})
+    # its folder deleted, there is nothing to lead to
+    shutil.rmtree(w)
+    assert empty in client.get("/output?tab=hub").text
 
 
 def test_the_names_wait_for_a_run_to_end(state, monkeypatch):

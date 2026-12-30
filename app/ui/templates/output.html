@@ -199,8 +199,8 @@
 </div>
 {% endif %}
 {% if not dates and hub_ids.latest %}
-{# a run was made, and with no hub names its files are exports: they are on
-   its own page #}
+{# a run was made and its files are exports (no hub names then, or the
+   filter without the Oracle step alone): they are on its own page #}
 {% set to_run %}<a class="btn quiet" href="/runs/{{ hub_ids.latest }}#run-exports">Open the latest run's export files</a>{% endset %}
 <div class="card">{{ tips.empty("No hub files yet", "folder", action=to_run, id="out-empty") }}</div>
 {% elif not dates %}
