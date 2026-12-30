@@ -278,7 +278,8 @@ def test_the_option_and_the_research_tag():
     assert is_research(spec) and is_research(spec.to_json())
     assert not is_research(RunSpec(engine="all", forecast_date=ASOF, extra={}))
     pairs = dict(spec_settings(spec))
-    assert pairs["Oracle step"] == "none (the plain filter, a research run)"
+    assert pairs["Oracle step"] == \
+        "none: SIHRS (Liu-West filter), a research run"
     pairs = dict(spec_settings(RunSpec(engine="all", forecast_date=ASOF)))
     assert pairs["Oracle step"] == "on (console default)"
 

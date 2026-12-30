@@ -28,8 +28,8 @@ the first of these that differs:
      submitted record: a run that matches every file the hub holds is
      ahead of one that matches a file, which is ahead of any other; not
      weighed while the hub holds no file for the round);
-  1. it wrote a submission file (a run that wrote none never replaces one
-     that did);
+  1. it wrote a file, for the hub or, on an install with no hub names, an
+     export (a run that wrote none never replaces one that did);
   2. it is real-time, made in the round's own week (a backtest of that
      week, a vintage run, never replaces it, and a real-time run replaces
      a backtest);
@@ -39,7 +39,7 @@ the first of these that differs:
   5. its files are for more models (members_of; weighed only when one
      run's models include the other's);
   6. its files carry the hub names, where the later run's carry the
-     -modified names (hub_named_of).
+     -modified names or, as exports, FluBNF's own (hub_named_of).
 
 When none differs, the later run replaces it. choose() applies the rule to
 the runs that wrote a file for a date, one model's folder at a time (the
@@ -100,27 +100,37 @@ def write_record(d: Path, run_id: str, complete: bool,
 
 
 def files_hub_named(d: Path):
-    """Whether the submission files in a run's or an archive's folder carry
-    the hub names: True when any CSV sits under a hub model's name (a
+    """Whether the files in a run's or an archive's folder carry the hub
+    names: True when any submission CSV sits under a hub model's name (a
     retired one included), False when every one carries the -modified name
-    (knobs.MODIFIED_SUFFIX), None when the folder holds none."""
+    (knobs.MODIFIED_SUFFIX) or the folder holds exports alone (an install
+    with no hub names writes no other), None when it holds no file."""
+    from app.core.custom_run import EXPORT_DIR
     from app.core.knobs import MODIFIED_SUFFIX
     dirs = {p.parent.name for p in Path(d).glob("submission/*/*.csv")}
     if not dirs:
-        return None
+        return (False if any(Path(d).glob(f"{EXPORT_DIR}/*/*.csv"))
+                else None)
     return any(not n.endswith(MODIFIED_SUFFIX) for n in dirs)
 
 
 def members_of(d: Path) -> set:
-    """The hub model ids whose submission files a run's or an archive's
-    folder holds, under either name (a -modified file counts for its
-    model), so two runs' files compare alike. Empty when it holds none."""
-    from app.core.knobs import MODIFIED_SUFFIX
+    """The hub model ids whose files a run's or an archive's folder holds,
+    under any of their names (a -modified file and an export count for
+    their model; submit.hub_model_id), so two runs' files compare alike.
+    The filter without the Oracle step is no hub model: its export keeps
+    its own name. Empty when it holds none."""
+    from app.core.custom_run import EXPORT_DIR
+    from app.core.knobs import MEMBERS, MODIFIED_SUFFIX
+    from app.core.submit import hub_model_id
     out = set()
     for p in Path(d).glob("submission/*/*.csv"):
         n = p.parent.name
         out.add(n[:-len(MODIFIED_SUFFIX)] if n.endswith(MODIFIED_SUFFIX)
                 else n)
+    for p in Path(d).glob(f"{EXPORT_DIR}/*/*.csv"):
+        m = _member(p.parent.name)
+        out.add(hub_model_id(m) if m in MEMBERS else p.parent.name)
     return out
 
 
@@ -436,7 +446,7 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     held_names = held.get("hub_names", True)
     if (hub_names is None) != (held_names is None):
         return "" if hub_names is not None else (
-            "this run wrote no submission file, so the archive kept the "
+            "this run wrote no file, so the archive kept the "
             "files of the earlier run" + tail)
     if bool(realtime) != bool(held.get("realtime", True)):
         return "" if realtime else (
@@ -460,7 +470,6 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
         if mine > theirs:
             return ""
     if hub_names is False and held_names is True:
-        return ("this run's files carry the -modified names, so the "
-                "archive kept the earlier run whose files carry the hub "
-                "names" + tail)
+        return ("this run's files do not carry the hub names, so the "
+                "archive kept the earlier run whose files do" + tail)
     return ""

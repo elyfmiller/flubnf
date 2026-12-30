@@ -17,10 +17,11 @@ from fastapi.testclient import TestClient
 
 import app.core.runs as runs_mod
 from app.core import archive_record, install_ids, submit
+from app.ui import pipeline as ui_pipeline
 from app.ui import server as srv
 from app.ui import shared as ui_shared
 
-from test_member_containment import LOCS, _run                # noqa: E402
+from test_member_containment import ASOF, LOCS, _REAL_ARCHIVE, _run  # noqa: E402
 from test_oracle_step import console, hubfiles                # noqa: E402,F401
 
 pytestmark = pytest.mark.usefixtures("real_install_ids")
@@ -214,7 +215,8 @@ def test_the_pages_say_what_a_run_here_writes(state):
     with an install's own."""
     pages = {"/output?tab=hub": ("&lt;model&gt;_mod.",
                                  "&lt;model&gt;-modified, not a hub name."),
-             "/model/pf": ("export files only", "files take the hub names"),
+             "/model/pf": ("export files only.</li>",
+                           "files take the hub names while "),
              "/model/analogue": ("export files only",
                                  "files take the hub names"),
              "/forecast?tab=hub": ("export files are named &lt;model&gt;_mod.",
@@ -262,6 +264,12 @@ def test_output_leads_to_a_runs_exports_until_there_are_files(console):  # noqa:
         assert f'href="/runs/{w.name}#run-exports"' in page
         # names typed since make no file of what is written
         install_ids.enter("Lab", {"pf": "Mech", "analogue": "Hist"})
+    # a run of one model writes a hub file, which is never the week's
+    _run(engine="analogue")
+    page = client.get("/output?tab=hub").text
+    assert "Stored files carry these names" in page
+    assert "No hub files yet" not in page
+    assert "No files yet from a run of both models" in page
     # its folder deleted, there is nothing to lead to
     shutil.rmtree(w)
     assert empty in client.get("/output?tab=hub").text
@@ -338,6 +346,77 @@ def test_a_run_on_a_fresh_install_writes_exports_only(console, extra, own,  # no
     assert set(report_grid.submitted_fans(w)) == set(report_grid.MODELS)
     assert "NAU_PyBNF" not in " ".join(
         str(p) for p in runs_mod.APP_STATE.rglob("*"))
+
+
+def test_a_fresh_installs_week_keeps_its_files_in_the_archive(console,  # noqa: F811
+                                                              monkeypatch):
+    """The week's archive holds the run's exports, all the files such a run
+    writes: with its own folder deleted they are still on its page."""
+    monkeypatch.setattr(ui_pipeline, "_archive_run", _REAL_ARCHIVE)
+    _r, out, w = _run()
+    arch = runs_mod.APP_STATE / "archive" / ASOF
+    assert out["archived"] == str(arch)
+    own = {"FluBNF-OracleSIHRS", "FluBNF-Groundhog"}
+    assert set(_files(arch, "export")) == own
+    for name, p in _files(w, "export").items():
+        assert _files(arch, "export")[name].read_bytes() == p.read_bytes()
+    rec = archive_record.read_record(arch)
+    assert rec["run_id"] == w.name and rec["complete"]
+    # exports are files, though none carries a hub name
+    assert rec["hub_names"] is False
+    assert archive_record.members_of(arch) == set(_names().values()) == own
+    shutil.rmtree(w)
+    ui_shared._invalidate_scans()
+    page = client.get(f"/runs/{w.name}").text
+    assert 'id="run-exports"' in page and all(n in page for n in own)
+    # they hold no name: a team's can still be typed
+    assert install_ids.can_enter()
+
+
+def _made(state: Path, tag: str, mode: str, files: list) -> Path:
+    """A run's folder on two states, with `files` ("export/<name>")."""
+    w = state / "workroots" / f"20260926T0{tag}0000-abcdef"
+    for f in files:
+        (w / f).mkdir(parents=True)
+        (w / f / "f.csv").write_text(tag)
+    w.mkdir(parents=True, exist_ok=True)
+    (w / "results.json").write_text(json.dumps({"spec": json.dumps(
+        {"engine": "all", "forecast_date": ASOF, "locations": list(LOCS),
+         "extra": {"mode": mode}})}))
+    return w
+
+
+def test_a_week_of_exports_stands_by_the_archives_rule(state):
+    """Names typed since do not make a later run the week's by themselves:
+    exports are files, for the same models."""
+    own = ["export/FluBNF-OracleSIHRS", "export/FluBNF-Groundhog"]
+    hub = ["submission/Lab-Mech", "submission/Lab-Hist"]
+    put = ui_pipeline._archive_run
+    arch = state / "archive" / ASOF
+    first = _made(state, "1", "realtime", own)
+    assert put(first, ASOF) == str(arch)
+    # a run with no file at all never replaces it
+    assert put(_made(state, "2", "realtime", []), ASOF).startswith(
+        "kept: this run wrote no file")
+    install_ids.enter("Lab", {"pf": "Mech", "analogue": "Hist"})
+    assert archive_record.members_of(arch) == {"Lab-Mech", "Lab-Hist"}
+    # a backtest of the week, under the hub names
+    assert put(_made(state, "3", "vintage", hub), ASOF,
+               realtime=False).startswith("kept: this run is a vintage run")
+    # one model of the two
+    assert put(_made(state, "4", "realtime", hub[:1]), ASOF) == (
+        "kept: this run wrote no file for Lab-Hist, so the archive kept the "
+        f"earlier run, which did {first.name}")
+    assert archive_record.read_record(arch)["run_id"] == first.name
+    # the week's own run under them replaces it, and exports then do not
+    # replace that one
+    later = _made(state, "5", "realtime", hub)
+    assert put(later, ASOF) == str(arch)
+    assert archive_record.read_record(arch)["hub_names"] is True
+    assert not (arch / "export").exists()
+    assert put(_made(state, "6", "realtime", own), ASOF) == (
+        "kept: this run's files do not carry the hub names, so the archive "
+        f"kept the earlier run whose files do {later.name}")
 
 
 def test_a_run_writes_the_same_files_under_any_name(console):  # noqa: F811

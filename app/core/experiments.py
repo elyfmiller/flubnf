@@ -541,7 +541,6 @@ def replay(settings: Path | Mapping, *, retro_root: Path,
     and None calls nothing. Returns the plan, its weeks those recorded.
     run() adds the summary."""
     from app.core import retro
-    from app.core.runs import oracle_label
     s = read(settings)
     p = plan(s, retro_root=retro_root)
     week_extra = _week_extra(p, cancelled)       # reads and checks the bank
@@ -554,7 +553,7 @@ def replay(settings: Path | Mapping, *, retro_root: Path,
                                "model_fingerprint": p["model_fingerprint"],
                                "experiment": p["experiment"],
                                "oracle": ("applied" if p["oracle"] else
-                                          oracle_label({"oracle": "none"}))},
+                                          retro.ORACLE_STEP_WORDS["none"])},
                      week_extra=week_extra, weeks=p["weeks"],
                      progress=after_week)
     return {**p, "weeks": retro.read_meta(folder)["settings"]["weeks"]}

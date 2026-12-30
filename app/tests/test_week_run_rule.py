@@ -126,7 +126,7 @@ def test_more_models_files_come_before_the_names():
         f"this run wrote no file for {GH}")
     assert AR.held_reason(one, False, hub_names=False,
                           members={GH}).startswith(
-        "this run's files carry the -modified names")
+        "this run's files do not carry the hub names")
 
 
 def test_the_backtest_order_hole_is_closed():

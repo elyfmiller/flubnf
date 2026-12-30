@@ -175,7 +175,8 @@
     </div>
     {% set reps_note = "" %}
     {% if name == "pf" %}
-    {% set reps_note = " while Replicates stays at " ~ replicates_knob.default %}
+    {# an install with no hub names writes export files at any count #}
+    {% if has_hub_names() %}{% set reps_note = " while Replicates stays at " ~ replicates_knob.default %}{% endif %}
     <div class="md-field">
      <label for="mf-reps">Replicates</label>
      <input id="mf-reps" name="replicates" type="number" value="{{ replicates_knob.default }}" min="{{ replicates_knob.lo }}" max="{{ replicates_knob.hi }}">

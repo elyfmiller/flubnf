@@ -70,7 +70,11 @@
  </div>
  {% endfor %}
  <noscript><p class="fc-under">These ticks need JavaScript. Without it, Run models starts the models ticked when the page opened.</p></noscript>
+ {% if example_weeks is defined and example_weeks and not dataset %}
+ <p class="fc-under">No scores: they are relative to {{ mr.baseline }}, and there is no hub folder.</p>
+ {% else %}
  <p class="fc-under">Baseline: {{ mr.baseline }}. Scores are relative to it; no file is written for it.</p>
+ {% endif %}
 </div>
 <script>
  // the ticks write the form's fields and say so with the change event the

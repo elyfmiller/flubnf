@@ -394,7 +394,7 @@ def oracle_label(extra: dict | None, spec=None) -> str:
     time and is named in the OUTCOME)."""
     extra = extra if isinstance(extra, dict) else {}
     if str(extra.get("oracle") or "") == "none":
-        return "none (the plain filter, a research run)"
+        return f"none: {SIHRS_FILTER}, a research run"
     if spec is not None:
         from app.core import knobs as K
         w = K.table_of(spec)["values"].get("oracle.w")
@@ -1085,6 +1085,10 @@ def results_html(outcome, spec, heading: bool = True,
         cov += f' <span class="hint">{note}</span>' if note else ""
         rows.append((name, f'<span class="relwis {"ok" if fv < 1 else "bad"}">'
                            f"{fv:.3f}</span>{_verdict(fv)}{cov}"))
+    if o.get("scores_none"):
+        import html as _html_sc
+        rows.append(("Scores", "none: "
+                     + _html_sc.escape(str(o["scores_none"]))))
     if "pf_cells" in o:
         rows.append((f"{pf_name} fits", _pf_fits(o)))
     elif o.get("pf_skipped"):

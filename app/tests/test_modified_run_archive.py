@@ -167,9 +167,9 @@ def test_a_modified_named_run_never_replaces_a_hub_named_week(root):
     P._archive_run(root / "workroots" / shipped, DATE)
     mod = _run(root, "modified", knobs=MOD)
     out = P._archive_run(root / "workroots" / mod, DATE)
-    assert out == ("kept: this run's files carry the -modified names, so "
-                   "the archive kept the earlier run whose files carry the "
-                   f"hub names {shipped}")
+    assert out == ("kept: this run's files do not carry the hub names, so "
+                   "the archive kept the earlier run whose files do "
+                   f"{shipped}")
     assert AR.read_record(arch)["run_id"] == shipped
     assert _names(arch) == [GH]
     assert AR.read_record(arch)["hub_names"] is True
@@ -182,7 +182,7 @@ def test_a_modified_named_run_never_replaces_a_hub_named_week(root):
     assert rec["modified"] is True
     mod2 = _run(root, "modified again", knobs=MOD)
     assert P._archive_run(root / "workroots" / mod2, DATE).startswith(
-        "kept: this run's files carry the -modified names")
+        "kept: this run's files do not carry the hub names")
     assert AR.read_record(arch)["run_id"] == ov
 
 
@@ -225,7 +225,7 @@ def test_an_incomplete_hub_named_run_keeps_complete_modified_files(root):
     assert AR.read_record(arch)["run_id"] == done and _names(arch) == [GH]
     mod2 = _run(root, "modified again", knobs=MOD)
     assert P._archive_run(root / "workroots" / mod2, DATE).startswith(
-        "kept: this run's files carry the -modified names")
+        "kept: this run's files do not carry the hub names")
     assert AR.read_record(arch)["run_id"] == done
 
 
@@ -249,7 +249,7 @@ def test_a_run_that_wrote_no_file_never_replaces_one_that_did(root):
     empty = _no_file_run(root, "nothing written")
     assert P._archive_run(root / "workroots" / empty, DATE,
                           complete=False) == (
-        "kept: this run wrote no submission file, so the archive kept the "
+        "kept: this run wrote no file, so the archive kept the "
         f"files of the earlier run {hub}")
     rec = AR.read_record(arch)
     assert rec["run_id"] == hub and rec["complete"] is False
@@ -261,14 +261,14 @@ def test_a_run_that_wrote_no_file_never_replaces_one_that_did(root):
     nothing = _no_file_run(root, "nothing written", knobs=MOD, asof=week)
     assert P._archive_run(root / "workroots" / nothing, week,
                           complete=False).startswith(
-        "kept: this run wrote no submission file")
+        "kept: this run wrote no file")
     assert AR.read_record(root / "archive" / week)["run_id"] == part
     # an older record without the names is read from the folder's files
     AR._write_json(root / "archive" / week / AR.RECORD,
                    {"run_id": part, "complete": False})
     assert AR.keep_reason(root / "archive" / week, complete=False,
                           hub_names=None).startswith(
-        "this run wrote no submission file")
+        "this run wrote no file")
     # a week with no archive takes it, and its record says it wrote none;
     # a later run that wrote none replaces it (the newer of two incomplete)
     bare = "2098-02-14"
@@ -326,7 +326,7 @@ def test_an_older_record_is_hub_named_by_its_folders_files(root):
         assert AR.hub_named_of(arch) is hub
         mod = _run(root, "modified", knobs=MOD)
         out = P._archive_run(root / "workroots" / mod, DATE)
-        assert out.startswith("kept: this run's files carry") is hub
+        assert out.startswith("kept: this run's files do not carry") is hub
         assert (AR.read_record(arch)["run_id"] == "older") is hub
     assert AR.files_hub_named(root / "nowhere") is None
 
@@ -470,7 +470,7 @@ def test_held_after_applies_the_keep_rule_run_by_run():
     few = c(1, hub_names=True, complete=False, full=False)
     assert AR.held_after([few, none3]) is few
     assert AR.held_reason(done_mod, False, hub_names=None).startswith(
-        "this run wrote no submission file")
+        "this run wrote no file")
     # between two runs that wrote none, the newer
     assert AR.held_after([empty, none3]) is none3
     assert AR.held_after([]) is None

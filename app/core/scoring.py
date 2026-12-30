@@ -188,6 +188,15 @@ def cell_metrics(q, actual) -> dict | None:
 _LOG_SLOT: dict = {}
 
 
+class NoHub(FileNotFoundError):
+    """There is no hub folder, so no FluSight-baseline to score against."""
+
+
+#: why a run made with no hub folder has no scores, for its page and report
+NO_HUB = ("scores are relative to the hub's FluSight-baseline, and there is "
+          "no hub folder")
+
+
 def _baseline_frame(forecast_date: str, fips_set, truth) -> pd.DataFrame:
     """The validated FluSight-baseline rows for one forecast date (wis and
     log_wis per cell). Raises when the clone lacks FluSight-baseline."""
@@ -196,9 +205,7 @@ def _baseline_frame(forecast_date: str, fips_set, truth) -> pd.DataFrame:
     if not _HUB.exists():
         # a run of a week that ships with FluBNF (data.example_weeks): there
         # is no clone to update
-        raise FileNotFoundError(
-            "scores are relative to the hub's FluSight-baseline, and there "
-            f"is no hub folder at {_HUB}.")
+        raise NoHub(f"{NO_HUB} at {_HUB}.")
     if not (_HUB / "model-output" / "FluSight-baseline").is_dir():
         raise FileNotFoundError(
             "the hub clone has no model-output/FluSight-baseline (sparse "
