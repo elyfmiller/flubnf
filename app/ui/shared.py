@@ -311,9 +311,9 @@ def _run_label(run_id: str, spec_json: str = "", tag: bool = True,
     spec names no date). Research runs get ' · research' and modified ones
     ' · modified settings' unless tag=False (pages with a styled badge).
     A hub run's round is a line of its own, never in here."""
-    from app.core.runs import is_research
     when = _run_time(run_id)
-    suffix = " · research" if (tag and is_research(spec_json)) else ""
+    suffix = (" · research" if tag and _runs.badged_research(spec_json)
+              else "")
     if tag and _runs.is_modified(spec_json):
         suffix += " · modified settings"
     n = _run_name(run_id, spec_json, outcome) if _spec_dict(spec_json) \

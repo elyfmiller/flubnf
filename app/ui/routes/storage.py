@@ -352,7 +352,7 @@ def _storage_inventory(copies: dict | None = None) -> dict:
     when the caller has it."""
     import re as _re
     from app.core import retro
-    from app.core.runs import APP_STATE, is_research, run_display
+    from app.core.runs import APP_STATE, run_display
     from app.ui import datasets_ui as _dsu
     from flubnf.settings import HUB
     inv = {"workroots": [], "retro": [], "retro_archives": [],
@@ -402,7 +402,7 @@ def _storage_inventory(copies: dict | None = None) -> dict:
                 # the week whose forecast it holds the only copy of
                 # (output.only_copies); "" for none
                 "only_copy": copies.get(p.name, ""),
-                "research": is_research(row.get("spec", "")),
+                "research": _runs.badged_research(row.get("spec", "")),
                 "modified": _runs.is_modified(row.get("spec", "")),
                 "busy": p.name in live_ids,
                 "protected": _storage_protected(p),
@@ -547,7 +547,7 @@ LEDGER_ROWS = 50
 def runs_page(request: Request):
     """Storage tab: storage panel, then the run ledger, at the tab's one
     address (the nav's link and every "Open Storage")."""
-    from app.core.runs import APP_STATE, is_research
+    from app.core.runs import APP_STATE
     from app.core import retro
     from app.ui.routes.output import _files_deleted
     ledger = Ledger()
@@ -563,7 +563,7 @@ def runs_page(request: Request):
         r["label"] = " · ".join(r["parts"])
         r["asof"] = str(_spec_of(r.get("spec", "")).get("forecast_date")
                         or "")
-        r["research"] = is_research(r.get("spec", ""))
+        r["research"] = _runs.badged_research(r.get("spec", ""))
         r["modified"] = _runs.is_modified(r.get("spec", ""))
         # the outcome as facts the page draws as chips and badges
         r["facts"] = _outcome_items(r.get("outcome", ""),

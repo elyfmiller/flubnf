@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.ui import source
 from app.ui.templating import templates
 from app.ui.versions import VERSIONS
 
@@ -58,8 +59,13 @@ def methods_page(request: Request):
     machinery, the Oracle step, the Groundhog, the Model settings, and the
     data and verification policies."""
     from app.core import knobs as K
+    from app.core.report_v2 import MODEL_SHORT
+    from app.ui import datasets_ui
     return templates.TemplateResponse(request, "methods.html", {
         "active": "Methods", "versions": VERSIONS,
+        "own_source": source.current() == source.OWN,
+        # the models' names on your own data (_methods_own.html)
+        "own_names": (MODEL_SHORT[K.MEMBERS[1]], datasets_ui.FILTER),
         "settings_ref": settings_reference(),
         # what the model definition fixes; the panel lists only what a
         # student can set

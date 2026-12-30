@@ -1,0 +1,37 @@
+{# Methods' card on your own data (console only): what a run on an uploaded
+   dataset does, and where it differs from the FluSight forecasts the rest
+   of the page describes (app/core/custom_run.py) #}
+{% import "_tips.html" as tips %}
+<div class="card" id="own-data">
+ <div class="uk-heading"><h2>Your own data</h2>
+ <span class="uk-heading-aside"><a class="btn quiet mt-go" href="/data?tab=own">Data tab<span class="uk-sr">: your data</span></a></span></div>
+ {% call tips.stats("mt-facts", label="Forecasts on your own data") %}
+  {{ tips.stat("Data", "weekly", "counts or rates, by group", id="mt-own-data") }}
+  {{ tips.stat("Format", "hubverse", "target data, or date, group, value", id="mt-own-format") }}
+  {{ tips.stat("Forecasts", "4 weeks", "h0 to h3, 23 quantiles", id="mt-own-weeks") }}
+  {{ tips.stat("Baseline", "persistence", "on your own series", id="mt-own-base") }}
+ {% endcall %}
+ <div class="mt-models">
+  <section class="mt-model" aria-labelledby="mt-own-gh">
+   {{ tips.tag("Counts or rates") }}
+   <h3 id="mt-own-gh">{{ own_names[0] }}</h3>
+   <ul class="mt-parts">
+    <li>growth at the same time of year, from all your groups' earlier seasons</li>
+    <li>at least 30 such weeks for each horizon, over all groups</li>
+    <li>FluSurv-NET donors only when a run asks for them</li>
+   </ul>
+   <p class="mt-links"><a href="#analogue">How it forecasts</a></p>
+  </section>
+  <section class="mt-model" aria-labelledby="mt-own-pf">
+   {{ tips.tag("Counts with a population") }}
+   <h3 id="mt-own-pf">{{ own_names[1] }}</h3>
+   <ul class="mt-parts">
+    <li>the SIHRS compartment model, fitted to each group</li>
+    <li>its fixed values are influenza's: for another disease, use the {{ own_names[0] }}</li>
+    <li>no Oracle step: past seasons are not blended in</li>
+   </ul>
+   <p class="mt-links"><a href="#fitting">Fitting</a></p>
+  </section>
+ </div>
+ <p class="hint">FluBNF submits nothing. A run's <b>Files for a hub</b> downloads its forecasts under your team's name.</p>
+</div>
