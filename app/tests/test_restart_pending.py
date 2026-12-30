@@ -27,10 +27,13 @@ from app.core.runs import Ledger, RunSpec                    # noqa: E402
 from app.ui import datasets_ui, pipeline                     # noqa: E402
 from app.ui import server as srv                             # noqa: E402
 from app.ui import shared, state, versions                   # noqa: E402
+from app.ui.routes import retro as retro_routes              # noqa: E402
 from app.ui.routes import sandbox as sandbox_routes          # noqa: E402
 
 from test_datasets_ui import stored                          # noqa: E402
 from test_oracle_step import ASOF, console, hubfiles         # noqa: E402,F401
+from test_retro_archive import (SEASON, _roots,              # noqa: E402
+                                _season_tree, _tree_snapshot)
 from test_ui_layout import route_contexts                    # noqa: E402
 
 client = TestClient(srv.app)
@@ -202,12 +205,12 @@ def pending(monkeypatch):
     shared._invalidate_scans()
 
 
-def _refused(started, prefix, path, **form):
+def _refused(started, prefix, path, detail=None, **form):
     r = client.post(path, data=form, follow_redirects=False)
     assert r.status_code == 303, r.text[:300]
     assert state._status.get("flash") == f"{prefix}: {WHY}.", path
     assert state._status["flash_kind"] == "warn"
-    assert state._status["flash_detail"] == shared.RESTART_FIRST
+    assert state._status["flash_detail"] == (detail or shared.RESTART_FIRST)
     assert started == [] and state._status["running"] is None
     return r
 
@@ -225,15 +228,33 @@ def test_a_rerun_is_not_started(pending):
     _refused(pending, "Not re-run", "/runs/20980104T000000-abcdef/rerun")
 
 
-def test_a_replay_is_not_started_or_let_go(pending, monkeypatch):
-    moved = []
-    monkeypatch.setattr(retro, "archive_season",
-                        lambda *a, **k: moved.append(a), raising=False)
-    _refused(pending, "Not started", "/retro/run", season="2024-25",
-             mode="archive")
-    assert moved == []
-    state._status.pop("flash")
-    _refused(pending, "Not resumed", "/retro/2024-25/resume")
+@pytest.mark.parametrize("mode", ["archive", "discard"])
+@pytest.mark.parametrize("stale", [True, False])
+def test_a_replay_is_not_started_and_its_weeks_stay(
+        pending, tmp_path, monkeypatch, pf_engine_ready, mode, stale):
+    """The same form moves or deletes the season's results once nothing
+    stands in the way (stale False), so what keeps them is the refusal."""
+    roots = _roots(tmp_path, monkeypatch)
+    root = _season_tree(roots, SEASON)
+    before = _tree_snapshot(root)
+    monkeypatch.setattr(retro_routes, "_retro_bg",
+                        lambda *a, **k: pending.append("replay"))
+    form = {"season": SEASON, "mode": mode, "confirm": SEASON,
+            "knob.groundhog.zero_anchor": "abstain"}
+    if stale:
+        _refused(pending, "Not started", "/retro/run", **form)
+        assert _tree_snapshot(root) == before
+        assert [p.name for p in roots.iterdir()] == [SEASON]
+    else:
+        monkeypatch.setenv("FLUBNF_STALE_RUNS", "1")
+        client.post("/retro/run", data=form, follow_redirects=False)
+        assert pending == ["replay"] and not (root / "weeks").exists()
+
+
+def test_a_paused_replay_is_not_let_go(pending):
+    _refused(pending, "Not resumed", "/retro/2024-25/resume",
+             detail=shared.RESTART_FIRST + " The replay's finished weeks are "
+             "kept, and the reopened app resumes it from them.")
 
 
 def test_own_data_is_not_started(pending, tmp_path, monkeypatch):
@@ -352,7 +373,14 @@ def test_the_record_names_both_builds_and_the_edits(clone):
     (clone / "é b.py").write_text("2\n")
     got = runs.app_build(head, clone)
     assert got["edited"] == 2 and got["running"] == got["disk"] == head
-    assert [f.strip('"') for f in got["files"]] == ["a.py", "é b.py"]
+    assert got["files"] == ["a.py", "é b.py"]
+
+
+def test_a_renamed_file_is_one_edit_under_its_new_name(clone):
+    _git(clone, "mv", "a.py", "c.py")
+    (clone / "é b.py").write_text("2\n")
+    got = runs.app_build("", clone)
+    assert (got["edited"], got["files"]) == (2, ["c.py", "é b.py"])
 
 
 def test_the_edits_are_read_without_gits_lock(clone):
@@ -508,5 +536,5 @@ def test_the_first_page_after_an_update_says_so(tmp_path):
     assert launch("ddd1111") == "FLASH None"             # a first launch
     assert launch("ddd1111") == "FLASH None"
     assert launch("abc1234") == (
-        "FLASH FluBNF was updated: build abc1234, after ddd1111.")
+        "FLASH FluBNF now runs build abc1234; the last launch ran ddd1111.")
     assert launch("abc1234") == "FLASH None"             # said once

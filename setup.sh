@@ -293,7 +293,7 @@ esac
 PUBPY="${FLUBNF_PY_ENGINE_PUBLIC:-$( [ -f "$HERE/.flubnf.env" ] && . "$HERE/.flubnf.env" >/dev/null 2>&1; printf '%s' "${FLUBNF_PY_ENGINE_PUBLIC:-}" )}"
 PUBPY="${PUBPY:-$HOME/.venvs/flubnf-public/bin/python}"
 if [ "$ROUTE" != private ]; then
-  if [ -x "$PUBPY" ] && "$PUBPY" "$HERE/scripts/engine_lock.py" check >/dev/null 2>&1; then
+  if [ -x "$PUBPY" ] && "$PUBPY" -I "$HERE/scripts/engine_lock.py" check >/dev/null 2>&1; then
     ok "public engine venv ready (the default): ${PUBPY%/bin/python}"
   else
     warn "the public engine (the default) is not installed yet; FluBNF.command installs it on its next open (./setup_engine.sh does it now)"

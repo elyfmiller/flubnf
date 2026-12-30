@@ -170,6 +170,50 @@ def test_a_lock_that_moves_a_package_fails_the_check(
     assert says in r.stdout + r.stderr
 
 
+def test_the_launchers_ask_the_venv_alone(tmp_path):
+    """A PYTHONPATH (a shell profile's, an open console venv's) is searched
+    before the venv, so another numpy there read as the engine's and a venv
+    that holds the lock was installed again on every open."""
+    lock = tmp_path / "engine-requirements.txt"
+    lock.write_text(f"bngsim==0.15.1 \\\n   {HASH}\nnumpy==2.5.4 \\\n"
+                    f"   {HASH}\npybnf @ https://x/pybnf-1.8.1-py3-none-any."
+                    f"whl \\\n   {HASH}\n")
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip",
+                    str(tmp_path / "venv")], check=True, timeout=120)
+    win = sys.platform.startswith("win")
+    py = tmp_path / "venv" / ("Scripts/python.exe" if win else "bin/python")
+    home = subprocess.run(
+        [str(py), "-I", "-c", "import sysconfig as s; print(s.get_path('purelib'))"],
+        capture_output=True, text=True, check=True).stdout.strip()
+    import shutil
+    shutil.copytree(_site(tmp_path, numpy="2.5.4"), home, dirs_exist_ok=True)
+    other = tmp_path / "other" / "numpy-1.0.dist-info"
+    other.mkdir(parents=True)
+    (other / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: numpy\nVersion: 1.0\n")
+    import os
+
+    def check(*flags):
+        return subprocess.run(
+            [str(py), *flags, str(REPO / "scripts" / "engine_lock.py"),
+             "check", str(lock)], capture_output=True, text=True, timeout=60,
+            env={**os.environ, "PYTHONPATH": str(other.parent)})
+    assert check("-I").returncode == 0, check("-I").stderr
+    assert "numpy here is 1.0" in check().stderr
+
+
+@pytest.mark.parametrize("name, calls", [
+    ("setup_engine.sh", 3), ("setup.sh", 1), ("reinstall.sh", 1),
+    ("FluBNF.bat", 2), ("setup.ps1", 2)])
+def test_every_launchers_check_is_isolated(name, calls):
+    text = (REPO / name).read_text(encoding="utf-8")
+    lines = [ln for ln in text.splitlines()
+             if re.search(r'(engine_lock\.py|LockTool)[`"]*,? "?check\b', ln)
+             and not ln.lstrip().startswith(("#", "rem "))]
+    assert len(lines) == calls, lines
+    assert all(re.search(r'"?-I"?,? [`"$]', ln) for ln in lines), lines
+
+
 # --- the private engine's bngsim -----------------------------------------------------------
 
 SH = (REPO / "setup_engine.sh").read_text(encoding="utf-8")
@@ -231,7 +275,8 @@ def test_another_bngsim_is_replaced_by_the_pin(tmp_path, have, installs):
     assert r.returncode == 0, r.stderr
     ran = tmp_path / "pip"
     assert (ran.read_text() if ran.exists() else "") == (
-        "install -q bngsim==0.15.1\n" if installs else "")
+        "" if not installs else "install -q bngsim==0.15.1\n" if not have
+        else "install -q --force-reinstall --no-deps bngsim==0.15.1\n")
     assert ("bngsim here is 0.13.0: installing 0.15.1" in r.stdout) is (
         have == "0.13.0")
     assert ("already installed" in r.stdout) is not installs
@@ -264,6 +309,11 @@ def test_another_bngsim_is_another_engine():
         "were fitted by engine 8410f794 (lanl/PyBNF, bngsim 0.15.1), bngsim "
         "build 11112222; this machine's engine is 8410f794 (lanl/PyBNF, "
         "bngsim 0.15.1), bngsim build 33334444")
+    # one build, its commit cut at two lengths
+    assert EB.change(EB.record(PUBLIC),
+                     {**PUBLIC, "bngsim_build": "11112222aaaabbbb"}) is None
+    assert EB.change({**PUBLIC, "bngsim_build": "11112222aaaabbbb"},
+                     dict(PUBLIC)) is None
 
 
 @pytest.mark.parametrize("gone", ["bngsim", "bngsim_build"])
@@ -294,7 +344,8 @@ def test_a_run_records_what_it_computed_on(monkeypatch, public):
         "pybnf": "1.8.1", "bngsim": "0.15.1",
         "engine_runtime": {"numpy": "1.26.4", "scipy": "1.17.1"}})
     try:
-        V.VERSIONS.update(numpy="2.5.4", pandas=V.VERSION_PENDING)
+        # the last launch's, until the warm probe has read them again
+        V.VERSIONS.update(numpy="1.0", pandas="1.0")
         got = V._engine_versions_for_ledger("pf")
         # the page's own rows stay one version each
         assert "engine_runtime" not in V.VERSIONS
@@ -302,15 +353,19 @@ def test_a_run_records_what_it_computed_on(monkeypatch, public):
     finally:
         V.VERSIONS.clear()
         V.VERSIONS.update(kept)
+    import numpy
+    import pandas
     py = platform.python_version()
-    assert got["console"] == {"python": py, "numpy": "2.5.4"}
+    assert got["console"] == {"python": py, "numpy": numpy.__version__,
+                              "pandas": pandas.__version__}
     assert got["engine_runtime"] == {"numpy": "1.26.4", "scipy": "1.17.1"}
     assert got.get("engine_lock") == ("ab" * 32 if public else None)
     json.dumps(got)
     assert version_pairs("", got)[2:] == [
-        ("engine lock", "abababababab") if public else
+        ("engine lock (sha256)", "abababababab") if public else
         ("engine packages", "numpy 1.26.4, scipy 1.17.1"),
-        ("console", f"Python {py}, numpy 2.5.4")]
+        ("app runs on", f"Python {py}, numpy {numpy.__version__}, "
+                        f"pandas {pandas.__version__}")]
 
 
 def test_the_probe_reads_the_packages_under_the_filter():

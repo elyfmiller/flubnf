@@ -141,7 +141,7 @@ def _engine_component_versions() -> dict:
     file beside BNG2.pl, pybnf and bngsim from the engine venv's own
     interpreter (_VERSION_PROBE; about half a second), and, under
     engine_runtime, the packages those two compute with. A component that
-    could not be read is not in the answer."""
+    could not be read is "not installed" or not in the answer."""
     import json
     import subprocess
     out = {}
@@ -322,10 +322,11 @@ def _engine_versions_for_ledger(engines: str) -> dict:
     now = _engine_component_versions()
     runtime = now.pop("engine_runtime", None)
     VERSIONS.update(now)
+    # as loaded here, never VERSIONS' (the last launch's until the warm ends)
+    import numpy
+    import pandas
     out["console"] = {"python": platform.python_version(),
-                      **{k: str(VERSIONS[k]) for k in ("numpy", "pandas")
-                         if VERSIONS.get(k) not in (None, "not installed",
-                                                    VERSION_PENDING)}}
+                      "numpy": numpy.__version__, "pandas": pandas.__version__}
     if runtime:
         out["engine_runtime"] = runtime
     try:

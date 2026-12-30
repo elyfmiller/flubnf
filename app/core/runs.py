@@ -552,11 +552,11 @@ def version_pairs(build: str = "", versions: dict | None = None) -> list:
     lock, under, here = (v.get(k) for k in ("engine_lock", "engine_runtime",
                                             "console"))
     if lock:
-        pairs.append(("engine lock", str(lock)[:12]))
+        pairs.append(("engine lock (sha256)", str(lock)[:12]))
     elif isinstance(under, dict) and under:
         pairs.append(("engine packages", _named(under)))
     if isinstance(here, dict) and here:
-        pairs.append(("console", _named(here)))
+        pairs.append(("app runs on", _named(here)))
     return pairs
 
 
@@ -1376,14 +1376,19 @@ def app_build(running: str = "", repo: Optional[Path] = None) -> dict:
            "edited": None}
     try:
         r = subprocess.run(
-            ["git", "--no-optional-locks", "-c", "core.quotePath=false",
-             "status", "--porcelain", "--untracked-files=no"],
+            ["git", "--no-optional-locks", "status", "--porcelain", "-z",
+             "--untracked-files=no"],
             cwd=repo, capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=10)
     except Exception:
         return rec
     if r.returncode == 0:
-        files = [ln[3:].strip() for ln in r.stdout.splitlines() if ln[3:]]
+        files, said = [], iter(r.stdout.split("\0"))
+        for entry in said:                      # "XY name", unquoted (-z)
+            if entry[3:]:
+                files.append(entry[3:])
+                if set(entry[:2]) & {"R", "C"}:
+                    next(said, None)            # the name it had
         rec["edited"] = len(files)
         if files:
             rec["files"] = files[:EDITS_NAMED]

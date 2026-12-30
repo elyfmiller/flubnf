@@ -316,7 +316,7 @@ if [ -z "${FLUBNF_REINSTALL_FORCE:-}" ] && [ -d "$DEST/.git" ] && [ -x "$DEST/.v
       [ -z "$HAD" ] || [ "$HAD" = public ] || exit 0
       PUBPY="${FLUBNF_PY_ENGINE_PUBLIC:-$HOME/.venvs/flubnf-public/bin/python}"
       [ -x "$PUBPY" ] || exit 0
-      "$PUBPY" "$DEST/scripts/engine_lock.py" check "$DEST/engine-requirements.txt" >/dev/null 2>&1 && echo 1
+      "$PUBPY" -I "$DEST/scripts/engine_lock.py" check "$DEST/engine-requirements.txt" >/dev/null 2>&1 && echo 1
       exit 0
     fi
     # set to the private engine in its own record, and this archive's engine imports

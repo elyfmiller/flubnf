@@ -71,9 +71,9 @@ install by hand.
 
 Which one is installed: the lock is the reference. From the FluBNF folder,
 
-    ~/.venvs/flubnf-public/bin/python scripts/engine_lock.py check
+    ~/.venvs/flubnf-public/bin/python -I scripts/engine_lock.py check
 
-(on Windows, `"%LOCALAPPDATA%\FluBNF\venv-public\Scripts\python.exe"
+(on Windows, `"%LOCALAPPDATA%\FluBNF\venv-public\Scripts\python.exe" -I
 scripts\engine_lock.py check`) prints `public engine ready: pybnf 1.8.1 from
 pybnf-1.8.1-py3-none-any.whl, bngsim 0.15.1`, or what differs from the
 lock: every package it pins is compared, so a lock that moves numpy alone
@@ -402,7 +402,7 @@ opening `FluBNF.bat` again replaces the copy it unpacked into
 the old copy is renamed, never deleted.
 
 A retrospective season resumes only on the engine and the build its weeks
-were fitted by, bngsim's version included. A season begun on the private engine is refused on the
+were fitted by, and on the public engine on the same bngsim. A season begun on the private engine is refused on the
 public one, and the other way round. The refusal names the step that
 switches back (for a private season, `./setup_engine.sh --private`, or
 `setup.ps1 -Engine private`). Switch back to finish it there, or archive or discard it to

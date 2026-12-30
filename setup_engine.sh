@@ -343,7 +343,7 @@ public_route() {
       # pyvenv.cfg was checked above: only a venv is ever removed here.
       warn "its Python is not 3.12, or no longer starts: making it again"
       rm -rf "$PUBLIC_VENV"
-    elif "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK" 2>/dev/null; then
+    elif "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK" 2>/dev/null; then
       record_public
       return 0
     else
@@ -396,13 +396,13 @@ public_route() {
   fi
   pip_lock
   if [ -n "$_stale" ] \
-     && ! "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK" >/dev/null 2>&1; then
+     && ! "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK" >/dev/null 2>&1; then
     warn "still not what the lock names: installing every package again"
     pip_lock --force-reinstall
   fi
 
   say "verify"
-  if ! "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK"; then
+  if ! "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK"; then
     warn "the public engine is NOT ready (see the reason above)"
     exit 1
   fi
@@ -505,7 +505,7 @@ if [ -n "$RECORD_ROUTE" ]; then
     fi
   done
   if [ -z "$_swpy" ]; then
-    ok "not installed yet, or it does not load: installing it"
+    ok "not installed yet, does not load, or runs on another bngsim: installing it"
   elif [ -n "$(replacing_archive "$_swpf")" ]; then
     # A different engine archive is offered for this copy: the install
     # below puts it in place of the one on disk, in this venv.
@@ -852,7 +852,8 @@ else
   # The pin, from PyPI or not at all: the source build from the head of
   # elyfmiller/bngsim that used to follow here was unpinned, so it could
   # install a bngsim no published number was made with.
-  if ! "$ENGINE_VENV/bin/pip" install -q "bngsim==$PRIVATE_BNGSIM"; then
+  # Over another one, whatever version pip has on record for it.
+  if ! "$ENGINE_VENV/bin/pip" install -q ${_have:+--force-reinstall --no-deps} "bngsim==$PRIVATE_BNGSIM"; then
     warn "pip could not install bngsim $PRIVATE_BNGSIM into $ENGINE_VENV (its error is"
     warn "above), so the engine is NOT ready. No other bngsim is tried: with"
     warn "the network up, run this again; if it fails the same way, send Ely"

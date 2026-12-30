@@ -160,9 +160,8 @@ def lock_check(force: bool = False) -> tuple[bool, str]:
     """(ok, line): does the public venv hold what engine-requirements.txt
     names? scripts/engine_lock.py check, run in the public venv's Python:
     the filter and bngsim import, every package is at the lock's version,
-    and pip's
-    record of pybnf (direct_url.json) names the lock's wheel and hash. The
-    line is engine_lock's own, in words someone can act on."""
+    and pip's record of pybnf (direct_url.json) names the lock's wheel and
+    hash. The line is engine_lock's own, in words someone can act on."""
     py = python()
     lock = lock_path()
     key = (_file_key(py), _file_key(lock),
