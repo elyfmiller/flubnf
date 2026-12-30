@@ -145,13 +145,13 @@ def test_two_vintages_of_one_week_still_differ():
 def test_the_baseline_and_observed_views_are_unchanged(monkeypatch):
     ds = _make("national")
     weeks = ds.forecast_dates()[-30:]
-    new = {(w, n, k): CR.baseline_quantiles(ds, n, w, k)
-           for w in weeks for n in ds.groups for k in (0, 1)}
+    new = {(w, n): CR.baseline_quantiles(ds, n, w)
+           for w in weeks for n in ds.groups}
     obs = {w: CR.observed(ds, w, ds.groups, drop_same_day=True)
            for w in weeks}
     monkeypatch.setattr(DM.Dataset, "series", reference_series)
-    assert new == {(w, n, k): CR.baseline_quantiles(ds, n, w, k)
-                   for w in weeks for n in ds.groups for k in (0, 1)}
+    assert new == {(w, n): CR.baseline_quantiles(ds, n, w)
+                   for w in weeks for n in ds.groups}
     assert obs == {w: CR.observed(ds, w, ds.groups, drop_same_day=True)
                    for w in weeks}
 

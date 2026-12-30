@@ -39,6 +39,7 @@ from .parsing import (
     parse_date,
     week_ending,
 )
+from .parts import choose_part
 from .report import MAX_EXAMPLES, Report, _examples, _rows, _Tally, _vis
 
 #: the value kinds: counts (PF-eligible, Poisson floor, integer export) or
@@ -94,7 +95,7 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
 
 
 def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
-                target) -> None:
+                target, part=None) -> None:
     fmt = cols["format"]
     delim = cols.get("_delim", ",")
     if kind is not None and kind not in KINDS:
@@ -138,6 +139,9 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
         return
     if not raw_rows:
         rep.add("empty", "The file has a header but no data rows.")
+        return
+    raw_rows = choose_part(rep, raw_rows, cols, part)
+    if raw_rows is None:
         return
 
     has_pop, has_asof = "population" in cols, "as_of" in cols
@@ -323,7 +327,9 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
     # nothing in the file says which
     twin = {ln: _swapped(t) for ln, t, d in parsed
             if _swapped(t) not in (None, d)}
-    if twin and not any(_month_first_only(t) for _, t, _ in parsed):
+    either_way = bool(twin) and not any(_month_first_only(t)
+                                        for _, t, _ in parsed)
+    if either_way:
         if _weekly(rows) and _weekly(rows, twin):
             lines = sorted(twin)
             ln, t, d = next(x for x in parsed if x[0] in twin)
@@ -582,7 +588,10 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
                             "read by its own pattern.")
 
     national = _check_groups(rep, raw_rows, cols)
-    _check_structure(rep, rows, cols, shift=shift, raw_rows=raw_rows)
+    # weeks left out by a file whose dates could be read another way may be
+    # that reading's doing
+    _check_structure(rep, rows, cols, shift=shift, raw_rows=raw_rows,
+                     either_way=either_way)
 
     recs = [(a, n, k, d, v, p) for _, a, n, k, d, v, p in rows]
     want = {r[0] for r in rows[:5]}
@@ -620,6 +629,7 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
             "inferred_kind": (None if either else
                               "count" if integral else "rate"),
             "target": tgt_used,
+            "part": rep.part.get("label"),
             "has_population": has_pop and not (bad_pop or miss_pop
                                                or frac_pop),
             "has_as_of": has_asof,
@@ -857,13 +867,25 @@ def _daily(rows: list) -> bool:
     return n > 0 and steps[1] * 2 > n
 
 
+#: how many steps of a location, none of them one week, say it is not
+#: weekly: one that has just begun may skip its first weeks
+OFF_CADENCE = 6
+
+
 def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
-                     raw_rows=()) -> None:
+                     raw_rows=(), either_way: bool = False) -> None:
     """Duplicates, gaps (per snapshot and group), and snapshot weeks after
     their as_of; ``rows`` are (row number, as_of, name, key, date, value,
     population), their dates moved ``shift`` days to Saturdays. Messages
     name weeks as the file writes them (and their Saturday when moved) and
-    the weeks a gap leaves out."""
+    the weeks a gap leaves out.
+
+    A hubverse file may leave out the weeks a location did not report, as
+    hubs' own files do (whole summers, for a seasonal system). They are read
+    as a blank value is, and counted in a notice, where the file is still
+    weekly: at least half of its steps are one week, and no location's
+    (OFF_CADENCE of them or more) are all longer. Not where its dates could be read another way (``either_way``),
+    as that reading may be what leaves the weeks out."""
     seen, dups = {}, []
     series = {}
     late = []
@@ -877,14 +899,17 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
         # the week as the file writes it, when that is the later
         if a is not None and max(d, d - timedelta(days=shift)) > a:
             late.append((ln, a, name, d))
-    gaps = []
+    gaps, steps, apart_all = [], 0, []
     for (a, name), ds in sorted(series.items(),
                                 key=lambda kv: (kv[0][0] or date.min,
                                                 kv[0][1])):
         days = sorted(ds)
-        for p, q in zip(days, days[1:]):
-            if (q - p).days > MAX_GAP_DAYS:
-                gaps.append((ds[p], ds[q], a, name, p, q))
+        steps += max(0, len(days) - 1)
+        long = [(p, q) for p, q in zip(days, days[1:])
+                if (q - p).days > MAX_GAP_DAYS]
+        gaps += [(ds[p], ds[q], a, name, p, q) for p, q in long]
+        if len(long) >= OFF_CADENCE and len(long) == len(days) - 1:
+            apart_all.append(name)          # never two weeks in a row
     if not (dups or gaps or late):
         return
     # the dates (and a duplicate's two values) as written, for the rows
@@ -906,6 +931,7 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
     def snap(a):
         return f", as_of {a.isoformat()}" if a else ""
     if dups:
+        apart = cols.get("_apart") or []
         lines = [ln for x in dups for ln in x[:2]]
         unit = ("as_of/date/group" if "as_of" in cols else "date/group")
         rep.add("duplicate", f"Duplicate rows found for {len(dups)} {unit} "
@@ -915,9 +941,15 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
                             + f"values {value.get(l0, '?')} and "
                             f"{value.get(l1, '?')})"
                             for l0, l1, a, name, d in dups)
-                + "). Each combination must appear exactly once.", lines)
+                + "). Each combination must appear exactly once."
+                + (f" {' and '.join(apart)} "
+                   f"{'differs' if len(apart) == 1 else 'differ'} between "
+                   "them: if each value is a series of its own, keep the rows "
+                   "of one and remove the others from the file."
+                   if apart else ""), lines)
     if gaps:
         lines = [ln for x in gaps for ln in x[:2]]
+        hub = cols["format"] != "grouped"
         eg = []
         for l0, l1, a, name, p, q in gaps[:MAX_EXAMPLES]:
             miss = []
@@ -934,9 +966,26 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
             else:
                 eg.append(f"{week(miss[0])} to {week(miss[-1])} "
                           f"({len(miss)} weeks) are missing {where}")
-        rep.add("gap", f"Missing weeks detected in {len(gaps)} place(s) "
-                f"({_rows(lines)}; e.g., {'; '.join(eg)}). The data should "
-                "have one row per week per group.", lines)
+        if hub and not (either_way or apart_all or 2 * len(gaps) > steps):
+            # days on several weekdays are refused as that (_check_dates)
+            if all((q - p).days % 7 == 0 for *_, p, q in gaps):
+                rep.warnings.append(_left_out_weeks(gaps, series, shift))
+        else:
+            rep.add("gap", f"Missing weeks detected in {len(gaps)} place(s) "
+                    f"({_rows(lines)}; e.g., {'; '.join(eg)}). "
+                    + ("The data should have one row per week per group. If "
+                       "those weeks were not reported, give the file in the "
+                       "hubverse format (target_end_date, location, "
+                       "observation), where such a week may be left out."
+                       if not hub else
+                       "Its dates can be read day first too, which may be "
+                       "why: write them as 2026-03-15." if either_way else
+                       f"{_examples(sorted(set(apart_all)))} never "
+                       f"{'has' if len(set(apart_all)) == 1 else 'have'} two "
+                       "weeks in a row: FluBNF reads weekly data."
+                       if apart_all else
+                       "More than half of the steps from one row to the "
+                       "next skip a week: FluBNF reads weekly data."), lines)
     if late:
         lines = [x[0] for x in late]
         rep.add("as_of_before_date", f"{len(late)} row(s) hold a week after "
@@ -952,6 +1001,39 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
                    "only weeks that ended by its as_of."
                    if shift and all(d - timedelta(days=shift) <= a
                                     for _, a, _, d in late) else ""), lines)
+
+
+def _left_out_weeks(gaps: list, series: dict, shift: int) -> str:
+    """The notice on weeks a hubverse file has no row for, each counted
+    once however many snapshots leave it out, dated as the file dates them.
+    It names the group with the most, and its longest run, and counts those
+    another snapshot holds. ``series`` is {(as_of, group): its weeks}."""
+    groups = len({name for _, name in series})
+    have = {(name, d) for (_, name), days in series.items() for d in days}
+    gone, runs = {}, {}
+    for _, _, _, name, p, q in gaps:
+        weeks = [p + timedelta(days=7 * k)
+                 for k in range(1, round((q - p).days / 7))]
+        gone.setdefault(name, set()).update(weeks)
+        if len(weeks) > len(runs.get(name, ())):
+            runs[name] = weeks
+    n = sum(map(len, gone.values()))
+    most = max(gone, key=lambda g: len(gone[g]))
+    a, b = ((d - timedelta(days=shift)).isoformat()
+            for d in (runs[most][0], runs[most][-1]))
+    when = a if a == b else f"{a} to {b}"
+    if len(gone) == 1:
+        what = (f"{n:,} week{' has' if n == 1 else 's have'} no row, in "
+                f"{most}" + (f": {when}" if n == len(runs[most]) else
+                             f", most in a row {when}"))
+    else:
+        what = (f"{n:,} weeks have no row, in {len(gone)} of {groups} groups."
+                f" {most} has the most, {len(gone[most])}: most in a row "
+                f"{when}")
+    some = sum((g, d) in have for g, weeks in gone.items() for d in weeks)
+    return (f"{what}. {'It is' if n == 1 else 'They are'} read as not "
+            "reported, and nothing is filled in."
+            + (f" Another snapshot holds {some:,} of them." if some else ""))
 
 
 #: how the Groundhog notice starts (the check shows it outside the notes

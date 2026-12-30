@@ -5,21 +5,32 @@ FluBNF's own names, keyed by the upload's own column. A hub wants its
 team's name on them, its own target's name in them and a location column.
 bundle() writes that as one zip, from the stored exports alone:
 
-    <team>-<model>/<reference date>-<team>-<model>.csv
+    <team>-<model>/<round's date>-<team>-<model>.csv
 
 which is the layout of a hub's model-output folder. Only names change: the
 column target_group becomes location, target becomes the hub's, and every
-other cell is copied as text, so a forecast cannot change on the way out.
+forecast, level and target_end_date is copied as text, so a forecast cannot
+change on the way out.
+
+Hubs date and number their rounds in their own ways. A FluSight round's
+reference_date is the day its first week forecast (horizon 0) ends; a
+RespiCast round's origin_date is the Wednesday three days after it, and that
+week is horizon 1. ``first`` is the hub's first horizon, ``days`` how many
+days its round's date falls after the first week forecast ends, and ``date``
+its name for the column. The weeks forecast, and so every target_end_date,
+are the same whatever these say.
 
 The names follow the rule hubValidations checks (hubcheck's file_name):
 letters, digits, "_" and "+", at most 16 characters each, and no "-". The
 team and a name for each model are typed once, the models' starting as
-MODELS; the target is kept per dataset name, so next week's upload under
-the same name keeps it, and is the file's own when the upload had a target
-column. All are in app/state/hub_names.json.
+MODELS; the target and the round's three are kept per dataset name, so next
+week's upload under the same name keeps them and dates its files a week on.
+The target is the file's own when the upload had a target column. All are in
+app/state/hub_names.json.
 
-Nothing here knows the hub: which locations, dates, targets and models it
-accepts is its own validation's to say. A hub takes a file only when it
+Nothing here knows the hub, unless its tasks.json was given (hub_rules):
+then found() holds the files against it, and the zip leaves out the levels,
+locations and week column it does not take. A hub takes a file only when it
 holds model-metadata/<team>-<model>.yml.
 """
 from __future__ import annotations
@@ -27,10 +38,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import zipfile
+from datetime import date as _date
+from datetime import timedelta
 from pathlib import Path
 
-from app.core import custom_run
+from app.core import custom_run, hub_rules
 from app.core.datasets import name_key
 from app.core.hubcheck import _ABBR
 from app.core.knobs import MODIFIED_SUFFIX
@@ -45,6 +59,15 @@ MODELS = {i: i.removeprefix("FluBNF-").removesuffix("-PF")
 MODIFIED = "_mod"
 #: the longest target name taken
 TARGET_MAX = 100
+#: the first horizon a hub may have, the most days its round's date may
+#: fall from the end of the first week forecast, and FluSight's date column
+FIRSTS = (0, 1)
+MAX_DAYS = 14
+DATE = "reference_date"
+#: a column name, and the file's other columns, which it cannot be
+_COLUMN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
+OTHERS = ("target", "horizon", "target_end_date", "target_group",
+          "location", "output_type", "output_type_id", "value")
 
 
 class HubNameError(ValueError):
@@ -84,10 +107,11 @@ def exports(workroot: Path) -> list:
 
 
 def names(ds_name: str, workroot: Path) -> dict:
-    """{"team", "target", "models"} for a run on the dataset named
-    ``ds_name``: what was typed last, the target else the upload's own; ""
-    for one still to be typed. ``models`` is {export's model id: name}, the
-    typed name else model_abbr's."""
+    """{"team", "target", "models", "first", "days", "date"} for a run on
+    the dataset named ``ds_name``: what was typed last, the target else the
+    upload's own; "" for one still to be typed. ``models`` is {export's
+    model id: name}, the typed name else model_abbr's; the last three are
+    FluSight's until others are chosen."""
     had = _load()
     team, targets = had.get("team"), had.get("targets")
     typed = had.get("models") if isinstance(had.get("models"), dict) else {}
@@ -99,14 +123,43 @@ def names(ds_name: str, workroot: Path) -> dict:
         models[e["model"]] = m if _legal(m) else model_abbr(e["model"])
     return {"team": team if _legal(team) else "",
             "target": target if isinstance(target, str) else "",
-            "models": models}
+            "models": models, **_shape(had, ds_name)}
+
+
+def _shape(had: dict, ds_name: str) -> dict:
+    """{"first", "days", "date"} kept for a dataset name, FluSight's for
+    none."""
+    kept = had.get("shapes")
+    kept = kept.get(name_key(ds_name)) if isinstance(kept, dict) else None
+    kept = kept if isinstance(kept, dict) else {}
+    first, days, date = (kept.get(k) for k in ("first", "days", "date"))
+    ok = not _shape_why(first, days, date)
+    return {"first": first, "days": days, "date": date} if ok else {
+        "first": 0, "days": 0, "date": DATE}
 
 
 def _legal(name) -> bool:
     return isinstance(name, str) and bool(_ABBR.fullmatch(name))
 
 
-def check(team: str, target: str, models: dict | None = None) -> str:
+def _shape_why(first, days, date) -> str:
+    """Why no round is numbered, dated and named so, or ''."""
+    if type(first) is not int or first not in FIRSTS:
+        return "Choose whether the hub's horizons start at 0 or 1."
+    if type(days) is not int or abs(days) > MAX_DAYS:
+        return (f"The round's date must be within {MAX_DAYS} days of the end "
+                "of the first week forecast.")
+    if not isinstance(date, str) or not _COLUMN.fullmatch(date):
+        return ("A date column's name is a letter, then letters, digits or "
+                "_, 40 at most.")
+    # an extra column of the data may be in the file too, under its name
+    if date.casefold() in OTHERS:
+        return f"The date column cannot be {date}: the file has one already."
+    return ""
+
+
+def check(team: str, target: str, models: dict | None = None,
+          first: int = 0, days: int = 0, date: str = DATE) -> str:
     """Why a hub could not take these names, or ''."""
     if not team:
         return "Type your team's name as the hub has it."
@@ -124,22 +177,76 @@ def check(team: str, target: str, models: dict | None = None) -> str:
         return "Type the target as the hub writes it."
     if len(target) > TARGET_MAX or not target.isprintable():
         return f"A target name is one line of at most {TARGET_MAX} characters."
+    return _shape_why(first, days, date)
+
+
+def why_not(workroot: Path, hub: dict) -> str:
+    """Why a run's files cannot be made under names()'s ``hub``, or '':
+    check's reason, or the date column's name being the data's own too."""
+    return check(**hub) or clash(workroot, hub["date"])
+
+
+def clash(workroot: Path, date: str) -> str:
+    """Why a run's files cannot have a date column ``date``: their data has
+    a column of that name (custom_run.part_cells); or ''."""
+    for e in exports(workroot):
+        try:
+            with open(e["path"], encoding="utf-8", newline="") as f:
+                head = next(csv.reader(f), [])
+        except (OSError, ValueError, csv.Error):
+            continue                        # the download says so
+        if date.casefold() in {h.casefold() for h in head
+                               if h not in (DATE, *OTHERS)}:
+            return (f"The date column cannot be {date}: your data has a "
+                    "column of that name.")
     return ""
 
 
+def first_week(workroot: Path) -> str:
+    """The day a run's first week forecast ends ("2026-12-26"), which its
+    exports are dated by; "" with none."""
+    return next((e["name"][:10] for e in exports(workroot)), "")
+
+
+def days_after(workroot: Path, text: str) -> int:
+    """How many days a typed round's date falls after a run's first week
+    forecast ends; HubNameError for no such date."""
+    try:
+        day = _date.fromisoformat(str(text).strip())
+    except ValueError:
+        raise HubNameError("Type the round's date as 2026-12-30.") from None
+    week = first_week(workroot)
+    if not week:
+        raise HubNameError("This run wrote no export files.")
+    end = _date.fromisoformat(week)
+    if abs((day - end).days) > MAX_DAYS:
+        raise HubNameError(
+            f"{day} is {abs((day - end).days)} days from the first week "
+            f"forecast, which ends {end}: a round's date is within "
+            f"{MAX_DAYS} days of it.")
+    return (day - end).days
+
+
 def remember(team: str, target: str, ds_name: str,
-             models: dict | None = None) -> dict:
+             models: dict | None = None, first: int | None = None,
+             days: int | None = None, date: str | None = None) -> dict:
     """Keep the names for the next runs; HubNameError on ones no hub
     takes. The stored names, spaces trimmed and runs of white space one
-    space. ``models`` is names()'s, and may name some of them only."""
+    space. ``models`` is names()'s, and may name some of them only;
+    ``first``, ``days`` and ``date`` left out stay as they were."""
     import os
     team, target = str(team or "").strip(), " ".join(str(target or "").split())
     models = {k: str(v or "").strip() for k, v in (models or {}).items()}
-    why = check(team, target, models)
+    had = _load()
+    was = _shape(had, ds_name)
+    shape = {"first": was["first"] if first is None else first,
+             "days": was["days"] if days is None else days,
+             "date": str(date or "").strip() or was["date"]}
+    why = check(team, target, models, **shape)
     if why:
         raise HubNameError(why)
-    had = _load()
     targets, named = had.get("targets"), had.get("models")
+    shapes = had.get("shapes")
     named = {**(named if isinstance(named, dict) else {}), **models}
     # against the models of the runs that write both, which this one may not
     for m in models:
@@ -151,14 +258,16 @@ def remember(team: str, target: str, ds_name: str,
                                f"{models[m]} is {other}'s.")
     kept = {**had, "team": team, "models": named,
             "targets": {**(targets if isinstance(targets, dict) else {}),
-                        name_key(ds_name): target}}
+                        name_key(ds_name): target},
+            "shapes": {**(shapes if isinstance(shapes, dict) else {}),
+                       name_key(ds_name): shape}}
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(kept, ensure_ascii=False, sort_keys=True),
                    encoding="utf-8")
     os.replace(tmp, p)
-    return {"team": team, "target": target, "models": models}
+    return {"team": team, "target": target, "models": models, **shape}
 
 
 def _other(model_id: str) -> str:
@@ -175,52 +284,79 @@ def model_abbr(model_id: str) -> str:
     return MODELS[base] + (MODIFIED if base != model_id else "")
 
 
-def files(workroot: Path, team: str, models: dict | None = None) -> list:
+def round_date(day: str, days: int) -> str:
+    """The hub's date for the round an export is dated ``day``."""
+    return str(_date.fromisoformat(day) + timedelta(days=days))
+
+
+def files(workroot: Path, team: str, models: dict | None = None,
+          days: int = 0) -> list:
     """[(the path in the zip, the export's path)] of a run, in its exports'
     order."""
     out = []
     for e in exports(workroot):
-        ref = e["name"][:10]                       # <reference date>-<model>
+        # <reference date>-<model>
+        ref = round_date(e["name"][:10], days)
         who = f"{team}-{(models or {}).get(e['model']) or model_abbr(e['model'])}"
         out.append((f"{who}/{ref}-{who}.csv", Path(e["path"])))
     return out
 
 
-def hub_csv(path: Path, target: str) -> bytes:
+def hub_csv(path: Path, target: str, first: int = 0, days: int = 0,
+            date: str = DATE) -> bytes:
     """An export as the hub's file: target_group is location, target the
-    hub's name, every other cell the export's own text."""
+    hub's name, the horizons and the round's date the hub's own (the
+    module's text), every other cell the export's own text."""
     with open(path, encoding="utf-8", newline="") as f:
         rows = csv.reader(f)
         head = next(rows)
-        at = head.index("target")
+        at, ref, hz = (head.index(h) for h in ("target", DATE, "horizon"))
+        named = {"target_group": "location", DATE: date}
         out = io.StringIO()
         w = csv.writer(out, lineterminator="\n")
-        w.writerow(["location" if h == "target_group" else h for h in head])
+        w.writerow([named.get(h, h) for h in head])
         for r in rows:
-            w.writerow([*r[:at], target, *r[at + 1:]])
+            r[at] = target
+            r[ref], r[hz] = round_date(r[ref], days), int(r[hz]) + first
+            w.writerow(r)
     return out.getvalue().encode("utf-8")
 
 
+def found(workroot: Path, hub: dict, rules: list) -> dict:
+    """What a hub's rules (hub_rules.tasks) say of a run's files under
+    names()'s ``hub``: hub_rules.check_all's."""
+    return hub_rules.check_all(rules, [
+        hub_csv(Path(e["path"]), hub["target"], hub["first"], hub["days"],
+                hub["date"]) for e in exports(workroot)])
+
+
 def bundle(workroot: Path, team: str, target: str,
-           models: dict | None = None) -> tuple:
-    """(file name, bytes) of a run's zip, the same bytes every time.
-    HubNameError with names no hub takes, FileNotFoundError for a run with
-    no exports."""
-    why = check(team, target, models)
+           models: dict | None = None, first: int = 0, days: int = 0,
+           date: str = DATE, rules: list | None = None) -> tuple:
+    """(file name, bytes) of a run's zip, the same bytes every time; with a
+    hub's ``rules``, without what it does not take. HubNameError with names
+    no hub takes, FileNotFoundError for a run with no exports."""
+    why = why_not(workroot, {"team": team, "target": target,
+                             "models": models, "first": first, "days": days,
+                             "date": date})
     if why:
         raise HubNameError(why)
-    listed = files(workroot, team, models)
+    listed = files(workroot, team, models, days)
     if not listed:
         raise FileNotFoundError("This run wrote no export files.")
     ref = listed[0][0].split("/", 1)[1][:10]
+    data = [hub_csv(path, target, first, days, date) for _, path in listed]
+    if rules:
+        data = [hub_rules.cut(d, **keep) for d, keep in zip(
+            data, hub_rules.check_all(rules, data)["keep"])]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, path in listed:
-            # dated the reference date, not the download; a zip has no
+        for (name, _), text in zip(listed, data):
+            # dated the round's date, not the download; a zip has no
             # year before 1980
             day = max((1980, 1, 1), tuple(map(int, ref.split("-"))))
             entry = zipfile.ZipInfo(name, (*day, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             entry.external_attr = 0o644 << 16
-            z.writestr(entry, hub_csv(path, target))
+            z.writestr(entry, text)
     return f"{ref}-{team}.zip", buf.getvalue()

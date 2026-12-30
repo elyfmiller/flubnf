@@ -150,8 +150,20 @@ def _another(old, new) -> str:
     the next one, or "": another target, or other values in most of the
     weeks and groups both hold (two hubs name their files alike)."""
     was, now = old.meta.get("target"), new.meta.get("target")
+    pw, pn = part_of(old), part_of(new)
+    if pw.casefold() == pn.casefold():
+        pw = pn                                # "Adult", then "adult"
     if was and now and was != now:
         why = f"This file's target is {now}; the file before's was {was}"
+    elif pw and pn and pw != pn:
+        why = f"This file is read for {pn}; the file before was for {pw}"
+    elif pw != pn:
+        said = (new if pn else old).meta["options"]["part"]
+        column = " and ".join(said["columns"])
+        why = (f"This file is read for {column} {pn}; the file before had no "
+               f"{column} to choose" if pn else
+               f"This file has no {column} to choose; the file before was "
+               f"read for {pw}")
     else:
         a, b = old.truth(), new.truth()
         both = a.keys() & b.keys()
@@ -614,36 +626,64 @@ def _names_of(form, fs) -> list:
     if len(fs) > 1:
         return [D.default_snapshot_name([str(f.filename) for f in fs])]
     fname = Path(str(fs[0].filename)).name
-    said = [str(form.get(k) or "").strip() for k in ("target",
-                                                     "target_before")]
-    return [D.default_name(fname, (t, ""), t) for t in said if t] \
-        + [D.default_name(fname)]
+
+    def said(key):
+        return [v for k in (key, f"{key}_before")
+                if (v := str(form.get(k) or "").strip())] + [None]
+    return [D.default_name(fname, (t, ""), t, p)
+            for t in said("target") for p in said("part")]
 
 
-def _with_target(run, form) -> tuple:
-    """(report, target) of run(target) for the target the form names; with
-    none named, the one the file before was read for (the Next file box),
-    where this file holds it too."""
-    target = str(form.get("target") or "").strip() or None
-    before = str(form.get("target_before") or "").strip()
-    if target is None and before:
-        rep = run(before)
-        if "target_unknown" not in rep.codes:
-            return rep, before if len(rep.targets) > 1 else None
-    return run(target), target
+def part_of(ds) -> str:
+    """The value of an extra column a dataset was read for ("0-4"), or ""."""
+    part = (ds.meta.get("options") or {}).get("part")
+    return str(part.get("label") or "") if isinstance(part, dict) else ""
+
+
+def _chosen_of(run, form) -> tuple:
+    """(report, target, part) of run(target, part) for the target and the
+    extra column's value the form names. One it does not name is the one
+    the file before was read for (the Next file box), where this file holds
+    it too."""
+    def said(key):
+        return str(form.get(key) or "").strip() or None
+    pick = {k: said(k) or said(f"{k}_before") for k in ("target", "part")}
+    lost = ""
+    while True:
+        rep = run(**pick)
+        gone = next((k for k in pick if pick[k] and not said(k)
+                     and f"{k}_unknown" in rep.codes), None)
+        if gone is None:
+            break
+        if gone == "part":
+            lost = pick[gone]
+        pick[gone] = None
+    if lost:
+        rep.warnings.append(f"The file before was read for {lost}, which "
+                            "this file does not hold.")
+    if len(rep.targets) < 2 and not said("target"):
+        pick["target"] = None
+    return rep, pick["target"], pick["part"]
 
 
 def _stored_for(store, form):
-    """store(target)'s dataset, for the target _with_target reads."""
-    target = str(form.get("target") or "").strip() or None
-    before = str(form.get("target_before") or "").strip()
-    if target is None and before:
+    """store(target, part)'s dataset, for the choices _chosen_of reads."""
+    held = []
+
+    def run(**pick):
         try:
-            return store(before)
+            held.append(store(**pick))
         except _D().DatasetError as e:
-            if e.report is None or "target_unknown" not in e.report.codes:
+            if e.report is None:
                 raise
-    return store(target)
+            held.append(e)
+            return e.report
+        from app.core.datasets.report import Report
+        return Report()
+    _chosen_of(run, form)
+    if isinstance(held[-1], Exception):
+        raise held[-1]
+    return held[-1]
 
 
 @router.post("/data/datasets/check")
@@ -694,24 +734,25 @@ async def check(request: Request):
         def both():
             places = _places_of(form, *_names_of(form, fs))
 
-            def run(target):
+            def run(target, part):
                 for f in fs:
                     f.file.seek(0)
                 return D.validate_snapshots(
                     [(str(f.filename), f.file) for f in fs],
                     kind=kind or None, target=target, columns=columns,
-                    places=places)
-            return _with_target(run, form)
-        rep, target = await run_in_threadpool(both)
+                    places=places, part=part)
+            return _chosen_of(run, form)
+        rep, target, part = await run_in_threadpool(both)
     except D.DatasetError as e:             # the locations file itself
-        rep, target = e.report, None
+        rep, target, part = e.report, None, None
     finally:
         for f in fs + _chosen(form, "locations"):
             try:
                 await f.close()
             except Exception:
                 pass
-    chk = check_view(rep, kind=kind, columns=columns, files=len(fs))
+    chk = check_view(rep, kind=kind, columns=columns, files=len(fs),
+                     target=target or "")
     if chk.get("preview"):
         chk.update(await run_in_threadpool(model_view, rep, chk, kind))
     lone = _lone_snapshot(rep, as_snaps, len(fs))
@@ -719,10 +760,11 @@ async def check(request: Request):
         chk["notices"] = [lone] + chk["notices"]
     # the name a store takes when none is typed
     name = (D.default_name(Path(str(fs[0].filename)).name, rep.targets,
-                           target) if len(fs) == 1 else
+                           target, rep.part.get("label")) if len(fs) == 1 else
             D.default_snapshot_name([str(f.filename) for f in fs]))
     return answer(chk, inferred_kind=(rep.summary or {}).get("inferred_kind"),
                   target=target or "", targets=rep.targets,
+                  part=part or "", parts=rep.parts,
                   needs_mapping=rep.needs_mapping, name=name)
 
 
@@ -769,7 +811,8 @@ async def upload(request: Request):
     then = str(form.get("then") or "")
     back = {"name": name, "kind": kind or "", "target": target or "",
             "then": then if then in UPLOAD_THEN else then_q,
-            "target_before": str(form.get("target_before") or "").strip()}
+            "target_before": str(form.get("target_before") or "").strip(),
+            "part_before": str(form.get("part_before") or "").strip()}
     if not fs:
         return _render_data(request, upload={
             **back, "chk": _message_view(why)}, _code=400)
@@ -782,22 +825,23 @@ async def upload(request: Request):
         places = await run_in_threadpool(_places_of, form,
                                          *_names_of(form, fs))
 
-        def store(target):
+        def store(target, part):
             for f in fs:
                 f.file.seek(0)
             if len(fs) == 1:
                 return D.ingest(fs[0].file, name[:80] or None,
                                 kind=kind or None, target=target,
                                 filename=Path(str(fs[0].filename)).name,
-                                columns=columns, places=places)
+                                columns=columns, places=places, part=part)
             return D.ingest_snapshots(
                 [(str(f.filename), f.file) for f in fs], name[:80] or None,
                 kind=kind or None, target=target, columns=columns,
-                places=places)
+                places=places, part=part)
         ds = await run_in_threadpool(_stored_for, store, form)
     except D.DatasetError as e:
         chk = (check_view(e.report, kind=kind, columns=columns,
-                          files=len(fs))
+                          files=len(fs),
+                          target=target or back["target_before"])
                if e.report is not None else _message_view(str(e)))
         return _render_data(request, upload={**back, "chk": chk}, _code=422)
     finally:
@@ -1024,6 +1068,17 @@ def latest_results_for(ds_id: str):
 #: knobs a dataset form never shows or records: its FluSurv-NET box
 #: decides the Groundhog's auxiliary bank
 AUX_KEYS = ("groundhog.aux", "groundhog.aux_weight")
+def _refused() -> dict:
+    """{knob: why} of the settings a dataset form does not show and refuses
+    when a form or a stored record sends one changed."""
+    from app.core.custom_run import POOLED, UNREAD
+    return {**dict.fromkeys(UNREAD, "applies to FluSight runs only; a run on "
+                            "your data would record it and not use it"),
+            **dict.fromkeys(POOLED, "applies to FluSight runs only; on your "
+                            "data donor weeks are drawn from every group, "
+                            "unweighted")}
+
+
 #: knobs that apply to counts alone (a rate dataset is never floored), with
 #: the help their hint carries on a dataset
 COUNT_ONLY = {"output.floor_lam": "Poisson noise floor so no cell is a "
@@ -1047,7 +1102,8 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
     """The Model settings panel (forms._knob_panel) as a dataset run or
     replay reads it: no Oracle step (it does not run on
     custom data), no auxiliary-bank rows, no optional hub rows (no hub
-    file is written), no partial-week rule (missing.HUB_ONLY_KEYS: its
+    file is written), none of the settings only FluSight runs use
+    (_refused), no partial-week rule (missing.HUB_ONLY_KEYS: its
     floor assumes admission counts), no hub-name override (there is none), the groups named as the members run on the data.
 
     `kind`: the dataset's kind; a rate dataset has no floor row, and ''
@@ -1057,7 +1113,7 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
     if not panel:
         return panel
     from app.core import missing as _missing
-    by_key = forms._knobs.BY_KEY
+    by_key, refused = forms._knobs.BY_KEY, _refused()
     groups = []
     for g in panel["groups"]:
         if g["id"] == "step":
@@ -1067,6 +1123,8 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
             r = dict(r)
             if r["key"] in AUX_KEYS or r["key"] in forms._knobs.OPTIONAL_KEYS:
                 continue            # no hub files on custom data
+            if r["key"] in refused:
+                continue
             if r["key"] in _missing.HUB_ONLY_KEYS:
                 continue            # its floor assumes admission counts
             if r["key"] in COUNT_ONLY:
@@ -1108,10 +1166,17 @@ def _shown_engine(form: dict, view: dict) -> str:
 def knob_values(ds, knob_fields, knobs_json) -> dict:
     """The knob channel's raw values as a dataset form posts them, less
     what a dataset never records: the auxiliary-bank knobs, and the
-    counts-only knobs on a rate dataset, and the optional hub rows."""
+    counts-only knobs on a rate dataset, and the optional hub rows. A
+    setting only FluSight runs use is dropped at its default and refused
+    (KnobError) changed."""
+    K = forms._knobs
     fields = {} if knob_fields is None else knob_fields  # keeps .repeated
-    return {k: v for k, v in forms._knob_raw(fields, knobs_json).items()
-            if k not in AUX_KEYS and k not in forms._knobs.OPTIONAL_KEYS
+    raw = forms._knob_raw(fields, knobs_json)
+    for k, why in _refused().items():
+        if k in raw and K.resolve({k: raw.pop(k)}, "all", scope="forecast"):
+            raise K.KnobError(f"{k}: {why}")
+    return {k: v for k, v in raw.items()
+            if k not in AUX_KEYS and k not in K.OPTIONAL_KEYS
             and not (k in COUNT_ONLY and ds.kind != "count")}
 
 
@@ -1235,6 +1300,8 @@ def outcome_chips(outcome_json) -> str:
     except Exception:
         return ""
     bits = []
+    from app.core.custom_run import earlier_baseline
+    old = " under an earlier rule" if earlier_baseline(o) else ""
     if "pf_cells" in o:
         n = int(o["pf_cells"])
         bits.append(f"PF {n} fit{'s' if n != 1 else ''}")
@@ -1252,7 +1319,7 @@ def outcome_chips(outcome_json) -> str:
         cells = int(sc.get("cells") or 0)
         bits.append(f'{MEMBER_NAMES.get(m, m)} relWIS <span class="relwis '
                     f'{"ok" if float(v) < 1 else "bad"}">{float(v):.3f}</span>'
-                    f" vs {BASELINE} ({cells} cell{'s' if cells != 1 else ''})")
+                    f" vs {BASELINE}{old} ({cells} cell{'s' if cells != 1 else ''})")
     if o.get("error"):
         bits.append('<span class="bad">failed</span>; the full error is on '
                     'the run page')
@@ -1521,10 +1588,11 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
     from app.core import custom_run, hub_export
     from app.core.horizons import models_to_canonical
     fd = str(res.get("forecast_date", ""))
-    hub = hub_export.names(
-        str((res.get("dataset") or {}).get("name") or ""), workroot)
-    why = hub_export.check(**hub)
+    ds_name = str((res.get("dataset") or {}).get("name") or "")
+    hub = hub_export.names(ds_name, workroot)
+    why = hub_export.why_not(workroot, hub)
     ready = not why
+    week = hub_export.first_week(workroot)
     after = {}
     exports = custom_run.export_files(workroot)
     ds = get_dataset((res.get("dataset") or {}).get("id"))
@@ -1547,16 +1615,42 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
             # holds once both are typed
             # and, once a team is typed, what still keeps it back
             "hub_names": {**hub, "ready": ready,
-                          "why": why if hub["team"] else "", "files": [
+                          "why": why if hub["team"] else "",
+                          # the first week forecast's end, and the hub's
+                          # date for the round
+                          "week": week, "round": hub_export.round_date(
+                              week, hub["days"]) if week else "",
+                          "files": [
                 n for n, _ in hub_export.files(workroot, hub["team"],
-                                               hub["models"])]
-                if ready else []},
+                                               hub["models"], hub["days"])]
+                if ready else [],
+                          "rules": _hub_rules(workroot, ds_name, hub, ready)},
             "fans_json": templating._script_json({
                 "models": models_to_canonical(
                     res.get("models") or {}, res.get("horizon_convention")),
                 "observed": res.get("observed") or {},
                 "after": after, "date": fd, "names": MEMBER_NAMES,
                 "colors": templating._member_colors()})}
+
+
+def _hub_rules(workroot: Path, ds_name: str, hub: dict,
+               ready: bool) -> dict | None:
+    """The hub's rules kept for a dataset name, None for none: {"since"}
+    and, once the names are typed, what they say of the files
+    ({"problems", "notes", "fewer"}; none for files that cannot be
+    read)."""
+    from app.core import hub_export, hub_rules
+    kept = hub_rules.kept(ds_name)
+    if kept is None:
+        return None
+    said = {}
+    if ready:
+        try:
+            got = hub_export.found(workroot, hub, kept["tasks"])
+            said = {k: got[k] for k in ("problems", "notes", "fewer")}
+        except (OSError, ValueError, KeyError, StopIteration):
+            pass                                # the download says so
+    return {"since": kept["since"], **said}
 
 
 def _export_days(exports: list, ds) -> str:
@@ -1844,6 +1938,9 @@ def retro_context(selected: str = "") -> dict:
             reps.append({"stamp": stamp, "status": st,
                          "kind": meta.get("replay_kind", ""),
                          "modified": bool(meta.get("knobs")),
+                         # scored before the baseline was fixed
+                         "old_rule": bool(rels) and not meta.get(
+                             "baseline_rule"),
                          "first": meta.get("first"), "last": meta.get("last"),
                          "done": meta.get("weeks_completed", 0),
                          "total": meta.get("total_weeks", 0),
@@ -1860,7 +1957,9 @@ def retro_context(selected: str = "") -> dict:
                 "first": dates[0] if dates else "",
                 "last": dates[-1] if dates else "",
                 "default_first": w0, "default_last": w1,
-                "dates": dates, "replays": reps}
+                "dates": dates, "replays": reps,
+                "two_rules": len({r["old_rule"] for r in reps
+                                  if r["rels"]}) > 1}
         view.update(replay_facts(ds, dates, w0, w1))
     # the Model settings panel of the tab's form (ids prefixed dsr-),
     # following the form's own model select; the counts-only rows hide
@@ -2041,6 +2140,41 @@ def replay_stop(ds_id: str, stamp: str):
                             status_code=303)
 
 
+def _baseline_words(meta: dict) -> str:
+    """A replay's baseline and the weeks it was built from; one stored
+    before the rule was recorded keeps its numbers, and says which it had
+    (custom_run.BASELINE_RULE)."""
+    from app.core.custom_run import BASELINE, earlier_baseline
+    base = meta.get("baseline") or BASELINE
+    if not meta.get("summary"):
+        return base
+    was = earlier_baseline(meta, meta.get("weeks_to_drop"))
+    if was and meta.get("pf"):
+        was += ("; the particle filter's forecasts near zero also lacked "
+                "the floor a run gives them")
+    return f"{base} ({was or meta['baseline_rule']})"
+
+
+def _late_weeks(meta: dict) -> str:
+    """How many group-weeks of a replay each model forecast from an earlier
+    week, or not at all, because the newest was not reported: the engines'
+    notes (custom_retro); "" for none."""
+    from app.core import runs as runs_mod
+    said = []
+    for m, key in runs_mod.ANCHOR_NOTE_KEYS:
+        notes = [str(v) for wk in (meta.get(key) or {}).values()
+                 for v in wk.values()]
+        notes = [v for v in notes
+                 if not v.startswith(runs_mod._OWN_ROW_PREFIXES)]
+        out = sum(v.startswith("abstained") for v in notes)
+        bits = [f"{n:,} group-week{'' if n == 1 else 's'} {what}"
+                for n, what in ((len(notes) - out, "anchored earlier"),
+                                (out, "abstained")) if n]
+        if bits:
+            said.append(f"{MEMBER_NAMES.get(m, m)}: {', '.join(bits)}")
+    return "; ".join(said)
+
+
 @router.get("/retro/dataset/{ds_id}/{stamp}", response_class=HTMLResponse)
 def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
     """One dataset replay: pooled relWIS vs the persistence baseline (named),
@@ -2100,16 +2234,19 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
          or ""),
         ("particle filter", pf),
         ("weeks dropped", str(meta.get("weeks_to_drop", 0))),
-        ("baseline", meta.get("baseline") or ""),
+        ("baseline", _baseline_words(meta)),
+        ("newest week unreported", _late_weeks(meta)),
         # recorded only with a missing-data rule on ("" otherwise)
         ("flagged weeks", _missing.replay_count(meta.get("data_flags")))]
     if meta.get("knobs"):
         # recorded only off the shipped values, as a hub replay's is; in
         # words, less the weeks dropped listed above
         try:
+            from app.core import custom_run
             K = forms._knobs
             settings.append(("model settings", K.words(
-                K.from_record(meta["knobs"]), skip={"run.weeks_to_drop"})))
+                K.from_record(meta["knobs"]), skip={"run.weeks_to_drop"},
+                notes=custom_run.KNOB_NOTES)))
         except Exception:
             settings.append(("model settings",
                              "modified (unreadable record)"))

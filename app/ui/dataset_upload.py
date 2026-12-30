@@ -174,19 +174,29 @@ def _form_columns(form) -> dict:
             if str(form.get(f"col_{r}") or "").strip()}
 
 
-def _sparkline(points, first: _date, last: _date, top: float) -> str:
-    """SVG polyline points for one group's weeks on the shared date axis."""
+def _sparkline(points, first: _date, last: _date, top: float) -> list:
+    """SVG polyline points for one group's weeks on the shared date axis,
+    one line per run of weeks reported: a gap is not drawn across."""
     span = max((last - first).days, 1)
     pad = 2.0
-    if len(points) > 400:                       # a long series, thinned
-        step = len(points) / 400.0
-        points = [points[int(i * step)] for i in range(400)] + [points[-1]]
-    out = []
+    step = max(1, -(-len(points) // 400))       # a long series, thinned
+    runs = []
     for d, v in points:
-        x = pad + (SPARK_W - 2 * pad) * (d - first).days / span
-        y = SPARK_H - pad - ((SPARK_H - 2 * pad) * v / top if top > 0 else 0)
-        out.append(f"{x:.1f},{y:.1f}")
-    return " ".join(out)
+        if not runs or (d - runs[-1][-1][0]).days > _datasets().MAX_GAP_DAYS:
+            runs.append([])
+        runs[-1].append((d, v))
+    out = []
+    for run in runs:
+        xy = []
+        for d, v in run[:-1:step] + run[-1:]:
+            x = pad + (SPARK_W - 2 * pad) * (d - first).days / span
+            y = SPARK_H - pad - ((SPARK_H - 2 * pad) * v / top if top > 0
+                                 else 0)
+            xy.append((x, y))
+        if len(xy) == 1:                        # a week alone: a short dash
+            xy = [(xy[0][0] - .5, xy[0][1]), (xy[0][0] + .5, xy[0][1])]
+        out.append(" ".join(f"{x:.1f},{y:.1f}" for x, y in xy))
+    return out
 
 
 def _preview(rep, kind: str) -> dict:
@@ -212,8 +222,8 @@ def _preview(rep, kind: str) -> dict:
             continue
         top = max(v for _, v in pts)
         peak = max(pts, key=lambda p: p[1])
-        sparks.append({"name": name, "points": _sparkline(pts, first, last,
-                                                          top),
+        sparks.append({"name": name, "lines": _sparkline(pts, first, last,
+                                                         top),
                        "label": f"{name}: {len(pts)} week"
                                 f"{'' if len(pts) == 1 else 's'}, peak "
                                 f"{peak[1]:,.6g} ({peak[0].isoformat()})"})
@@ -279,16 +289,20 @@ def _whole_dates(text) -> Markup:
                                   str(escape(text))))
 
 
-def check_view(rep, *, kind: str = "", columns=None, files: int = 1) -> dict:
+def check_view(rep, *, kind: str = "", columns=None, files: int = 1,
+               target: str = "") -> dict:
     """The result box's context (templates/_dataset_check.html) for one
     report: every problem grouped by kind, a column mapping when that is
     what is missing (instead of an error; two columns that could each be
     a role are also a problem, with its reason, and neither is picked),
     the target picker when a file holds several (a choice to make, not a
     problem; nothing is picked for the user), the notices, and a preview
-    when it is valid."""
+    when it is valid. ``target``, the one picked, stays picked while
+    another choice is still to make."""
     columns = columns or {}
-    choose = len(rep.targets) > 1 and "target_required" in rep.codes
+    choose = {c for c, held in (("target_required", rep.targets),
+                                ("part_required", rep.parts))
+              if len(held) > 1 and c in rep.codes}
     mapping = None
     if rep.headers and (rep.needs_mapping or columns):
         labels = {"date": "Date", "group": "Group", "value": "Value",
@@ -302,7 +316,7 @@ def check_view(rep, *, kind: str = "", columns=None, files: int = 1) -> dict:
                        "value": columns.get(r) or rep.guess.get(r, "")}
                       for r in _datasets().ROLES]}
     shown = [p for p in rep.problems
-             if not (choose and p.code == "target_required")
+             if p.code not in choose
              and (p.code in MAPPING_PROBLEMS or not rep.needs_mapping)]
     problems = [(k, [{"message": _whole_dates(p), "rows": list(p.rows)}
                      for p in ps])
@@ -318,7 +332,11 @@ def check_view(rep, *, kind: str = "", columns=None, files: int = 1) -> dict:
                         if w not in gh],
             "groundhog": gh[0] if gh else "",
             "targets": rep.targets if len(rep.targets) > 1 else [],
-            "target": (rep.summary or {}).get("target") or "",
+            "target": ((rep.summary or {}).get("target")
+                       or (target if target in rep.targets else "")),
+            "parts": rep.parts if len(rep.parts) > 1 else [],
+            "part_column": rep.part_column,
+            "part": rep.part.get("label", ""),
             "files": files,
             "preview": _preview(rep, kind) if rep.ok and rep.summary else None}
 
@@ -346,6 +364,8 @@ def check_status(chk: dict) -> str:
             f" {n} problem{'' if n == 1 else 's'} to fix." if n else "")
     if chk.get("targets") and not chk.get("target") and not n:
         return "Choose the target."
+    if chk.get("parts") and not chk.get("part") and not n:
+        return f"Choose the {chk['part_column']}."
     return f"{n} problem{'' if n == 1 else 's'} to fix."
 
 
@@ -354,7 +374,7 @@ def _message_view(message: str) -> dict:
     return {"ok": False, "problems": [("File", [{"message": message,
                                                  "rows": []}])],
             "n": 1, "mapping": None, "notices": [], "targets": [],
-            "target": "", "preview": None}
+            "target": "", "parts": [], "part": "", "preview": None}
 
 
 def render_check(chk: dict, where: str = "data", then: str = "") -> str:

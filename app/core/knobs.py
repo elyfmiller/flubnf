@@ -698,13 +698,14 @@ def choice_word(key: str, v) -> str:
     return CHOICE_WORDS.get(key, {}).get(str(v), str(v))
 
 
-def words(values: Mapping, skip=()) -> str:
+def words(values: Mapping, skip=(), notes: Mapping | None = None) -> str:
     """A non_default(...) set in words, for a run's settings: 'Oracle blend
     weight 0.25 (default 0.5), Seed denominator expected total (early
     season)'; a number names its default. Keys in `skip` (those with a
     settings row of their own) are left out; when nothing else is left,
     the changed settings by name ('Particles, Replicates changed'). ''
-    for an empty set."""
+    for an empty set. `notes` {key: words} replaces a default that is not
+    the run's own, or says the run did not use the value."""
     shown, named = [], []
     for k in REGISTRY:
         if k.key not in values:
@@ -713,7 +714,10 @@ def words(values: Mapping, skip=()) -> str:
             named.append(k.label)
             continue
         v = values[k.key]
-        if k.kind == "choice":
+        if k.key in (notes or {}):
+            said = choice_word(k.key, v) if k.kind == "choice" else _fmt(v)
+            shown.append(f"{k.label} {said} ({notes[k.key]})")
+        elif k.kind == "choice":
             shown.append(f"{k.label} {choice_word(k.key, v)}")
         elif k.kind in ("bool", "date") or callable(k.default):
             shown.append(f"{k.label} {_fmt(v)}")

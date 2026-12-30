@@ -20,7 +20,7 @@ import sys
 import threading
 from pathlib import Path
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse
 
 from app.ui import downloadlog, shared
@@ -1214,9 +1214,9 @@ def _own_rows(own_runs: list, today=None) -> list:
                                                or ""), today=today,
                                       hub=False),
                     # the zip a hub takes, once its names are typed
-                    "hub_ready": not hub_export.check(
-                        **hub_export.names(str(ds.get("name") or ""),
-                                           r["wr"])),
+                    "hub_ready": not hub_export.why_not(
+                        r["wr"], hub_export.names(str(ds.get("name") or ""),
+                                                  r["wr"])),
                     "files": exports})
     return own
 
@@ -1487,21 +1487,41 @@ def _own_run(run_id: str):
 @router.post("/runs/{run_id}/hub-names")
 def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
                   model_id: list[str] = Form([]),
-                  model: list[str] = Form([])):
-    """Keep the team, models and target a hub knows your forecasts by
-    (app/core/hub_export.py), then the run's page, whose Files for a hub
-    offers the zip under them. ``model_id`` and ``model`` are pairs: one of
-    this run's exports and the name typed for it."""
+                  model: list[str] = Form([]), first: str = Form(""),
+                  round_date: str = Form(""), date: str = Form(""),
+                  rules: UploadFile | None = File(None),
+                  drop_rules: str = Form("")):
+    """Keep the team, models and target a hub knows your forecasts by, and
+    how it numbers, dates and names its rounds (app/core/hub_export.py),
+    then the run's page, whose Files for a hub offers the zip under them.
+    ``model_id`` and ``model`` are pairs: one of this run's exports and the
+    name typed for it. ``round_date`` is the hub's date for this run's
+    round, kept as its days from the first week forecast. One of ``first``,
+    ``round_date`` and ``date`` left out stays as it was. ``rules`` is the
+    hub's tasks.json, which its files are checked against from then on
+    (app/core/hub_rules.py), until ``drop_rules``."""
     from fastapi.responses import RedirectResponse
-    from app.core import hub_export
+    from app.core import hub_export, hub_rules
     run = _own_run(run_id)
     if run is None:
         return RedirectResponse("/output?tab=own", status_code=303)
     mine = {e["model"] for e in hub_export.exports(run[0])}
     try:
+        if drop_rules:
+            hub_rules.drop(run[1])
+        elif rules is not None and rules.filename:
+            # one byte more than it takes, so a larger file is said to be
+            hub_rules.keep(run[1], rules.file.read(hub_rules.MAX_BYTES + 1))
+        why = hub_export.clash(run[0], date.strip())
+        if why:
+            raise hub_export.HubNameError(why)
         hub_export.remember(team, target, run[1], {
-            k: v for k, v in zip(model_id, model) if k in mine})
-    except hub_export.HubNameError as e:
+            k: v for k, v in zip(model_id, model) if k in mine},
+            first=(None if not first.strip() else
+                   {"0": 0, "1": 1}.get(first.strip(), -1)),
+            days=(hub_export.days_after(run[0], round_date)
+                  if round_date.strip() else None), date=date)
+    except (hub_export.HubNameError, hub_rules.HubRulesError) as e:
         shared._flash(str(e), "warn")
     except OSError as e:
         shared._flash("The names could not be saved.", "error",
@@ -1512,15 +1532,17 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
 @router.get("/runs/{run_id}/hub-files")
 def run_hub_files(request: Request, run_id: str):
     """A run on your own data as a hub's files: one zip, under the names
-    kept for it."""
+    kept for it and without what its rules, if given, do not take."""
     from fastapi.responses import Response
-    from app.core import hub_export
+    from app.core import hub_export, hub_rules
     run = _own_run(run_id)
     if run is None:
         return _not_found(request)
     w, ds_name = run
     try:
-        name, data = hub_export.bundle(w, **hub_export.names(ds_name, w))
+        name, data = hub_export.bundle(
+            w, **hub_export.names(ds_name, w),
+            rules=(hub_rules.kept(ds_name) or {}).get("tasks"))
     except hub_export.HubNameError as e:
         return _notice(request, 409, "info", str(e),
                        action=(f"/runs/{run_id}#ds-hub", "Open the run"))

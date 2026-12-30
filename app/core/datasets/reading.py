@@ -38,6 +38,7 @@ from .parsing import (
     parse_date,
     sniff_delimiter,
 )
+from .parts import Rest
 from .places import add_places
 from .report import (
     DEFAULT_LIMITS,
@@ -63,7 +64,7 @@ def validate(source, *, kind: Optional[str] = None,
              week_start_sunday: bool = False, target: Optional[str] = None,
              limits: Limits = DEFAULT_LIMITS, columns: Optional[dict] = None,
              series: Optional[str] = None, places=None,
-             _tee=None) -> Report:
+             part: Optional[str] = None, _tee=None) -> Report:
     """Parse and validate one upload; every problem is reported at once.
 
     ``source`` is bytes, a path, or a binary file object. ``kind`` is the
@@ -76,6 +77,8 @@ def validate(source, *, kind: Optional[str] = None,
     None takes the file's stem when ``source`` is a path, else 'series'.
     ``places`` is a locations table (places.read_places) whose names and
     populations the file is read with where it holds none of its own.
+    ``part`` picks one value of a column that tells several rows of a week
+    and group apart (parts.choose_part), such as an age group.
     ``week_start_sunday`` is accepted and ignored: a file's dates are
     moved to their week-ending Saturday whatever weekday they share.
 
@@ -156,7 +159,7 @@ def validate(source, *, kind: Optional[str] = None,
     if places is not None:
         add_places(rep, raw_rows, cols, places, target)
     rep.columns = {k: v for k, v in cols.items() if not k.startswith("_")}
-    _check_rows(rep, raw_rows, cols, kind=kind, target=target)
+    _check_rows(rep, raw_rows, cols, kind=kind, target=target, part=part)
     if rep.encoding == "cp1252":
         # a Mac Roman or Cyrillic file reads as Windows-1252 without an
         # error, its letters swapped one for one: show what was read
@@ -278,6 +281,9 @@ def _read(src: _Replayable, enc: str, limits: Limits, columns,
     need = max(used) + 1
     width = len(header)
     groups_seen = set()
+    rest = Rest(header, used)
+    if rest.at:
+        cols["_rest"] = rest
     ragged, raw_rows, ragged_eg = [], [], ""
     # cells past the header's columns: an unquoted separator inside a value
     # ("1,234") split it, and slicing would keep the wrong half
@@ -370,6 +376,8 @@ def _read(src: _Replayable, enc: str, limits: Limits, columns,
             ragged.append(line)
             row = row + [""] * (need - n)
         cells = {k: row[i] for k, i in idx.items()}
+        if rest.at:
+            cells["_rest"] = rest.of(row)
         if one:
             cells["group"] = one
         else:
@@ -658,7 +666,8 @@ def _map_columns(header, rep: Report, columns=None, series: str = "",
             cands = [i for i in cands if norm[i] != "locationname"]
         pre = PRECEDENCE.get(role)
         if pre and len(cands) > 1 and all(norm[i] in pre for i in cands):
-            first = [i for i in cands if norm[i] == pre[0]]
+            best = min(pre.index(norm[i]) for i in cands)
+            first = [i for i in cands if norm[i] == pre[best]]
             if len(first) == 1:
                 cands = first
         if not cands and role in SECONDARY_ALIASES:

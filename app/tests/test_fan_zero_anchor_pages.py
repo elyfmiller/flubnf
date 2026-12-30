@@ -192,7 +192,7 @@ function getComputedStyle(){
 }
 function matchMedia(){ return {matches: false}; }
 function addEventListener(){}
-var FluCharts = {react: function(id, traces, layout){
+var FluCharts = {broken: function(t){ return t; }, react: function(id, traces, layout){
   calls.push({id: id, traces: traces, title: layout.title.text}); }};
 """
 

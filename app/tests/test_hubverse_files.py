@@ -208,17 +208,26 @@ def test_punctuated_and_code_like_names_reach_the_export(tmp_path):
     assert {r["location"] for r in rows} == set(NAMES)
 
 
-def test_every_flusight_location_resolves_as_it_did():
-    """The two readers of the location table changed how they read a code;
-    the packaged table gives the same frame either way."""
+def test_every_flusight_location_resolves_as_it_did(tmp_path):
+    """The filter's reader of the location table takes every cell as text;
+    each of FluSight's locations has the code and population a plain read
+    of the packaged table gives."""
     import pandas as pd
+    from flubnf.sihrs_fit import resolve_state
     table = Path(__file__).resolve().parents[2] / "flubnf" / "data" \
         / "locations.csv"
-    old = pd.read_csv(table, dtype={"location": str})
-    pd.testing.assert_frame_equal(old, pd.read_csv(
-        table, converters={"location": str, "location_name": str}))
-    pd.testing.assert_frame_equal(old, pd.read_csv(
-        table, dtype={"location": str}, keep_default_na=False))
+    plain = pd.read_csv(table, dtype={"location": str})
+    assert len(plain) == 53
+    truth = tmp_path / "truth.csv"
+    days = _weeks(12)
+    pd.DataFrame([{"date": d, "location": x, "value": 40 + i}
+                  for x in plain.location for i, d in enumerate(days)]
+                 ).to_csv(truth, index=False)
+    for r in plain.itertuples():
+        got = resolve_state(r.location_name, truth_csv=truth,
+                            locations_csv=table, season_start="2023-08-01",
+                            as_of=str(days[-1]))
+        assert (got.fips, got.population) == (r.location, int(r.population))
 
 
 def test_a_replay_is_read_back_with_its_codes_as_they_were(tmp_path):

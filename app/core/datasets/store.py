@@ -69,18 +69,22 @@ def _csv_text(header, rows) -> str:
 
 def identity_digest(sha256: str, *, kind: str, week_start_sunday: bool,
                     target: Optional[str], columns: dict,
-                    places: str = "") -> str:
+                    places: str = "", part=None) -> str:
     """sha256 over the upload's bytes digest AND every ingest option that
     changes the stored series, so the same bytes read differently get a
     different id (and a spec pinning the digest notices). The weekday
     shift follows from the bytes; ``week_start_sunday`` (a Sunday file
     moved +6 days) keeps the ids the earlier Sunday option minted;
-    ``places`` is the digest of what a locations table gave, left out for
-    none, as before there were any."""
+    ``places`` is the digest of what a locations table gave and ``part``
+    the {"columns", "values"} read of a file that holds several, both left
+    out for none, as before there were any. So a file of one value has one
+    id uploaded as it is and another when that value is named: only the
+    second is known to be that value's, and its hub files say so."""
     opts = {"schema": SCHEMA, "sha256": sha256, "kind": kind,
             "week_start_sunday": bool(week_start_sunday), "target": target,
             "columns": {k: v for k, v in sorted(columns.items())},
-            **({"places": places} if places else {})}
+            **({"places": places} if places else {}),
+            **({"part": [part["columns"], part["values"]]} if part else {})}
     return hashlib.sha256(json.dumps(opts, sort_keys=True).encode()
                           ).hexdigest()
 
@@ -102,16 +106,18 @@ def _dir(dataset_id) -> Path:
     return p
 
 
-def default_name(filename: str, targets=(), target: Optional[str] = None
-                 ) -> str:
+def default_name(filename: str, targets=(), target: Optional[str] = None,
+                 part: Optional[str] = None) -> str:
     """A dataset's name when none is given: the file's name without its
     extension, and the target when the file holds several ('flu.csv' with
     'wk inc flu hosp' chosen -> 'flu (wk inc flu hosp)'), so datasets
-    stored from one file's targets are told apart. At most 80
+    stored from one file's targets are told apart, and so is the ``part``
+    read (an age group: 'flu (0-4)'). At most 80
     characters, the target kept whole when it fits."""
     stem = Path(str(filename or "")).stem or "dataset"
-    if target and len(targets) > 1:
-        tail = f" ({target})"
+    said = [x for x in (target if len(targets) > 1 else None, part) if x]
+    if said:
+        tail = f" ({', '.join(said)})"
         return (stem[:max(1, 80 - len(tail))] + tail)[:80]
     return stem[:80]
 
@@ -167,7 +173,7 @@ def _store(tmp: Path, rep: Report, name: str, *, kind, filename: str,
         rep.sha256, kind=kind,
         week_start_sunday=bool(rep.summary.get("week_start_sunday")),
         target=rep.summary.get("target"), columns=rep.columns,
-        places=rep.places.get("digest", ""))
+        places=rep.places.get("digest", ""), part=rep.part)
     dataset_id = f"{slug(name)}-{digest[:12]}"
     final = _dir(dataset_id)
     stored = _readable(final, dataset_id)
@@ -205,14 +211,16 @@ def _readable(final: Path, dataset_id: str) -> Optional["Dataset"]:
 def ingest(source, name: Optional[str], *, kind: Optional[str] = None,
            week_start_sunday: bool = False, target: Optional[str] = None,
            limits: Limits = DEFAULT_LIMITS, filename: str = "",
-           columns: Optional[dict] = None, places=None) -> "Dataset":
+           columns: Optional[dict] = None, places=None,
+           part: Optional[str] = None) -> "Dataset":
     """Validate and store one upload; returns the stored Dataset.
 
     ``name`` None or '' takes default_name (the file name, with the target
     of a file that holds several). ``kind`` None or '' takes the kind the
     values show (whole numbers are counts); ``columns`` is validate's
-    column mapping and ``places`` its locations table; ``week_start_sunday`` is accepted and ignored (see
-    validate). A file with no group column is one series, named after the
+    column mapping, ``places`` its locations table and ``part`` its choice
+    of an extra column's value; ``week_start_sunday`` is accepted and
+    ignored (see validate). A file with no group column is one series, named after the
     file (its stem; ``name`` when there is no filename), whatever the
     dataset is called, so a check and the store name it alike. Raises
     DatasetError (with ``.problems``) and writes nothing
@@ -225,13 +233,14 @@ def ingest(source, name: Optional[str], *, kind: Optional[str] = None,
     try:
         with open(tmp / SOURCE_FILE, "wb") as tee:
             rep = validate(source, kind=kind, target=target, limits=limits,
-                           columns=columns, places=places,
+                           columns=columns, places=places, part=part,
                            series=_series_of(filename, name),
                            _tee=tee)
         dataset_checks(rep)
         _refuse(rep)
         name = name or default_name(filename, rep.targets,
-                                    rep.summary.get("target"))
+                                    rep.summary.get("target"),
+                                    rep.part.get("label"))
         return _store(tmp, rep, name, kind=kind, filename=filename)
     finally:
         if tmp.exists():
@@ -326,7 +335,8 @@ def _materialize(d: Path, rep: Report, *, name, dataset_id, digest, kind,
                     "target": s["target"],
                     "date_shift_days": s["date_shift_days"],
                     "kind_from": "declared" if declared else "values",
-                    **({"places": rep.places} if rep.places else {})},
+                    **({"places": rep.places} if rep.places else {}),
+                    **({"part": rep.part} if rep.part else {})},
         "read_as": {"encoding": s["encoding"], "delimiter": s["delimiter"]},
         "kind": kind,
         "target": s["target"],

@@ -30,25 +30,42 @@
 {# the same forecasts under a hub's names (app/core/hub_export.py): the
    team, model and target typed once and kept, then one zip in the layout
    of a hub's model-output folder. The fields stay open until all are
-   typed, then fold behind Change #}
+   typed, then fold behind Change; how the hub numbers its weeks, dates
+   the round and names that date start as FluSight's #}
 {% if hub_names.models %}
-{% macro hub_form() %}<form method="post" action="/runs/{{ run_id }}/hub-names" class="row out-hubform">
+{% set rules = hub_names.rules %}
+{% macro hub_form() %}<form method="post" action="/runs/{{ run_id }}/hub-names" enctype="multipart/form-data" class="row out-hubform">
   <div>{{ tips.label("Team", "hub-team", "The team part of the hub's file names: 1 to 16 letters, digits, _ or +, no hyphens.", for_="hub-team") }}
    <input type="text" id="hub-team" name="team" value="{{ hub_names.team }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
   {% for id, name in hub_names.models.items() %}<div>{{ tips.label("Model" if hub_names.models | length == 1 else "Model for " ~ id, "hub-model-" ~ loop.index, "The model part, as in the hub's model-metadata file: 1 to 16 letters, digits, _ or +, no hyphens.", for_="hub-model-" ~ loop.index) }}
    <input type="hidden" name="model_id" value="{{ id }}"><input type="text" id="hub-model-{{ loop.index }}" name="model" value="{{ name }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
   {% endfor %}<div class="out-hubtarget">{{ tips.label("Target", "hub-target", "The target's name exactly as the hub writes it, for example wk inc covid hosp.", for_="hub-target") }}
    <input type="text" id="hub-target" name="target" value="{{ hub_names.target }}" required maxlength="100" autocomplete="off" spellcheck="false"></div>
-  <button type="submit"{% if not hub_names.ready %} class="gold"{% else %} class="quiet"{% endif %}>Save names</button>
+  <div>{{ tips.label("Horizons", "hub-first", "The hub's numbers for the four weeks forecast. The first ends " ~ hub_names.week ~ ".", for_="hub-first") }}
+   <select id="hub-first" name="first"><option value="0"{% if not hub_names.first %} selected{% endif %}>0 to 3</option><option value="1"{% if hub_names.first %} selected{% endif %}>1 to 4</option></select></div>
+  <div>{{ tips.label("Round date", "hub-round", "The date the hub gives this round, which its files are named by. For FluSight it is the day the first week forecast ends, " ~ hub_names.week ~ "; for RespiCast, the Wednesday after it. Later files keep the same distance from theirs.", for_="hub-round") }}
+   <input type="date" id="hub-round" name="round_date" value="{{ hub_names.round }}" required></div>
+  <div>{{ tips.label("Date column", "hub-date", "The hub's name for that date, such as reference_date, origin_date or forecast_date.", for_="hub-date") }}
+   <input type="text" id="hub-date" name="date" value="{{ hub_names.date }}" required maxlength="40" pattern="[A-Za-z][A-Za-z0-9_]*" title="a letter, then letters, digits or _" autocomplete="off" spellcheck="false"></div>
+  <div class="out-hubtarget">{{ tips.label("Hub's rules" if rules else "Hub's rules (optional)", "hub-rules", "The hub's hub-config/tasks.json. The files are checked against it, and quantile levels, locations and a week column the hub does not take are left out. It is kept for later files of this dataset's name; give a newer one when the hub changes its rounds.", for_="hub-rules") }}
+   <input type="file" id="hub-rules" name="rules" accept=".json,application/json"></div>
+  <button type="submit"{% if not hub_names.ready %} class="gold"{% else %} class="quiet"{% endif %}>Save</button>
+  {% if rules %}<button type="submit" class="quiet" name="drop_rules" value="1" formnovalidate>Remove rules</button>{% endif %}
  </form>{% endmacro %}
 <div class="card" id="ds-hub">
  {% set hub_dl %}{% if hub_names.ready %}<a class="btn gold" href="/runs/{{ run_id }}/hub-files" download>{{ tips.icon("download") }} Download for the hub (.zip)</a>{% endif %}{% endset %}
- {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take horizons 0 to 3, 23 quantiles and FluSight's column names. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">The hub's rounds, targets and locations are not checked here: run its validation before you submit.</span>{% endcall %}
+ {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take four weekly horizons and any of FluSight's 23 quantile levels. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">{% if rules %}The rules checked are the hub's tasks.json. It has others of its own: run its validation before you submit.{% else %}The hub's rounds, targets and locations are checked only if you give its rules, a file named tasks.json: run its validation before you submit.{% endif %}</span>{% endcall %}
  {% if hub_names.ready %}
+ {% if rules and rules.problems is defined %}
+ {% if rules.problems %}<div class="dsproblems">{{ tips.alert("warn", "by its tasks.json uploaded " ~ rules.since ~ ":", title="The hub would refuse these files,", id="hub-refuses", live="") }}
+  <ul>{% for p in rules.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+ {% else %}{{ tips.alert("warn" if rules.fewer else "ok", "Its tasks.json, uploaded " ~ rules.since ~ ", was read column by column, and does not say which week each horizon is: compare with a file the hub holds.", title="No problem found, but some of your locations are left out." if rules.fewer else "No problem found by the hub's rules.", id="hub-fits", live="") }}{% endif %}
+ {% if rules.notes %}<ul class="dsnotes">{% for n in rules.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+ {% endif %}
  <ul class="out-hubfiles" aria-label="Files in the zip">{% for f in hub_names.files %}<li><code>{{ fr.fname(f) }}</code></li>{% endfor %}</ul>
  <p class="hint">The hub also needs a model-metadata file for each.</p>
- {% call tips.fold("Change names", id="ds-hub-names", after=tips.tag(hub_names.target)) %}{{ hub_form() }}{% endcall %}
- {% else %}{% if hub_names.why %}<p class="hint">{{ hub_names.why }}</p>{% endif %}{{ hub_form() }}{% endif %}
+ {% call tips.fold("Change names or rules", id="ds-hub-names", after=tips.tag(hub_names.target)) %}{{ hub_form() }}{% endcall %}
+ {% else %}{% if hub_names.why %}<p class="hint">{{ hub_names.why }}</p>{% endif %}{% if rules %}<p class="hint">The hub's rules, uploaded {{ rules.since }}, are kept.</p>{% endif %}{{ hub_form() }}{% endif %}
 </div>
 {% endif %}
 <script>
@@ -95,16 +112,16 @@
     const mc = (M === 'analogue' && css('--model-analogue')) || COLS[M] || css('--gold');
     const fs = rootPx(), surf = css('--card');
     const traces = [
-      {x: ob.map(p=>p[0]), y: ob.map(p=>p[1]), mode:'lines+markers',
-       name:'observed (as of '+F.date+')', line:{color:css('--ink')}},
+      FluCharts.broken({x: ob.map(p=>p[0]), y: ob.map(p=>p[1]), mode:'lines+markers',
+       name:'observed (as of '+F.date+')', line:{color:css('--ink')}}),
       {x: fx, y: pick('0.9'), mode:'lines', line:{width:0}, showlegend:false, hoverinfo:'skip'},
       {x: fx, y: pick('0.1'), mode:'lines', fill:'tonexty', fillcolor: rgba(mc,.2),
        line:{width:0}, name:'10-90% interval'},
       {x: fx, y: pick('0.5'), mode:'lines+markers', name:'median', line:{color:mc, width:2.5}}];
     const af = (F.after||{})[loc] || [];
-    if(af.length) traces.push({x: af.map(p=>p[0]), y: af.map(p=>p[1]),
+    if(af.length) traces.push(FluCharts.broken({x: af.map(p=>p[0]), y: af.map(p=>p[1]),
       mode:'lines+markers', name:'later data', line:{color:css('--ink'), dash:'dot', width:1.4},
-      marker:{size:4}});
+      marker:{size:4}}));
     FluCharts.react('dsf-plot', traces, {
       title:{text: loc+' · '+(F.names[M]||M), font:{size:Math.round(fs*.95)}},
       height:380, margin:{l:8,r:8,t:Math.round(fs*2.2),b:8},
