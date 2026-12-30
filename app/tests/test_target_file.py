@@ -395,6 +395,8 @@ def test_a_check_that_fails_asks_and_is_recorded(tmp_path, monkeypatch):
     assert r.line() == r.confirm == words
     row = client.get("/data").text.replace("&#39;", "'")
     assert words in row and 'aria-label="Not checked"' in row
+    assert "About the hub's target file" in row
+    assert "the jurisdictions to look at" not in row
     assert f"All {len(LOCS)} reported" not in row
     _asks(root, monkeypatch, words)
     # not kept: the next look checks again
@@ -421,9 +423,12 @@ def test_a_failed_check_is_confirmed_whatever_reason_it_gives(tmp_path,
     # another file is another question
     _edit(root, lambda ls: [r.replace(",40,", ",41,") for r in ls])
     assert "To go on" in _post(**{"gap._confirm": tick}) and len(started) == 1
-    # and a failed check is no answer about values gone
-    assert reported.Report(NEW, "live", 1, error="x").confirms != \
-        reported.Report(NEW, "live", 1, lost_words="x").confirms
+    # and a failed check, a failed comparison and values gone are three
+    def about(**k):
+        return reported.Report(NEW, "live", 1, **k).confirms
+    assert about(error="x") == about(error="y") != about(lost_words="x")
+    assert about(lost_words="x") == about(lost_words="y")
+    assert about(lost=1, lost_words="x") != about(lost=1, lost_words="y")
 
 
 def test_a_comparison_that_fails_keeps_the_states(tmp_path, monkeypatch):
@@ -434,7 +439,8 @@ def test_a_comparison_that_fails_keeps_the_states(tmp_path, monkeypatch):
     assert [g.location for g in r.gaps] == ["Ohio"] and not r.error
     words = ("Could not compare the hub's target file with its earlier one: "
              "ZeroDivisionError: division by zero")
-    assert r.confirm == words and r.lost == 0 and not r.clean
+    assert r.confirm == words and r.lost == 0
+    assert not reported.replace(r, gaps=[]).clean
     assert r.short() == (f"All {len(LOCS)} reported · 1 reads 0 · not "
                          "compared with the earlier file")
     assert f"{words}. A real-time run asks you to confirm first." in r.details()
