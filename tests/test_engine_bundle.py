@@ -11,6 +11,7 @@ POSIX-only; FluBNF.bat, the Windows twin, is checked as text everywhere.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -435,7 +436,10 @@ def test_the_windows_launcher_resolves_the_fork_the_way_setup_does():
 def test_the_windows_engine_installs_the_same_pinned_set(pin):
     """The engine pins are duplicated across launchers; they must match."""
     assert pin in BAT, f"FluBNF.bat no longer installs {pin}"
-    assert pin in SRC or pin.replace('"', "") in SRC, (
+    # setup_engine.sh names its bngsim once, in a variable
+    (held,) = re.findall(r'^PRIVATE_BNGSIM="([^"]+)"$', SRC, re.M)
+    src = SRC.replace("$PRIVATE_BNGSIM", held)
+    assert pin in src or pin.replace('"', "") in src, (
         f"setup_engine.sh no longer installs {pin}")
 
 
