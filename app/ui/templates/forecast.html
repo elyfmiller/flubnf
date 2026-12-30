@@ -401,11 +401,32 @@
     {% endif %}
     {% if eb_after | trim and not eb_beside %}<p class="fc-under">{{ eb_after | trim }}</p>{% endif %}
    </div>
+   {% if not dataset and not pf_off %}
+   {# posts `oracle`: "on" is what a run takes with no field at all, "none"
+      the filter alone. One run's choice: the form opens with it on (it is
+      never remembered, routes/forecast.run_models). A run without the
+      filter has no such step: its row is hidden and its run takes none #}
+   <div id="oracle-row">
+    {{ tips.label("Oracle step", "fc-oracle", for_="oracle-pick") }}
+    <select name="oracle" id="oracle-pick">
+     <option value="on">on</option>
+     <option value="none"{% if form.oracle == "none" %} selected{% endif %}>off (the Liu-West filter alone)</option></select>
+    <p class="fc-under" id="oracle-off" role="status"{% if form.oracle != "none" %} hidden{% endif %}>For this run only. It is a research run: the filter's file is an export, and the run is never the week's forecast.</p>
+   </div>
+   {% endif %}
    <script>
     (function(){
       var m=document.getElementById('model-pick'), r=document.getElementById('engine-row');
-      function sync(){ r.hidden = (m.value === 'analogue') || !!r.dataset.dataset; }
-      m.addEventListener('change', sync); sync();
+      var o=document.getElementById('oracle-row'), s=document.getElementById('oracle-pick');
+      var w=document.getElementById('oracle-off');
+      function sync(){
+        var none = m.value === 'analogue';
+        r.hidden = none || !!r.dataset.dataset;
+        if (!o) return;
+        o.hidden = none;
+        w.hidden = s.value !== 'none';
+      }
+      m.addEventListener('change', sync); if (s) s.addEventListener('change', sync); sync();
     })();
    </script>
    {# no control for the research-only member (failed its full-grid gate);
@@ -488,6 +509,9 @@
        var diff = [];
        var m = document.getElementById('model-pick');
        if (m && m.value !== LAST.engine) diff.push('Model');
+       var st = form.querySelector('select[name=oracle]');
+       if (st && !st.closest('[hidden]') && LAST.oracle
+           && st.value !== LAST.oracle) diff.push('Oracle step');
        if (locKey() !== LAST.locations.join('|')) diff.push('Locations');
        form.querySelectorAll('[data-knob]').forEach(function (el) {
          var k = el.getAttribute('data-knob');

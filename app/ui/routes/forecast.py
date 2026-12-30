@@ -1349,7 +1349,7 @@ def api_settings_digest(forecast_date: str = Form(""),
         _nd, extra = _knob_run_parts(
             kraw, engine, forecast_date, members,
             mode if mode in ("realtime", "vintage") else "realtime",
-            aux, oracle,
+            aux, _form_step(oracle, engine),
             legacy={"particles": particles, "replicates": replicates,
                     "season_start": season_start,
                     "weeks_to_drop": weeks_to_drop,
@@ -1503,9 +1503,11 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
 
     aux: None = shipped (analogue.SHIPPED_AUX, digests recorded), a preset
     name, or "" = bare analogue (research; file withheld).
-    oracle: "applied" = shipped Oracle SIHRS, "none" = plain filter
-    (research; its file an export), None = as "applied", with no key in
-    the record; anything else raises."""
+    oracle: "none" = plain filter (research; its file an export); "on"
+    (the Forecast form's), "" or None = the shipped step, with no key in
+    the record, so a spec with no key has always taken it; "applied" = the
+    same, recorded (a replay's, passed on by a re-run); anything else
+    raises."""
     from app.core.engines import analogue as _an
     mode = mode if mode in ("realtime", "vintage") else "realtime"
     extra = {"mode": mode}
@@ -1520,13 +1522,22 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
         # reproduces it and a row from before 2026-10-15 (no key) reads as
         # the pooled form it ran; the bare analogue stays the pooled form
         extra["local_pools"] = _an.shipped_local_pools()
-    if oracle is not None and str(oracle) != "":
+    if oracle is not None and str(oracle) not in ("", "on"):
         if str(oracle) not in (_runs.ORACLE_APPLIED, "none"):
-            raise ValueError(f"oracle must be {_runs.ORACLE_APPLIED!r}, "
+            raise ValueError(f"oracle must be 'on', "
+                             f"{_runs.ORACLE_APPLIED!r}, "
                              f"'none' (the plain filter, a research run) or "
                              f"absent, not {oracle!r}")
         extra["oracle"] = str(oracle)
     return extra
+
+
+def _form_step(oracle, engine: str):
+    """The Forecast form's Oracle step control as a run takes it. It says
+    nothing of a run without the filter, whose form hides it: "none" there
+    would make the week's other model a research run."""
+    runs_it = _knobs.ENGINE_MEMBERS.get(engine, _knobs.BOTH)
+    return oracle if _knobs.MEMBERS[0] in runs_it else None
 
 
 def _knob_run_parts(kraw: dict, engine: str, forecast_date: str,
@@ -1664,7 +1675,9 @@ def run_models(request: Request,
                # shipped config; /runs/{id}/rerun passes the row's values
                drop_same_day: int = Form(0),
                aux: str | None = Form(None),    # Groundhog donors; "" = bare
-               oracle: str | None = Form(None),  # "none" = plain filter
+               # the Oracle step: "on" or "none" (the filter alone); a
+               # post with no field has it on
+               oracle: str | None = Form(None),
                # the Model settings panel (app/core/knobs.py): knob.<key>
                # fields, or one JSON dict (the re-run path); the override
                # exports a modified run under the hub names, with a reason
@@ -1712,6 +1725,7 @@ def run_models(request: Request,
     reason = _str_field(modified_reason).strip()
     from app.ui import forecast_aids as _fa
     if own:
+        oracle = _form_step(oracle, engine)
         kept, kept_fields = _kept_settings(
             _last_form, kraw, getattr(knob_fields, "sent", None), engine,
             oracle)
@@ -1731,6 +1745,8 @@ def run_models(request: Request,
                                                 if isinstance(v, str)}},
                            "submit_modified": override,
                            "modified_reason": reason, "ms_refused": False,
+                           "oracle": ("none" if str(oracle or "") == "none"
+                                      else "on"),
                            **kept_fields})
         # kept across a restart (its non-date fields; display memory only)
         _fa.save_last_form(_last_form)
@@ -1981,13 +1997,15 @@ def run_models(request: Request,
             # 'analogue' = the same pipeline with the PF block skipped
             background.add_task(pipeline._run_all, spec)
             queued = True
-            # the override and its reason are this run's alone (a fresh
-            # decision each time, as a re-run's): the form after it starts
-            # unticked and blank. A refusal above keeps them for the retry;
-            # a run the form did not post leaves the form's own
+            # the override and its reason, and the Oracle step turned off,
+            # are this run's alone (a fresh decision each time, as a
+            # re-run's): the form after it starts unticked and blank, with
+            # the step on. A refusal above keeps them for the retry; a run
+            # the form did not post leaves the form's own
             if own:
                 _last_form["submit_modified"] = False
                 _last_form["modified_reason"] = ""
+                _last_form["oracle"] = "on"
         else:
             _flash(f"Not run: '{engine}' is not an available engine.",
                    "warn")

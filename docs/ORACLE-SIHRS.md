@@ -185,8 +185,9 @@ model tile, not a toggle, not on the site.
 Such a replay is finished with the same command: a resume that would take
 the step for its remaining weeks is refused, and the other way round.
 
-For a console run, the run route accepts the field `oracle=none` (not on
-the Forecast form; the re-run route passes what the ledger row recorded).
+For a console run, Forecast's **Oracle step** set to off posts the field
+`oracle=none`. It is one run's choice: the form goes back to on after it and
+after a restart, and a re-run passes what its ledger row recorded.
 Under it the filter's own samples are stored as `pf`, its file is an
 export under its own name (`export/FluBNF-SIHRS/`), no Oracle SIHRS file
 is written, the run is a research run everywhere the ledger shows it and

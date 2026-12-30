@@ -1737,6 +1737,8 @@ def panel(scope: str, values: Optional[Mapping] = None,
                             for c in k.choices],
                 "later": later, "optional": optional,
                 "affects": " ".join(sorted(k.affects)),
+                # of the Oracle step: off with it (Forecast's control)
+                "step_only": k.stage == "step",
                 "unit": k.unit, "hint": _hint(k), "mark": _mark(k)})
         if rows:
             groups.append({"id": gid, "title": title, "tip": tip,
