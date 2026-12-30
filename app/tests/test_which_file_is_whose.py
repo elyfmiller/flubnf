@@ -363,8 +363,10 @@ def test_output_and_the_run_page_check_a_modified_files_contents(root):  # noqa:
     subs = page.split('class="card fc-subs"', 1)[1]
     assert subs.count("Contents pass the hub&#39;s checks; the name is "
                       "not a hub name") == 2
-    # no validator command for a file the hub would refuse by its name
-    assert "Copy validator command" not in subs
+    # its validator command checks the contents under the hub name
+    assert subs.count("Copy validator command for") == 2
+    assert O.validator_command(d["modified"][0]["path"], False).endswith(
+        " --as-hub-name")
     # a failing -modified file on a past date's line
     p = next((old / "submission" / (GH + MOD)).glob("*.csv"))
     df = _df(p.read_bytes())

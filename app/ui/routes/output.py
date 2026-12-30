@@ -1289,7 +1289,7 @@ def output_page(request: Request):
     # that is open or coming)
     for d in dates:
         win = (d.get("status") or {}).get("state") in ("due", "soon")
-        for f in d["files"]:
+        for f in d["files"] + d["modified"]:
             f["validate"] = validator_command(f["path"], window=win)
     # the server's clock as the page goes out, to the second (rounded
     # down): the page's countdown keeps time by it, so a browser whose
@@ -1702,14 +1702,19 @@ def validator_command(path: str, window=None) -> str:
     """The command that runs one file through the hub's own checks
     (scripts/validate_submission.R <submission.csv> <hub_clone_path>
     [--window]), paths quoted; --window for a round whose window is open
-    or coming (a past reference date always fails the window check).
-    window=None reads the round from the file name's reference date."""
+    or coming (a past reference date always fails the window check);
+    --as-hub-name for a -modified file, whose contents are then checked
+    under the hub name it has less the suffix. window=None reads the round
+    from the file name's reference date."""
+    from app.core.knobs import MODIFIED_SUFFIX
     from flubnf.settings import HUB
     if window is None:
         ref = Path(str(path)).name[:10]
         window = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", ref)) and \
             _date_status(ref).get("state") in ("due", "soon")
     cmd = f'Rscript "{VALIDATOR}" "{path}" "{HUB}"'
+    if Path(str(path)).stem.endswith(MODIFIED_SUFFIX):
+        cmd += " --as-hub-name"
     return cmd + " --window" if window else cmd
 
 

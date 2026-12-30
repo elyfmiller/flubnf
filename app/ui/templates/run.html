@@ -222,7 +222,7 @@
  {% set status %}{% if s.check_head %}{{ fr.checks(s.check_ok, s.check_head, s.problems, "run-chk-" ~ fi, flags=s.flags or [], flag_state=s.flag_state or "warn", name=s.name) }}{% endif %}
  {% if s.cov %}<div class="out-cov">{{ covm.line(s.cov) }}</div>{% endif %}
  {% if s.hub_line %}<div class="out-cov out-hub">{{ s.hub_line }}</div>{% endif %}{% endset %}
- {{ fr.filerow(s.model, s.name, s.path, tag=tag, status=status, validate=(validator_command(s.path) if s.submittable else "")) }}
+ {{ fr.filerow(s.model, s.name, s.path, tag=tag, status=status, validate=validator_command(s.path)) }}
  {% endif %}
 {% endfor %}
 {% if not current and not archived %}{{ tips.empty("No submission files", "folder", id="run-nosubs", compact=True) }}{% endif %}

@@ -67,7 +67,7 @@
  {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
  {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}
  {% if f.hub_line %}<div class="out-cov out-hub">{{ f.hub_line }}</div>{% endif %}{% endset %}
- {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status) }}
+ {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status, validate=f.validate) }}
  {% endfor %}
 </div>
 {%- endmacro %}

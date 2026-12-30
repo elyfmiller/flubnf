@@ -475,3 +475,16 @@ def test_a_file_above_the_hubs_population_limit_is_marked_and_kept(
     card = html[html.index('id="fc-2026-10-10"'):html.index('id="fc-2026-10-03"')]
     assert 'uk-badge--neutral" id="out-chk-' in card
     assert 'uk-badge--warn" id="out-chk-' not in card
+
+
+def test_a_modified_files_command_checks_it_under_the_hub_name(root):
+    rid = _run(root, "2098-01-03", [GH + "-modified"])
+    path = root / "workroots" / rid / "submission" / (GH + "-modified") \
+        / f"2098-01-10-{GH}-modified.csv"
+    cmd = O.validator_command(str(path), window=False)
+    assert cmd.endswith('" --as-hub-name')
+    assert O.validator_command(str(path), window=True).endswith(
+        " --as-hub-name --window")
+    from markupsafe import escape
+    for page in ("/output", f"/runs/{rid}"):
+        assert f'data-copy="{escape(cmd)}"' in client.get(page).text, page
