@@ -65,11 +65,10 @@ COLLAPSED_FACT = ("9 of the 17 such weeks in the archive were later revised "
 #: to December 2026: 345 of 1,545 against 240 of 2,807; falls over 40%, 202
 #: of 536; November and December of the last three seasons, 33 of 54 against
 #: 77 of 593 (docs/MISSING-DATA.md)
-FELL_FACT = ("Kept as reported unless you choose otherwise. In November and "
-             "December since 2024, 61% of such weeks (33 of 54) were later "
-             "revised up by more than a quarter, against 13% of other "
-             "weeks. Over all months since 2023 it is 22% against 9%, and "
-             "38% for a fall over 40%.")
+FELL_FACT = ("Kept as reported unless changed here. In November and December "
+             "since 2024, 61% of such weeks (33 of 54) were later revised up "
+             "by over a quarter, against 13% of other weeks; over all months, "
+             "22% against 9%.")
 #: a choice in a few words (the tip, the run page)
 CHOICE_WORDS = {"abstain": "no forecast", "level": "level", "extend": "extend",
                 "blend": "blend", "set_aside": "both from the week before",
