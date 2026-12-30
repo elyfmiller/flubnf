@@ -259,7 +259,8 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                        "the dataset is not counts with a population"
                        if not ds.pf_eligible else
                        "engine venv not installed"),
-        "baseline": CR.BASELINE, "weeks_completed": 0,
+        "baseline": CR.BASELINE, "baseline_rule": CR.BASELINE_RULE,
+        "weeks_completed": 0,
         "total_weeks": len(weeks), "started_utc": time.time(),
         "horizon_convention": "hub 0..3 (app.core.horizons), no anchor week",
         "abstained": {},
@@ -291,8 +292,13 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
             # the missing-data rules (app/core/missing.py): the week's
             # flagged newest weeks, recorded only when a rule is on
             gh_flags: list = []
-            an_q = an_engine.run(spec, stop=stop,
+            # the groups whose newest week was not the forecast week, or
+            # that abstained, with the reason, as a run's outcome keeps them
+            notes: dict = {}
+            an_q = an_engine.run(spec, stop=stop, notes=notes,
                                  **({"flags": gh_flags} if rules else {}))
+            if notes:
+                meta.setdefault("analogue_anchor_notes", {})[asof] = notes
             wk_flags = {"analogue": gh_flags} if rules else None
             if count:
                 an_q = {n: floor_quantiles(q, **fkw)
@@ -308,6 +314,9 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                 stage = "prepare"
                 try:
                     pf_cells = pf_engine.prepare(spec, wr)
+                    notes = pf_engine.read_anchor_notes(wr)
+                    if notes:
+                        meta.setdefault("pf_anchor_notes", {})[asof] = notes
                     stage = "execute"
                     status = pf_engine.execute(wr)
                     fails = {k: v for k, v in status.items() if v != "ok"}
@@ -339,8 +348,14 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                     wk_flags["pf"] = MS.cell_flags(pf_cells)
                 if not failed:
                     if count:
-                        samples = {n: floor_samples(s, n, asof, **fkw)
-                                   for n, s in samples.items()}
+                        # the recent level a collapsed cell is floored at,
+                        # as a run of the same week floors it
+                        obs = CR.observed(ds, asof, groups,
+                                          drop_same_day=drop_same_day)
+                        samples = {n: floor_samples(
+                                       s, n, asof, recent=[
+                                           v for _, v in obs.get(n, [])],
+                                       **fkw) for n, s in samples.items()}
                     pq = {n: CR.quantiles_from_samples(s)
                           for n, s in samples.items()}
                     # a week the filter failed holds no forecast from it,
@@ -357,8 +372,7 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                 miss = sorted(set(groups) - set(q))
                 if miss:
                     meta["abstained"].setdefault(m, {})[asof] = miss
-                c = CR.score(q, ds, asof, weeks_to_drop=weeks_to_drop,
-                             truth=truth)
+                c = CR.score(q, ds, asof, truth=truth)
                 v = coverage(q, ds, asof, c, truth)
                 for df in (c, v):
                     df["model"] = m

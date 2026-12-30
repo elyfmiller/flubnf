@@ -1300,6 +1300,8 @@ def outcome_chips(outcome_json) -> str:
     except Exception:
         return ""
     bits = []
+    from app.core.custom_run import earlier_baseline
+    old = " under an earlier rule" if earlier_baseline(o) else ""
     if "pf_cells" in o:
         n = int(o["pf_cells"])
         bits.append(f"PF {n} fit{'s' if n != 1 else ''}")
@@ -1317,7 +1319,7 @@ def outcome_chips(outcome_json) -> str:
         cells = int(sc.get("cells") or 0)
         bits.append(f'{MEMBER_NAMES.get(m, m)} relWIS <span class="relwis '
                     f'{"ok" if float(v) < 1 else "bad"}">{float(v):.3f}</span>'
-                    f" vs {BASELINE} ({cells} cell{'s' if cells != 1 else ''})")
+                    f" vs {BASELINE}{old} ({cells} cell{'s' if cells != 1 else ''})")
     if o.get("error"):
         bits.append('<span class="bad">failed</span>; the full error is on '
                     'the run page')
@@ -1909,6 +1911,9 @@ def retro_context(selected: str = "") -> dict:
             reps.append({"stamp": stamp, "status": st,
                          "kind": meta.get("replay_kind", ""),
                          "modified": bool(meta.get("knobs")),
+                         # scored before the baseline was fixed
+                         "old_rule": bool(rels) and not meta.get(
+                             "baseline_rule"),
                          "first": meta.get("first"), "last": meta.get("last"),
                          "done": meta.get("weeks_completed", 0),
                          "total": meta.get("total_weeks", 0),
@@ -1925,7 +1930,9 @@ def retro_context(selected: str = "") -> dict:
                 "first": dates[0] if dates else "",
                 "last": dates[-1] if dates else "",
                 "default_first": w0, "default_last": w1,
-                "dates": dates, "replays": reps}
+                "dates": dates, "replays": reps,
+                "two_rules": len({r["old_rule"] for r in reps
+                                  if r["rels"]}) > 1}
         view.update(replay_facts(ds, dates, w0, w1))
     # the Model settings panel of the tab's form (ids prefixed dsr-),
     # following the form's own model select; the counts-only rows hide
@@ -2106,6 +2113,41 @@ def replay_stop(ds_id: str, stamp: str):
                             status_code=303)
 
 
+def _baseline_words(meta: dict) -> str:
+    """A replay's baseline and the weeks it was built from; one stored
+    before the rule was recorded keeps its numbers, and says which it had
+    (custom_run.BASELINE_RULE)."""
+    from app.core.custom_run import BASELINE, earlier_baseline
+    base = meta.get("baseline") or BASELINE
+    if not meta.get("summary"):
+        return base
+    was = earlier_baseline(meta, meta.get("weeks_to_drop"))
+    if was and meta.get("pf"):
+        was += ("; the particle filter's forecasts near zero also lacked "
+                "the floor a run gives them")
+    return f"{base} ({was or meta['baseline_rule']})"
+
+
+def _late_weeks(meta: dict) -> str:
+    """How many group-weeks of a replay each model forecast from an earlier
+    week, or not at all, because the newest was not reported: the engines'
+    notes (custom_retro); "" for none."""
+    from app.core import runs as runs_mod
+    said = []
+    for m, key in runs_mod.ANCHOR_NOTE_KEYS:
+        notes = [str(v) for wk in (meta.get(key) or {}).values()
+                 for v in wk.values()]
+        notes = [v for v in notes
+                 if not v.startswith(runs_mod._OWN_ROW_PREFIXES)]
+        out = sum(v.startswith("abstained") for v in notes)
+        bits = [f"{n:,} group-week{'' if n == 1 else 's'} {what}"
+                for n, what in ((len(notes) - out, "anchored earlier"),
+                                (out, "abstained")) if n]
+        if bits:
+            said.append(f"{MEMBER_NAMES.get(m, m)}: {', '.join(bits)}")
+    return "; ".join(said)
+
+
 @router.get("/retro/dataset/{ds_id}/{stamp}", response_class=HTMLResponse)
 def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
     """One dataset replay: pooled relWIS vs the persistence baseline (named),
@@ -2165,7 +2207,8 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
          or ""),
         ("particle filter", pf),
         ("weeks dropped", str(meta.get("weeks_to_drop", 0))),
-        ("baseline", meta.get("baseline") or ""),
+        ("baseline", _baseline_words(meta)),
+        ("newest week unreported", _late_weeks(meta)),
         # recorded only with a missing-data rule on ("" otherwise)
         ("flagged weeks", _missing.replay_count(meta.get("data_flags")))]
     if meta.get("knobs"):

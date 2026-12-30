@@ -47,6 +47,27 @@ MEMBER_LABELS = {"analogue": GROUNDHOG_OWN_DATA,
                  "pf": "plain SIHRS particle filter"}
 #: the baseline every custom relWIS is measured against, by name
 BASELINE = "in-house persistence baseline"
+#: which weeks it is built from, recorded beside every score: nothing a
+#: run's settings say moves it, so two runs' relWIS share a denominator. A
+#: score stored without a rule had the run's dropped weeks out of its
+#: baseline too, and steps counted from the forecast week.
+BASELINE_RULE = "built from every week reported by the forecast week"
+
+
+def earlier_baseline(record: dict, weeks_to_drop=0) -> str:
+    """'' for a run or replay scored under BASELINE_RULE; else, in words,
+    how the baseline its stored relWIS divides by was built."""
+    if record.get("baseline_rule"):
+        return ""
+    k = int(weeks_to_drop or 0)
+    if k:
+        return (f"an earlier rule left the {k} dropped week"
+                f"{'' if k == 1 else 's'} out of the baseline too, so this "
+                "relWIS does not compare with a newer one")
+    return ("scored under an earlier rule, which differs only where a "
+            "group's newest week was not reported")
+
+
 EXPORT_DIR = "export"
 #: quantile levels kept in results.json (the run page's fans)
 FIVE = ("0.1", "0.25", "0.5", "0.75", "0.9")
@@ -248,29 +269,31 @@ def export_files(workroot: Path) -> list:
 
 # ----------------------------------------------------------------- scoring
 
-def baseline_quantiles(ds, name: str, as_of: str, weeks_to_drop: int = 0):
+def baseline_quantiles(ds, name: str, as_of: str):
     """The in-house persistence baseline (flubnf.baseline_forecast, the
-    FluSight-baseline construction) for one group at one as-of, on the
-    series the models saw: the snapshot (or final data cut at the as-of),
-    less the dropped weeks, reaching each labelled horizon. None when fewer
-    than two weeks are observed. It reads the series in date order and
-    ignores gaps, as the library does."""
+    FluSight-baseline construction) for one group at one as-of, on every
+    week reported by then (the snapshot, or final data cut at the as-of),
+    whatever the run trimmed (BASELINE_RULE), as a hub replay's is. It
+    steps from the newest reported week to each horizon's own week, so a
+    week not yet reported is a step more. None when fewer than two weeks
+    are reported. It reads the series in date order and ignores gaps, as
+    the library does."""
     from flubnf.baseline_forecast import persistence_quantile_forecast
     s = ds.series(name, as_of)
-    vals = list(s["values"])
-    k = int(weeks_to_drop or 0)
-    if k:
-        vals = vals[:-k] if len(vals) > k else []
-    if len(vals) < 2:
+    seen = [(d, v) for d, v in zip(s["dates"], s["values"])
+            if np.isfinite(v)]
+    if len(seen) < 2:
         return None
-    steps = [int(h) + 1 + k for h in hz.HORIZONS]      # physical weeks ahead
+    vals = [v for _, v in seen]
+    late = (pd.Timestamp(as_of) - pd.Timestamp(seen[-1][0])).days // 7
+    steps = [int(h) + 1 + late for h in hz.HORIZONS]   # weeks from the newest
     fc = persistence_quantile_forecast(np.asarray(vals, float), steps)
     return {h: {float(L): float(fc.quantiles[i, j])
                 for i, L in enumerate(fc.quantile_levels)}
             for j, h in enumerate(hz.HORIZONS)}
 
 
-def score(q_by_name: dict, ds, as_of: str, *, weeks_to_drop: int = 0,
+def score(q_by_name: dict, ds, as_of: str, *,
           truth: dict | None = None) -> pd.DataFrame:
     """One row per scored cell: location (group name), horizon, wis,
     base_wis, rel, national, truth. The cell rule is scoring.py's
@@ -296,7 +319,7 @@ def score(q_by_name: dict, ds, as_of: str, *, weeks_to_drop: int = 0,
             if not (truth_settled(actual) and forecast_scoreable(q)):
                 continue
             if base is None:
-                base = baseline_quantiles(ds, name, as_of, weeks_to_drop) or {}
+                base = baseline_quantiles(ds, name, as_of) or {}
             bq = base.get(h)
             if not bq:
                 continue
@@ -362,7 +385,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     fkw = {} if lam is None else {"lam": float(lam)}
     outcome = {"dataset": ds.name, "dataset_id": ds.id,
                "vintage_true": ds.vintage_true, "oracle": "none",
-               "baseline": BASELINE}
+               "baseline": BASELINE, "baseline_rule": BASELINE_RULE}
     if modified:
         K.write_record(workroot / "knobs.json", spec)
         outcome["knobs"] = K.summary(K.record_of(spec))
@@ -519,9 +542,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     try:
         truth = ds.truth()
         for m in sorted(ran):
-            c = score(members[m], ds, spec.forecast_date,
-                      weeks_to_drop=int(spec.weeks_to_drop or 0),
-                      truth=truth)
+            c = score(members[m], ds, spec.forecast_date, truth=truth)
             if not c.empty:
                 c["model"] = m
                 frames.append(c)
@@ -541,6 +562,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                     "kind": ds.kind, "national_group": ds.national_group,
                     "key_col": key_col(ds), "target": target_name(ds)},
         "oracle": "none", "baseline": BASELINE,
+        "baseline_rule": BASELINE_RULE,
         **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
         "observed": obs, "params": {},
         "scores": scores,

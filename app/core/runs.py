@@ -1017,10 +1017,11 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
     beside the pooled figure, abstentions and the export files. Fixed
     phrases and numbers only, group names escaped."""
     import html as _html
-    from app.core.custom_run import MEMBER_LABELS
+    from app.core.custom_run import MEMBER_LABELS, earlier_baseline
     extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
     rows = []
     scores = o.get("custom_scores") or {}
+    scored = False
     for m in ("pf", "analogue"):
         sc = scores.get(m)
         if not sc or sc.get("relwis") is None:
@@ -1035,6 +1036,10 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
             cell += (f' <span class="hint">· national group '
                      f'{float(nat["relwis"]):.3f}, beside</span>')
         rows.append((MEMBER_LABELS[m], cell))
+        scored = True
+    was = earlier_baseline(o, d.get("weeks_to_drop")) if scored else ""
+    if was:
+        rows.append(("Baseline", was[0].upper() + was[1:] + "."))
     if "pf_cells" in o:
         rows.append(("PF fits", _pf_fits(o)))
     elif o.get("pf_skipped"):
