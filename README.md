@@ -121,7 +121,9 @@ data as CSV, in the hubverse format (target_end_date, location and
 observation; target, as_of, location_name and population are read when
 present), or a CSV of date, group and value, population optional; a file
 of one series needs no group column. A hub's auxiliary-data/locations.csv,
-given beside the data, fills in the populations and names it lacks. A hub's oracle output, its model
+given beside the data, fills in the populations and names it lacks. A file
+with several rows per week and location, such as one per age_group, is read
+for one of them, which the check asks for. A hub's oracle output, its model
 output and Parquet files are not read; the upload box says how to save a
 Parquet file's target as CSV. A location or group name holds letters of any
 script, digits, spaces and `_ - . , ' ( ) / &`, up to 40 characters. The columns may be named date

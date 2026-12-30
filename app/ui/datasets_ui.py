@@ -150,8 +150,20 @@ def _another(old, new) -> str:
     the next one, or "": another target, or other values in most of the
     weeks and groups both hold (two hubs name their files alike)."""
     was, now = old.meta.get("target"), new.meta.get("target")
+    pw, pn = part_of(old), part_of(new)
+    if pw.casefold() == pn.casefold():
+        pw = pn                                # "Adult", then "adult"
     if was and now and was != now:
         why = f"This file's target is {now}; the file before's was {was}"
+    elif pw and pn and pw != pn:
+        why = f"This file is read for {pn}; the file before was for {pw}"
+    elif pw != pn:
+        said = (new if pn else old).meta["options"]["part"]
+        column = " and ".join(said["columns"])
+        why = (f"This file is read for {column} {pn}; the file before had no "
+               f"{column} to choose" if pn else
+               f"This file has no {column} to choose; the file before was "
+               f"read for {pw}")
     else:
         a, b = old.truth(), new.truth()
         both = a.keys() & b.keys()
@@ -614,36 +626,64 @@ def _names_of(form, fs) -> list:
     if len(fs) > 1:
         return [D.default_snapshot_name([str(f.filename) for f in fs])]
     fname = Path(str(fs[0].filename)).name
-    said = [str(form.get(k) or "").strip() for k in ("target",
-                                                     "target_before")]
-    return [D.default_name(fname, (t, ""), t) for t in said if t] \
-        + [D.default_name(fname)]
+
+    def said(key):
+        return [v for k in (key, f"{key}_before")
+                if (v := str(form.get(k) or "").strip())] + [None]
+    return [D.default_name(fname, (t, ""), t, p)
+            for t in said("target") for p in said("part")]
 
 
-def _with_target(run, form) -> tuple:
-    """(report, target) of run(target) for the target the form names; with
-    none named, the one the file before was read for (the Next file box),
-    where this file holds it too."""
-    target = str(form.get("target") or "").strip() or None
-    before = str(form.get("target_before") or "").strip()
-    if target is None and before:
-        rep = run(before)
-        if "target_unknown" not in rep.codes:
-            return rep, before if len(rep.targets) > 1 else None
-    return run(target), target
+def part_of(ds) -> str:
+    """The value of an extra column a dataset was read for ("0-4"), or ""."""
+    part = (ds.meta.get("options") or {}).get("part")
+    return str(part.get("label") or "") if isinstance(part, dict) else ""
+
+
+def _chosen_of(run, form) -> tuple:
+    """(report, target, part) of run(target, part) for the target and the
+    extra column's value the form names. One it does not name is the one
+    the file before was read for (the Next file box), where this file holds
+    it too."""
+    def said(key):
+        return str(form.get(key) or "").strip() or None
+    pick = {k: said(k) or said(f"{k}_before") for k in ("target", "part")}
+    lost = ""
+    while True:
+        rep = run(**pick)
+        gone = next((k for k in pick if pick[k] and not said(k)
+                     and f"{k}_unknown" in rep.codes), None)
+        if gone is None:
+            break
+        if gone == "part":
+            lost = pick[gone]
+        pick[gone] = None
+    if lost:
+        rep.warnings.append(f"The file before was read for {lost}, which "
+                            "this file does not hold.")
+    if len(rep.targets) < 2 and not said("target"):
+        pick["target"] = None
+    return rep, pick["target"], pick["part"]
 
 
 def _stored_for(store, form):
-    """store(target)'s dataset, for the target _with_target reads."""
-    target = str(form.get("target") or "").strip() or None
-    before = str(form.get("target_before") or "").strip()
-    if target is None and before:
+    """store(target, part)'s dataset, for the choices _chosen_of reads."""
+    held = []
+
+    def run(**pick):
         try:
-            return store(before)
+            held.append(store(**pick))
         except _D().DatasetError as e:
-            if e.report is None or "target_unknown" not in e.report.codes:
+            if e.report is None:
                 raise
-    return store(target)
+            held.append(e)
+            return e.report
+        from app.core.datasets.report import Report
+        return Report()
+    _chosen_of(run, form)
+    if isinstance(held[-1], Exception):
+        raise held[-1]
+    return held[-1]
 
 
 @router.post("/data/datasets/check")
@@ -694,24 +734,25 @@ async def check(request: Request):
         def both():
             places = _places_of(form, *_names_of(form, fs))
 
-            def run(target):
+            def run(target, part):
                 for f in fs:
                     f.file.seek(0)
                 return D.validate_snapshots(
                     [(str(f.filename), f.file) for f in fs],
                     kind=kind or None, target=target, columns=columns,
-                    places=places)
-            return _with_target(run, form)
-        rep, target = await run_in_threadpool(both)
+                    places=places, part=part)
+            return _chosen_of(run, form)
+        rep, target, part = await run_in_threadpool(both)
     except D.DatasetError as e:             # the locations file itself
-        rep, target = e.report, None
+        rep, target, part = e.report, None, None
     finally:
         for f in fs + _chosen(form, "locations"):
             try:
                 await f.close()
             except Exception:
                 pass
-    chk = check_view(rep, kind=kind, columns=columns, files=len(fs))
+    chk = check_view(rep, kind=kind, columns=columns, files=len(fs),
+                     target=target or "")
     if chk.get("preview"):
         chk.update(await run_in_threadpool(model_view, rep, chk, kind))
     lone = _lone_snapshot(rep, as_snaps, len(fs))
@@ -719,10 +760,11 @@ async def check(request: Request):
         chk["notices"] = [lone] + chk["notices"]
     # the name a store takes when none is typed
     name = (D.default_name(Path(str(fs[0].filename)).name, rep.targets,
-                           target) if len(fs) == 1 else
+                           target, rep.part.get("label")) if len(fs) == 1 else
             D.default_snapshot_name([str(f.filename) for f in fs]))
     return answer(chk, inferred_kind=(rep.summary or {}).get("inferred_kind"),
                   target=target or "", targets=rep.targets,
+                  part=part or "", parts=rep.parts,
                   needs_mapping=rep.needs_mapping, name=name)
 
 
@@ -769,7 +811,8 @@ async def upload(request: Request):
     then = str(form.get("then") or "")
     back = {"name": name, "kind": kind or "", "target": target or "",
             "then": then if then in UPLOAD_THEN else then_q,
-            "target_before": str(form.get("target_before") or "").strip()}
+            "target_before": str(form.get("target_before") or "").strip(),
+            "part_before": str(form.get("part_before") or "").strip()}
     if not fs:
         return _render_data(request, upload={
             **back, "chk": _message_view(why)}, _code=400)
@@ -782,22 +825,23 @@ async def upload(request: Request):
         places = await run_in_threadpool(_places_of, form,
                                          *_names_of(form, fs))
 
-        def store(target):
+        def store(target, part):
             for f in fs:
                 f.file.seek(0)
             if len(fs) == 1:
                 return D.ingest(fs[0].file, name[:80] or None,
                                 kind=kind or None, target=target,
                                 filename=Path(str(fs[0].filename)).name,
-                                columns=columns, places=places)
+                                columns=columns, places=places, part=part)
             return D.ingest_snapshots(
                 [(str(f.filename), f.file) for f in fs], name[:80] or None,
                 kind=kind or None, target=target, columns=columns,
-                places=places)
+                places=places, part=part)
         ds = await run_in_threadpool(_stored_for, store, form)
     except D.DatasetError as e:
         chk = (check_view(e.report, kind=kind, columns=columns,
-                          files=len(fs))
+                          files=len(fs),
+                          target=target or back["target_before"])
                if e.report is not None else _message_view(str(e)))
         return _render_data(request, upload={**back, "chk": chk}, _code=422)
     finally:

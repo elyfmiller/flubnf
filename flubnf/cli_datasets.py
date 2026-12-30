@@ -26,6 +26,8 @@ _COLUMN_HELP = ("ROLE=HEADER (or ROLE=#N, the Nth column) when the headers "
 _LOCATIONS_HELP = ("A CSV of the locations' populations and names (a hub's "
                    "auxiliary-data/locations.csv), used where the data file "
                    "has none.")
+_PART_HELP = ("The value to keep of a column that tells several rows of a "
+              "week and group apart, such as an age group (\"0-4\").")
 _PATHS_HELP = ("A CSV, or a folder of snapshot files (or several files): "
                "one per as_of, each named by its as_of date "
                "(2024-10-05.csv) or holding an as_of column, read as one "
@@ -96,6 +98,8 @@ def dataset_validate_cmd(
     kind: Optional[str] = typer.Option(None, "--kind", help=_KIND_HELP),
     target: Optional[str] = typer.Option(
         None, "--target", help="The target to keep when the file has several."),
+    part: Optional[str] = typer.Option(
+        None, "--part", help=_PART_HELP),
     column: Optional[list[str]] = typer.Option(
         None, "--column", help=_COLUMN_HELP),
     locations: Optional[Path] = typer.Option(
@@ -115,7 +119,8 @@ def dataset_validate_cmd(
     try:
         rep = ds.validate_snapshots(sources, kind=kind, target=target,
                                     columns=_dataset_columns(column),
-                                    places=_dataset_places(locations))
+                                    places=_dataset_places(locations),
+                                    part=part)
     except ds.DatasetError as e:            # the locations file itself
         rep = e.report
     if not rep.ok:
@@ -141,6 +146,8 @@ def dataset_import_cmd(
                              "a folder's name for its snapshots)."),
     target: Optional[str] = typer.Option(
         None, "--target", help="The target to keep when the file has several."),
+    part: Optional[str] = typer.Option(
+        None, "--part", help=_PART_HELP),
     column: Optional[list[str]] = typer.Option(
         None, "--column", help=_COLUMN_HELP),
     locations: Optional[Path] = typer.Option(
@@ -162,7 +169,7 @@ def dataset_import_cmd(
     try:
         d = ds.ingest_snapshots(sources, (name or "")[:80] or None,
                                 kind=kind, target=target, columns=columns,
-                                places=_dataset_places(locations))
+                                places=_dataset_places(locations), part=part)
     except ds.DatasetError as e:
         _print_dataset_problems(label, e.problems, e.report)
         raise typer.Exit(1)
@@ -182,6 +189,9 @@ def dataset_import_cmd(
              if d.meta.get("snapshot_files") else ""))
     if d.meta.get("target"):
         print(f"  target      {d.meta['target']}")
+    part = (d.meta.get("options") or {}).get("part")
+    if part:
+        print(f"  {' and '.join(part['columns']):<11} {part['label']}")
     if d.national_group:
         print(f"  national    {d.national_group}")
     for w in d.meta.get("warnings") or []:

@@ -16,6 +16,7 @@ from app.core import datasets as _pkg
 
 from .checks import dataset_checks
 from .parsing import _fmt_num, saturday_on_or_before
+from .parts import _natural
 from .reading import validate
 from .report import (
     DEFAULT_LIMITS,
@@ -57,7 +58,7 @@ SOURCES_DIR = "sources"
 #: problems that ask for a choice every file shares (a column mapping, a
 #: target): said once, for the first file that asks
 _SHARED_CHOICE = ("missing_columns", "ambiguous_columns", "column_unknown",
-                  "target_required")
+                  "target_required", "part_required")
 
 
 def _places_used(reports) -> dict:
@@ -137,6 +138,7 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
                        target: Optional[str] = None,
                        limits: Limits = DEFAULT_LIMITS,
                        columns: Optional[dict] = None, places=None,
+                       part: Optional[str] = None,
                        _tee_dir: Optional[Path] = None) -> Report:
     """Validate several snapshot files, ``[(filename, source), ...]``, as
     one dataset; a single file is validate()'s, exactly as before.
@@ -156,7 +158,7 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
         name, src = files[0]
         rep = _validate_kept(name, src, _tee_dir, kind=kind, target=target,
                              limits=limits, columns=columns, places=places,
-                             series=_series_of(_base(name)))
+                             part=part, series=_series_of(_base(name)))
         dataset_checks(rep)
         return rep
     rep = Report()
@@ -172,13 +174,21 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
     for fname, src in files:
         r = _validate_kept(fname, src, _tee_dir, kind=kind, target=target,
                            limits=limits, columns=columns, places=places,
-                           series=series)
+                           part=part, series=series)
         parts.append((_base(fname), r))
     first = parts[0][1]
     rep.sha256 = hashlib.sha256("\n".join(sorted(
         f"{f}\t{r.sha256}" for f, r in parts)).encode()).hexdigest()
     rep.n_bytes = sum(r.n_bytes for _, r in parts)
     rep.targets = sorted({t for _, r in parts for t in r.targets})
+    held = {}
+    for _, r in parts:
+        for p in r.parts:
+            held.setdefault(p.casefold(), p)    # "All" and "ALL" are one
+    rep.parts = sorted(held.values(), key=_natural)
+    rep.part_column = next((r.part_column for _, r in parts if r.part_column),
+                           "")
+    rep.part = next((r.part for _, r in parts if r.part), {})
     rep.encoding, rep.delimiter = first.encoding, first.delimiter
     # a notice said by several files is said once, naming them
     said = {}
@@ -377,8 +387,8 @@ def ingest_snapshots(files, name: Optional[str], *,
                      kind: Optional[str] = None,
                      target: Optional[str] = None,
                      limits: Limits = DEFAULT_LIMITS,
-                     columns: Optional[dict] = None,
-                     places=None) -> "Dataset":
+                     columns: Optional[dict] = None, places=None,
+                     part: Optional[str] = None) -> "Dataset":
     """Validate and store several snapshot files, ``[(filename, source),
     ...]``, as ONE vintage-true dataset (validate_snapshots); a single file
     is ingest()'s, its id unchanged. ``name`` None or '' takes
@@ -390,14 +400,16 @@ def ingest_snapshots(files, name: Optional[str], *,
     if len(files) == 1:
         fname, src = files[0]
         return ingest(src, name, kind=kind, target=target, limits=limits,
-                      filename=_base(fname), columns=columns, places=places)
+                      filename=_base(fname), columns=columns, places=places,
+                      part=part)
     kind = _checked_kind(kind)
     tmp = _tmp_dir()
     (tmp / SOURCES_DIR).mkdir()
     try:
         rep = validate_snapshots(files, kind=kind, target=target,
                                  limits=limits, columns=columns,
-                                 places=places, _tee_dir=tmp / SOURCES_DIR)
+                                 places=places, part=part,
+                                 _tee_dir=tmp / SOURCES_DIR)
         _refuse(rep)
         has_pop = rep.summary["has_population"]
         source = _csv_text(

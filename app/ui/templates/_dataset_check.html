@@ -58,6 +58,14 @@
   <option value=""{% if not chk.target %} selected{% endif %}>choose…</option>{% for t in chk.targets %}
   <option{% if t == chk.target %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
 {% endif %}
+{% if chk.parts %}
+{# a column that tells several rows of a week and group apart, such as an
+   age group (core/datasets/parts.py): its name is the file's own #}
+<div class="dstarget"><div class="lblrow"><label for="{{ fid }}-part">{{ chk.part_column }}</label>{{ tips.tip(fid ~ "-part", chk.part_column, "This file holds several rows for each week and group, one per " ~ chk.part_column ~ "; a dataset holds one." ~ ("" if chk.part else " Choose the one to check and store.")) }}</div>
+ <select name="part" id="{{ fid }}-part" data-recheck>
+  <option value=""{% if not chk.part %} selected{% endif %}>choose…</option>{% for p in chk.parts %}
+  <option{% if p == chk.part %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+{% endif %}
 {% if not chk.preview %}{{ notes(chk, fid) }}{% endif %}
 {% if chk.preview %}{% set pv = chk.preview %}
 <div class="dspreview dt-panel">
@@ -87,6 +95,7 @@
   {{ tips.stat("Snapshots", pv.files, unit=asof) }}
   {% elif pv.snapshots %}{{ tips.stat("Snapshots", pv.snapshots, unit="as_of") }}{% endif %}
   {% if pv.target %}{{ tips.stat("Target", pv.target) }}{% endif %}
+  {% if chk.part %}{{ tips.stat(chk.part_column, chk.part) }}{% endif %}
   {{ tips.stat("Read as", pv.read_as) }}
  {% endcall %}
  {# whether each model can forecast it, a badge apiece

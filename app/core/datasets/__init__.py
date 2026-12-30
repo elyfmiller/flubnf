@@ -24,6 +24,9 @@ Reading is lenient but never silently wrong (``validate``; the Data,
 Forecast and Retrospective upload box, the Sandbox upload and ``flubnf
 dataset`` all read through it):
 
+  * a column that tells several rows of a week and group apart, such as
+    age_group beside location: one of its values is chosen (``part``), as
+    one target is, and the export files hold it (parts.py).
   * encodings: UTF-8 with or without a BOM, UTF-16 (a spreadsheet's
     "Unicode text"), UTF-32, else Windows-1252 (bytes it leaves undefined
     read as Latin-1), named in a notice; non-ASCII group names are kept.
@@ -106,6 +109,7 @@ Public API: ``validate``, ``ingest``, ``validate_snapshots``,
 #                 headers, group-name forms (pf_stem, slug)
 #   reading.py    validate() and the reading pass (_read, _map_columns)
 #   places.py     a locations table: names and populations given apart
+#   parts.py      one value of a column such as age_group, chosen
 #   checks.py     the row, group and structure checks
 #   store.py      ROOT, ids, ingest() and _materialize()
 #   snapshots.py  validate_snapshots / ingest_snapshots (one file per as_of)
