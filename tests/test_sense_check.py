@@ -219,8 +219,8 @@ def test_target_data_that_stops_early_is_used_and_said(sc, tmp_path):
     old = truth_frame()[lambda t: t["date"] <= "2026-10-10"]
     passed, said = _report(sc, tmp_path, sub, old)
     assert passed and "PASS" not in said
-    assert said[1] == ("OLD LEVEL: the target data stops at 2026-10-10 and this file's as-of is "
-                       "2026-10-17; pull the hub clone, or check the date in the file's name")
+    assert said[1] == ("OLD LEVEL: this file's as-of is 2026-10-17 and the target data's last week "
+                       "to it is 2026-10-10; pull the hub clone, or check the date in the file's name")
     assert "PASS, against a level older than the file's as-of" in said
     # a failing file fails, with the line
     passed, said = _report(sc, tmp_path, submission(upper_h3_ohio=6000.0), old)
@@ -228,6 +228,7 @@ def test_target_data_that_stops_early_is_used_and_said(sc, tmp_path):
     # the name's date and the column's disagree
     passed, said = _report(sc, tmp_path, sub, name="2026-10-17-NAU_PyBNF-OracleSIHRS.csv")
     assert "the file's name says 2026-10-17 and its reference_date column 2026-10-24" in said
+    assert passed and "PASS, on the date in the file's name" in said and "PASS" not in said
     # neither line for a current file
     _, said = _report(sc, tmp_path, sub)
     assert not any("OLD LEVEL" in x or "the file's name says" in x for x in said)
@@ -246,7 +247,8 @@ def test_a_location_the_target_data_lacks_fails(sc, tmp_path):
             "(a leading zero lost?)") in said
     assert "not checked, not in the file: California" in said
     assert not any(x.startswith("not checked, a recent level") and "6 (" in x for x in said)
-    assert "hub population limit: not checked for 1 location with no population: 6" in said
+    i = said.index("hub population limit: not checked for 1 location with no population: 6")
+    assert said[i + 1].endswith(": the others are within it")
     passed, said = _report(sc, tmp_path, pd.concat([sub, cal.assign(location="XX")]), truth)
     assert not passed and "FAIL (1 location the target data does not have, so not checked): XX" in said
     # the right code is checked, and fails on its ratio

@@ -176,10 +176,11 @@ def report(path: Path, truth: pd.DataFrame, threshold: float = THRESHOLD, out=sy
     if asof is None:
         say("the file's name starts with no reference date, so the recent level is the target data's newest")
     elif old:
-        say(f"OLD LEVEL: the target data stops at {dates[-1]} and this file's as-of is {asof}; "
+        say(f"OLD LEVEL: this file's as-of is {asof} and the target data's last week to it is {dates[-1]}; "
             "pull the hub clone, or check the date in the file's name")
     refs = sorted(sub["reference_date"].dropna().unique()) if "reference_date" in sub.columns else []
-    if asof and refs and refs != [path.name[:10]]:
+    misnamed = bool(asof and refs and refs != [path.name[:10]])
+    if misnamed:
         say(f"the file's name says {path.name[:10]} and its reference_date column {', '.join(refs)}")
     for h, f in sorted(by_h.items()):
         states = f.drop(index="US", errors="ignore")
@@ -223,7 +224,8 @@ def report(path: Path, truth: pd.DataFrame, threshold: float = THRESHOLD, out=sy
     for f in fails:
         say("FAIL " + f)
     if not fails:
-        say("PASS, against a level older than the file's as-of" if old else "PASS")
+        say("PASS, against a level older than the file's as-of" if old else
+            "PASS, on the date in the file's name" if misnamed else "PASS")
     hub_share(path, out)
     return not fails
 
@@ -277,7 +279,8 @@ def hub_share(path: Path, out=sys.stdout) -> list:
               + ", ".join(none), file=out)
     limit = "; ".join(f"{r['popn_frac'] * 100:g}%" for r in rules["rules"])
     if not flags:
-        print(f"   hub population limit ({limit} of the population, {rules['source']}): within it", file=out)
+        print(f"   hub population limit ({limit} of the population, {rules['source']}): "
+              + ("the others are within it" if none else "within it"), file=out)
         return []
     print(f"   FLAG hub population limit ({limit} of the population, {rules['source']}): "
           f"the hub's validation reports an error for these values; the file keeps them", file=out)
