@@ -395,7 +395,7 @@ def test_a_check_that_fails_asks_and_is_recorded(tmp_path, monkeypatch):
     assert r.line() == r.confirm == words
     row = client.get("/data").text.replace("&#39;", "'")
     assert words in row and 'aria-label="Not checked"' in row
-    assert "About the hub's target file" in row
+    assert 'aria-label="More about the hub\'s target file"' in row
     assert "the jurisdictions to look at" not in row
     assert f"All {len(LOCS)} reported" not in row
     _asks(root, monkeypatch, words)
