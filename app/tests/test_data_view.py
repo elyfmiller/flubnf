@@ -204,12 +204,15 @@ def test_bad_selections_fall_back_with_a_note_never_an_error(archive):
 
 
 def test_data_page_stays_read_only(archive):
-    """The only POST forms on the page are the two hub controls and the
-    dataset upload (Your datasets); the browser and preview are pure GET."""
+    """The only POST forms are the two hub controls on FluSight's page and
+    the dataset upload on your data's; the browser and preview are pure
+    GET."""
+    own = client.get("/data?tab=own").text
+    assert own.count('method="post"') == 1
+    assert 'action="/data/datasets#datasets"' in own
     html = client.get("/data").text
-    assert html.count('method="post"') == 3
+    assert html.count('method="post"') == 2
     assert 'action="/freshness"' in html and 'action="/data/pull"' in html
-    assert 'action="/data/datasets#datasets"' in html
     assert 'method="get" action="/data"' in html
     # the browser's heading says the card changes nothing, in quiet words
     vb = html.split('<h2 id="h-vb">Vintage browser</h2>', 1)[-1] \

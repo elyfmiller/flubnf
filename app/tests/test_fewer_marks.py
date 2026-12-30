@@ -80,9 +80,10 @@ def marks(html: str) -> list:
 KEEP = {
     "/": ({"tt-hm-map"},
           ("tip-hm-miss", "tip-home-pin", "tip-eb-", "tip-hm-approx")),
-    "/data": ({"tip-archive", "tip-dsup-data-about"},
-              ("tip-hub-empty", "tip-newest-gaps",
-               "tip-dsup-data-kind", "tip-ds-")),
+    "/data": ({"tip-archive"}, ("tip-hub-empty", "tip-newest-gaps")),
+    "/data?tab=own": ({"tip-dsup-data-about"},
+                      ("tip-dsup-data-kind", "tip-ds-")),
+    "/?tab=own": (set(), ("tip-hm-own-engine",)),
     "/output": ({"tt-out-files"},
                 ("tip-out-live-", "tip-out-lchk-", "tip-out-notice",
                  "tip-out-own", "tip-out-newer-")),

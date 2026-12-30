@@ -457,8 +457,7 @@ def _template_head(rows: int = 3) -> list:
     hold codes alone); [] when it cannot be read."""
     import csv
     from itertools import islice
-    p = Path(__file__).resolve().parents[1] / "static" \
-        / "dataset-template-hubverse.csv"
+    p = state.UI_DIR / "static" / "dataset-template-hubverse.csv"
     try:
         with p.open(encoding="utf-8", newline="") as f:
             got = list(islice(csv.reader(f), rows + 1))
@@ -472,6 +471,8 @@ def _own_home(request: Request):
     """Home for your own data (home_own.html): the dataset last opened, the
     newest forecast on any of them and whether the filter's engine is
     here."""
+    from app.core import knobs as _knobs
+    from app.core.report_v2 import MODEL_SHORT
     from app.ui import datasets_ui as _dsu, source as _source
     from app.ui.routes.output import own_forecasts
     ds = _dsu.get_dataset(_source.pick(i for i, _ in _dsu.choices()))
@@ -483,7 +484,8 @@ def _own_home(request: Request):
                     if ds is not None else None),
         "latest": own[0] if own else None,
         "example": _template_head() if ds is None and not own else [],
-        "filter_name": _dsu.FILTER, "pf_state": _start_pf_state()})
+        "filter_name": _dsu.FILTER,
+        "groundhog": MODEL_SHORT[_knobs.MEMBERS[1]], "pf_state": _start_pf_state()})
 
 
 @router.get("/", response_class=HTMLResponse)

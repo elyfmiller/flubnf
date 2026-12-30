@@ -297,14 +297,12 @@ def test_start_here_offers_the_sandbox_and_your_own_data(
     assert links == [
         ("/retro", "Replay a past season"),
         ("/sandbox", "Sandbox: write and fit your own model"),
-        ("/forecast?tab=own", "Your data: forecast a weekly series")]
-    # the link lands on the Forecast tab's Your data (the upload box, or
-    # the first stored dataset)
+        ("/?tab=own", "Your data: forecast a weekly series")]
+    # the link lands on your data's Home, the header's switch on it
     own = client.get(links[2][0])
     assert own.status_code == 200
-    tab = Page(own.text).one(lambda e: e["tag"] == "a"
-                             and e["attrs"].get("href") == "/forecast?tab=own"
-                             and "aria-current" in e["attrs"])
+    tab = Page(own.text).one(lambda e: e["tag"] == "span"
+                             and e["attrs"].get("aria-current") == "true")
     assert _text(tab) == "Your data"
 
 

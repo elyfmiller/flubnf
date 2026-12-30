@@ -11,14 +11,14 @@
  <p>Probabilistic forecasts for the next four weeks, from a hub's target data or a CSV of your own.</p>
  <ul class="hm-facts" aria-label="At a glance">
   <li><b>hubverse format</b> or date, group and value</li>
-  <li><b>Groundhog</b> any weekly count or rate</li>
+  <li><b>{{ groundhog }}</b> any weekly count or rate</li>
   <li><b>{{ filter_name }}</b> counts with a population</li>
   <li><b>This computer only</b> never submitted</li>
  </ul>
 </div>
 {% if pf_state != "ready" %}
 {% set go %}<a href="/?tab=hub#h-hm-setup">Setup</a>{% endset %}
-{% call tips.alert("warn", "The Groundhog works without it.", title="The Liu-West filter needs the particle-filter engine.", action=go, id="hm-own-engine", live="") %}To install it, {{ engine_setup_hint() }}.{% endcall %}
+{% call tips.alert("warn", "The " ~ groundhog ~ " works without it.", title="The Liu-West filter needs the particle-filter engine.", action=go, id="hm-own-engine", live="") %}To install it, {{ engine_setup_hint() }}.{% endcall %}
 {% endif %}
 <div class="cols">
  <div class="card hm-start">
@@ -28,7 +28,7 @@
                    "meta": (dataset.name ~ ", through " ~ dataset.last) if dataset else "Upload a file, or try the template"},
                   {"label": "Forecast", "href": "/forecast?tab=own",
                    "state": "done" if latest else ("current" if dataset else "todo"),
-                   "meta": "Groundhog only on this computer" if pf_state != "ready" else ""},
+                   "meta": groundhog ~ " only on this computer" if pf_state != "ready" else ""},
                   {"label": "Output", "href": "/output?tab=own",
                    "state": "current" if latest else "todo"}] %}
   {{ tips.stepper(steps, vertical=True, label="Start here", id="hm-start") }}

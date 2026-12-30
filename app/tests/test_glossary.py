@@ -168,7 +168,8 @@ def _links(html: str) -> dict:
 #: subject is a glossary word (a toggletip that defines several links
 #: each). The Data card's own "?" and the report's cards are other work
 HUB_PAGES = {
-    "/data": {"tip-archive": {"vintage"}, "tip-dsup-data-about": {"snapshot"}},
+    "/data": {"tip-archive": {"vintage"}},
+    "/data?tab=own": {"tip-dsup-data-about": {"snapshot"}},
     "/forecast": {"tt-fc-settings": {"vintage", "reference-date", "round",
                                      "horizon"},
                   "tt-ms-about": {"modified"}},

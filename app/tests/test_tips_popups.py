@@ -148,7 +148,7 @@ def test_escape_hides_a_tip_however_it_was_shown(tmp_path):
     its glossary link): shown by a click, by focus, by the pointer, Escape
     hides it every time and the page's own Escape handlers never see that
     press; with nothing shown, Escape passes on."""
-    out = _run(tmp_path, "/data", """
+    out = _run(tmp_path, "/data?tab=own", """
       var id = 'dsup-data-about', t = TIP(id), btn = t.querySelector('.tipbtn'),
           link = t.querySelector('.tipbox a.uk-term'), r = {};
       var dataEl = document.querySelector('main');
@@ -188,8 +188,8 @@ def test_escape_hides_a_tip_however_it_was_shown(tmp_path):
 # ------------------------------------------------- a click outside hides it
 
 def test_a_click_outside_hides_a_tip_and_a_click_inside_keeps_it(tmp_path):
-    out = _run(tmp_path, "/data", """
-      var a = TIP('dsup-data-about'), b = TIP('archive'), r = {};
+    out = _run(tmp_path, "/data?tab=own", """
+      var a = TIP('dsup-data-about'), b = TIP('dsup-data-kind'), r = {};
       var aBtn = a.querySelector('.tipbtn'), bBtn = b.querySelector('.tipbtn');
       CLICK(aBtn);
       // its glossary link and its words keep it
@@ -208,10 +208,10 @@ def test_a_click_outside_hides_a_tip_and_a_click_inside_keeps_it(tmp_path):
       a.classList.remove('dismissed');
       CLICK(aBtn);
       CLICK(bBtn);
-      r.swapped = [STATE('dsup-data-about'), STATE('archive')];
+      r.swapped = [STATE('dsup-data-about'), STATE('dsup-data-kind')];
       // a second click on the same "?" hides it
       CLICK(bBtn);
-      r.again = STATE('archive');
+      r.again = STATE('dsup-data-kind');
       return r;
     """)
     assert out["inside"] == {"open": True, "hidden": False}
@@ -254,7 +254,7 @@ def test_a_click_on_a_disabled_button_keeps_its_reason(tmp_path, two_datasets):
     inside the tip: the reason it shows stays up. On a phone a tap is the
     pointer arriving, then the click. A click elsewhere still hides it,
     and so does Escape."""
-    out = _run(tmp_path, "/data", _DELETES + """
+    out = _run(tmp_path, "/data?tab=own", _DELETES + """
       var r = {served: [all.length, offWrap.className, onWrap.className,
                         document.getElementById('tip-' + offId).textContent]};
       HOVER(offWrap);
@@ -288,7 +288,7 @@ def test_an_enabled_reason_button_never_holds_escape_back(tmp_path,
     menu, a dialog). The same once a script enables the button the pointer
     rests on (FluBNFUI.setReason(button, null)), or removes a tip the
     pointer was on."""
-    out = _run(tmp_path, "/data", _DELETES + """
+    out = _run(tmp_path, "/data?tab=own", _DELETES + """
       var r = {onHidden: onWrap.querySelector('.uk-reason-tip').hidden},
           main = document.querySelector('main');
       HOVER(on, main);
@@ -302,7 +302,7 @@ def test_an_enabled_reason_button_never_holds_escape_back(tmp_path,
       window.FluBNFUI.setReason(off, null);
       r.enabledUnder = KEY('Escape').stopped;
       // a tip the pointer is on, removed by a script that redraws its part
-      var t = TIP('archive'), p = t.parentNode, tb = t.querySelector('.tipbtn');
+      var t = TIP('dsup-data-kind'), p = t.parentNode, tb = t.querySelector('.tipbtn');
       HOVER(tb, main);
       r.tipShown = KEY('Escape').stopped;
       LEAVE(tb, main); HOVER(tb, main);
@@ -324,7 +324,7 @@ def test_a_reason_open_when_its_button_is_enabled_comes_back_closed(
     button goes off again the reason starts closed instead of popping up
     by itself where it last stood. Any other open tip a script hides (what
     holds it) loses its open mark at the next click or Escape."""
-    out = _run(tmp_path, "/data", _DELETES + """
+    out = _run(tmp_path, "/data?tab=own", _DELETES + """
       var tb = offWrap.querySelector('.tipbtn'), r = {},
           why = document.getElementById('tip-' + offId).textContent;
       CLICK(tb);
@@ -341,15 +341,15 @@ def test_a_reason_open_when_its_button_is_enabled_comes_back_closed(
       r.fresh = STATE(offId);
       // an open tip whose holder a script hides: a click elsewhere, or an
       // Escape, drops its open mark while it is not drawn
-      var t = TIP('archive'), p = t.parentNode, ab = t.querySelector('.tipbtn');
+      var t = TIP('dsup-data-kind'), p = t.parentNode, ab = t.querySelector('.tipbtn');
       CLICK(ab); p.hidden = true;
       CLICK(document.querySelector('h1'));
       p.hidden = false;
-      r.afterClick = STATE('archive');
+      r.afterClick = STATE('dsup-data-kind');
       CLICK(ab); p.hidden = true;
       r.escHidden = KEY('Escape').stopped;
       p.hidden = false;
-      r.afterEscape = STATE('archive');
+      r.afterEscape = STATE('dsup-data-kind');
       return r;
     """)
     closed = {"open": False, "hidden": False}
@@ -370,7 +370,7 @@ def test_a_button_disabled_under_the_pointer_shows_its_reason(tmp_path,
     (ui-kit.css), placed by its "?" when setReason shows it (the hidden
     "?" had no box to place by), and Escape hides it and goes no
     further."""
-    out = _run(tmp_path, "/data", _DELETES + """
+    out = _run(tmp_path, "/data?tab=own", _DELETES + """
       var main = document.querySelector('main'), r = {},
           tb = onWrap.querySelector('.tipbtn'),
           box = document.getElementById('tip-' + onId);
@@ -422,7 +422,7 @@ _FIELD = """
 
 
 def test_a_tip_goes_under_its_button_unless_that_covers_a_field(tmp_path):
-    out = _run(tmp_path, "/data", _FIELD + """
+    out = _run(tmp_path, "/data?tab=own", _FIELD + """
       var r = {};
       // nothing drawn under it: under the button, centered on it
       HOVER(btn);
@@ -448,7 +448,7 @@ def test_a_control_in_a_closed_menu_does_not_count(tmp_path):
     choices (labels) keep boxes in some browsers though nothing shows.
     Under a tip they leave it below; open the menu and they count; its
     own row (the summary) shows and counts while it is closed."""
-    out = _run(tmp_path, "/data", _FIELD + """
+    out = _run(tmp_path, "/data?tab=own", _FIELD + """
       var menu = document.querySelector('details.display'),
           pick = menu.querySelector('label.dm-th');
       BOX(pick, 250, 430, 80, 80);
@@ -467,7 +467,7 @@ def test_a_control_in_a_closed_menu_does_not_count(tmp_path):
 def test_the_row_that_holds_the_tip_does_not_count(tmp_path):
     """A "?" in a fold's row (a summary) or a label: that row reaching
     under the button is the tip's own place, not a field to keep clear."""
-    out = _run(tmp_path, "/data", _FIELD + """
+    out = _run(tmp_path, "/data?tab=own", _FIELD + """
       var row = t.parentNode;                   // the label's row
       var lab = row.querySelector('label');
       // the tip moved into its label, whose box reaches under the button
@@ -481,7 +481,7 @@ def test_the_row_that_holds_the_tip_does_not_count(tmp_path):
 def test_a_drop_zone_under_a_tip_sends_it_above(tmp_path):
     """The Weekly CSV "?" sits over its drop zone, a label (B14: the
     Archive and Weekly CSV popups overlapped the drop zone's words)."""
-    out = _run(tmp_path, "/data", """
+    out = _run(tmp_path, "/data?tab=own", """
       var t = TIP('dsup-data-about'), btn = t.querySelector('.tipbtn'),
           box = t.querySelector('.tipbox'),
           zone = document.querySelector('label.dsdrop');
@@ -494,7 +494,7 @@ def test_a_drop_zone_under_a_tip_sends_it_above(tmp_path):
 
 
 def test_it_stays_inside_the_window_and_takes_the_side_that_fits(tmp_path):
-    out = _run(tmp_path, "/data", _FIELD + """
+    out = _run(tmp_path, "/data?tab=own", _FIELD + """
       var r = {};
       BOX(sel, 200, 424, 300, 32);
       // too near the top for above: under, though it covers the select

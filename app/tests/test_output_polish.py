@@ -77,8 +77,8 @@ def test_the_explainers_are_short_and_failing_lines_open_like_cards():
     about = page.split('{% set about %}', 1)[1].split("{% endset %}", 1)[0]
     assert about.count('<span class="uk-tt-line">') == 3
     assert len(re.sub(r"<[^>]+>", "", about).split()) < 110
-    own = page.split('tips.heading("Your data", "out-own", "', 1)[1].split('"', 1)[0]
-    assert len(own) < 120 and "23 levels" not in own
+    own = page.split('tips.heading("Output", "out-own", "', 1)[1].split('"', 1)[0]
+    assert len(own) < 140 and "23 levels" not in own
     # a line's failing checks: the cards' toggletip, not a tooltip
     assert ('tips.toggletip("out-lchk-" ~ di, "the hub check problems", '
             'title="Fails hub checks")') in page

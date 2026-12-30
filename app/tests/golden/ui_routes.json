@@ -132,6 +132,7 @@
   "season_months": "value list",
   "season_week_name": "callable _season_week_name",
   "settings_html": "callable settings_html",
+  "source_header": "callable header",
   "static_data_uri": "callable _data_uri",
   "validator_command": "callable validator_command",
   "version_pending": "value str",
