@@ -10,6 +10,7 @@ build that moved while it ran (app/core/runs.app_build).
 """
 import ast
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -28,7 +29,8 @@ from app.ui import server as srv                             # noqa: E402
 from app.ui import shared, state, versions                   # noqa: E402
 from app.ui.routes import sandbox as sandbox_routes          # noqa: E402
 
-from test_datasets_ui import isolated, stored                # noqa: E402,F401
+from test_datasets_ui import stored                          # noqa: E402
+from test_oracle_step import ASOF, console, hubfiles         # noqa: E402,F401
 from test_ui_layout import route_contexts                    # noqa: E402
 
 client = TestClient(srv.app)
@@ -234,7 +236,9 @@ def test_a_replay_is_not_started_or_let_go(pending, monkeypatch):
     _refused(pending, "Not resumed", "/retro/2024-25/resume")
 
 
-def test_own_data_is_not_started(pending, isolated):         # noqa: F811
+def test_own_data_is_not_started(pending, tmp_path, monkeypatch):
+    from app.core import datasets as D
+    monkeypatch.setattr(D, "ROOT", tmp_path / "datasets")
     ds = stored()
     state._status.pop("flash")
     _refused(pending, "Not run", "/run/dataset", dataset=ds.id,
@@ -407,6 +411,30 @@ def test_a_build_that_moves_under_a_run_is_recorded(monkeypatch):
     assert f"<dd>{said}</dd>" in client.get(f"/runs/{rid}").text
 
 
+def test_the_weekly_report_names_a_build_that_moved(
+        console, monkeypatch):                               # noqa: F811
+    """The report is written before the run closes."""
+    import app.core.engines.pf as pf_engine
+    at, seen = ["abc1234"], []
+    monkeypatch.setattr(runs, "_git_sha", lambda repo: at[0])
+    monkeypatch.setattr(versions, "_engine_versions_for_ledger",
+                        lambda e: {"app_build": {"running": "abc1234"}})
+
+    def fit(w):
+        at[0] = "ddd1111"                    # a pull, while the filter runs
+        return {"Ohio_r0": "ok", "Utah_r0": "ok"}
+    monkeypatch.setattr(pf_engine, "execute", fit)
+    monkeypatch.setattr(pipeline, "_write_weekly_report", lambda *a, **k:
+                        seen.append(pipeline._build_pairs(Ledger().rows(1)[0])))
+    pipeline._run_all(RunSpec(engine="all", forecast_date=ASOF,
+                              locations=["Ohio", "Utah"],
+                              extra={"mode": "realtime"}))
+    assert Ledger().rows(1)[0]["status"] == "ok"
+    assert [p[0] for p in seen] == [(
+        "app build",
+        "abc1234; the code moved to ddd1111 while the run was going")]
+
+
 def test_a_row_without_the_record_is_left_alone(monkeypatch):
     led, rid = _open({"engines": "pf"}, monkeypatch=monkeypatch)
     monkeypatch.setattr(runs, "_git_sha", lambda repo: "ddd1111")
@@ -446,31 +474,39 @@ def test_the_build_of_the_last_launch(tmp_path, monkeypatch):
         assert versions._updated_from("abc1234") == said
     f.write_text("[")
     assert versions._updated_from("abc1234") == ""
-    # this launch's is kept for the next one
-    monkeypatch.setattr(versions, "_component_versions", lambda: {})
-    monkeypatch.setattr(versions, "refresh_engine_build", lambda: {})
-    versions._warm_versions()
-    assert json.loads(f.read_text()).get("app_build", "") \
-        == versions.RUNNING_SHA
-    assert versions._updated_from() == ""
+
+
+#: a process of its own, on a commit it is told: the notice is queued as the
+#: server loads, and the warm thread then keeps this launch's build
+_LAUNCH = """
+import subprocess, sys
+real = subprocess.run
+def run(cmd, *a, **k):
+    if cmd[:2] == ["git", "rev-parse"]:
+        return subprocess.CompletedProcess(cmd, 0, sys.argv[1] + "\\n", "")
+    return real(cmd, *a, **k)
+subprocess.run = run
+import threading
+threading.Thread.start = lambda self: None
+from app.ui import server, state, versions
+print("FLASH", state._status.get("flash"))
+versions._component_versions = lambda: {}
+versions.refresh_engine_build = lambda: {}
+versions._warm_versions()
+"""
 
 
 def test_the_first_page_after_an_update_says_so(tmp_path):
-    """A process of its own: the notice is queued as the server loads."""
-    (tmp_path / "component_versions.json").write_text(
-        json.dumps({"app_build": "ddd1111"}))
-    code = ("from app.ui import server as s, state\n"
-            "print('FLASH', state._status.get('flash'), s.RUNNING_SHA)")
-    import os
-    out = subprocess.run(
-        [sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True,
-        env={**os.environ, "FLUBNF_STATE_DIR": str(tmp_path),
-             "PYTHONPATH": str(REPO)}, timeout=120)
-    line = next((x for x in out.stdout.splitlines() if x.startswith("FLASH")),
-                out.stderr)
-    sha = line.split()[-1]
-    if sha in ("FLASH", "None"):                         # a copy without .git
-        assert line.startswith("FLASH None")
-    else:
-        assert line == (f"FLASH FluBNF was updated: build {sha}, after "
-                        f"ddd1111. {sha}")
+    def launch(sha):
+        out = subprocess.run(
+            [sys.executable, "-c", _LAUNCH, sha], cwd=REPO, timeout=120,
+            capture_output=True, text=True,
+            env={**os.environ, "FLUBNF_STATE_DIR": str(tmp_path),
+                 "PYTHONPATH": str(REPO)})
+        assert "FLASH" in out.stdout, out.stderr
+        return out.stdout[out.stdout.index("FLASH"):].strip()
+    assert launch("ddd1111") == "FLASH None"             # a first launch
+    assert launch("ddd1111") == "FLASH None"
+    assert launch("abc1234") == (
+        "FLASH FluBNF was updated: build abc1234, after ddd1111.")
+    assert launch("abc1234") == "FLASH None"             # said once

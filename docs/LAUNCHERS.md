@@ -56,6 +56,14 @@ The [README](../README.md#install-and-run) gives the one line; this is what it d
 
 `reinstall.sh` sets the old FluBNF folder aside with a date stamp (nothing is deleted), installs fresh, installs the public engine (`setup_engine.sh --public`), and opens the console. The private engine, its venv and its files stay where they are. A machine that is already current is left alone, and so is a developer's checkout with uncommitted work. With `… | FLUBNF_ENGINE=private bash`, the legacy route to the fallback, it needs the lab's engine archive: save it in Downloads and delete any older `pybnf-pf-*.tar.gz` downloads first. It then also sets the engine venv and any unpacked engine aside, moves every other engine file (`pybnf*.tar.gz`, `pybnf*.bundle`) out of the folders setup searches into `Downloads/old-engine-files`, and installs the private engine from the archive it found (`setup_engine.sh --private`, which records it). The `FLUBNF_REINSTALL_*` variables below change those choices; the script's header lists each. The line does not run on Windows: "Resetting or reinstalling (Windows)" in [INSTALL-STUDENTS.md](INSTALL-STUDENTS.md#resetting-or-reinstalling-windows) has the Command Prompt steps.
 
+## An update under an open app
+
+A launcher updates the clone before it starts the console, and its window says what came: `updated: 3 new commit(s), build a1b2c3d to e4f5a6b`, or `up to date with origin`. The first page after an update says so too, since a Dock launch has no window to read.
+
+A clone updated while the app is open leaves the running app with the old build in memory, and it loads the rest from the new one. Until it is quit and reopened, a banner says so, and it starts no run, re-run, replay, Sandbox fit or experiment. What is already running goes on.
+
+Each run records the app build it was started on, how many of the clone's files were edited and the first ten by name, and the build the clone moved to if it moved before the run ended. The run page's "Produced by" list and the weekly report's settings show them: `a1b2c3d with local edits to app/core/data.py; the code moved to e4f5a6b while the run was going`. Runs from before this was recorded show the commit alone.
+
 ## FluBNF.app in the Dock (macOS)
 
 The Dock names a window, picks its icon and decides what Keep in Dock pins from the app bundle that holds the running program. A venv's `python` is `Python.app` (python.org, Homebrew) or a bare `python3.12` (Anaconda), so a console started that way shows as "Python" or "python3.12", and a kept icon cannot reopen FluBNF. Renaming at run time does not change this.
@@ -125,5 +133,6 @@ Paths default to `~/GitHub/<name>` (an older setup's `~/Documents/GitHub/<name>`
 | `FLUBNF_FIELD_CELLS` | `app/core/relwis.py` | `app/state/field_cells` |
 | `FLUBNF_STARTUP_TRACE` | `flubnf/cli.py`, `app/ui/state.py`, `scripts/open_cycle.py` | unset; a file path turns on the launch trace |
 | `FLUBNF_CONSOLE_PID`, `FLUBNF_CONSOLE_PORT` | `app/ui/run_marker.py`; set by `flubnf/cli.py` for the `flubnf.window_server` child it starts (the pid `app/state/app.pid` records, and the port); a server in the CLI's own process (the browser route, Windows) is told directly | unset = the server keeps no run marker (a test client, a gate, a script) |
+| `FLUBNF_STALE_RUNS` | `app/ui/shared.py` | unset = nothing starts after an update until the app is reopened ([above](#an-update-under-an-open-app)); `1` lets runs start anyway, for work on the app itself |
 | `FLUBNF_DOWNLOAD_REPLACE` | `flubnf/window_downloads.py` (the macOS window) | unset = a download saved over an existing file replaces it once you confirm Replace (under pywebview 6 only; another version keeps its own save, and the startup trace says so); `off` keeps pywebview's own save, which leaves the old file in place |
 | `FLUBNF_ORACLE_RECORD`, `FLUBNF_ORACLE_FULL` | `tests/test_oracle*.py` | lab-only record; `FULL=1` compares every screened date |

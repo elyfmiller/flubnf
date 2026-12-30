@@ -1335,10 +1335,8 @@ def same_commit(a, b) -> bool:
     """Whether two short commit ids name one commit: git lengthens its
     short ids as a clone grows, so one may be the start of the other. An
     id that is missing or "unknown" says nothing, and counts as the same."""
-    a, b = str(a or ""), str(b or "")
-    if not a or not b or "unknown" in (a, b):
-        return True
-    return a.startswith(b) or b.startswith(a)
+    a, b = str(a or ""), str(b or "")               # "" starts every id
+    return "unknown" in (a, b) or a.startswith(b) or b.startswith(a)
 
 
 #: the edited files a build record names; it counts them all
