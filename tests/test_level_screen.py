@@ -389,7 +389,7 @@ def test_the_stage_is_read_at_the_week_the_fits_ended_on(week, tmp_path):
     assert "weeks_back" not in pw["Ohio"]["stage_draw"]
     # and no other location's target or draw moves
     for loc in ("Utah", "US"):
-        assert pd_[loc]["stage_draw"] == pd2[loc]["stage_draw"]
+        assert pw[loc]["stage_draw"] == pd2[loc]["stage_draw"]
 
 
 def test_without_the_cells_the_stage_reads_the_weeks_the_spec_drops(week, tmp_path):
@@ -401,6 +401,28 @@ def test_without_the_cells_the_stage_reads_the_weeks_the_spec_drops(week, tmp_pa
     for loc in raw:
         assert p["locations"][loc]["stage_draw"] == q["locations"][loc]["stage_draw"]
         assert p["locations"][loc]["stage_draw"]["weeks_back"] == 2
+
+
+@pytest.mark.parametrize("back", [0, 1, 3])
+def test_donor_and_location_are_read_the_same_weeks_back(week, tmp_path, back):
+    from flubnf import oracle_bank as OB
+    from flubnf import oracle_mix as MX
+    T = date.fromisoformat(ASOF)
+    pops = OB.load_populations(week.LOCATIONS)
+    built = OB.build_pool(ASOF, week.vintage_path(ASOF), pops, tmp_path / "bank",
+                          built_utc="")
+    pool, vb = built["pool"], built["vintage"]
+    auxp = MX.build_week(ASOF, vb.count_bank, out_dir=None)["pool"]
+    now = week._stage_inputs(vb, pool, auxp, None, pops, T)
+    got = week._stage_inputs(vb, pool, auxp, None, pops, T, back)
+    ago = timedelta(weeks=back)
+    for half, p, bank in (("adm", pool, vb.count_bank), ("aux", auxp, MX.read_bank()[0])):
+        for i in (0, int(p["n"]) - 1):
+            loc, wk = str(p["loc"][i]), date.fromisoformat(str(p["week"][i]))
+            assert got[half][i] - now[half][i] == pytest.approx(
+                math.log(bank[(loc, wk - ago)] / bank[(loc, wk)]))
+    assert got["target"]["39"] - now["target"]["39"] == pytest.approx(
+        math.log(vb.raw[("39", T - ago)] / vb.raw[("39", T)]))
 
 
 def test_the_draw_falls_back_where_it_cannot_read():

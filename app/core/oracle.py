@@ -138,25 +138,28 @@ def horizon_table(asof: str) -> dict:
 
 
 def _stage_inputs(vb, pool: dict, auxp: dict, aux, pops: dict, T: date,
-                  back: dict | None = None) -> dict:
+                  back: int = 0) -> dict:
     """RESEARCH (the level screen, knob oracle.stage_sd): what the
     stage-matched draw reads for one week, from the week's own vintage and
-    the FluSurv-NET bank the half was built from.
+    the FluSurv-NET bank the half was built from. `back`: the weeks between
+    T and the newest report a location's fits used, 0 for one fitted to T;
+    donor and location are then both read that many weeks earlier, as the
+    Groundhog reads both at its anchor.
 
     adm / aux: each donor path's stage, ln(its count (rate) at W over its
     location-season's total in that bank), NaN where it cannot be read; the
     totals are flubnf.analogue.season_totals over seasons spanning at least
     STAGE_SPAN_WEEKS (admissions) or STAGE_SPAN_WEEKS_AUX (FluSurv-NET)
     weeks, as groundhog.stage_sd reads them. None for a half that is not
-    admissible. target: location -> ln(y / the expected season total), y
-    being the newest report the location's fits used (`back`: location ->
-    the weeks between it and T; T's own row where it names none) and the
-    total the stage rule's (flubnf.sihrs_priors.expected_total_per_capita on
-    this vintage, season start August 1 of T's season) times the population;
-    None where either cannot be read."""
+    admissible. target: location -> ln(its count at T / the expected season
+    total), the total being the stage rule's (flubnf.sihrs_priors.
+    expected_total_per_capita on this vintage, season start August 1 of
+    T's season) times the population; None where either cannot be read."""
     import math
     import pandas as pd
     from flubnf import sihrs_priors as SP
+
+    back = timedelta(weeks=back)
 
     def donor_stage(half, bank, span):
         if half is None or half.get("rule") != 1 or not half.get("n"):
@@ -164,7 +167,7 @@ def _stage_inputs(vb, pool: dict, auxp: dict, aux, pops: dict, T: date,
         totals = AN.season_totals(bank, span)
         out = np.full(int(half["n"]), np.nan)
         for i, (loc, wk, s) in enumerate(zip(half["loc"], half["week"], half["season"])):
-            v = bank.get((str(loc), date.fromisoformat(str(wk))))
+            v = bank.get((str(loc), date.fromisoformat(str(wk)) - back))
             tot = totals.get((str(loc), int(s)))
             if v is not None and tot and np.isfinite(v) and v > 0:
                 out[i] = math.log(float(v) / float(tot))
@@ -176,10 +179,9 @@ def _stage_inputs(vb, pool: dict, auxp: dict, aux, pops: dict, T: date,
     truth = pd.DataFrame([(loc, pd.Timestamp(d), v) for (loc, d), v in vb.raw.items()],
                          columns=["location", "date", "value"])
     start = f"{AN.season_of(T)}-08-01"
-    back = back or {}
     target = {}
     for loc in sorted({where for where, _ in vb.raw}):
-        y = vb.raw.get((loc, T - timedelta(weeks=back.get(loc, 0))))
+        y = vb.raw.get((loc, T - back))
         pop = pops.get(loc)
         t = None
         if pop and y is not None and np.isfinite(y) and y > 0:
@@ -302,12 +304,7 @@ def apply_week(pf_samples: dict, asof: str, out_dir, *, extra=None,
         raise ValueError(f"oracle.stage_side must be one of {AN.STAGE_SIDES}, "
                          f"got {stage_side!r}")
     k_cells = weeks_dropped(out_dir)
-    # a location's stage is read at the week its fits ended on, as the
-    # Groundhog's is at its anchor
-    back = {n2f[loc]: k_cells.get(loc, int(weeks_to_drop or 0))
-            for loc in pf_samples if n2f.get(loc)}
-    stage = (_stage_inputs(vb, pool, auxp, aux, pops, T, back)
-             if stage_sd > 0 else None)
+    stages: dict = {}       # k -> its inputs: read at the week a fit ended on
     k_source = ("cells.json (weeks_dropped per cell, the same-day trim included)"
                 if k_cells else
                 f"the spec (weeks_to_drop = {int(weeks_to_drop or 0)}"
@@ -350,8 +347,10 @@ def apply_week(pf_samples: dict, asof: str, out_dir, *, extra=None,
         entry["rng_key"] = key
         xh = [blocks.get(h, []) for h in hz.HORIZONS]      # physical 1..4, in order
         skw = {}
-        if stage is not None:
-            skw, entry["stage_draw"] = _stage_draw(stage, fips, stage_sd, stage_side)
+        if stage_sd > 0:
+            if k not in stages:
+                stages[k] = _stage_inputs(vb, pool, auxp, aux, pops, T, k)
+            skw, entry["stage_draw"] = _stage_draw(stages[k], fips, stage_sd, stage_side)
             if k:
                 entry["stage_draw"]["weeks_back"] = k
         r = OR.member_for_cell(origin, xh, pool, T, key, w=w, seeds=seeds,
