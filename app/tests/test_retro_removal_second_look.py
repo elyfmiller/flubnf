@@ -94,6 +94,9 @@ def _live_tree(rr: Path) -> Path:
     retro.write_meta(root, {"season": SEASON, "status": "stopped",
                             "settings": {"season": SEASON, "engine": "pf",
                                          "scope": "panel6",
+                                         "groundhog_local_pools":
+                                             retro.an_engine
+                                             .shipped_local_pools(),
                                          "locations": SIX}})
     return root
 
