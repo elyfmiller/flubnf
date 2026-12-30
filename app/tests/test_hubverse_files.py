@@ -219,3 +219,16 @@ def test_every_flusight_location_resolves_as_it_did():
         table, converters={"location": str, "location_name": str}))
     pd.testing.assert_frame_equal(old, pd.read_csv(
         table, dtype={"location": str}, keep_default_na=False))
+
+
+def test_a_replay_is_read_back_with_its_codes_as_they_were(tmp_path):
+    """A location called 04 or NA: a number or a blank would leave the
+    replay's scores matching no group."""
+    import pandas as pd
+
+    from app.core import custom_retro as CRT
+    pd.DataFrame({"location": ["04", "NA", "US"], "wis": [1.0, 2.0, 3.0]}
+                 ).to_csv(tmp_path / "cells.csv.gz", index=False)
+    _, _, cells, _ = CRT.load(tmp_path)
+    assert list(cells["location"]) == ["04", "NA", "US"]
+    assert list(cells["wis"]) == [1.0, 2.0, 3.0]
