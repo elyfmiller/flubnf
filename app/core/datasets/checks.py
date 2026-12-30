@@ -941,7 +941,9 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
         lines = [x[0] for x in late]
         rep.add("as_of_before_date", f"{len(late)} row(s) hold a week after "
                 f"their snapshot's as_of ({_rows(lines)}; e.g., "
-                + _examples(f"{week(d, ln)} in as_of {a.isoformat()} ({name})"
+                # a week moved back is late by the day it is written with
+                + _examples(f"{written.get(ln) if shift < 0 else week(d, ln)}"
+                            f" in as_of {a.isoformat()} ({name})"
                             for ln, a, name, d in late)
                 + ")."
                 # on or before the as_of as written, after it once moved

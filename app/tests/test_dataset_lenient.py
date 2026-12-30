@@ -465,7 +465,7 @@ def test_a_snapshot_still_holds_no_week_that_ends_after_it():
             f"{asof},{(d + timedelta(days=1)).isoformat()},AZ,{i}"
             for i, d in enumerate(sats("2024-01-06", 5))]).encode())
     p = only(rep("2024-02-03"), "as_of_before_date")
-    assert "2024-02-04 (week ending 2024-02-03) in as_of 2024-02-03" \
+    assert "2024-02-04 in as_of 2024-02-03" \
         in p.message and "moved" not in p.message
     assert ok(rep("2024-02-04")).summary["last"] == "2024-02-03"
 

@@ -37,9 +37,10 @@ def hub_file(header: str, days: int, weeks: int = 30) -> bytes:
 
 @pytest.mark.parametrize("header,days,ends", [
     ("target_end_date", 0, 0), ("target_end_date", 1, 1),    # Sat, Sunday
-    ("target_end_date", 2, 2), ("target_end_date", -1, -1),  # Mon, Friday
+    ("target_end_date", 2, 2), ("target_end_date", 3, 3),    # Mon, Tuesday
+    ("week_ending", -3, -3), ("target_end_date", -1, -1),    # Wed, Friday
     ("week_start", -6, 0), ("week_start", -5, 1),            # Sun, Monday
-    ("week_start", -3, 3),                                   # Wednesday
+    ("week_start", -4, 2), ("week_start", -3, 3),            # Tue, Wednesday
     ("date", -5, 1),                      # Mondays: ISO weeks, to Sunday
     ("date", -6, 0), ("date", -1, 0), ("date", 0, 0)])
 def test_an_export_is_dated_the_day_the_files_weeks_end(header, days, ends,
@@ -66,6 +67,18 @@ def test_an_export_is_dated_the_day_the_files_weeks_end(header, days, ends,
                         f"are {LAST + timedelta(days=days):%A}s.")
     else:
         assert said == ""
+
+
+def test_a_sunday_week_after_its_as_of_is_said_by_the_day_it_is_written():
+    raw = ("as_of,target_end_date,location,observation\n" + "".join(
+        f"2024-03-02,{date(2024, 3, 3) - timedelta(weeks=w)},DE,{40 + w}\n"
+        for w in range(6))).encode()
+    rep = D.validate(raw)
+    assert rep.codes == ["as_of_before_date"]
+    assert "2024-03-03 in as_of 2024-03-02 (DE)" in rep.problems[0].message
+    assert "week ending 2024-03-02" not in rep.problems[0].message
+    # on its own Sunday the week has ended
+    assert D.validate(raw.replace(b"2024-03-02,", b"2024-03-03,")).ok
 
 
 def test_a_hub_with_sunday_weeks_gets_its_own_days_back():
