@@ -91,7 +91,8 @@ Nothing here touches the hub, an engine or pandas; a custom dataset is never
 the default source (the caller opts in per page and per run).
 
 Public API: ``validate``, ``ingest``, ``validate_snapshots``,
-``ingest_snapshots``, ``list_datasets``, ``get``, ``delete``,
+``ingest_snapshots``, ``read_places``, ``places_of``, ``list_datasets``,
+``get``, ``delete``,
 ``Dataset`` (``vintages``/``vintage_path`` mirror app/core/data.py),
 ``Report``/``Problem``, ``problem_groups``, ``Limits``, ``DatasetError``,
 ``KINDS``, ``ROLE_ALIASES``, ``ROOT``.
@@ -104,6 +105,7 @@ Public API: ``validate``, ``ingest``, ``validate_snapshots``,
 #   parsing.py    byte streams, encodings, separators, dates, numbers,
 #                 headers, group-name forms (pf_stem, slug)
 #   reading.py    validate() and the reading pass (_read, _map_columns)
+#   places.py     a locations table: names and populations given apart
 #   checks.py     the row, group and structure checks
 #   store.py      ROOT, ids, ingest() and _materialize()
 #   snapshots.py  validate_snapshots / ingest_snapshots (one file per as_of)
@@ -154,6 +156,7 @@ from .parsing import (
                      sniff_delimiter,
                      week_ending,
 )
+from .places import PLACES_BYTES, places_of, read_places
 from .reading import SNIFF_LINES, validate
 from .report import (
                      DEFAULT_LIMITS,
@@ -215,6 +218,7 @@ __all__ = [
                      "NAME_MARKS",
                      "NATIONAL_NAMES",
                      "NA_TOKENS",
+                     "PLACES_BYTES",
                      "PRECEDENCE",
                      "PROBLEM_KINDS",
                      "REQUIRED",
@@ -255,8 +259,10 @@ __all__ = [
                      "number_style",
                      "parse_date",
                      "pf_stem",
+                     "places_of",
                      "problem_groups",
                      "problem_lines",
+                     "read_places",
                      "resolve",
                      "saturday_on_or_before",
                      "series_name",

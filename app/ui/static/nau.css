@@ -1104,6 +1104,8 @@ kbd{display:inline-block;min-width:1.5em;padding:.02rem .38em;border:1px solid v
 .dsup.js:not(.has-file) .dsup-fields{display:none}
 .dsup-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
   gap:0 .9rem}
+/* the file button inside its field: no taller than the fields beside it */
+.dsup-fields input[type=file]{padding:.2rem}
 .dsup.js .dsup-go{display:none}
 .dsup-result:empty{display:none}
 /* the check's status line is read out, not shown (the result shows it);

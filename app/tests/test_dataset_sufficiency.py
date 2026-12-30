@@ -57,7 +57,7 @@ def test_the_check_says_when_the_data_are_too_short_for_the_groundhog(
     # the outcome first, with its fix (shown in the check; P4, F54; the
     # 2026-11-27 user review, B5), then the Groundhog's count under it;
     # two groups, so a donor week counts once in each (review 3, finding 14)
-    assert ("Can't forecast yet. Add a population column and set up the "
+    assert ("Can't forecast yet. Add a population column or a locations file and set up the "
             "engine so the Liu-West filter can fit it, or give about 1 more "
             "earlier season of data.") in html
     assert html.index("Can't forecast yet.") < html.index(

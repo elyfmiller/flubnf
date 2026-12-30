@@ -53,8 +53,8 @@ from app.ui import (forms, pipeline, retro_seasons, run_marker, shared,
                    source, templating, versions)
 from app.ui import forecast_aids as _fa
 from app.ui.dataset_upload import (TOO_MANY_FILES, _LONE, _capped_form,
-                                   _files_of, _form_columns, _kind_field,
-                                   _lone_snapshot, _message_view,
+                                   _chosen, _files_of, _form_columns, _kind_field,
+                                   _lone_snapshot, _message_view, _places_of,
                                    _read_before, _stored_before,
                                    _too_many_message, _whole_dates,
                                    check_status, check_view, render_check)
@@ -83,8 +83,9 @@ REPLAY_ENGINE_NAMES = {"analogue": f"{GROUNDHOG} only",
                        "all": f"{GROUNDHOG} and plain SIHRS particle filter"}
 #: fan and table names on dataset pages
 MEMBER_NAMES = {"pf": "plain SIHRS PF", "analogue": GROUNDHOG}
-#: the upload body may exceed the file by the multipart framing and fields
-FORM_SLACK = 64 * 1024
+#: the upload body may exceed the file by a locations file (at most
+#: datasets.PLACES_BYTES) and the multipart framing and fields
+FORM_SLACK = 5_000_000 + 64 * 1024
 #: where a stored upload opens (the upload box's buttons post `next`)
 NEXT_PAGES = ("data", "forecast", "replay")
 #: the forms the Data tab's upload box returns to ("then"; the address's
@@ -475,7 +476,9 @@ def model_view(rep, chk: dict, kind: str = "") -> dict:
     out["outcome"] = None       # set below, once the fix is known
     if short:
         k = donors["seasons"]
-        pf_fix = (f"Add a population column"
+        pf_fix = ("Add a population column"
+                  # which names its locations: a file of one series has none
+                  f"{'' if rep.series else ' or a locations file'}"
                   f"{'' if ready else ' and set up the engine'}"
                   f" so the {FILTER} can fit it" if count and not pop else
                   f"Set up the engine so the {FILTER} can fit it"
@@ -600,6 +603,14 @@ def no_more_seasons(counts, open_groups: int = 0,
             f"not help there.{tail}")
 
 
+def _name_from(fs) -> str:
+    """The name an upload of these files takes when none is typed."""
+    D = _D()
+    if len(fs) > 1:
+        return D.default_snapshot_name([str(f.filename) for f in fs])
+    return D.default_name(Path(str(fs[0].filename)).name)
+
+
 def _with_target(run, form) -> tuple:
     """(report, target) of run(target) for the target the form names; with
     none named, the one the file before was read for (the Next file box),
@@ -663,6 +674,7 @@ async def check(request: Request):
     if form is TOO_MANY_FILES:
         return answer(_message_view(_too_many_message()), 413)
     fs, why, as_snaps = _files_of(form)
+    called = str(form.get("name") or "").strip()
     if not fs:
         return answer(_message_view(why), 400)
     kind = _kind_field(form)
@@ -671,15 +683,22 @@ async def check(request: Request):
                                     "rates."), 400)
     columns = _form_columns(form)
     try:
-        def run(target):
-            for f in fs:
-                f.file.seek(0)
-            return D.validate_snapshots(
-                [(str(f.filename), f.file) for f in fs], kind=kind or None,
-                target=target, columns=columns)
-        rep, target = await run_in_threadpool(_with_target, run, form)
+        def both():
+            places = _places_of(form, called or _name_from(fs))
+
+            def run(target):
+                for f in fs:
+                    f.file.seek(0)
+                return D.validate_snapshots(
+                    [(str(f.filename), f.file) for f in fs],
+                    kind=kind or None, target=target, columns=columns,
+                    places=places)
+            return _with_target(run, form)
+        rep, target = await run_in_threadpool(both)
+    except D.DatasetError as e:             # the locations file itself
+        rep, target = e.report, None
     finally:
-        for f in fs:
+        for f in fs + _chosen(form, "locations"):
             try:
                 await f.close()
             except Exception:
@@ -752,6 +771,9 @@ async def upload(request: Request):
                                          "or rates.")}, _code=400)
     t0 = time.time()
     try:
+        places = await run_in_threadpool(_places_of, form,
+                                         name or _name_from(fs))
+
         def store(target):
             for f in fs:
                 f.file.seek(0)
@@ -759,10 +781,11 @@ async def upload(request: Request):
                 return D.ingest(fs[0].file, name[:80] or None,
                                 kind=kind or None, target=target,
                                 filename=Path(str(fs[0].filename)).name,
-                                columns=columns)
+                                columns=columns, places=places)
             return D.ingest_snapshots(
                 [(str(f.filename), f.file) for f in fs], name[:80] or None,
-                kind=kind or None, target=target, columns=columns)
+                kind=kind or None, target=target, columns=columns,
+                places=places)
         ds = await run_in_threadpool(_stored_for, store, form)
     except D.DatasetError as e:
         chk = (check_view(e.report, kind=kind, columns=columns,
@@ -770,7 +793,7 @@ async def upload(request: Request):
                if e.report is not None else _message_view(str(e)))
         return _render_data(request, upload={**back, "chk": chk}, _code=422)
     finally:
-        for f in fs:
+        for f in fs + _chosen(form, "locations"):
             try:
                 await f.close()
             except Exception:

@@ -15,7 +15,8 @@
    around its native file input (visually hidden but focusable: the zone
    shows its focus and, with script, what was chosen); the folder link
    under the second is an input of its own. Name and Values appear once
-   files are chosen. With script (static/dataset_upload.js) the files are
+   files are chosen, with an optional locations file (name="locations").
+   With script (static/dataset_upload.js) the files are
    checked at once and the result box (_dataset_check.html) shows every
    problem, a column mapping, or a preview whose buttons store them and
    open them where they are needed; a status line (role=status) says in a
@@ -47,7 +48,7 @@
   <div class="dsbox dt-zone">
    <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>
     {{ tips.badge("neutral", "hubverse or plain") }}
-    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">A hub's target data as CSV (target_end_date, location, observation), or rows of date, group and value (no group: one series); population optional. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
+    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">A hub's target data as CSV (target_end_date, location, observation), or rows of date, group and value (no group: one series); population optional, here or in a locations file. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
 {% endcall %}</div>
    <label class="dsdrop" for="{{ fid }}-file" data-drop="one">
     <input type="file" name="file" id="{{ fid }}-file" data-one accept="{{ accept }}">
@@ -88,6 +89,9 @@
     <option value="count" {% if upload and upload.kind == "count" %}selected{% endif %}>counts</option>
     <option value="rate" {% if upload and upload.kind == "rate" %}selected{% endif %}>rates or proportions</option>
    </select></div>
+  {# a hub keeps its populations apart from its values #}
+  <div>{{ tips.label("Locations file (optional)", fid ~ "-loc", "Names and populations kept apart from the values, such as a hub's auxiliary-data/locations.csv: a location column, and population or location_name. It fills in what the data file does not hold, and next week's file of the same name uses it again.", for_=fid ~ "-loc") }}
+   <input type="file" name="locations" id="{{ fid }}-loc" data-loc accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></div>
  </div>
  <p class="dsup-status" data-dsup-status role="status"></p>
  <div class="dsup-result" data-result>{% if upload and upload.chk %}{{ dscheck.result(upload.chk, where, then) }}{% endif %}</div>

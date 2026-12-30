@@ -122,7 +122,7 @@ def _files_said(files) -> str:
 def validate_snapshots(files, *, kind: Optional[str] = None,
                        target: Optional[str] = None,
                        limits: Limits = DEFAULT_LIMITS,
-                       columns: Optional[dict] = None,
+                       columns: Optional[dict] = None, places=None,
                        _tee_dir: Optional[Path] = None) -> Report:
     """Validate several snapshot files, ``[(filename, source), ...]``, as
     one dataset; a single file is validate()'s, exactly as before.
@@ -141,7 +141,7 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
     if len(files) == 1:
         name, src = files[0]
         rep = _validate_kept(name, src, _tee_dir, kind=kind, target=target,
-                             limits=limits, columns=columns,
+                             limits=limits, columns=columns, places=places,
                              series=_series_of(_base(name)))
         dataset_checks(rep)
         return rep
@@ -157,7 +157,8 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
     series = default_snapshot_name([f for f, _ in files])
     for fname, src in files:
         r = _validate_kept(fname, src, _tee_dir, kind=kind, target=target,
-                           limits=limits, columns=columns, series=series)
+                           limits=limits, columns=columns, places=places,
+                           series=series)
         parts.append((_base(fname), r))
     first = parts[0][1]
     rep.sha256 = hashlib.sha256("\n".join(sorted(
@@ -321,6 +322,7 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
 
     s0 = dated[0][1].summary
     rep.columns = dict(dated[0][1].columns)
+    rep.places = dict(dated[0][1].places)
     rep.records = recs
     kinds = {r.summary["inferred_kind"] for _, r in parts}
     dates = sorted({x[3] for x in recs})
@@ -356,7 +358,8 @@ def ingest_snapshots(files, name: Optional[str], *,
                      kind: Optional[str] = None,
                      target: Optional[str] = None,
                      limits: Limits = DEFAULT_LIMITS,
-                     columns: Optional[dict] = None) -> "Dataset":
+                     columns: Optional[dict] = None,
+                     places=None) -> "Dataset":
     """Validate and store several snapshot files, ``[(filename, source),
     ...]``, as ONE vintage-true dataset (validate_snapshots); a single file
     is ingest()'s, its id unchanged. ``name`` None or '' takes
@@ -368,14 +371,14 @@ def ingest_snapshots(files, name: Optional[str], *,
     if len(files) == 1:
         fname, src = files[0]
         return ingest(src, name, kind=kind, target=target, limits=limits,
-                      filename=_base(fname), columns=columns)
+                      filename=_base(fname), columns=columns, places=places)
     kind = _checked_kind(kind)
     tmp = _tmp_dir()
     (tmp / SOURCES_DIR).mkdir()
     try:
         rep = validate_snapshots(files, kind=kind, target=target,
                                  limits=limits, columns=columns,
-                                 _tee_dir=tmp / SOURCES_DIR)
+                                 places=places, _tee_dir=tmp / SOURCES_DIR)
         _refuse(rep)
         has_pop = rep.summary["has_population"]
         source = _csv_text(

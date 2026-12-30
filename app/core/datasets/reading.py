@@ -38,6 +38,7 @@ from .parsing import (
     parse_date,
     sniff_delimiter,
 )
+from .places import add_places
 from .report import (
     DEFAULT_LIMITS,
     MAX_EXAMPLES,
@@ -61,7 +62,8 @@ def _blank_row(row) -> bool:
 def validate(source, *, kind: Optional[str] = None,
              week_start_sunday: bool = False, target: Optional[str] = None,
              limits: Limits = DEFAULT_LIMITS, columns: Optional[dict] = None,
-             series: Optional[str] = None, _tee=None) -> Report:
+             series: Optional[str] = None, places=None,
+             _tee=None) -> Report:
     """Parse and validate one upload; every problem is reported at once.
 
     ``source`` is bytes, a path, or a binary file object. ``kind`` is the
@@ -72,6 +74,8 @@ def validate(source, *, kind: Optional[str] = None,
     alone do not say. ``series`` names the one series of a file with no
     group column (see _map_columns): the file's name, made a group name;
     None takes the file's stem when ``source`` is a path, else 'series'.
+    ``places`` is a locations table (places.read_places) whose names and
+    populations the file is read with where it holds none of its own.
     ``week_start_sunday`` is accepted and ignored: a file's dates are
     moved to their week-ending Saturday whatever weekday they share.
 
@@ -149,6 +153,8 @@ def validate(source, *, kind: Optional[str] = None,
             stream.close()
     if cols is None:
         return rep
+    if places is not None:
+        add_places(rep, raw_rows, cols, places, target)
     rep.columns = {k: v for k, v in cols.items() if not k.startswith("_")}
     _check_rows(rep, raw_rows, cols, kind=kind, target=target)
     if rep.encoding == "cp1252":

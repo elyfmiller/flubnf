@@ -75,6 +75,7 @@ PROBLEM_KINDS = (
                "as_of_before_date")),
     ("Values", ("value_numeric", "value_format", "kind_ambiguous",
                 "value_negative", "value_na", "value_not_integer")),
+    ("Locations file", ("places_file", "places_none", "places_missing")),
     ("Population", ("population_invalid", "population_missing",
                     "population_format", "population_not_integer")),
     ("Groups", ("group_blank", "group_name", "group_reserved",
@@ -119,6 +120,9 @@ class Report:
     # the group a file with no group column is read as (its one series),
     # '' when the file names its groups; a mapping then needs no group
     series: str = ""
+    # the locations table the names or populations came from
+    # (places.add_places): {"filename", "gave", "digest"}, {} for none
+    places: dict = field(default_factory=dict)
     targets: list = field(default_factory=list)
     encoding: str = ""
     delimiter: str = ""
