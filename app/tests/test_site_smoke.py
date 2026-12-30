@@ -604,13 +604,17 @@ def test_level_is_said_of_one_set_of_cells(gap, cells, level):
     pay = {"seasons": [{"season": "2023-24", "models": {
         "pf": {"rel": .7, "cells": 9},
         "FluSight-ensemble": {"rel": .7, "cells": 9}}}],
-        "pf_label": sb.PF_LABEL_ORACLE, "pooled": {"pf": {
+        "pf_label": sb.PF_LABEL_MIXED, "pooled": {"pf": {
             "name": sb.PF_LABEL_ORACLE,
             "rel": .7, "cells": 9, "weeks": 5, "seasons": ["2023-24"],
             "beside": {"rel": round(.7 - gap, 4), "cells": cells}}}}
     out = site_page._season_table(pay)
     assert ("are level: a gap of 0.019 over 5 forecast weeks" in out) is level
-    assert ("are level" in out) is level
+    assert (f"the {sb.PF_LABEL_ORACLE} and the comparator are level"
+            in out) is level
+    assert "A bottom row pools one model" in out
+    assert "A bottom row pools" not in site_page._season_table(
+        dict(pay, pooled={}))
     foot = _rows(out)[-1]
     assert foot[3] == ("partly scored" if cells != 9 else f"{.7 - gap:.3f}")
     assert ("Partly scored: the ensemble's files leave out" in out) is (
@@ -657,6 +661,25 @@ def test_a_week_without_a_baseline_has_no_score(uneven, monkeypatch):
     table = site_page._season_table(p)
     assert says in table and _rows(table)[2][4] == f"{WEEKS - 1} of {WEEKS}"
     assert says not in site_page._season_table(uneven[2])
+
+
+def test_a_rows_weeks_are_those_of_the_model_its_cells_are():
+    """The filter missed two of the four weeks the Groundhog has."""
+    truth, n2f = _truth()
+    got = {"pf": 2, "analogue": 4}
+
+    def models(k):
+        return {m: {} for m, n in got.items() if k < n}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(playback, "build_week", lambda root, season, asof: {
+            "k": int(asof[-1])})
+        mp.setattr(sb, "_score_payload", lambda p, *a: {
+            m: [1.0, 2.0, 5] for m in models(p["k"])})
+        s = sb.score_season("2023-24", {
+            "root": Path("/nonexistent"), "origin": "lab run",
+            "weeks": [f"2023-12-0{k}" for k in range(4)]}, truth, n2f)
+    assert s["scored_weeks"] == 2 and s["models"]["pf"]["cells"] == 10
+    assert s["_weeks"] == got
 
 
 def test_a_pooled_row_has_the_name_of_its_own_seasons(uneven, tmp_path,
@@ -752,6 +775,8 @@ def test_part_of_a_season_is_in_no_pooled_figure(uneven, tmp_path,
     assert "<td>2023-24, replay not complete</td>" in table
     assert f"<td class=\"n\">{WEEKS} of {of}</td>" in table
     assert "2023-24: the replay is not complete, so no bottom row" in table
+    # every week it has is scored: the rest were not replayed
+    assert "A replayed week has no score" not in table
     assert "2022-23 and 2024-25</td>" in table
 
 

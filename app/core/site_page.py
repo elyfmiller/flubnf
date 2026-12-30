@@ -686,7 +686,7 @@ def _season_table(payload: dict) -> str:
                  "those cells, so its score is not printed.")
     if pooled:
         note += (" A bottom row pools one model over the seasons it names.")
-    if any((s.get("scored_weeks") or 0) < (s.get("season_weeks") or 0)
+    if any((s.get("scored_weeks") or 0) < (s.get("weeks") or 0)
            for s in seasons):
         note += (" A replayed week has no score when FluSight has no "
                  "baseline for it, or its target weeks are not in yet.")
