@@ -3,6 +3,7 @@ the Groundhog's one-sided stage weight (groundhog.stage_side) and the
 Oracle's stage-matched donor draw (oracle.stage_sd, oracle.stage_side).
 Off, each is the shipped form exactly."""
 import csv
+import json
 import math
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -343,6 +344,63 @@ def test_the_stage_inputs_are_the_hand_computation(week, tmp_path):
     pc, _ = SP.expected_total_per_capita(truth, "39", 5_000_000, "2097-08-01", ASOF)
     assert got["target"]["39"] == pytest.approx(
         math.log(vb.y_T()["39"] / (pc * 5_000_000)))
+
+
+def _cells(d, **k):
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "cells.json").write_text(json.dumps([
+        {"location": loc, "weeks_dropped": n} for loc, n in k.items()]))
+    return d
+
+
+def test_the_stage_is_read_at_the_week_the_fits_ended_on(week, tmp_path):
+    """Ohio's fits left out its newest week (dropped, set aside or a
+    partial one): that report must not set the donors' weights."""
+    raw = _samples()
+    on = _knobs(stage_sd=2.0)
+    vf = week.vintage_path(ASOF)
+    lines = vf.read_text().splitlines()
+    week_ago = (date.fromisoformat(ASOF) - timedelta(days=7)).isoformat()
+    value = {ln.split(",")[0]: float(ln.split(",")[3])
+             for ln in lines[1:] if ln.split(",")[1] == "39"}
+
+    def run(name, newest, k):
+        """Ohio with `newest` as its last report (None: no row)."""
+        vf.write_text("\n".join(
+            ln if not ln.startswith(f"{ASOF},39,") else f"{ASOF},39,Ohio,{newest}"
+            for ln in lines
+            if newest is not None or not ln.startswith(f"{ASOF},39,")) + "\n")
+        m, p = week.apply_week(raw, ASOF, _cells(tmp_path / name, **k), extra=on)
+        return m, p["locations"]
+    whole, pw = run("whole", value[ASOF], {})
+    cut, pc = run("cut", value[ASOF] / 10, {})
+    drop, pd_ = run("drop", value[ASOF] / 10, {"Ohio": 1})
+    drop2, pd2 = run("drop2", value[ASOF], {"Ohio": 1})
+    gone, pg = run("gone", None, {"Ohio": 1})
+    t = {n: p["Ohio"]["stage_draw"]["t_stage"]
+         for n, p in (("whole", pw), ("cut", pc), ("drop", pd_),
+                      ("drop2", pd2), ("gone", pg))}
+    assert t["cut"] == pytest.approx(t["whole"] + math.log(0.1), abs=1e-3)
+    # left out, the partial report moves nothing: the week before is read
+    assert t["drop"] == t["drop2"] == t["gone"] == pytest.approx(
+        t["whole"] + math.log(value[week_ago] / value[ASOF]), abs=1e-3)
+    assert pd_["Ohio"]["stage_draw"]["weeks_back"] == 1
+    assert "weeks_back" not in pd_["Utah"]["stage_draw"]
+    assert "weeks_back" not in pw["Ohio"]["stage_draw"]
+    # and no other location's target or draw moves
+    for loc in ("Utah", "US"):
+        assert pd_[loc]["stage_draw"] == pd2[loc]["stage_draw"]
+
+
+def test_without_the_cells_the_stage_reads_the_weeks_the_spec_drops(week, tmp_path):
+    raw = _samples()
+    _, p = week.apply_week(raw, ASOF, tmp_path / "a", weeks_to_drop=2,
+                           extra=_knobs(stage_sd=2.0))
+    _, q = week.apply_week(raw, ASOF, _cells(tmp_path / "b", Ohio=2, Utah=2, US=2),
+                           extra=_knobs(stage_sd=2.0))
+    for loc in raw:
+        assert p["locations"][loc]["stage_draw"] == q["locations"][loc]["stage_draw"]
+        assert p["locations"][loc]["stage_draw"]["weeks_back"] == 2
 
 
 def test_the_draw_falls_back_where_it_cannot_read():

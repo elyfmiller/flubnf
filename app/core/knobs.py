@@ -929,10 +929,14 @@ def jsonable(values: Mapping) -> dict:
     return {k: _json_value(v) for k, v in sorted(values.items())}
 
 
-#: the upper-tail cap's own settings: with the cap at 0 none of them acts, so
-#: a run neither records them nor reads modified by them (resolve,
-#: mark_changed; model_settings.js CAPPED)
-CAPPED_KEYS = ("output.tail_mode", "output.tail_floor", "output.tail_level")
+#: settings that act only beside another one, and that one: while it is at 0 a
+#: run neither records them nor reads modified by them (resolve,
+#: mark_changed; model_settings.js NEEDS)
+NEEDS = {"output.tail_mode": "output.tail_cap",
+         "output.tail_floor": "output.tail_cap",
+         "output.tail_level": "output.tail_cap",
+         "oracle.stage_side": "oracle.stage_sd",
+         "groundhog.stage_side": "groundhog.stage_sd"}
 
 
 def rate_change_conflict(values: Mapping) -> str:
@@ -965,8 +969,8 @@ def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
     knob set off its default, a knob the scope cannot carry, a prior
     knob with the two-strain member (its parameters differ), and
     rate-change rows with the upper-tail cap or the historical ceiling
-    (rate_change_conflict). With the cap at 0 its own settings
-    (CAPPED_KEYS) are left out: they change nothing.
+    (rate_change_conflict). A setting whose other one is at 0 (NEEDS: the
+    cap's own, a stage weight's side) is left out: it changes nothing.
     `check_dates`: further dates a date knob must also precede (a
     season's later weeks)."""
     typed = parse(form, engine, forecast_date=forecast_date,
@@ -1004,9 +1008,8 @@ def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
     why = rate_change_conflict(nd)
     if why:
         raise KnobError(why)
-    if not nd.get("output.tail_cap", BY_KEY["output.tail_cap"].default):
-        nd = {k: v for k, v in nd.items() if k not in CAPPED_KEYS}
-    return nd
+    return {k: v for k, v in nd.items() if k not in NEEDS
+            or nd.get(NEEDS[k], BY_KEY[NEEDS[k]].default)}
 
 
 def from_record(record: Mapping) -> dict:
@@ -1396,8 +1399,8 @@ def mark_changed(groups, members=BOTH) -> bool:
     holds a value off its default (_held, _differs), it applies to a member
     the page's model select runs (`members`; the page hides the other
     member's rows), it is no donor weight while the panel's bank holds
-    "none" (the page turns those off), and it is none of the upper-tail
-    cap's own settings while the cap is at 0. Never a coming-later or
+    "none" (the page turns those off), and the setting it acts beside
+    (NEEDS), where the panel has that, is not at 0. Never a coming-later or
     optional row. Each row also gets "held", what its control holds, trimmed as the
     script trims it. A caller that drops rows (datasets_ui.dataset_panel
     drops the bank) marks again."""
@@ -1406,15 +1409,18 @@ def mark_changed(groups, members=BOTH) -> bool:
     bank = next((r for r in rows if r["key"] == "groundhog.aux"
                  and not r["later"]), None)
     bare = bank is not None and _held(bank) == "none"
-    cap = next((r for r in rows if r["key"] == "output.tail_cap"), None)
-    uncapped = cap is not None and not _js_float(
-        _held(cap).strip(_JS_SPACE) or cap["default"]) > 0
+    by = {r["key"]: r for r in rows}
+
+    def idle(key) -> bool:
+        need = by.get(NEEDS.get(key))
+        return need is not None and not _js_float(
+            _held(need).strip(_JS_SPACE) or need["default"]) > 0
     for r in rows:
         held = r["held"] = _held(r).strip(_JS_SPACE)
         r["changed"] = (not (r["later"] or r["optional"])
                         and bool(members & set(r["affects"].split()))
                         and not (bare and r["key"] in BARE_KEYS)
-                        and not (uncapped and r["key"] in CAPPED_KEYS)
+                        and not idle(r["key"])
                         and _differs(r, held))
     return any(r["changed"] for r in rows)
 

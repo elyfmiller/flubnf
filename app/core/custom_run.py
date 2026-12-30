@@ -87,7 +87,7 @@ UNREAD = ("output.tail_cap", "output.tail_mode", "output.tail_floor",
 #: donors from every group together, unweighted, so their defaults are not
 #: what it runs and a changed one would switch on that half alone.
 POOLED = ("groundhog.own_share", "groundhog.kernel_sd", "groundhog.stage_sd",
-          "groundhog.trend_sd")
+          "groundhog.stage_side", "groundhog.trend_sd")
 #: what a stored run or replay that carries one says after its value. The
 #: weight and the kernel acted, but FluSight's default for them (0.5, 1) is
 #: not a dataset run's: with neither set it uses none.

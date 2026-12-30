@@ -77,7 +77,7 @@
     function isModified(el) {
       if (el.disabled) return false;
       if (el.dataset.optional) return false;           // adds hub rows only
-      if (CAPPED.indexOf(el.dataset.knob) >= 0 && uncapped()) return false;
+      if (idle(el.dataset.knob)) return false;
       var v = String(el.value || '').trim(), d = el.dataset.default || '';
       if (el.dataset.knob === 'run.season_start') return v !== '' && v !== seasonDefault();
       if (v === '') return false;                      // blank means the default
@@ -88,13 +88,19 @@
       }
       return v !== d;
     }
-    // the upper-tail cap's own settings change nothing while it is at 0, so
-    // the run does not record them (knobs.CAPPED_KEYS)
-    var CAPPED = ['output.tail_mode', 'output.tail_floor', 'output.tail_level'];
-    var cap = box.querySelector('[data-knob="output.tail_cap"]');
-    function uncapped() {
-      return !!cap && !(parseFloat(String(cap.value || '').trim()
-                                   || cap.dataset.default) > 0);
+    // settings that act only beside another one change nothing while that
+    // one is at 0, so the run does not record them (knobs.NEEDS)
+    var NEEDS = {
+      'output.tail_mode': 'output.tail_cap',
+      'output.tail_floor': 'output.tail_cap',
+      'output.tail_level': 'output.tail_cap',
+      'oracle.stage_side': 'oracle.stage_sd',
+      'groundhog.stage_side': 'groundhog.stage_sd'
+    };
+    function idle(key) {
+      var need = NEEDS[key] && box.querySelector('[data-knob="' + NEEDS[key] + '"]');
+      return !!need && !(parseFloat(String(need.value || '').trim()
+                                    || need.dataset.default) > 0);
     }
     // no auxiliary donor bank is the bare, pooled analogue: the pool
     // weight, the own-state weight and the size-matched kernel do not apply
