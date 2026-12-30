@@ -183,14 +183,21 @@ def one_model(spec) -> bool:
     return str(_spec_dict(spec).get("engine") or "all") in MODEL_ABBR
 
 
+def export_member(model_dir: str) -> str:
+    """The member key (knobs.MEMBERS) a hub run's export folder is of: the
+    filter's, for a run without the Oracle step (submit.PLAIN_ID); "" for
+    any other folder."""
+    from app.core.knobs import MEMBERS
+    from app.core.submit import MODIFIED_EXPORT, PLAIN_ID
+    return (MEMBERS[0] if model_dir in (PLAIN_ID, PLAIN_ID + MODIFIED_EXPORT)
+            else "")
+
+
 def _member(model_dir: str) -> str:
     """The member key (knobs.MEMBERS) of a submission folder under its hub
-    name or its -modified one, or of the plain filter's export folder
-    (submit.PLAIN_ID); "" for any other folder."""
+    name or its -modified one; "" for any other folder."""
     from app.core.knobs import MEMBERS, MODIFIED_SUFFIX
-    from app.core.submit import MODIFIED_EXPORT, PLAIN_ID, hub_model_id
-    if model_dir in (PLAIN_ID, PLAIN_ID + MODIFIED_EXPORT):
-        return MEMBERS[0]
+    from app.core.submit import hub_model_id
     base = (model_dir[:-len(MODIFIED_SUFFIX)]
             if model_dir.endswith(MODIFIED_SUFFIX) else model_dir)
     return next((m for m in MEMBERS if hub_model_id(m) == base), "")
@@ -239,7 +246,8 @@ def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
         if (o.get(key) or {}).get(model_dir):
             return False
     mech = MEMBERS[0]
-    if path is None or _member(model_dir) != mech:
+    if path is None or mech not in (_member(model_dir),
+                                    export_member(model_dir)):
         return True
     from app.core.runs import _spec_dict
     from app.core.us_national import is_us
@@ -266,12 +274,13 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     runs.is_research)."""
     from app.core.custom_run import EXPORT_DIR
     from app.core.knobs import MEMBERS
+    from app.core.oracle import wanted
     from app.core.runs import _spec_dict, oracle_applied
     o = outcome if isinstance(outcome, dict) else {}
     d = _spec_dict(spec)
     extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
     asked = ([d["engine"]] if one_model(d) else list(MEMBERS))
-    plain = str(extra.get("oracle") or "").startswith("none")
+    plain = not wanted(extra)
     # a record that does not say ("oracle" absent: from before the step was
     # recorded) is not held incomplete for it
     if status not in ("ok", "partial") or o.get("submission_withheld") \
@@ -287,7 +296,7 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     if plain:
         own = sorted(Path(folder).glob(f"{EXPORT_DIR}/*/*.csv"))
         has.discard(MEMBERS[0])
-        has |= {_member(p.parent.name) for p in own}
+        has |= {export_member(p.parent.name) for p in own}
         files += own
     if not set(asked) <= has:
         return False

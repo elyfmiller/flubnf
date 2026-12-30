@@ -879,9 +879,13 @@ def run_page(request: Request, run_id: str):
                            if o.get(k)}
         except Exception:
             err = ""
-    # each file's location coverage and why any location is missing
+    # each file's location coverage and why any location is missing; a hub
+    # run's exports too (a dataset run's page lists its own)
+    from app.core import custom_run
+    own_files = [] if res.get("dataset") else custom_run.export_files(w)
     if not res.get("dataset"):
-        output_routes._attach_coverage(subs, o, spec_json or res.get("spec"))
+        output_routes._attach_coverage(subs + own_files, o,
+                                       spec_json or res.get("spec"))
     # a 'running' row with no live worker = the app was closed mid-run
     if status == "running" and not (_status.get("running") or "").endswith(run_id):
         status = "interrupted"
@@ -889,7 +893,6 @@ def run_page(request: Request, run_id: str):
     # by" must never print this process's build. Names-only engine_versions
     # rows yield an app-build-only block (version_pairs omits unknowns).
     from app.core.runs import is_research
-    from app.core import custom_run
     dsx = {}
     if res.get("dataset"):
         # a run on a custom dataset: exports (never submissions) and fans;
@@ -985,8 +988,9 @@ def run_page(request: Request, run_id: str):
         "subs": subs,
         "sub_errors": {output_routes.model_display(m, w): why
                        for m, why in sub_errors.items()},
-        # a hub run's export files (a dataset run's page lists its own)
-        "own_files": [] if dsx else custom_run.export_files(w),
+        # how a modified run's files are named
+        "file_marks": _knobs.file_marks(_sd),
+        "own_files": [] if dsx else own_files,
         "own_errors": {} if dsx else (o.get("export_errors") or {}),
         # the weeks the medians' h0 and h3 end on
         "med_weeks": _median_weeks(
@@ -1499,8 +1503,8 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
     aux: None = shipped (analogue.SHIPPED_AUX, digests recorded), a preset
     name, or "" = bare analogue (research; file withheld).
     oracle: "applied" = shipped Oracle SIHRS, "none" = plain filter
-    (research; file withheld), None = as "applied", with no key in the
-    record; anything else raises."""
+    (research; its file an export), None = as "applied", with no key in
+    the record; anything else raises."""
     from app.core.engines import analogue as _an
     mode = mode if mode in ("realtime", "vintage") else "realtime"
     extra = {"mode": mode}

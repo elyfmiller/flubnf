@@ -42,10 +42,13 @@ def tail_words(outcome: dict | None) -> str:
 def files_mtime(folder) -> float:
     """When the files a run wrote last changed: an edit, or one added or
     removed (which moves its folder's time). 0.0 for a run with none."""
-    root = Path(folder) / "submission"
+    from app.core.custom_run import EXPORT_DIR
     try:
-        return max(p.stat().st_mtime for p in
-                   (root, *root.glob("*"), *root.glob("*/*.csv")))
+        return max((p.stat().st_mtime
+                    for root in (Path(folder) / "submission",
+                                 Path(folder) / EXPORT_DIR) if root.is_dir()
+                    for p in (root, *root.glob("*"), *root.glob("*/*.csv"))),
+                   default=0.0)
     except OSError:
         return 0.0
 

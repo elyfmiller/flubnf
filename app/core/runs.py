@@ -338,12 +338,14 @@ def model_settings_label(spec, notes=None) -> str:
 
 def files_label(spec) -> str:
     """How a modified run's files were named: 'hub names, by override' or
-    'non-hub names (-modified)'; '' for a shipped spec."""
+    'non-hub names (-modified)', with an export's own mark (knobs
+    .file_marks); '' for a shipped spec."""
     from app.core import knobs as K
     if not K.modified(spec):
         return ""
     return ("hub names, by override" if K.override_reason(spec)
-            else f"non-hub names ({K.MODIFIED_SUFFIX})")
+            else "non-hub names (" + K.file_marks(spec).replace(
+                "<hub id>", "").replace("<model>", "") + ")")
 
 
 def report_settings(spec, outcome=None) -> list:
@@ -516,7 +518,7 @@ def is_research(spec) -> bool:
     extra = _spec_dict(spec).get("extra")
     if not isinstance(extra, dict):
         return False
-    # the plain filter: file withheld, never the date's forecast; a custom
+    # the plain filter: its file is an export, never the date's forecast; a custom
     # dataset: never the date's forecast either
     # the Groundhog's local pooling: a run whose record asks for anything
     # but the shipped configuration (the pooled form included) is research;

@@ -466,12 +466,21 @@ def test_the_plain_filter_writes_an_export_never_the_members_file(
     page = client.get(f"/runs/{w.name}").text
     card = page.split('id="run-exports"')[1].split("</div>\n</div>")[0]
     assert mid in card and f.name in card
+    assert f"{len(LOCS)} of 53 locations" in card
+    # and the page names the files as the run did
+    named = page.partition('id="run-mod-name"')
+    assert bool(named[1]) is bool(knobs)
+    assert not knobs or "&lt;hub id&gt;-modified, exports &lt;model&gt;_mod" \
+        in page
+    # the report, the maps and the charts draw it as this run's file
+    from app.core import report_grid, written
+    fans = report_grid.submitted_fans(w)
+    assert set(fans) == set(report_grid.MODELS) and fans["pf"]
+    assert written.files_mtime(w) >= f.stat().st_mtime
     assert client.get("/output/download", params={"path": str(f)}
                       ).content == f.read_bytes()
-    # it is no file of the week's: not Output's, not the archive's
+    # it is no file of the week's
     assert f.name not in client.get("/output?tab=hub").text
-    assert not (runs_mod.APP_STATE / "archive").exists() or not list(
-        (runs_mod.APP_STATE / "archive").rglob(f.name))
 
 
 def test_only_a_run_that_applied_the_step_may_use_the_members_name():

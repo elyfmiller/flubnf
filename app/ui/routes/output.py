@@ -170,13 +170,15 @@ def _folder_modified(d: Path) -> bool:
 
 def _member_of(dir_name: str) -> str:
     """The member key ("pf", "analogue") of a registered or modified
-    submission folder; "" for anything else."""
+    submission folder, or of a hub run's export folder; "" for anything
+    else."""
+    from app.core.archive_record import export_member
     from app.core.submit import MODEL_ABBR, hub_model_id
     for k in MODEL_ABBR:
         if dir_name in (hub_model_id(k),
                         hub_model_id(k) + _knobs.MODIFIED_SUFFIX):
             return k
-    return ""
+    return export_member(dir_name)
 
 
 def _attach_coverage(files: list, outcome: dict, spec) -> None:

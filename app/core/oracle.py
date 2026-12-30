@@ -24,8 +24,9 @@ order, so the translation is the order of the four blocks, here and
 nowhere else. Hub rows still go through submit.quantile_rows.
 
 THE PLAIN FILTER. A spec with `oracle = "none"` skips the step: the
-filter's own samples are stored under `pf`, the member's submission is
-withheld, the run is a research run and oracle.json says not applied.
+filter's own samples are stored under `pf`, its file is an export under its
+own name (submit.PLAIN_ID), never the member's hub file, the run is a
+research run and oracle.json says not applied.
 
 NO SILENT IDENTITY. An unreadable vintage, an unbuildable pool, a missing
 or digest-failing FluSurv-NET bank, or an unfittable shrink RAISES: a week

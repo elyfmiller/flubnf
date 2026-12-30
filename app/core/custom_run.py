@@ -296,6 +296,21 @@ def write_export(rows: list, model_id: str, workroot: Path,
     return p
 
 
+def export_gaps(outcome: dict) -> list:
+    """[(what a run's exports lack, why)] for a list of runs: a file not
+    written, a location left out of one that was."""
+    def words(n: int, what: str) -> str:
+        return f"{n} {what}{'' if n == 1 else 's'}"
+    bad = outcome.get("export_errors") or {}
+    out = {n for d in (outcome.get("export_dropped") or {}).values()
+           for n in d}
+    page = "The run page gives the reason."
+    return ([(words(len(bad), "export file") + " refused", page)]
+            if bad else []) + (
+        [(words(len(out), "location") + " left out of an export file", page)]
+        if out else [])
+
+
 def export_files(workroot: Path) -> list:
     """The export CSVs under a workroot: [{model, name, path}]."""
     return [{"model": p.parent.name, "name": p.name, "path": str(p)}
@@ -424,7 +439,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                "baseline": BASELINE, "baseline_rule": BASELINE_RULE}
     if modified:
         K.write_record(workroot / "knobs.json", spec)
-        outcome["knobs"] = K.summary(K.record_of(spec))
+        outcome["knobs"] = K.summary(K.record_of(spec), spec=spec)
     names = list(spec.locations)
     obs = observed(ds, spec.forecast_date, names,
                    drop_same_day=bool(getattr(spec, "drop_same_day", False)))

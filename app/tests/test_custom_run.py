@@ -435,6 +435,12 @@ def test_a_group_with_bad_rows_costs_the_file_only_itself(tmp_path,
     from app.core.runs import dataset_results_html
     assert (f'file</th><td>{bad} (h=1: degenerate (zero-width) '
             "distribution)</td>") in dataset_results_html(o, {})
+    # the lists of runs say so too
+    from app.ui import shared
+    from app.ui.datasets_ui import outcome_chips
+    gap = "1 location left out of an export file"
+    assert gap in outcome_chips(o)
+    assert gap in [i["text"] for i in shared._outcome_items(o)]
     # every group bad: no file, and the reason
     monkeypatch.setattr(CR, "export_rows", lambda *a, **k: [
         dict(r, value=7) for r in rows_of(*a, **k)])
@@ -442,6 +448,7 @@ def test_a_group_with_bad_rows_costs_the_file_only_itself(tmp_path,
     o, _ = CR.run(spec_for(ds), ds, tmp_path / "all")
     assert not o["exports"] and "export_dropped" not in o
     assert "zero-width" in o["export_errors"]["FluBNF-Groundhog"]
+    assert "1 export file refused" in outcome_chips(o)
 
 
 def test_modified_settings_export_under_a_suffixed_non_hub_name(tmp_path):
@@ -449,6 +456,7 @@ def test_modified_settings_export_under_a_suffixed_non_hub_name(tmp_path):
     spec = spec_for(ds, extra={"knobs": {"groundhog.bandwidth": 3}})
     o, _ = CR.run(spec, ds, tmp_path)
     assert list(o["exports"]) == ["FluBNF-Groundhog_mod"]
+    assert o["knobs"]["files"] == "non-hub names (<model>_mod)"
     assert (tmp_path / "knobs.json").is_file()
 
 

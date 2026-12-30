@@ -120,7 +120,7 @@
   {{ tips.stat("Files named", "hub names, by override", id="run-mod-name") }}
   {{ tips.stat("Reason", ("<q>" | safe) ~ override ~ ("</q>" | safe), id="run-mod-why") }}
  {% else %}
-  {{ tips.stat("Files named", "<code>&lt;hub id&gt;-modified</code>" | safe, id="run-mod-name") }}
+  {{ tips.stat("Files named", ("<code>" | safe) ~ file_marks ~ ("</code>" | safe), id="run-mod-name") }}
  {% endif %}
  {% if modified_digest %}{{ tips.stat("Digest", ("<code>" | safe) ~ modified_digest ~ ("</code>" | safe), id="run-mod-digest") }}{% endif %}
  {% endcall %}
@@ -255,6 +255,7 @@
  {% for e in own_files %}
  <div class="fc-file"><span class="fc-file-model">{{ e.model }}</span>
   <a href="/output/download?path={{ e.path | urlencode }}" download>{{ tips.icon("download") }} {{ e.name }}</a></div>
+ {% if e.cov %}<div class="out-cov">{{ covm.line(e.cov, limits=not to_check) }}</div>{% endif %}
  {% endfor %}
  {% for model, why in own_errors.items() %}
  <div class="fc-file"><span class="fc-file-model">{{ model }}</span>

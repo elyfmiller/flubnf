@@ -1296,7 +1296,7 @@ def forecast_page(request: Request, ds):
 def outcome_chips(outcome_json) -> str:
     """A dataset run's ledger chips: fixed phrases and numbers only; relWIS
     always names the in-house persistence baseline."""
-    from app.core.custom_run import BASELINE
+    from app.core.custom_run import BASELINE, export_gaps
     try:
         o = (json.loads(outcome_json) if isinstance(outcome_json, str)
              else outcome_json) or {}
@@ -1315,6 +1315,8 @@ def outcome_chips(outcome_json) -> str:
     if o.get("exports"):
         n = len(o["exports"])
         bits.append(f"{n} export file{'s' if n != 1 else ''}")
+    bits += [f'<span class="bad">{word}</span>'
+             for word, _tip in export_gaps(o)]
     for m, sc in sorted((o.get("custom_scores") or {}).items()):
         v = sc.get("relwis")
         if v is None:
