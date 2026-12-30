@@ -25,7 +25,7 @@ BUTTON = ('<button type="button" class="quiet" data-try-template '
 def test_every_upload_box_offers_the_button_beside_the_link():
     # one upload box, on the Data tab; the Forecast and Retrospective
     # tabs link to it (the 2026-11-27 user review, C7)
-    pages = {"/data": "data", "/data?then=forecast": "data",
+    pages = {"/data?tab=own": "data", "/data?then=forecast": "data",
              "/data?then=replay": "data"}
     for url, where in pages.items():
         html = client.get(url).text

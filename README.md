@@ -9,12 +9,20 @@
 > season's rules, dates and weekly routine are in
 > [docs/FLUSIGHT-2026-27.md](docs/FLUSIGHT-2026-27.md).
 
-FluBNF forecasts weekly influenza hospital admissions for the 50 US states,
-the District of Columbia, Puerto Rico and the nation, in the CDC FluSight
-submission format. It is an operations console for a FluSight week: pull
-the data, run the models, write and validate the submission files, score
-the result against the CDC baseline, and replay whole seasons on the data
-as it stood at the time.
+FluBNF is a console for weekly epidemic forecasts, on two sources of data:
+
+- **Your data**: any weekly count or rate, from a hub's target data in the
+  hubverse format or a CSV of your own. Upload it, forecast the next four
+  weeks, score the forecasts against a persistence baseline, and replay
+  past weeks. Nothing leaves this computer.
+- **FluSight**: weekly influenza hospital admissions for the 50 US states,
+  the District of Columbia, Puerto Rico and the nation, in the CDC
+  FluSight submission format. Pull the data, run the models, write and
+  validate the submission files, score the result against the CDC
+  baseline, and replay whole seasons on the data as it stood at the time.
+
+The switch in the console's header moves every tab between the two. A new
+install opens on your data; one that has forecast FluSight opens there.
 
 ## Quick start
 
@@ -34,9 +42,9 @@ under
 [Install and run](#install-and-run); lab members start from
 [docs/INSTALL-STUDENTS.md](docs/INSTALL-STUDENTS.md).
 
-For a weekly series of your own, open the Forecast tab's **Your data**
-and upload a hub's target data (hubverse format) or any CSV of date,
-group and value; the upload box's **Template CSV** and
+A new install opens on **Your data**: on the Data tab, upload a hub's
+target data (hubverse format) or any CSV of date, group and value; the
+upload box's **Template CSV** and
 **hubverse template** are files that work. The Groundhog forecasts any weekly
 count or rate; the Liu-West filter needs counts and a population. What
 works for another pathogen, target or geography is in
@@ -106,7 +114,7 @@ student guide is in [docs/SANDBOX.md](docs/SANDBOX.md), and working from a
 terminal through to a pull request in
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
-The Data, Forecast and Retrospective tabs also take weekly data of your
+With the header on **Your data**, the same tabs hold weekly data of your
 own, kept apart from the FluSight hub and never submitted: a hub's target
 data as CSV, in the hubverse format (target_end_date, location and
 observation; target, as_of, location_name and population are read when

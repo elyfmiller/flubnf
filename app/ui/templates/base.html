@@ -77,15 +77,19 @@
   {# tabs follow the weekly loop (Data, Forecast, Output), then the review
      pages. /model/<name> stays routed for reports and bookmarks; /model/pf2s
      is research-only (failed its full-grid gate, does not ship). #}
-  {% set tabs = [("/","Home"),("/data","Data"),("/forecast","Forecast"),
-                 ("/output","Output"),("/retro","Retrospective"),
-                 ("/storage","Storage"),("/models","Models"),
-                 ("/methods","Methods"),("/sandbox","Sandbox")] %}
+  {# which data the page shows, your own or the FluSight hub's, and the
+     switch to the other: the same tab's, or Home from a page with one
+     view for both. Plain links, so Back, bookmarks and no-script work;
+     every tab link carries the choice (app/ui/source.py) #}
+  {% set hd = source_header(active | default(""), page_source | default("")) %}
+  <nav class="uk-seg srcswitch" aria-label="Data source, now {{ 'Your data' if hd.source == 'own' else 'FluSight' }}">
+   {% for src, name in (("own", "Your data"), ("hub", "FluSight")) %}{% if hd.source == src %}<span aria-current="true">{{ name }}</span>{% else %}<a href="{{ hd[src] }}">{{ name }}</a>{% endif %}{% endfor %}
+  </nav>
   {# one row that scrolls sideways in a narrow window; on a phone (under
      640px) the tabs take a row of their own under the brand and wrap, so
      all nine stay in view (nau.css, "phone header") #}
   <nav class="navtabs" aria-label="Main">
-  {% for href, name in tabs %}
+  {% for href, name in hd.tabs %}
     <a class="tab {% if active == name %}active{% endif %}" href="{{ href }}"{% if active == name %} aria-current="page"{% endif %}>{{ name }}</a>
   {% endfor %}
   </nav>
@@ -320,10 +324,13 @@
    if(a.host===location.host||a.hostname==='localhost'||a.hostname==='127.0.0.1')return;
    a.target='_blank';a.rel='noopener';
  },true);
- // preserve scroll across form posts/reloads -- keyed by page so it never
- // carries to a different tab, and never stomps a deliberate #anchor redirect
+ // preserve scroll across form posts/reloads -- keyed by page and source so
+ // it never carries to a different tab or to the other source's view, and
+ // never stomps a deliberate #anchor redirect (a page written to a file
+ // has no header, so no source)
+ const SCY='scy:'+location.pathname+':'+{{ (hd.source if hd is defined else '') | tojson }};
  addEventListener('beforeunload',()=>{
-   try{sessionStorage.setItem('scy:'+location.pathname,scrollY);}catch(e){}});
+   try{sessionStorage.setItem(SCY,scrollY);}catch(e){}});
  // a page brought back from the back/forward cache names what was true
  // when it was rendered (an earlier run's files): fetch it afresh
  addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
@@ -331,7 +338,7 @@
  addEventListener('click',e=>{const y=scrollY;
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
      if(Math.abs(scrollY-y)>50 && !e.target.closest('a')) scrollTo(0,y);}));},true);
- addEventListener('load',()=>{const k='scy:'+location.pathname;let y=null;
+ addEventListener('load',()=>{const k=SCY;let y=null;
    try{y=sessionStorage.getItem(k);sessionStorage.removeItem(k);}catch(e){}
    // a notice at the top (the action's outcome) stays in view instead
    if(y && !location.hash && !document.getElementById('flash')) scrollTo(0,parseInt(y));});
@@ -809,7 +816,7 @@
   var mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
   var go={},ret=null,armed=false,timer=null;
   document.querySelectorAll('.navtabs a.tab').forEach(function(a){
-    var k=KEYS[a.getAttribute('href')];if(!k)return;
+    var k=KEYS[a.getAttribute('href').split('?')[0]];if(!k)return;
     go[k]=a.getAttribute('href');
     var row=document.createElement('div'),dt=document.createElement('dt'),
         dd=document.createElement('dd');

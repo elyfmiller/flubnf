@@ -5,6 +5,12 @@
 {# a date or a range that never splits at its hyphens #}
 {% macro nw(t) %}<span class="dt-nw">{{ t }}</span>{% endmacro %}
 <h1>Data</h1>
+{# your data: the upload box and the stored datasets, then one of them in
+   the browser; the FluSight hub: its cards, then its vintages. The
+   header's switch says which (app/ui/source.py) #}
+{% if page_source == "own" %}
+{% include "_datasets_card.html" %}
+{% else %}
 <div class="cols dt-cols">
  {# the FluSight hub: what a run reads, the comparators and the newest
     week's reporting, one labelled row each (each row's label and badge
@@ -140,18 +146,17 @@
   {% endif %}
  </div></div>
 </div>
-
-{% include "_datasets_card.html" %}
+{% endif %}
 
 {# an empty hub: the Archive card already says so; no second empty card #}
-{% if ds or vintages or view_note %}
+{% if ds or (page_source != "own" and (vintages or view_note)) %}
 <div class="card" id="browser">
  {% if ds %}
  {# one of your datasets in the browser's place: its kind in quiet words
     (nothing is forecast or scored here; the replay form and a run's page
     carry the final-data mark), the pages that use it at the right #}
  {% set dsb %}{% if ds.vintage_true %}{{ tips.badge("ok", "vintage-true", id="ds-kind") }}{% else %}{{ tips.badge("neutral", "final data", id="ds-kind") }}{% endif %}{% endset %}
- {% set dsa %}<a class="btn quiet dt-act" href="/forecast?source={{ ds.id }}">Forecast it</a><a class="btn quiet dt-act" href="/retro?dataset={{ ds.id }}">Replay it</a><a class="dt-back" href="/data">Back to the FluSight hub</a>{% endset %}
+ {% set dsa %}<a class="btn quiet dt-act" href="/forecast?source={{ ds.id }}">Forecast it</a><a class="btn quiet dt-act" href="/retro?dataset={{ ds.id }}">Replay it</a>{% endset %}
  {{ tips.heading(ds.name, "ds-browse", "Each group's series as stored. " ~ ("Pick a snapshot to see the data as it stood on that as_of." if ds.vintage_true else "The upload had no as_of column, so this is the final data; forecasts and replays on it are not vintage-true."), after=dsb, aside=dsa, tip_label="this view", gloss=("snapshot" if ds.vintage_true else "final-data")) }}
  {% else %}
  {{ tips.heading("Vintage browser", "vb", after=tips.badge("neutral", "read-only")) }}
@@ -237,7 +242,7 @@
  {% endif %}
 </div>
 {% endif %}
-{% if series_json and series_json != 'null' %}
+{% if (ds or page_source != "own") and series_json and series_json != 'null' %}
 <script>
  // vintage chart: the forecast data panel's conventions (tokens per draw,
  // type scale, explicit surface, redraw on themechange/fontsizechange)

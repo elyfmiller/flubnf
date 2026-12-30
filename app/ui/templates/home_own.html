@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% import "_tips.html" as tips %}
+{% block head %}<link rel="stylesheet" href="/static/tabs/home.css">{% endblock %}
+{% block content %}
+{# Home for your own data (routes/home.py _own_home): what the console does
+   with a file of yours, the three steps with where this computer stands,
+   and the newest forecast, or before any dataset what a file looks like.
+   The FluSight Home is home.html; the header's
+   switch leads from one to the other (app/ui/source.py) #}
+<div class="hero hm-hero">
+ <h1>Forecast your own <span class="gold">weekly data</span>.</h1>
+ <p>Probabilistic forecasts for the next four weeks, from a hub's target data or a CSV of your own.</p>
+ <ul class="hm-facts" aria-label="At a glance">
+  <li><b>hubverse format</b> or date, group and value</li>
+  <li><b>{{ groundhog }}</b> any weekly count or rate</li>
+  <li><b>{{ filter_name }}</b> counts with a population</li>
+  <li><b>This computer only</b> never submitted</li>
+ </ul>
+</div>
+{% if pf_state != "ready" %}
+{% set go %}<a href="#h-hm-setup">Setup</a>{% endset %}
+{{ tips.alert("warn", "The " ~ groundhog ~ " works without it.", title="The Liu-West filter needs the particle-filter engine.", action=go, id="hm-own-engine", live="") }}
+{% endif %}
+<div class="cols">
+ <div class="card hm-start">
+  <h2>Start here</h2>
+  {% set steps = [{"label": "Data", "href": "/data?tab=own",
+                   "state": "done" if dataset else "current",
+                   "meta": (dataset.name ~ ", through " ~ dataset.last) if dataset else "Upload a file, or try the template"},
+                  {"label": "Forecast", "href": "/forecast?tab=own",
+                   "state": "done" if forecast else ("current" if dataset else "todo"),
+                   "meta": groundhog ~ " only on this computer" if pf_state != "ready" else ""},
+                  {"label": "Output", "href": "/output?tab=own",
+                   "state": "current" if forecast else "todo"}] %}
+  {{ tips.stepper(steps, vertical=True, label="Start here", id="hm-start") }}
+  <div class="hm-start-more">
+   {% if not dataset %}<a class="btn gold" href="/data?tab=own">{{ tips.icon("upload") }} Upload a dataset</a>{% endif %}
+   <a class="btn quiet" href="/retro?tab=own">{{ tips.icon("refresh") }} Replay past weeks</a>
+   <a class="btn quiet" href="/sandbox">{{ tips.icon("folder") }} Sandbox: write and fit your own model</a>
+  </div>
+ </div>
+ <div class="card" id="hm-own-latest">
+  {% if not dataset and not latest %}
+  {# the hubverse template's first rows, so the format is seen, not read of #}
+  {{ tips.heading("Your file", "hm-own-file", after=tips.badge("neutral", "hubverse target data")) }}
+  <div class="tablewrap"><table class="compact hm-own-ex">
+   <thead><tr>{% for c in example[0] %}<th{% if c in ("observation", "population") %} class="num"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
+   <tbody>{% for r in example[1:] %}<tr>{% for c in r %}<td{% if loop.index > r | length - 2 %} class="num"{% endif %}>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="hint">Required: target_end_date, location and observation. Or a plain CSV of date, group and value.</p>
+  <p class="hm-own-tpl"><a href="/static/dataset-template-hubverse.csv" download="dataset-template-hubverse.csv">{{ tips.icon("download") }} hubverse template</a>
+   <a href="/static/dataset-template.csv" download="dataset-template.csv">{{ tips.icon("download") }} Template CSV</a></p>
+  {% elif latest %}
+  {% set open %}<a class="btn gold" href="/runs/{{ latest.run_id }}">Open</a>{% endset %}
+  {{ tips.heading("Latest forecast", "hm-own-latest", aside=open) }}
+  <p class="hm-run"><b>{{ latest.dataset }}</b></p>
+  {{ tips.runname(latest.name, href="/runs/" ~ latest.run_id) }}
+  {% else %}
+  {{ tips.heading("Latest forecast", "hm-own-latest") }}
+  {% set go %}{% if dataset %}<a class="btn gold" href="/forecast?tab=own">Forecast {{ dataset.name }}</a>{% endif %}{% endset %}
+  {{ tips.empty("No forecasts on your data yet", "clock", action=go, compact=True, id="hm-own-none") }}
+  {% endif %}
+ </div>
+</div>
+{% include "_setup.html" %}
+{% endblock %}

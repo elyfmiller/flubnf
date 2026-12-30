@@ -63,7 +63,7 @@ def test_the_data_tab_recommends_a_choice_by_the_boxs_name(tmp_path,
 # --------------------------------------------- DA-16: a short note, M/D/YY
 
 def test_the_weekly_csv_tip_is_two_short_lines():
-    page = client.get("/data").text
+    page = client.get("/data?tab=own").text
     tip = re.search(r'id="tip-dsup-data-about"[^>]*>(.*?)</span></span>',
                     page, re.S).group(1)
     lines = re.findall(r'<span class="ncline">(.*?)</span>', tip + "</span>")

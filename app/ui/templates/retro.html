@@ -13,10 +13,10 @@
 {% macro rel_item(name, v) -%}
 <span class="rt-rel">{{ (name ~ ' ') if name }}relWIS <span class="{{ 'ok' if v < 1 else 'bad' }}">{{ "%.3f"|format(v) }}</span>{{ verdict(v) }}</span>
 {%- endmacro %}
-{# the page's title; on the FluSight hub tab its "i" is the one explainer
+{# the page's title; on FluSight's view its "i" is the one explainer
    (as Output's and a season page's), for the season rows and the import
    too (their badges, figures and fields carry no tips of their own); the
-   Your data tab's is its replays' heading #}
+   own-data view's is its replays' heading #}
 {% if own_tab %}{{ tips.heading("Retrospective", level=1, cls="rt-h1") }}{% else %}{% call tips.heading("Retrospective", "rt-page", level=1, cls="rt-h1", rich=True, tip_label="the retrospective", gloss="relwis") %}
  <span class="uk-tt-line">Replays a past season week by week on each
  Saturday's data, then scores against settled truth.
@@ -27,13 +27,8 @@
  Export replay on a season page; it is read only, and Delete removes
  it.</span>
 {% endcall %}{% endif %}
-{# the data source as two tabs, as on Forecast: the FluSight hub's
-   seasons, or your own datasets (_dataset_replay.html); plain links, so
-   Back, bookmarks and no-script work #}
-<nav class="srctabs" aria-label="data source">
- <a href="/retro"{% if not own_tab %} aria-current="page"{% endif %}>FluSight hub</a>
- <a href="/retro?tab=own"{% if own_tab %} aria-current="page"{% endif %}>Your data</a>
-</nav>
+{# the FluSight hub's seasons, or your own datasets
+   (_dataset_replay.html), as the header's switch says #}
 {% if own_tab %}{% include "_dataset_replay.html" %}{% else %}
 {# platform-aware (templating.py _engine_setup_hint): never a macOS-only
    filename. What to do now, one line across the page; the how in its tip,

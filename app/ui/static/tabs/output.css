@@ -131,9 +131,7 @@ details.out-older > summary:hover{border-style:solid}
 }
 
 /* own data: one group per run, the dataset's name over its facts */
-.out-set{padding:.35rem 0 .2rem}
-.out-set + .out-set{border-top:1px solid var(--line);margin-top:.35rem;
-  padding-top:.7rem}
+.out-set{margin-bottom:0}
 .out-set-name{margin:0;font-size:var(--fs-lead);font-weight:700}
 p.out-set-run{margin:.1rem 0 .4rem;font-size:var(--fs-label)}
 .out-set .out-file{padding-left:.9rem;

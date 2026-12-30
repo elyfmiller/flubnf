@@ -90,7 +90,7 @@ def test_a_store_or_delete_lands_with_its_notice_in_view(isolated):  # noqa: F81
     r = client.post(f"/data/datasets/{ds_id}/delete", data={"confirm": "Sundays"},
                     follow_redirects=False)
     assert r.status_code == 303, r.text[:200]
-    assert r.headers["location"] == "/data#main", r.headers["location"]
+    assert r.headers["location"] == "/data?tab=own#main"
     assert "Deleted Sundays: " in ui_state._status.get("flash", "")
 
 
@@ -214,10 +214,8 @@ def test_a_datasets_page_gives_each_of_its_seasons_its_own_colour(seasons_hub):
     assert sorted(sv) == DS_SEASONS
     assert sv["2023-24"] == "--gold"
     assert len(set(sv.values())) == len(DS_SEASONS)
-    # the hub's strip above is another source's seasons: its plain
-    # palette, no token that means another season in the chart
-    strip = page.split('class="archive-strip"', 1)[1].split("</svg>", 1)[0]
-    assert strip.count("<circle") == len(HUB_WEEKS) and "var(--" not in strip
+    # the hub's strip, another source's seasons, is not on this page
+    assert 'class="archive-strip"' not in page
     # as the page's own script draws them, season over season
     colour = {t["name"]: t["color"] for t in _drawn(page)[1]["traces"]}
     assert sorted(colour) == DS_SEASONS

@@ -6,18 +6,12 @@
 <script src="/static/estimate.js" defer></script><script src="/static/forecast_form.js" defer></script>{% endblock %}
 {% block content %}{% import "_tips.html" as tips %}
 <h1>Forecast</h1>
-{# the data source as two tabs: the FluSight hub, or your own datasets
-   (app/ui/datasets_ui.py); plain links, so Back, bookmarks and no-script work #}
-<nav class="srctabs" aria-label="data source">
- <a href="/forecast"{% if not (dataset or own_tab) %} aria-current="page"{% endif %}>FluSight hub</a>
- <a href="/forecast?tab=own"{% if dataset or own_tab %} aria-current="page"{% endif %}>Your data</a>
-</nav>
 {% if own_tab and not dataset %}
 {# no dataset stored yet: uploading is on the Data tab, which comes back
    here with the new dataset chosen (then=forecast) #}
 <div class="card">{{ tips.heading("Your data", "fc-own") }}
  {% set up %}<a class="btn gold" href="/data?then=forecast#datasets">Upload a dataset</a>{% endset %}
- {{ tips.empty("No datasets yet", "folder", action=up, id="fc-own-none", tiptext="A weekly CSV of your own: date, group and value, population optional. It is checked on the Data tab, then opens here to forecast.") }}
+ {{ tips.empty("No datasets yet", "folder", action=up, id="fc-own-none", tiptext="A hub's target data (hubverse format), or a weekly CSV of date, group and value; population optional. It is checked on the Data tab, then opens here to forecast.") }}
 </div>
 {% else %}
 {# a status word in a badge: the ledger's run statuses by kind; a stop is

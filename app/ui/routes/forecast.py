@@ -185,22 +185,22 @@ def _run_estimate(form: dict, all_locs: list, panel, anchor: str,
 @router.get("/forecast", response_class=HTMLResponse)
 def forecast_page(request: Request, source: str = "", tab: str = ""):
     # a custom dataset as the data source: opt-in per page (app/ui/datasets_ui.py).
-    # tab=own is the "Your data" tab: the first stored dataset, or with none
-    # the upload box alone
-    from app.ui import datasets_ui as _dsu
-    own_tab = tab == "own" and not source
-    if own_tab:
-        first = _dsu.choices()
-        if first:
-            return RedirectResponse(f"/forecast?source={first[0][0]}",
-                                    status_code=303)
+    # tab=own opens the dataset last opened (source.pick), or with none
+    # stored the way to the upload box; a dataset that cannot be opened
+    # stays with your data too, said in a notice
+    from app.ui import datasets_ui as _dsu, source as _source
     if source:
         ds = _dsu.get_dataset(source)
         why = _dsu.damaged(ds) if ds is not None else ""
         if ds is not None and not why:
             return _dsu.forecast_page(request, ds)
-        _flash(why or "That dataset is not stored; showing the FluSight hub.",
-               "warn")
+        _flash(why or "That dataset is not stored.", "warn")
+    own_tab = tab == "own" or bool(source)
+    if own_tab:
+        first = _source.pick(i for i, _ in _dsu.choices())
+        if first:
+            return RedirectResponse(f"/forecast?source={first}",
+                                    status_code=303)
     import pandas as pd
     from flubnf.settings import load_locations
     # a missing state list must be visible: without it runs cover all 52
@@ -355,6 +355,7 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     except Exception:
         run_est = None
     return templates.TemplateResponse(request, "forecast.html", {
+        **_source.page(_source.OWN if own_tab else _source.HUB),
         "active": "Forecast", "engines": ENGINES, "status": _status,
         "ledger": ledger_rows, "all_locs": all_locs,
         "vintage_dates": vintage_dates, "anchor_note": anchor_note,
@@ -688,10 +689,18 @@ templates.env.globals["fan_zero_rules"] = _fan_zero_rules
 # === Console controls: /run/stop (the rest: routes/shell.py, data.py) ===
 @router.post("/run/stop")
 def run_stop():
+    from app.ui import source as _source
     _invalidate_scans()
+    # back to the Forecast page of what was running, or with nothing
+    # running to the source last shown
+    back = _source.tab_href("/forecast")
     with _engine_lock:
         w = _status.get("workroot")
         running = _status.get("running") or ""
+        if running:
+            ds_id = str(_status.get("dataset_id") or "")
+            back = f"/forecast?source={ds_id}" if ds_id else "/forecast"
+        back += "#results"
         if running.startswith("dataset-replay:"):
             # a dataset replay holds the claim: its own Stop (its STOP file),
             # which the replay reads between groups; the guard's Stop too
@@ -699,7 +708,7 @@ def run_stop():
             if _dsu.stop_replay(str(_status.get("dataset_id") or ""),
                                 running.split(":", 1)[1]):
                 _status["phase"] = "stopping…"
-            return RedirectResponse("/forecast#results", status_code=303)
+            return RedirectResponse(back, status_code=303)
         if running and not w:
             # still starting (no workroot yet): the worker reads this once
             # it has one and ends the run as stopped before any fit; the
@@ -711,7 +720,7 @@ def run_stop():
         if (Path(w) / "pf2s").is_dir():        # the two-strain pass polls its
             (Path(w) / "pf2s" / "STOP").touch()  # own subdir for the flag
         _status["phase"] = "stopping…"
-    return RedirectResponse("/forecast#results", status_code=303)
+    return RedirectResponse(back, status_code=303)
 
 
 # === Run pages (/runs/{id}, report, download, rerun) -> run.html ===
@@ -805,8 +814,18 @@ def run_page(request: Request, run_id: str):
     _sd = _sd if isinstance(_sd, dict) else {}
     hub_live = bool(spec_json) and not dsx and not is_research(spec_json) \
         and _spec_mode(_sd) == "realtime"
+    # the header shows the run's own source: its dataset's, or the hub; a
+    # research run, or an address no run answers to, has neither
+    from app.ui import source as _source
+    from app.ui.datasets_ui import spec_dataset
+    own_id = (str((res.get("dataset") or {}).get("id") or "")
+              or spec_dataset(spec_json))
+    src = (_source.page(_source.OWN, own_id) if own_id
+           else _source.page(_source.HUB)
+           if spec_json and not is_research(spec_json) else {})
     return templates.TemplateResponse(request, "run.html", {
         **dsx,
+        **src,
         "active": "Forecast" if hub_live else "Storage",
         "run_id": run_id, "status": status, "error": err,
         # Clear ledger removed its row: the page reads the run's close

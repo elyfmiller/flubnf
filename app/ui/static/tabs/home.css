@@ -87,3 +87,9 @@ a.btn.hm-report{margin-left:auto;padding:.28rem .85rem;
 .hm-versions{margin:.5rem 0 .1rem}
 /* below a list of what is missing, the versions' fold sits apart from it */
 .hm-missing ~ .hm-versions-fold{padding-top:.6rem;border-top:1px solid var(--line)}
+
+/* your data's Home: the example of a file, its column names as the file
+   writes them, and the two templates under it */
+.hm-own-ex th{text-transform:none;letter-spacing:0}
+.hm-own-tpl{display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;margin:.5rem 0 0}
+.hm-own-tpl a{display:inline-flex;align-items:center;gap:.3rem;font-weight:600}

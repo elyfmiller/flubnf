@@ -13,7 +13,7 @@
 <div class="card" id="dataset-replay">
  {% call tips.heading("Your data", "rt-ds-about", rich=True, tip_label="replaying your own data") %}<span class="uk-tt-line">A weekly CSV of your own, replayed week by week.</span><span class="uk-tt-line">{{ about }}</span>{% endcall %}
  {% set up %}<a class="btn gold" href="/data?then=replay#datasets">Upload a dataset</a>{% endset %}
- {{ tips.empty("No datasets yet", "folder", action=up, id="dsr-own-none", tiptext="A weekly CSV of your own: date, group and value, population optional. It is checked on the Data tab, then opens here to replay.") }}
+ {{ tips.empty("No datasets yet", "folder", action=up, id="dsr-own-none", tiptext="A hub's target data (hubverse format), or a weekly CSV of date, group and value; population optional. It is checked on the Data tab, then opens here to replay.") }}
 </div>
 {% else %}
 <div id="dataset-replay">

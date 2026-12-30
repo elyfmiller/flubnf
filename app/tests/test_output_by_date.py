@@ -208,12 +208,13 @@ def test_own_data_runs_are_listed_apart_with_their_exports(root):
     assert r["run_id"] == w.name and r["dataset"] == "Clinic admissions"
     (e,) = r["files"]
     assert e["model"] == "FluBNF-Groundhog"
-    html = client.get("/output").text
+    assert "Clinic admissions" not in client.get("/output").text
+    html = client.get("/output?tab=own").text
+    assert "2098-01-03" not in html                   # nor the hub's here
     block = html.split('id="own-data"', 1)[1]
-    assert "Your data" in html.split('id="own-data"', 1)[0][-200:] + block[:200]
     # one group per run: the dataset's name over its as-of
     # the run by its name, with no round (your own data)
-    assert ">Clinic admissions</h3>" in block
+    assert ">Clinic admissions</h2>" in block
     assert (f'<p class="out-set-run"><span class="uk-run"><a href="/runs/'
             f'{w.name}">{run_label.text("2098-01-10")}<span class="uk-sr"> · '
             f'run {ui_shared._run_time(w.name)}</span></a>') in block
@@ -224,40 +225,37 @@ def test_own_data_runs_are_listed_apart_with_their_exports(root):
 
 
 def _own_block(html: str) -> str:
-    """The Your data card, from its id to the page script after it."""
+    """Your data's cards, from their id to the page script after them."""
     return html.split('id="own-data"', 1)[1].split('<script', 1)[0]
 
 
 def test_your_data_shows_before_any_dataset_run(root, monkeypatch):
-    """Your data is always on the page: before a dataset run, an empty
-    state says what goes there, and its one way on is where a dataset is
-    added (Data's Your datasets), or, once one is stored, the dataset's
-    Forecast form."""
+    """Your data's view before a dataset run: an empty state whose one way
+    on is where a dataset is added or, once one is stored, the dataset's
+    Forecast form. The hub's forecasts are not on it, nor it on theirs."""
     from app.ui import datasets_ui
     _run(root, "2098-01-03", [GH])            # a hub run only
     monkeypatch.setattr(datasets_ui, "choices", lambda: [])
-    html = client.get("/output").text
+    html = client.get("/output?tab=own").text
     block = _own_block(html)
-    assert "Your data" in html.split('id="own-data"', 1)[0][-200:] + block[:300]
-    assert 'id="out-own-empty"' in block
+    assert 'id="out-own-empty"' in block and "2098-01-03" not in html
     assert "No forecasts on your datasets yet" in block
-    assert 'href="/data#datasets">Add a dataset</a>' in block
+    assert 'href="/data?tab=own">Add a dataset</a>' in block
     assert "/forecast?tab=own" not in block
     # a dataset stored, none run yet: the way on is its Forecast form
     monkeypatch.setattr(datasets_ui, "choices",
                         lambda: [("clinics-1", "Clinic admissions")])
-    block = _own_block(client.get("/output").text)
+    block = _own_block(client.get("/output?tab=own").text)
     assert "No forecasts on your datasets yet" in block
     assert 'href="/forecast?tab=own">Forecast a dataset</a>' in block
     assert "Add a dataset" not in block
-    # the page with nothing at all: the hub's empty state, then Your data's
-    monkeypatch.setattr(datasets_ui, "choices", lambda: [])
+    # the hub's own view: its files, then with none its own empty state
+    html = client.get("/output").text
+    assert 'id="fc-2098-01-03"' in html and 'id="own-data"' not in html
     for w in (root / "workroots").iterdir():
         (w / "results.json").unlink()
-    ui_shared._invalidate_scans()
     html = client.get("/output").text
-    assert 'id="out-empty"' in html and 'id="out-own-empty"' in html
-    assert html.index('id="out-empty"') < html.index('id="own-data"')
+    assert 'id="out-empty"' in html and 'id="own-data"' not in html
 
 
 def test_a_file_that_fails_the_hub_checks_says_so(root):

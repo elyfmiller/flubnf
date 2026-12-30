@@ -49,7 +49,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core import runs as _runs
 from app.core.runs import GROUNDHOG_OWN_DATA, Ledger
 from app.ui import (forms, pipeline, retro_seasons, run_marker, shared,
-                   templating, versions)
+                   source, templating, versions)
 from app.ui import forecast_aids as _fa
 from app.ui.dataset_upload import (TOO_MANY_FILES, _LONE, _capped_form,
                                    _files_of, _form_columns, _kind_field,
@@ -104,7 +104,7 @@ def get_dataset(ds_id):
         return None
     try:
         return D.get(ds_id)
-    except D.DatasetError:
+    except (D.DatasetError, ValueError, OSError):      # or a damaged one
         return None
 
 
@@ -216,7 +216,7 @@ def _render_data(request, _code: int = 200, **extra):
     up = extra.get("upload")
     if up and up.get("chk"):
         extra["upload"] = {**up, "chk": {**up["chk"], "refused": True}}
-    ctx = data_routes._data_context()
+    ctx = {**data_routes._data_context(), **source.page(source.OWN)}
     ctx.update(extra)
     return templating.templates.TemplateResponse(request, "data.html", ctx,
                                                  status_code=_code)
@@ -606,7 +606,7 @@ async def upload(request: Request):
         snaps = f"{len(vs)} snapshots, as_of {vs[0]} to {vs[-1]}."
         done += " " + snaps
     if nxt == "replay":
-        # said in the Your data tab's settings card, not at the page top;
+        # said in the replay form's settings card, not at the page top;
         # #main replaces the form's #datasets, which a redirect keeps
         _STORED.clear()
         _STORED[ds.id] = {"text": done, "warnings": list(warn)}
@@ -655,7 +655,7 @@ def delete(request: Request, ds_id: str, confirm: str = Form("")):
     _delete_confirmed(ds_id, confirm)
     # #main, where the notice is (the delete form's #datasets would keep
     # it out of view)
-    return RedirectResponse("/data#main", status_code=303)
+    return RedirectResponse("/data?tab=own#main", status_code=303)
 
 
 def api_series(ds, locs: str) -> dict:
@@ -948,6 +948,7 @@ def forecast_page(request: Request, ds):
     note = (f"Anchor week: {anchor}." if ok
             else "No week of this dataset on or before that date.")
     return templating.templates.TemplateResponse(request, "forecast.html", {
+        **source.page(source.OWN, ds.id),
         "active": "Forecast", "engines": ui_state.ENGINES,
         "status": ui_state._status,
         "ledger": rows, "all_locs": ds.groups,
@@ -1070,7 +1071,7 @@ def _start_run(request, background, ds_id, forecast_date, locations, engine,
     ds = get_dataset(ds_id)
     if ds is None:
         shared._flash("Not run: that dataset no longer exists.", "warn")
-        return RedirectResponse("/forecast", status_code=303)
+        return RedirectResponse("/forecast?tab=own", status_code=303)
     here = f"/forecast?source={ds.id}"
     dates = ds.forecast_dates()
     fd = forms._str_field(forecast_date).strip()
@@ -1631,7 +1632,7 @@ def replay_start(background: BackgroundTasks, dataset: str = Form(...),
     the shipped value, and none that does not apply."""
     from app.core import custom_retro as CX
     ds = get_dataset(dataset)
-    # back to the Your data tab, on this dataset while it exists
+    # back to the replay form, on this dataset while it exists
     back = RedirectResponse(f"/retro?dataset={ds.id}" if ds is not None
                             else "/retro?tab=own", status_code=303)
     if ds is None:
@@ -1787,7 +1788,7 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
         from app.ui.routes import output as output_routes
         return output_routes._notice(
             request, 404, "empty", "No such replay",
-            action=((f"/retro?dataset={ds.id}" if ds else "/retro"),
+            action=((f"/retro?dataset={ds.id}" if ds else "/retro?tab=own"),
                     "Open Retrospective"),
             active="Retrospective", heading="Replay")
     meta, fc, cells, cov = CX.load(CX.replay_dir(ds, stamp))
@@ -1846,6 +1847,7 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
             settings.append(("model settings",
                              "modified (unreadable record)"))
     return templating.templates.TemplateResponse(request, "retro_dataset.html", {
+        **source.page(source.OWN, ds.id),
         "active": "Retrospective", "ds": ds, "stamp": stamp, "meta": meta,
         "status": status, "live": live, "h": h,
         "horizons": list(hz.HORIZONS), "summary": summ,

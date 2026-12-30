@@ -1103,7 +1103,6 @@ def forecast_dates(today=None, now=None) -> tuple:
     archive_record.choose picks among the runs that wrote one for the date.
     own: the own-data runs, newest first, with their exports."""
     from app.core import archive_record as _ar
-    from app.core import custom_run
     from app.core import submitted as _sub
     from app.core.runs import APP_STATE, Ledger
     try:
@@ -1152,6 +1151,22 @@ def forecast_dates(today=None, now=None) -> tuple:
     # for every run that recorded nothing else)
     dates.sort(key=lambda d: (d["name"].get("data_through") or d["asof"],
                               d["asof"]), reverse=True)
+    return dates, _own_rows(own_runs, today)
+
+
+def own_forecasts(today=None) -> list:
+    """forecast_dates's own-data runs alone, newest first."""
+    from app.core.runs import APP_STATE, Ledger
+    try:
+        ledger = Ledger()
+    except Exception:
+        ledger = None
+    return _own_rows(_hub_candidates(APP_STATE, ledger)[1], today)
+
+
+def _own_rows(own_runs: list, today=None) -> list:
+    """The own-data runs that wrote export files, as Output lists them."""
+    from app.core import custom_run
     own = []
     for r in own_runs:
         res = r["res"]
@@ -1162,6 +1177,7 @@ def forecast_dates(today=None, now=None) -> tuple:
         own.append({"run_id": r["run_id"],
                     "asof": str(res.get("forecast_date") or ""),
                     "dataset": str(ds.get("name") or ds.get("id") or "dataset"),
+                    "dataset_id": str(ds.get("id") or ""),
                     "run_when": _run_time(r["run_id"]),
                     # its name (no round: a run on your own data)
                     "name": _run_name(r["run_id"], res.get("spec") or "",
@@ -1169,7 +1185,7 @@ def forecast_dates(today=None, now=None) -> tuple:
                                                or ""), today=today,
                                       hub=False),
                     "files": exports})
-    return dates, own
+    return own
 
 
 def _newer_run(asof: str, cands: list, chosen: list) -> dict:
@@ -1236,7 +1252,17 @@ def output_stamp() -> dict:
 
 
 @router.get("/output", response_class=HTMLResponse)
-def output_page(request: Request):
+def output_page(request: Request, tab: str = ""):
+    """The files a run wrote: the FluSight dates and the weekly report, or
+    with tab=own the forecasts on your own datasets. Each view lists its
+    own source's alone (the header's switch leads to the other)."""
+    from app.ui import source as _source
+    if tab == "own":
+        return templates.TemplateResponse(request, "output.html", {
+            **_source.page(_source.OWN), "active": "Output",
+            "own_view": True, "dates": [], "own": own_forecasts(),
+            "archive_dates": [], "has_report": False, "rid": None,
+            "own_stored": _datasets_stored(), "stamp": output_stamp()})
     import datetime as _dt
     from app.core import archive_record as _ar
     from app.core.runs import APP_STATE, is_contained, is_modified
@@ -1244,7 +1270,7 @@ def output_page(request: Request):
     # the run Home shows: the newest real-time run, a modified one
     # included (its files sit under their date, tagged)
     rid, res = shared._latest_results()
-    dates, own = forecast_dates()
+    dates, _own = forecast_dates()
     has_report = bool(rid and (APP_STATE / "workroots" / rid
                                / "report.html").is_file())
     # a modified run exported under the non-hub name: the card's badge
@@ -1297,8 +1323,8 @@ def output_page(request: Request):
     server_now = _dt.datetime.now(_dt.timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
     return templates.TemplateResponse(request, "output.html", {
-        "active": "Output", "rid": rid,
-        "dates": dates, "own": own,
+        **_source.page(_source.HUB), "active": "Output", "rid": rid,
+        "own_view": False, "dates": dates,
         # the past weeks the picker offers, newest first: those whose
         # archive holds a report (a run whose report failed is archived
         # without one) and those with no archive folder whose run
@@ -1328,9 +1354,6 @@ def output_page(request: Request):
                                   asof=report_asof)
                         if has_report else None),
         "report_mod": report_mod,
-        # Your data's empty state: with a dataset stored, its way on is
-        # the dataset's Forecast form, else the place a dataset is added
-        "own_stored": bool(not own and _datasets_stored()),
         "stamp": stamp, "server_now": server_now})
 
 

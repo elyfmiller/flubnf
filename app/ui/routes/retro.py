@@ -30,7 +30,8 @@ from fastapi.responses import (FileResponse, HTMLResponse,
                                PlainTextResponse, RedirectResponse)
 
 from app.core.runs import RunSpec, fmt_hms
-from app.ui import pipeline, retro_prep, retro_seasons, run_marker, templating
+from app.ui import (pipeline, retro_prep, retro_seasons, run_marker, source,
+                    templating)
 from app.ui.forms import (_knob_form, _knob_panel, _knob_raw, _knobs,
                           _str_field)
 from app.ui.retro_prep import (_job_covered, _relwis_figures, _results_jobs,
@@ -245,31 +246,34 @@ def _form_costs(seasons: list, form: dict, state_names: list,
 
 @router.get("/retro", response_class=HTMLResponse)
 def retro_index(request: Request, dataset: str = "", tab: str = ""):
-    """Two tabs (retro.html): the FluSight hub's seasons, or "Your data"
+    """Two views (retro.html): the FluSight hub's seasons, or your data's
     (tab=own, or dataset=<id>): the replay of a stored dataset. tab=own
-    opens the first stored dataset, or with none the upload box alone."""
+    opens the dataset last opened, or with none the way to the upload
+    box."""
     from app.core import retro as _retro
     from app.core.retro import available_seasons, season_vintages
     # the own-data replays: their own tab, never beside the hub seasons
-    from app.ui import datasets_ui as _dsu
+    from app.ui import datasets_ui as _dsu, source as _source
     own_tab = bool(dataset) or tab == "own"
     if own_tab:
         # a dataset whose files are incomplete: said, and a whole one
         # opened (choices() leaves it out)
         ds = _dsu.get_dataset(dataset) if dataset else None
         why = _dsu.damaged(ds) if ds is not None else ""
-        if why:
-            _flash(why, "warn")
+        if why or (dataset and ds is None):
+            _flash(why or "That dataset is not stored.", "warn")
         ids = [i for i, _ in _dsu.choices()]
-        # tab=own, or a dataset since deleted: the first stored one
+        # tab=own, or a dataset since deleted: the one last opened, else
+        # the first stored
         if ids and dataset not in ids:
-            return RedirectResponse(f"/retro?dataset={ids[0]}",
+            return RedirectResponse(f"/retro?dataset={_source.pick(ids)}",
                                     status_code=303)
         if dataset and not ids:
             return RedirectResponse("/retro?tab=own", status_code=303)
     if own_tab:
         return templates.TemplateResponse(request, "retro.html", {
-            **_dsu.retro_context(dataset), "active": "Retrospective",
+            **_dsu.retro_context(dataset),
+            **_source.page(_source.OWN, dataset), "active": "Retrospective",
             "own_tab": True, "seasons": []})
     seasons = []
     # newest first: the season list and the Settings form's select (whose
@@ -347,7 +351,8 @@ def retro_index(request: Request, dataset: str = "", tab: str = ""):
     except Exception:
         costs = {}
     return templates.TemplateResponse(request, "retro.html",
-                                      {"active": "Retrospective",
+                                      {**_source.page(_source.HUB),
+                                       "active": "Retrospective",
                                        "own_tab": False, "seasons": seasons,
                                        "state_names": state_names,
                                        "default_width": DEFAULT_SHARD_WIDTH,
@@ -1307,6 +1312,7 @@ def retro_results(request: Request, season: str, week: str = "",
         job["done"].wait(_RESULTS_GRACE_S)
         if not job["done"].is_set():
             return templates.TemplateResponse(request, "retro_season.html", {
+                **source.page(source.HUB),
                 "active": "Retrospective", "season": season,
                 "model_name": _name_fn(names),
                 "knobs_modified": knobs_modified,
@@ -1340,7 +1346,7 @@ def retro_results(request: Request, season: str, week: str = "",
                                  knobs_modified=knobs_modified,
                                  imported=imported,
                                  weeks=weeks),
-             active="Retrospective",
+             **source.page(source.HUB), active="Retrospective",
              # the Rescore button's state: why it is off ("" when on),
              # the reason the POST would give
              rescore_off=_rescore_refusal(root, season, archive)[0]))
