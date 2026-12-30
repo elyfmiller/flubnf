@@ -63,6 +63,17 @@ TEAM_ABBR = "NAU_PyBNF"
 #: submissions, nothing blended
 MODEL_ABBR = {"pf": "OracleSIHRS", "analogue": "GroundHogCGR"}
 
+#: FluBNF's own team name: its export files' (own data, and the filter
+#: without the Oracle step), which no hub registers
+OWN_TEAM = "FluBNF"
+#: the filter without the Oracle step, as a member of a run's files
+#: (file_member): it writes an export, never a hub-named file
+PLAIN = "pf_filter"
+PLAIN_ID = f"{OWN_TEAM}-SIHRS"
+#: ends an export's name when the run's model settings were changed: "-" is
+#: not allowed in a hubverse model name (hubcheck's file_name)
+MODIFIED_EXPORT = "_mod"
+
 #: identities no longer produced; empty (the retired cards belong to the old
 #: LosAlamos_NAU registration)
 RETIRED_ABBR = ()
@@ -90,6 +101,31 @@ def hub_model_id(model: str) -> str:
             f"unregistered model {model!r}: hub identity comes from "
             f"model-metadata/, and the registered keys are "
             f"{sorted(MODEL_ABBR)}") from None
+
+
+def file_member(model: str, outcome: dict) -> str:
+    """The member one run's file for `model` (a MODEL_ABBR key) holds, from
+    what the run recorded: the model itself; PLAIN for the filter of a run
+    that asked for no Oracle step; "" when its filter's forecast may go
+    under neither name (the step failed, or the record does not say). The
+    one place that decides it: only a run that applied the step has a file
+    under the Oracle SIHRS's hub name, -modified included."""
+    from app.core.runs import oracle_applied
+    if model != "pf":
+        return model
+    did = str((outcome or {}).get("oracle") or "")
+    if oracle_applied(did):
+        return model
+    return PLAIN if did.startswith("none") else ""
+
+
+def file_id(member: str, suffix: str = "") -> str:
+    """The folder a member's file goes in, and the tail of its name:
+    hub_model_id's with a modified run's `suffix` (knobs.MODIFIED_SUFFIX);
+    for PLAIN, FluBNF's own, a hubverse name either way."""
+    if member == PLAIN:
+        return PLAIN_ID + (MODIFIED_EXPORT if suffix else "")
+    return hub_model_id(member) + str(suffix or "")
 
 
 def hub_file_name(name: str) -> str:
@@ -313,7 +349,9 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
                      cut: dict | None = None) -> Path:
     """One hub-format CSV per model (identity is the PATH, rule above).
 
-    `model` is a MODEL_ABBR key (never a free-text name); `asof` is the
+    `model` is a MODEL_ABBR key (never a free-text name), or PLAIN for the
+    filter without the Oracle step, whose file is an export under FluBNF's
+    own name (PLAIN_ID, MODIFIED_EXPORT for a `suffix`); `asof` is the
     as-of the rows were built from. A name/`reference_date` mismatch is
     fatal here, before the hub rejects it. `suffix` (knobs.MODIFIED_SUFFIX
     for a run with modified model settings) makes the directory and file
@@ -364,7 +402,8 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
     if "reference_date" not in df.columns:
         raise ValueError("submission rows carry no reference_date column; "
                          "the file name could not be checked against them")
-    model_id = hub_model_id(model) + str(suffix or "")
+    model_id = file_id(model, suffix)
+    hub_named = not suffix and model != PLAIN
     ref = str(hub_reference_date(asof).date())
     in_rows = sorted({str(v) for v in df["reference_date"]})
     if in_rows != [ref]:
@@ -392,7 +431,7 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
         # files are LF, and a Windows lab machine writes the same bytes
         df.to_csv(tmp, index=False, lineterminator="\n")
         bad_locs, bad_opt = _hub_gate(tmp, p.name, d.name,
-                                      hub_named=not suffix)
+                                      hub_named=hub_named)
         if bad_locs or bad_opt:
             # drop the locations the hub's checks fault on their own, and
             # the optional rows that alone fail them, then write the rest
@@ -409,7 +448,7 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
                     + "\n  ".join(f"{k}: {v}" for k, v in
                                    list(bad_locs.items())[:10]))
             df.to_csv(tmp, index=False, lineterminator="\n")
-            _hub_gate(tmp, p.name, d.name, hub_named=not suffix,
+            _hub_gate(tmp, p.name, d.name, hub_named=hub_named,
                       split=False)
         os.replace(tmp, p)
     finally:

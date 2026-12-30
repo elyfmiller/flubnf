@@ -44,19 +44,17 @@ from datetime import date as _date
 from datetime import timedelta
 from pathlib import Path
 
-from app.core import custom_run, hub_rules
+from app.core import custom_run, hub_rules, submit
 from app.core.datasets import name_key
 from app.core.hubcheck import _ABBR
-from app.core.knobs import MODIFIED_SUFFIX
 
 #: the memory's file, under runs.APP_STATE (read at call time)
 NAME = "hub_names.json"
 #: an export's model id -> the model part of a hub's file name until
-#: another is typed; a run with changed model settings adds MODIFIED ("-" is
-#: not allowed there)
-MODELS = {i: i.removeprefix("FluBNF-").removesuffix("-PF")
+#: another is typed; a run with changed model settings adds MODIFIED
+MODELS = {i: i.removeprefix("FluBNF-")
           for i in custom_run.EXPORT_IDS.values()}
-MODIFIED = "_mod"
+MODIFIED = submit.MODIFIED_EXPORT
 #: the longest target name taken
 TARGET_MAX = 100
 #: the first horizon a hub may have, the most days its round's date may
@@ -84,7 +82,18 @@ def _load() -> dict:
         got = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return got if isinstance(got, dict) else {}
+    if not isinstance(got, dict):
+        return {}
+    typed = got.get("models")
+    if isinstance(typed, dict):
+        # a name typed for an export an earlier version wrote is today's
+        # export's, unless that has one of its own
+        got["models"] = {
+            **{custom_run.current_id(k): v for k, v in typed.items()
+               if custom_run.current_id(k) not in ("", k)},
+            **{k: v for k, v in typed.items()
+               if custom_run.current_id(k) in ("", k)}}
+    return got
 
 
 def own_target(workroot: Path) -> str:
@@ -101,9 +110,11 @@ def own_target(workroot: Path) -> str:
 
 
 def exports(workroot: Path) -> list:
-    """A run's exports under a model id this console writes."""
-    return [e for e in custom_run.export_files(workroot)
-            if e["model"].removesuffix(MODIFIED_SUFFIX) in MODELS]
+    """A run's exports, each under today's model id ("model"), whatever the
+    version that wrote it called its folder ("name" and "path" say)."""
+    return [{**e, "model": mid}
+            for e in custom_run.export_files(workroot)
+            if (mid := custom_run.current_id(e["model"]))]
 
 
 def names(ds_name: str, workroot: Path) -> dict:
@@ -273,14 +284,14 @@ def remember(team: str, target: str, ds_name: str,
 def _other(model_id: str) -> str:
     """The other model a run writes beside this one: its settings changed
     too, or neither's."""
-    base = model_id.removesuffix(MODIFIED_SUFFIX)
+    base = model_id.removesuffix(MODIFIED)
     return next(m for m in MODELS if m != base) + model_id[len(base):]
 
 
 def model_abbr(model_id: str) -> str:
     """The model part of a hub's file name for an export's model id, until
     one is typed."""
-    base = model_id.removesuffix(MODIFIED_SUFFIX)
+    base = model_id.removesuffix(MODIFIED)
     return MODELS[base] + (MODIFIED if base != model_id else "")
 
 

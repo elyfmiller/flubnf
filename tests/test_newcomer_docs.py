@@ -214,8 +214,8 @@ def test_the_numbers_and_rules_are_the_codes():
     assert lim.max_bytes == 100 * 1024 * 1024 and "100 MB" in own
     assert AN.MIN_DONORS == 30 and "The Groundhog needs 30 earlier weeks" in own
     assert AN.DEFAULT_BANDWIDTH == 2 and "MMWR week is within two of its own" in own
-    assert set(CR.EXPORT_IDS.values()) == {"FluBNF-Groundhog", "FluBNF-SIHRS-PF"}
-    assert "FluBNF-Groundhog and FluBNF-SIHRS-PF" in own
+    assert set(CR.EXPORT_IDS.values()) == {"FluBNF-Groundhog", "FluBNF-SIHRS"}
+    assert "FluBNF-Groundhog and FluBNF-SIHRS" in own
     assert CR.BASELINE == "in-house persistence baseline" and CR.BASELINE in own
     assert D.group_name_ok("x" * 40) and not D.group_name_ok("x" * 41)
     for name in ("Baden-Württemberg", "St. Louis", "04"):

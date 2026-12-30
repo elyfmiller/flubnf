@@ -451,6 +451,13 @@ def _outcome_items(outcome_json, deleted: bool = False,
     elif o.get("submissions"):
         ns = len(o["submissions"])
         add(f"{ns} submission{'s' if ns != 1 else ''}")
+    if o.get("exports") and not deleted and not o.get("dataset_id"):
+        # the filter of a run without the Oracle step (submit.file_member)
+        ns = len(o["exports"])
+        add(f"{ns} export file{'s' if ns != 1 else ''}")
+    from app.core.custom_run import export_gaps
+    for word, tip in export_gaps(o):
+        add(f'<span class="bad">{word}</span>', word, "warn", tip)
     if o.get("submission_errors"):
         ns = len(o["submission_errors"])
         word = f"{ns} submission{'s' if ns != 1 else ''} refused"

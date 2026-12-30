@@ -42,8 +42,11 @@ from app.core import submit as SB
 from app.core.runs import GROUNDHOG_OWN_DATA
 from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
 
-#: member key -> exported model id (never a registered NAU_PyBNF identity)
-EXPORT_IDS = {"analogue": "FluBNF-Groundhog", "pf": "FluBNF-SIHRS-PF"}
+#: member key -> exported model id (never a registered NAU_PyBNF identity);
+#: a hubverse name, as is export_id's for a run with changed settings
+EXPORT_IDS = {"analogue": f"{SB.OWN_TEAM}-Groundhog", "pf": SB.PLAIN_ID}
+#: what earlier versions called them -> the member; read, never written
+EARLIER_IDS = {"FluBNF-SIHRS-PF": "pf"}
 #: member key -> what pages call it on custom data ("Groundhog (own data)":
 #: the export keeps FluBNF-Groundhog)
 MEMBER_LABELS = {"analogue": GROUNDHOG_OWN_DATA,
@@ -236,21 +239,50 @@ def export_rows(q_by_name: dict, ds, as_of: str, *, integer: bool) -> list:
 
 
 def export_id(model: str, modified: bool = False) -> str:
-    from app.core import knobs as K
-    return EXPORT_IDS[model] + (K.MODIFIED_SUFFIX if modified else "")
+    return EXPORT_IDS[model] + (SB.MODIFIED_EXPORT if modified else "")
+
+
+def member_of(model_id: str) -> tuple:
+    """(the member, whether its settings were changed) of an export's model
+    id, today's or an earlier version's ("FluBNF-SIHRS-PF", and
+    "-modified" at the end); ("", False) for any other name."""
+    from app.core.knobs import MODIFIED_SUFFIX
+    ids = {**EARLIER_IDS, **{i: m for m, i in EXPORT_IDS.items()}}
+    for end in ("", SB.MODIFIED_EXPORT, MODIFIED_SUFFIX):
+        base = model_id[:len(model_id) - len(end)]
+        if model_id.endswith(end) and base in ids:
+            return ids[base], bool(end)
+    return "", False
+
+
+def current_id(model_id: str) -> str:
+    """An export's model id as this version writes it; "" for a name no
+    version did."""
+    m, modified = member_of(model_id)
+    return export_id(m, modified) if m else ""
 
 
 def write_export(rows: list, model_id: str, workroot: Path,
-                 key: str) -> Path:
+                 key: str, dropped: dict | None = None) -> Path:
     """<workroot>/export/<model_id>/<reference_date>-<model_id>.csv, the
     rows' own reference date, after
     submit.validate's structural checks (23 levels, monotone, non-negative,
-    not zero-width). Atomic: a reader never sees half a file."""
+    not zero-width). A group whose own rows fail them is left out and the
+    file written with the rest, as a hub file's location is
+    (submit.write_submission); `dropped`, when given, receives {its key:
+    why}. A defect of the file's, or in every group, refuses it whole.
+    Atomic: a reader never sees half a file."""
     df = pd.DataFrame(rows)
-    problems = SB.validate(df, key_col=key)
-    if problems:
+    problems, by_unit = SB.validate_split(df, key_col=key)
+    if problems or (by_unit and set(by_unit) >= set(df[key])):
+        problems = problems + [m for ms in by_unit.values() for m in ms]
         raise ValueError("export failed validation:\n  "
                          + "\n  ".join(problems[:10]))
+    if by_unit:
+        df = df[~df[key].isin(list(by_unit))]
+        if dropped is not None:
+            dropped.update({str(k): SB._reason(ms, str(k))
+                            for k, ms in by_unit.items()})
     ref = rows[0]["reference_date"]
     d = Path(workroot) / EXPORT_DIR / model_id
     d.mkdir(parents=True, exist_ok=True)
@@ -262,6 +294,21 @@ def write_export(rows: list, model_id: str, workroot: Path,
     finally:
         tmp.unlink(missing_ok=True)
     return p
+
+
+def export_gaps(outcome: dict) -> list:
+    """[(what a run's exports lack, why)] for a list of runs: a file not
+    written, a location left out of one that was."""
+    def words(n: int, what: str) -> str:
+        return f"{n} {what}{'' if n == 1 else 's'}"
+    bad = outcome.get("export_errors") or {}
+    out = {n for d in (outcome.get("export_dropped") or {}).values()
+           for n in d}
+    page = "The run page gives the reason."
+    return ([(words(len(bad), "export file") + " refused", page)]
+            if bad else []) + (
+        [(words(len(out), "location") + " left out of an export file", page)]
+        if out else [])
 
 
 def export_files(workroot: Path) -> list:
@@ -392,7 +439,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                "baseline": BASELINE, "baseline_rule": BASELINE_RULE}
     if modified:
         K.write_record(workroot / "knobs.json", spec)
-        outcome["knobs"] = K.summary(K.record_of(spec))
+        outcome["knobs"] = K.summary(K.record_of(spec), spec=spec)
     names = list(spec.locations)
     obs = observed(ds, spec.forecast_date, names,
                    drop_same_day=bool(getattr(spec, "drop_same_day", False)))
@@ -554,8 +601,13 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
         mid = export_id(m, modified)
         try:
             rows = export_rows(q, ds, spec.forecast_date, integer=count)
+            out: dict = {}
             exports[mid] = str(write_export(rows, mid, workroot,
-                                            key_col(ds)))
+                                            key_col(ds), dropped=out))
+            if out:
+                back = {str(k): n for n, k in source_keys(ds).items()}
+                outcome.setdefault("export_dropped", {})[m] = {
+                    back.get(k, k): why for k, why in out.items()}
         except Exception as e:
             errors[mid] = str(e)[:400]
     outcome["exports"] = exports

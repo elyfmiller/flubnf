@@ -86,7 +86,9 @@ def model_fan(qd: dict, times: list) -> dict | None:
 
 def submitted_fans(folder) -> dict:
     """This run's files: the CSVs it wrote, beside its report
-    (submission/<hub id>[-suffix]/, in the workroot and the archive alike),
+    (submission/<hub id>[-suffix]/, in the workroot and the archive alike,
+    or the member's export where it wrote that instead: the filter's of a
+    run without the Oracle step, archive_record.export_member),
     after the whole output stage, the upper-tail cap included, as model ->
     location key ("US" or the abbreviation) -> target date -> {level:
     value}. A location with a value that is no number is left out whole. {}
@@ -94,9 +96,14 @@ def submitted_fans(folder) -> dict:
     import csv
     from pathlib import Path
 
+    from app.core.archive_record import export_member
+    from app.core.custom_run import EXPORT_DIR
     from app.core.submit import hub_model_id
-    root = Path(folder) / "submission"
-    if not root.is_dir():
+    dirs, own = ([d for d in root.iterdir() if d.is_dir()]
+                 if root.is_dir() else []
+                 for root in (Path(folder) / "submission",
+                              Path(folder) / EXPORT_DIR))
+    if not dirs and not own:
         return {}
     try:
         from flubnf.settings import load_locations
@@ -107,8 +114,10 @@ def submitted_fans(folder) -> dict:
     out = {}
     for m in MODELS:
         hub = hub_model_id(m)
-        files = sorted((f for d in root.iterdir() if d.is_dir()
-                        and (d.name == hub or d.name.startswith(hub + "-"))
+        files = sorted((f for d in ([d for d in dirs if d.name == hub
+                                     or d.name.startswith(hub + "-")]
+                                    or [d for d in own
+                                        if export_member(d.name) == m])
                         for f in d.glob("*.csv")),
                        key=lambda f: f.stat().st_mtime)
         if not files:

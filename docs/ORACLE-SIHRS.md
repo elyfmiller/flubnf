@@ -187,10 +187,11 @@ the step for its remaining weeks is refused, and the other way round.
 
 For a console run, the run route accepts the field `oracle=none` (not on
 the Forecast form; the re-run route passes what the ledger row recorded).
-Under it the filter's own samples are stored as `pf`, the Oracle SIHRS
-file is withheld with the reason in the outcome, the run is a research
-run everywhere the ledger shows it and it never archives as the date's
-forecast, and oracle.json says the step was not applied.
+Under it the filter's own samples are stored as `pf`, its file is an
+export under its own name (`export/FluBNF-SIHRS/`), no Oracle SIHRS file
+is written, the run is a research run everywhere the ledger shows it and
+it never archives as the date's forecast, and oracle.json says the step
+was not applied.
 
 Under the default, a replay's stored week holds the member under `pf`
 and the Groundhog under `analogue`, and nothing else: the filter's own
