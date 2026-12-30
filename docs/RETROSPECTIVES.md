@@ -119,10 +119,11 @@ baseline. The scores it came with stay as they are when the hub's truth
 moves here; the season page's banner says whose scores it shows. Rescore on
 that page works them out again with this computer's truth, and the season
 page does so by itself only when this app's scoring rule is newer than the
-bundle's. Either way the scores it came with are kept beside the new ones,
-in `scores.exported.json`, and `imported.json` records the day
-(`scored_here_utc`). A run archived on this computer still follows its truth,
-as the live season does.
+bundle's, or when the bundle's scores are missing, empty or unreadable.
+Either way the scores it came with are kept beside the new ones, in
+`scores.exported.json`, and `imported.json` records the day
+(`scored_here_utc`). A run archived on this computer still follows its
+truth, as the live season does.
 
 From the command line:
 
