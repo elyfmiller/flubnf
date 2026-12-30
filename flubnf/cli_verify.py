@@ -174,8 +174,8 @@ def site_build_cmd(
         console.print("[green]  scores match the console's published "
                       "figures[/green]")
     else:
-        console.print("[yellow]  no score was compared: the console "
-                      "publishes no figure for these seasons[/yellow]")
+        console.print("[yellow]  no season's score was compared with a "
+                      "published figure[/yellow]")
     missing = res.get("engines_missing") or []
     if missing:
         console.print("[red]engine not installed on this machine: "
