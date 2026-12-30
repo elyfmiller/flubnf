@@ -174,7 +174,8 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    later shows at once, and the stored report is rebuilt. The run page's
    table of medians and `results.json` keep the
    models' own.
-   Then check the hub-check badge and the due / soon / closed badge.
+   Then check the hub-check mark and the round's line: due (with the time
+   left), or closed.
    Files land in `app/state/archive/<forecast_date>/`. Home, its Weekly
    report, Output's report card and the model pages show the newest
    real-time run whatever its settings; a run with modified settings is

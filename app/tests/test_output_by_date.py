@@ -13,6 +13,7 @@ newest first (app/ui/routes/output.forecast_dates, output.html).
   * nothing on the page reads as a submission workflow (no marks).
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -282,65 +283,61 @@ def test_research_runs_and_retired_names_are_not_listed(root):
     assert (w / "submission" / "NAU-Ensemble").is_dir()     # kept on disk
 
 
-def test_each_date_card_names_its_hub_window_in_a_badge(root):
-    """The window is a badge after the card's title (a state in a word and
-    an icon) that says it all: the close date for a past round, "record
-    only" for a date that is not a round (the hub's rule is the page's
-    "i"), so it carries no "?"."""
+def _round_line(card) -> str:
+    """A date card's round line, its tags dropped."""
+    line = card.split('<p class="uk-run-sub out-round">', 1)[1]
+    return " ".join(re.sub(r"<svg.*?</svg>|<[^>]+>", "", line.split(
+        "</p>", 1)[0]).split())
+
+
+def test_each_date_card_names_its_hub_window_in_its_round_line(root):
+    """The window is a fact of the round: words in its line, no mark; a
+    date that is not a round has none, which the line says."""
     import datetime as dt
     due = O._date_status("2026-10-10", today=dt.date(2026, 10, 6))
     assert due["state"] == "due"
     assert due["text"] == "Due Wed 2026-10-07, 11 PM ET."
-    assert due["badge"] == ("warn", "Due Wed 2026-10-07, 11 PM ET")
+    assert due["window"] == "due Wed 2026-10-07, 11 PM ET"
     soon = O._date_status("2026-10-10", today=dt.date(2026, 10, 1))
-    assert soon["badge"] == ("pending",
-                             "Due Sun 2026-10-04 to Wed 2026-10-07, 11 PM ET")
+    assert soon["window"] == "due Sun 2026-10-04 to Wed 2026-10-07, 11 PM ET"
     # the close in UTC for the page to name in the reader's clock
     # (11 PM EDT on Wed 2026-10-07 is 03:00 UTC on the Thursday)
     assert due["deadline"] == soon["deadline"] == "2026-10-08T03:00:00Z"
     assert due["deadline_et"] == soon["deadline_et"] == "Wed 2026-10-07, 11 PM ET"
     shut = O._date_status("2026-10-10", today=dt.date(2026, 10, 8))
-    assert shut["badge"] == ("neutral", "Window closed")
+    assert shut["window"] == "closed Wed 2026-10-07"
     assert shut["text"] == "The window closed Wed 2026-10-07."
-    assert O._date_status("2026-07-11")["badge"] == ("neutral",
-                                                     "Not a FluSight round")
+    record = O._date_status("2026-07-11")
+    assert record["state"] == "record" and record["window"] == ""
     _run(root, "2098-01-03", [GH])
     card = client.get("/output").text.split('id="fc-2098-01-03"', 1)[1]
-    # its round line says it is not a round; the badge says only what
-    # that makes its files
-    assert ('<p class="uk-run-sub out-round">Not a FluSight round '
-            '(2098-01-10)</p>') in card
-    assert '<span class="uk-badge-t">record only</span>' in card
-    assert 'id="tip-out-win-1"' not in card
+    assert _round_line(card) == "Not a FluSight round (2098-01-10)"
+    assert "uk-badge" not in card.split(GH, 1)[0]
 
 
 def test_a_closed_round_names_its_close_and_an_open_one_the_readers_clock(
         root, monkeypatch):
-    """A past round's badge reads "Closed <date>"; an open or coming one's
-    badge says Eastern and a fact under the heading carries the close for
-    the page script to write in the reader's own time (the owner reads it
-    in Arizona). No badge carries a "?"."""
+    """The newest round's line reads "closed <date>" once it has; an open
+    or coming one's says Eastern, and the page script writes the reader's
+    own time after it. Said once, and no badge."""
     import datetime as dt
     _run(root, "2098-01-03", [GH])
     real = O._date_status
     monkeypatch.setattr(O, "_date_status", lambda ref, **k: real(
         "2026-10-10", today=dt.date(2026, 10, 8)))
     card = client.get("/output").text.split('id="fc-2098-01-03"', 1)[1]
-    assert '<span class="uk-badge-t">Closed Wed 2026-10-07</span>' in card
+    assert _round_line(card).endswith(" · closed Wed 2026-10-07")
     assert "data-out-local" not in card.split(GH, 1)[0]
     monkeypatch.setattr(O, "_date_status", lambda ref, **k: real(
         "2026-10-10", today=dt.date(2026, 10, 6)))
     page = client.get("/output").text
     card = page.split('id="fc-2098-01-03"', 1)[1]
-    assert '<span class="uk-badge-t">Due Wed 2026-10-07, 11 PM ET</span>' in card
-    meta = card.split('<ul class="uk-meta">', 1)[1].split("</ul>", 1)[0]
-    # Eastern words until the script writes the reader's clock over them;
-    # "closes" is said once, in the text, with no spoken label before it
-    assert ('<span><span class="out-local" data-out-local="2026-10-08T03:00:00Z">'
-            'closes Wed 2026-10-07, 11 PM ET</span></span>') in meta
-    assert "Closes: " not in meta
-    assert 'id="tip-out-win-1"' not in card
-    assert "'closes '+s+' your time'" in page
+    head = card.split(GH, 1)[0]
+    assert _round_line(card).endswith(" · due Wed 2026-10-07, 11 PM ET")
+    assert head.count("2026-10-07") == 1 and "uk-badge" not in head
+    # empty until the script fills it in
+    assert '<span data-out-local="2026-10-08T03:00:00Z"></span>' in head
+    assert "' ('+s+' your time)'" in page
 
 
 def test_a_seasons_older_dates_sit_behind_one_fold(root):
@@ -400,6 +397,21 @@ def test_refusals_and_missing_reports_are_console_pages(root):
     assert 'href="/output"' in r.text                    # the way back
 
 
+def test_the_report_card_warns_when_no_card_below_does(root):
+    """The report's run is an earlier week's, whose files are one line."""
+    from app.core import knobs as K
+    _run(root, "2098-01-10", [GH])
+    mod = _run(root, "2098-01-03", [GH + "-modified"],
+               spec=json.dumps({"extra": K.write_extra({"oracle.w": 0.25}, {})}))
+    (mod / "report.html").write_text("<p>r</p>")
+    ui_shared._invalidate_scans()
+    c = client.get("/output").text.split('id="weekly-report"', 1)[1] \
+        .split('id="fc-', 1)[0]
+    assert f'href="/runs/{mod.name}"' in c
+    assert ('<span class="uk-badge uk-badge--warn" id="out-rep-mod" '
+            'data-state="warn">') in c
+
+
 def test_the_report_card_shows_the_newest_run_even_when_modified(root):
     """A modified run exported under the non-hub name is the newest
     real-time run: the Output page's report card names it, badges it once
@@ -455,8 +467,10 @@ def test_the_report_card_shows_the_newest_run_even_when_modified(root):
     html, c = card()
     assert f'href="/runs/{over.name}"' in c
     assert "non-hub names</span>" not in c
-    assert ('<span class="uk-badge uk-badge--warn" id="out-rep-mod" '
-            'data-state="warn">') in c
+    # quietly: the first date's card warns of the same run
+    assert f'href="/runs/{over.name}"' in html.split('id="fc-2098-01-03"')[1]
+    assert ('<span class="uk-badge uk-badge--neutral" id="out-rep-mod" '
+            'data-state="neutral">') in c
     assert '<span class="uk-badge-t">modified settings</span>' in c
     assert '<option value="2098-01-03"' in html
     archive_record.write_record(arch, over.name, True)

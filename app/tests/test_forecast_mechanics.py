@@ -93,12 +93,24 @@ def test_the_forecast_tab_draws_the_newest_run_with_modified_settings(state):
     assert ('id="fc-fan-mod" data-state="warn">' in html
             and ">modified settings</span>" in html)
     assert 'id="fc-fan-earlier"' not in html
+    # the Latest run card names the same run: one warning, and no "ok"
+    assert 'id="fc-latest-mod" data-state="neutral">' in html
+    assert 'id="fc-latest-status"' not in html
     assert ui_shared._latest_results()[0] == modified != shipped
     # with no shipped run at all, Home and Output still show it
     shutil.rmtree(runs_mod.APP_STATE / "workroots" / shipped)
     ui_shared._invalidate_scans()
     assert ui_shared._latest_results()[0] == modified
     assert ui_shared._latest_results(newest=True)[0] == modified
+
+
+def test_the_latest_run_warns_of_its_settings_when_the_fans_are_anothers(
+        state):
+    _run()
+    _run(knobs={"oracle.w": 0.25}, results=False)
+    html = client.get("/forecast").text
+    assert 'id="fc-fan-earlier"' in html and 'id="fc-fan-mod"' not in html
+    assert 'id="fc-latest-mod" data-state="warn">' in html
 
 
 def test_a_run_whose_ledger_row_was_cleared_is_named_by_its_own_files(state):

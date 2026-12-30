@@ -9,6 +9,9 @@
 
 /* the page title and its toggletip: the room the old subtitle took */
 .out-title{margin-bottom:var(--sp-3)}
+/* an open round's deadline: words in its line, in ink */
+.out-due{color:var(--ink)}
+.out-urgent{color:var(--bad)}
 /* a badge and its "?" as one item of a row, so the row's gap falls
    around the pair and not between them */
 .out-bt{display:inline-flex;align-items:center;max-width:100%;min-width:0}
