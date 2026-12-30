@@ -223,10 +223,21 @@ def test_the_engine_gets_the_file_a_linked_bng2_points_at(monkeypatch,
     link = tmp_path / "bin" / "BNG2.pl"
     link.symlink_to(Path("..") / "share" / "bionetgen" / "BNG2.pl")
     _prep_env(monkeypatch, tmp_path, lambda loc, *a, **kw: _State())
-    for given, where in ((link, "linked"), (real, "plain")):
+    # a whole BioNetGen folder whose BNG2.pl is a link works as it is
+    whole = tmp_path / "whole" / "BNG2.pl"
+    (whole.parent / "Perl2").mkdir(parents=True)
+    whole.symlink_to(real)
+    for given, where, want in ((link, "linked", os.path.realpath(real)),
+                               (real, "plain", str(real)),
+                               (whole, "beside", str(whole))):
         monkeypatch.setattr("flubnf.settings.BNG", given)
         pf.prepare(_spec(["Alaska"], replicates=1), tmp_path / where)
-        assert _bng_command(tmp_path / where) == os.path.realpath(real)
+        assert _bng_command(tmp_path / where) == want
+    # Home's "Component versions" reads the version beside the file too
+    from app.ui import versions
+    (real.parent / "VERSION").write_text("2.5.1\n")
+    monkeypatch.setattr("flubnf.settings.BNG", link)
+    assert versions._component_versions()["bionetgen"] == "2.5.1"
 
 
 def test_every_location_failing_prepare_still_raises_loudly(monkeypatch,
