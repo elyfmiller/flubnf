@@ -394,10 +394,23 @@ def test_homes_tip_says_what_its_map_reads():
     assert home._first_week({}) == home._first_week(None) == ""
     rid, w = _stored()
     assert home._outlook_block(rid)["from"] == FROM
-    # neither the cap nor the ceiling: nothing to say
+    # as its report says it, whatever the ledger's row holds
     runs_mod.Ledger().close_run(rid, "ok", {})
     ui_shared._invalidate_scans()
+    assert home._outlook_block(rid)["from"] == FROM
+    # neither the cap nor the ceiling: nothing to say
+    b = json.loads((w / report_v2.BUNDLE_NAME).read_text())
+    (w / report_v2.BUNDLE_NAME).write_text(json.dumps(dict(b, tail_cap=None)))
+    ui_shared._invalidate_scans()
     assert home._outlook_block(rid)["from"] == ""
+    # a bundle from before the ceiling was recorded in it
+    (w / "knobs.json").write_text(json.dumps(
+        {"values": {"output.tail_hist": 0.95}}))
+    ui_shared._invalidate_scans()
+    assert home._outlook_block(rid)["from"] == \
+        "from the run's files, after the historical ceiling"
+    assert "after the historical ceiling" in report_v2.render_bundle(
+        dict(b, tail_cap=None), w / "report.html").read_text()
     bare, _ = _stored(files=False)
     assert home._outlook_block(bare)["from"] == BEFORE
     # an older run's map, worked out from results.json beside its files
@@ -479,10 +492,21 @@ def test_a_stored_report_follows_an_edited_or_removed_file():
     os.utime(csvs[0].parent, (now + 120, now + 120))
     os.utime(f, (now + 60, now + 60))
     assert "<!-- stored -->" not in output._report_for_serving(w)
+    # a file dated ahead of the clock: rebuilt once, not at every view
+    os.utime(csvs[1], (now + 9e5, now + 9e5))
+    assert "<!-- stored -->" not in output._report_for_serving(w)
+    f.write_text(f.read_text() + "<!-- stored -->")
+    assert output._report_for_serving(w).endswith("<!-- stored -->")
+    # the whole folder gone: the report no longer says it reads them
+    import shutil
+    shutil.rmtree(w / "submission")
+    text = output._report_for_serving(w)
+    assert f"Categories {BEFORE}" in text and "stored" not in text[-20:]
+    f.write_text(f.read_text() + "<!-- stored -->")
+    assert output._report_for_serving(w).endswith("<!-- stored -->")
     # nothing to rebuild it from: served as it is
     (w / report_v2.BUNDLE_NAME).unlink()
-    os.utime(csvs[1], (now + 9e5, now + 9e5))
-    assert not output._files_changed(w)
+    assert not output._files_changed(w, text.replace(BEFORE, FROM))
 
 
 def test_a_value_that_is_no_number_costs_its_location_alone():

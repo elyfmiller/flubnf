@@ -35,11 +35,13 @@ def _outlook_ready() -> bool:
 
 
 # === Home (/): outlook map, diagram feed -> home.html ===
-def _as_written(bundle: dict, folder) -> dict:
-    """The bundle with its maps read from the run's files in `folder`, as
-    its weekly report draws them (app/core/written.of_bundle)."""
+def _as_written(bundle: dict, folder) -> tuple:
+    """(the bundle with its maps read from the run's files in `folder`,
+    what narrowed those files), as its weekly report draws and says them
+    (app/core/written.of_bundle)."""
     from app.core import written
-    return written.of_bundle(bundle, folder)[0]
+    bundle, _, tail = written.of_bundle(bundle, folder)
+    return bundle, tail
 
 
 def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
@@ -62,7 +64,7 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
         try:
             b = APP_STATE / "workroots" / rid / report_v2.BUNDLE_NAME
             if b.is_file():
-                bundle = _as_written(
+                bundle, tail = _as_written(
                     _json.loads(b.read_text(encoding="utf-8")), b.parent)
                 if (bundle.get("version")
                         in report_v2.SUPPORTED_BUNDLE_VERSIONS):
@@ -74,6 +76,7 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
                             and any(c.get("probs") for c in cards.values())):
                         bundle_cards = cards
                         bundle_meta = {"model": model, "approx": False,
+                                       "tail": tail,
                                        "label": report_v2.MODEL_LABEL.get(
                                            model, report_v2.MODEL_LABEL["pf"]),
                                        # bundle v4 coverage; None -> 'no data'
@@ -182,7 +185,7 @@ def _outlook_models(rid: str | None) -> dict:
         b = APP_STATE / "workroots" / rid / report_v2.BUNDLE_NAME
         if not b.is_file():
             return {}
-        bundle = _as_written(
+        bundle, _ = _as_written(
             _json.loads(b.read_text(encoding="utf-8")), b.parent)
         if bundle.get("version") not in report_v2.SUPPORTED_BUNDLE_VERSIONS:
             return {}
@@ -362,8 +365,11 @@ def _outlook_block_cached(rid: str | None, mtime: float,
             shown = ({m: by_model[m] for m in order}
                      or {outlook_src.get("model"): cards})
             span = fitted.span_note(shown, report_v2.MODEL_SHORT)
-            # whether they read the run's files, for the map's tip
-            read = written.source(shown.values(), shared._run_tail(rid))
+            # whether they read the run's files, for the map's tip (what
+            # narrowed them: as the report says it, else the ledger's)
+            read = written.source(
+                shown.values(), outlook_src["tail"] if "tail" in outlook_src
+                else shared._run_tail(rid))
             # the national line follows the toggle, as the states do
             us_by_model = {m: _us_words(by_model[m].get("US"))
                            for m in order}

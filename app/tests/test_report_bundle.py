@@ -315,6 +315,8 @@ def test_home_map_renders_the_reports_exact_cards(tmp_path, monkeypatch):
     assert bundle["cards_model"] == "pf"            # the PF colours the map
     expect = {c["fips"]: c for c in bundle["cards"].values() if c.get("fips")}
     assert cards == expect                          # exact, not recomputed
+    # nothing narrowed the run's files
+    assert meta.pop("tail") == ""
     assert meta == {"model": "pf", "approx": False,
                     "label": "Oracle SIHRS categorical forecast",
                     # the v4 scope record: which card-less states were unfitted
