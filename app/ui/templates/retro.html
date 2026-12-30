@@ -189,7 +189,7 @@
     {% endif %}
     {% if s.seal %}{{ tips.badge("info", "sealed", s.seal_label, id="rt-seal-" ~ sid) }}{% endif %}
     {% if s.status == 'done' and s.added_n %}
-    {% call tips.badge("warn", s.added_n ~ " week" ~ ("" if s.added_n == 1 else "s") ~ " added", id="rt-added-" ~ sid) %}{{ s.added_n }} week{{ "" if s.added_n == 1 else "s" }} added to the season since ({{ s.added | join(", ") }}); {% if s.seal %}a sealed record cannot be resumed, so a fresh replay is needed to run {{ "it" if s.added_n == 1 else "them" }}.{% else %}Run resumes it and runs only {{ "that week" if s.added_n == 1 else "those weeks" }}.{% endif %}{% endcall %}
+    {% call tips.badge("warn", s.added_n ~ " week" ~ ("" if s.added_n == 1 else "s") ~ " added", id="rt-added-" ~ sid) %}{{ s.added_n }} week{{ "" if s.added_n == 1 else "s" }} added to the season since ({{ s.added | join(", ") }}); {% if s.seal %}a sealed record cannot be resumed, so a fresh replay is needed to run {{ "it" if s.added_n == 1 else "them" }}.{% elif s.resume_refused %}Resume cannot run {{ "it" if s.added_n == 1 else "them" }}: {{ s.resume_refused[0] }}. {{ s.resume_refused[1] }}{% else %}Run resumes it and runs only {{ "that week" if s.added_n == 1 else "those weeks" }}.{% endif %}{% endcall %}
     {% endif %}
     {% if s.done > 0 %}<a class="btn quiet rt-go" href="/retro/{{ s.name }}">Results →</a>{% endif %}
    </div>
@@ -256,6 +256,10 @@
      <button class="gold" data-guard="retro-run">Resume</button>
     </form>
    </div>
+   {% elif s.resume_refused and s.status != 'done' and not s.stop_reason %}
+   {# where the button would be; a finished replay's badge says it, and a
+      replay that stopped on its own has said why above #}
+   <p class="hint" id="rt-refused-{{ sid }}">Resume cannot go on with it: {{ s.resume_refused[0] }}. {{ s.resume_refused[1] }}</p>
    {% endif %}
    {% if s.active %}
    {# stop/pause need no confirmation: in-flight fits finish, each is

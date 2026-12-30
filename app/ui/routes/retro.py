@@ -166,11 +166,11 @@ def _form_costs(seasons: list, form: dict, state_names: list,
     """What the Settings form needs to price the Oracle preset (F53):
     estimates.page_params for static/estimate.js; per season its start,
     the earliest Season start it takes ("floor"), its weeks and, when the
-    live tree holds part of an Oracle replay, the weeks a resume would
-    run ("left"); this computer's recorded ratio; the option's words for
-    the form as first shown (the page's script recomputes them on every
-    change, by the same rule); and the panel's size, which the script
-    counts for it."""
+    live tree holds part of an Oracle replay that can be resumed, the weeks
+    a resume would run ("left"); this computer's recorded ratio; the
+    option's words for the form as first shown (the page's script recomputes
+    them on every change, by the same rule); and the panel's size, which the
+    script counts for it."""
     from app.core import estimates
     from app.core import retro as _retro
     from app.core.engines.pf import DEFAULT_SHARD_WIDTH, SHARD_WIDTH_CAP
@@ -181,7 +181,8 @@ def _form_costs(seasons: list, form: dict, state_names: list,
         name = s["name"]
         weeks = list(_retro.season_vintages(name))
         live, left = _live_root(name), None
-        if (weeks and retro_seasons._weeks_done(live)
+        if (weeks and not s.get("resume_refused")
+                and retro_seasons._weeks_done(live)
                 and retro_seasons._oracle_settings(_retro.read_meta(live))):
             rest = [w for w in weeks if not _retro.week_done(live, w)]
             if 0 < len(rest) < len(weeks):
@@ -296,10 +297,12 @@ def retro_index(request: Request, dataset: str = "", tab: str = ""):
         added = list(prog.get("added") or [])
         # one-click resume from the LIVE root's record (never the seal's):
         # a stopped or interrupted replay, or a finished one that gained weeks
-        resume_fields = None
+        # and only one the server would take
+        resume_fields = refused = None
         if status in ("stopped", "interrupted") or (status == "done"
                                                     and added):
-            resume_fields = _retro.resume_form_fields(
+            refused = None if is_seal else _resume_refusal(s)
+            resume_fields = None if refused else _retro.resume_form_fields(
                 _retro.read_meta(_live_root(s)))
         seasons.append({"name": s, "total": max(total, int(prog.get("total") or 0)),
                         "done": done,
@@ -314,6 +317,7 @@ def retro_index(request: Request, dataset: str = "", tab: str = ""):
                         "scores_as_of": (retro_prep.scores_as_of(root)
                                          if rels else ""),
                         "resume_fields": resume_fields,
+                        "resume_refused": refused,
                         # why a season stopped on its own (an engine build
                         # changed mid-replay); "" for a user's Stop
                         "stop_reason": (str(_retro.read_meta(_live_root(s))
@@ -411,7 +415,7 @@ def api_retro_startover(season: str = ""):
                 "added": 0,
                 "elapsed_s": None, "elapsed_hms": "", "finished": "",
                 "status": "", "active": False, "archives": 0,
-                "sealed": False}
+                "sealed": False, "resume_refused": ""}
     root = _live_root(season)
     s = retro.run_summary(root)
     total = len(season_vintages(season))
@@ -430,6 +434,9 @@ def api_retro_startover(season: str = ""):
             "weeks": s["weeks"],
             "total": total,
             "added": len(prog.get("added") or []) if not sealed else 0,
+            # why Resume would be refused, so the prompt does not offer it
+            "resume_refused": ("" if sealed or status in _RETRO_ACTIVE
+                               else (_resume_refusal(season) or [""])[0]),
             "complete": bool(total and s["weeks"] >= total),
             "elapsed_s": s["elapsed_s"],
             # blank rather than a fabricated 0:00:00
@@ -599,6 +606,166 @@ def _retro_bg(season: str, locations: list, width: int,
                 guard.terminate()
             except Exception:
                 pass
+
+
+def _with_national(national) -> bool:
+    """A posted form's `national`: fit US too."""
+    return str(national).strip().lower() not in ("0", "false", "no", "off",
+                                                 "")
+
+
+def _posted_names(locations: str, custom_locations, national) -> list:
+    """The locations a posted scope means; [] for a custom one with none
+    checked. US rides on every scope unless `national` says states only."""
+    from app.core import us_national as usn
+    all_states = _retro_state_names()
+    if locations == "all":
+        names = list(all_states)
+    elif locations == "custom":
+        # a resumed run resubmits its list verbatim, US included
+        names = [n for n in custom_locations
+                 if n in set(all_states) or usn.is_us(n)]
+        if not names:
+            return []
+    else:
+        # in PANEL6's order: the run record and every week's manifest keep it
+        from app.core.retro_settings import PANEL6
+        names = list(PANEL6)
+    if _with_national(national):
+        names = usn.with_us(names, _retro_national_name())  # idempotent
+    return names
+
+
+def _posted_settings(season: str, engine: str, raw: dict, legacy: dict,
+                     resumed: Path | None) -> dict:
+    """The model settings a posted form means (knobs.resolve), or ValueError
+    in words. `resumed`: the tree a resume would go on with, else None."""
+    from app.core import retro
+    vints = retro.season_vintages(season)
+    nd = _knobs.resolve(raw, "analogue" if engine == "analogue" else "all",
+                        scope="retro",
+                        forecast_date=(vints[0] if vints else None),
+                        legacy=legacy)
+    retro.check_season_start(nd, season, resumed)
+    return nd
+
+
+def _as_replayed(meta: dict, nd: dict) -> dict:
+    """The settings `nd` without the zero-anchor rule where it is the one a
+    tree from before the rule ran by: such a tree did what abstain does."""
+    from app.core import missing as _missing
+    key, legacy = _missing.ZERO_ANCHOR_KEY, _missing.ZERO_ANCHOR_LEGACY
+    had = _knobs.legacy_settings_knobs((meta or {}).get("settings") or {})
+    if key not in had and nd.get(key, legacy) == legacy:
+        return {k: v for k, v in nd.items() if k != key}
+    return nd
+
+
+def _tree_refusal(season: str, live: Path, engine: str, asked: dict,
+                  names: list) -> tuple[str, str] | None:
+    """Why the replay in `live` is not resumed with these settings, as (what
+    differs, what to do), or None where it is. One rule for the form, which
+    says both, and for the pages that offer Resume (_resume_refusal). It
+    asks what run_season asks, in its order, reads the tree and writes
+    nothing."""
+    from app.core import retro
+    existing = retro_seasons._weeks_done(live)
+    held = f"{season} has {existing} week{'' if existing == 1 else 's'} "
+    over = "archive or discard the existing results to run it."
+    # one configuration per tree: completed weeks were built with the
+    # recorded model settings (a pre-registry record: its particles and
+    # replicates); a different set starts over
+    meta = retro.read_meta(live) or {}
+    prior = meta.get("settings") or {}
+    nd = _as_replayed(meta, asked)
+    # never resume a tree with the other engine preset (weeks would be
+    # skipped as done or mislabeled); the record says what ran
+    was = str(prior.get("engine") or "pf")
+    if was != engine:
+        return (f"{held}from the {retro_engine_label(was)} preset",
+                f"The {retro_engine_label(engine)} preset cannot resume "
+                f"them. {over.capitalize()}")
+    # nor the other way of the Oracle step, other donors or another form of
+    # drawing on them
+    step = (retro.stored_oracle_step(live, prior)
+            if retro.pf_ran(engine) else None)
+    mixed = retro.member_change(live, prior, engine, _replay_week_extra(nd),
+                                nd)
+    if mixed:
+        # a command only where it would be taken: no command runs another
+        # form
+        flags = ("" if retro.groundhog_form_change(
+                     prior, retro.replayed_form(prior))
+                 else retro.command_line_flags(prior, step))
+        return (f"{held}{mixed[1]}",
+                "Resuming would mix two models in one season. "
+                + (f"Finish it from the command line, flubnf retro run "
+                   f"{season} {flags}, or {over}" if flags
+                   else over.capitalize()))
+    # nor another model setting, by value (retro.settings_change)
+    moved = retro.settings_change(prior, _knobs.jsonable(nd), engine, step)
+    if moved and moved[0] == "default":
+        return (f"{held}{moved[1]}",
+                f"Set the value they ran at to resume them, or {over}")
+    if moved:
+        had = _knobs.legacy_settings_knobs(prior)
+        return (f"{held}with other model settings",
+                "They were replayed with "
+                f"{_settings_words(had, side='recorded')}; this run asks for "
+                f"{_settings_words(asked, side='asked')}. Resuming would mix "
+                f"two configurations in one season. {over.capitalize()}")
+    # nor with another location scope
+    change = retro.location_scope_change(prior.get("locations"), names)
+    if change:
+        return (f"{held}{change}",
+                "Resuming would mix two location scopes in one season. "
+                f"{over.capitalize()}")
+    # nor on another engine build: weeks fitted by two engines would be
+    # scored as one
+    change = retro.engine_build_change(prior, engine)
+    if change:
+        # the engine the season began on (a record with no build was fitted
+        # by the private engine) against this machine's
+        from app.core import engine_build as _eb
+        began = _eb.engine_of(prior.get("engine_build"))
+        remedy = (f"To finish it on the {began} engine it began on: "
+                  f"{_eb.switch_step(began)}; or archive or discard the "
+                  "existing results to replay it on this one."
+                  if began != _eb.engine_of(_eb.engine_build()) else
+                  f"Switch the engine back, or {over}")
+        return (f"{held}that {change}",
+                "Resuming would mix two engine builds in one season. "
+                + remedy)
+    return None
+
+
+def _resume_refusal(season: str) -> tuple[str, str] | None:
+    """Why the season's own replay cannot be resumed as it was run, for the
+    pages that offer it, and what to do instead (_tree_refusal's pair), or
+    None where Resume would go on with it. The question is the one Resume
+    posts (retro.resume_form_fields), put to the form's own check. A replay
+    with no finished week, or whose record names no scope, is never refused
+    here."""
+    from app.core import retro
+    live = _live_root(season)
+    if not retro_seasons._weeks_done(live):
+        return None
+    post = retro.resume_form_fields(retro.read_meta(live))
+    if not post:
+        return None
+    engine = post.get("engine", "pf")
+    try:
+        nd = _posted_settings(
+            season, engine, _knob_raw({}, post.get("knobs", "")),
+            {k: str(post[k]) for k in ("particles", "replicates")
+             if k in post}, live)
+    except ValueError as e:
+        return (f"its settings are refused now ({e})",
+                "Archive or discard the existing results to run it.")
+    why = _tree_refusal(season, live, engine, nd, _posted_names(
+        post["locations"], post["custom_locations"], post["national"]))
+    # no run is asking on these pages
+    return why and (why[0].replace("; this run ", "; a resume "), why[1])
 
 
 def _replay_week_extra(nd: dict):
@@ -859,44 +1026,22 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                 "Not started: the Oracle SIHRS needs the particle-filter "
                 f"engine, {pipeline._pf_engine_missing(pf_state)}. "
                 "Choose Groundhog only.")
-        from app.core import us_national as usn
-        all_states = _retro_state_names()
-        if locations == "all":
-            names = list(all_states)
-        elif locations == "custom":
-            # a resumed run resubmits its list verbatim, US included
-            names = [n for n in custom_locations
-                     if n in set(all_states) or usn.is_us(n)]
-            if not names:
-                return _refused(
-                    "Not started: no locations checked for the custom scope.",
-                    "Check at least one state and try again.")
-        else:
-            # in PANEL6's order: the run record and every week's manifest
-            # keep it
-            from app.core.retro_settings import PANEL6
-            names = list(PANEL6)
-        # US rides on every scope unless states only (with_us is idempotent)
-        fit_national = str(national).strip().lower() not in ("0", "false",
-                                                             "no", "off", "")
-        if fit_national:
-            names = usn.with_us(names, _retro_national_name())
+        names = _posted_names(locations, custom_locations, national)
+        if not names:
+            return _refused(
+                "Not started: no locations checked for the custom scope.",
+                "Check at least one state and try again.")
         # model settings (app/core/knobs.py), validated like every other
         # field before anything is moved or claimed: particles and
         # replicates are knobs now, refused out of range, never clamped
         try:
-            vints = retro.season_vintages(season)
-            nd = _knobs.resolve(
-                _knob_raw(knob_fields, knobs),
-                "analogue" if engine == "analogue" else "all",
-                scope="retro",
-                forecast_date=(vints[0] if vints else None),
-                legacy={"particles": particles, "replicates": replicates,
-                        "season_start": season_start,
-                        **({"drop_same_day": drop_same_day}
-                           if _str_field(drop_same_day).strip() else {})})
-            retro.check_season_start(
-                nd, season, _live_root(season) if mode == "resume" else None)
+            nd = _posted_settings(
+                season, engine, _knob_raw(knob_fields, knobs),
+                {"particles": particles, "replicates": replicates,
+                 "season_start": season_start,
+                 **({"drop_same_day": drop_same_day}
+                    if _str_field(drop_same_day).strip() else {})},
+                _live_root(season) if mode == "resume" else None)
         except ValueError as e:              # KnobError is a ValueError
             # the panel opens on it and says why, once; no second notice
             _last_retro_form["ms_refused"] = str(e) or True
@@ -933,112 +1078,12 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
         existing = retro_seasons._weeks_done(live)
         from app.core import missing as _missing
         if mode == "resume" and existing:
-            # one configuration per tree: completed weeks were built with
-            # the recorded model settings (a pre-registry record: its
-            # particles and replicates); a different set starts over
-            prior = (retro.read_meta(live) or {}).get("settings") or {}
-            had = _knobs.legacy_settings_knobs(prior)
-            # what this run asks for, as asked (the refusal says it; the
-            # rule popped below is still the user's choice)
-            asked = dict(nd)
-            # a tree replayed before the zero-anchor rule existed did what
-            # abstain does: it resumes so, and is not re-recorded with it
-            if (_missing.ZERO_ANCHOR_KEY not in had
-                    and nd.get(_missing.ZERO_ANCHOR_KEY,
-                               _missing.ZERO_ANCHOR_LEGACY)
-                    == _missing.ZERO_ANCHOR_LEGACY):
-                nd.pop(_missing.ZERO_ANCHOR_KEY, None)
-            # never resume a tree with the other engine preset (weeks would be
-            # skipped as done or mislabeled); the record says what ran
-            was = str((retro.read_meta(live) or {}).get("settings", {})
-                      .get("engine") or "pf")
-            if was != engine:
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} from the "
-                    f"{retro_engine_label(was)} preset.",
-                    f"The {retro_engine_label(engine)} preset cannot "
-                    "resume them. Archive or discard the existing results "
-                    "to run it.")
-            # nor the other way of the Oracle step, other donors or another
-            # form of drawing on them; asked in run_season's order, so both
-            # give the one reason
-            step = (retro.stored_oracle_step(live, prior)
-                    if retro.pf_ran(engine) else None)
-            mixed = retro.member_change(
-                live, prior, engine, _replay_week_extra(nd), nd)
-            if mixed:
-                # a command only where it would be taken: no command runs
-                # another form
-                flags = ("" if retro.groundhog_form_change(
-                             prior, retro.replayed_form(prior))
-                         else retro.command_line_flags(prior, step))
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} {mixed[1]}.",
-                    "Resuming would mix two models in one season. "
-                    + (f"Finish it from the command line, flubnf retro run "
-                       f"{season} {flags}, or archive or discard the "
-                       "existing results to run it." if flags else
-                       "Archive or discard the existing results to run it."))
-            # nor another model setting, by value (retro.settings_change)
-            moved = retro.settings_change(prior, _knobs.jsonable(nd), engine,
-                                          step)
-            if moved and moved[0] == "default":
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} {moved[1]}.",
-                    "Set the value they ran at to resume them, or archive "
-                    "or discard the existing results to run it.")
-            if moved:
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} with other model "
-                    "settings.",
-                    "They were replayed with "
-                    f"{_settings_words(had, side='recorded')}; this run "
-                    f"asks for {_settings_words(asked, side='asked')}. "
-                    "Resuming "
-                    "would mix two "
-                    "configurations in one season. Archive or discard the "
-                    "existing results to run it.")
-            # nor with another location scope (the rule lives in
-            # retro.run_season, so the CLI refuses it too; checked here
-            # first so the refusal comes before anything is claimed)
-            change = retro.location_scope_change(
-                (retro.read_meta(live) or {}).get("settings", {})
-                .get("locations"), names)
-            if change:
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} {change}.",
-                    "Resuming would mix two location scopes in one "
-                    "season. Archive or discard the existing results to "
-                    "run it.")
-            # nor on another engine build (the rule is retro.run_season's
-            # too): weeks fitted by two engines would be scored as one
-            prior_settings = (retro.read_meta(live) or {}).get("settings")
-            bchange = retro.engine_build_change(prior_settings, engine)
-            if bchange:
-                # the engine the season began on (a record with no build was
-                # fitted by the private engine) against this machine's
-                from app.core import engine_build as _eb
-                had_engine = _eb.engine_of(
-                    prior_settings.get("engine_build")
-                    if isinstance(prior_settings, dict) else None)
-                if had_engine != _eb.engine_of(_eb.engine_build()):
-                    remedy = (f"To finish it on the {had_engine} engine it "
-                              f"began on: {_eb.switch_step(had_engine)}; or "
-                              "archive or discard the existing results to "
-                              "replay it on this one.")
-                else:
-                    remedy = ("Switch the engine back, or archive or discard "
-                              "the existing results to run it.")
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} that {bchange}.",
-                    "Resuming would mix two engine builds in one season. "
-                    + remedy)
+            why = _tree_refusal(season, live, engine, nd, names)
+            if why:
+                return _refused(f"Not started: {why[0]}.", why[1])
+            # a tree replayed before the zero-anchor rule existed is not
+            # re-recorded with it (_as_replayed)
+            nd = _as_replayed(retro.read_meta(live), nd)
         if mode == "discard" and confirm != season:
             return _refused(
                 f"Not started: discarding {season} was not confirmed.",
@@ -1139,7 +1184,7 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
         _retro_claim_at[season] = time.time()
     # recorded settings the location list alone cannot say
     rsettings = {"scope": locations, "engine": engine,
-                 "national": bool(fit_national)}
+                 "national": _with_national(national)}
     # run_season records the knobs (on a resume, the record its weeks were
     # stored under); those that travel in each week's extra
     # (not particles, replicates, same-day) ride in week_extra
@@ -1515,6 +1560,10 @@ def _page_progress(root: Path, season: str, archive: str) -> dict:
     if not prog["active"] and _is_sealed_root(root):
         return {**_archive_progress(root, season), "sealed": True,
                 "added": prog["added"], "added_n": prog["added_n"]}
+    # whether the link on to the Retrospective tab leads to a Resume
+    if prog["status"] in ("stopped", "interrupted") or (
+            prog["status"] == "done" and prog["added_n"]):
+        return {**prog, "resume_refused": _resume_refusal(season)}
     return prog
 
 

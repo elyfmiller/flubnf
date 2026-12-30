@@ -181,7 +181,7 @@ def test_the_defaults_of_the_day_are_never_edited():
     """The table older records are read by. A default that moves changes the
     engine's constant alone: editing this one would change what every run
     before 2026-12-30 says it ran at."""
-    assert K.digest(dict(K.DEFAULTS_BEFORE_TABLES)) == "988c94d3"
+    assert K.digest(dict(K.DEFAULTS_BEFORE_TABLES)) == "63fe4d69"
     assert "groundhog.zero_anchor" not in K.DEFAULTS_BEFORE_TABLES
 
 

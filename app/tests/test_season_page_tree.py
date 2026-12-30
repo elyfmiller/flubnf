@@ -216,6 +216,14 @@ def test_a_replay_run_here_is_the_page_and_the_seal_has_its_own(world):
     assert "stopped before the last week" not in theirs
     assert 'id="sealed-banner"' in theirs
     assert f'<a href="/retro/{SEASON}">Open the live' in theirs
+    # a run kept beside a season with no replay of its own has none to open
+    stamp = "20980204T101500Z"
+    retro.archive_run(live.parent, SEASON, stamp=stamp)
+    ui_shared._invalidate_scans()
+    kept = _page(SEASON, f"?archive={stamp}")
+    assert 'id="archived-banner"' in kept and "Open the live" not in kept
+    retro.archive_dir(live.parent, SEASON, stamp).rename(live)
+    ui_shared._invalidate_scans()
     assert 'const ARCHIVE = "sealed";' in theirs
     pb = client.get(f"/api/retro/{SEASON}/playback/{W2}?archive=sealed")
     assert pb.status_code == 200
