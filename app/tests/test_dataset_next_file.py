@@ -104,7 +104,7 @@ def test_the_newest_file_stands_for_the_dataset():
     got = DU.choices()
     assert {i for i, _ in got[:2]} == {b.id, lone.id}
     assert dict(got)[b.id] == "Clinic" and got[-1][0] == a.id
-    assert re.fullmatch(r"Clinic \(earlier file, \d\d-\d\d \d\d:\d\d\)",
+    assert re.fullmatch(r"Clinic \(earlier file, \d{4}-\d\d-\d\d \d\d:\d\d\)",
                         got[-1][1])
     html = client.get("/data?tab=own").text
     main, fold = html.split('id="ds-earlier"')
@@ -133,6 +133,9 @@ def test_storage_marks_the_earlier_file():
     a, b = _two()
     html = client.get("/storage").text
     assert html.count("earlier file, stored") == 1
+    at = html.index("earlier file, stored")
+    assert html.rfind(f"source={a.id}", 0, at) > \
+        html.rfind(f"source={b.id}", 0, at)              # on its own row
 
 
 def test_a_record_with_no_time_is_still_listed():
@@ -143,6 +146,177 @@ def test_a_record_with_no_time_is_still_listed():
     m["created"] = ""
     p.write_text(json.dumps(m), encoding="utf-8")
     assert DU.stored_when(D.get(a.id)) == ""
+    assert DU.choices()[-1] == (a.id, "Clinic (earlier file)")
+    html = client.get("/storage").text
+    assert ">earlier file</span>" in html
     assert {r["id"]: r["earlier"] for r in DU.dataset_rows()}[a.id] \
         == "earlier"
     assert client.get("/data?tab=own").status_code == 200
+
+
+def _hub(rows) -> bytes:
+    """A hub's target data, the one form that may hold a missing value."""
+    return ("target_end_date,location,location_name,observation\n"
+            + "".join(f"{d},{k},{n},{v}\n" for d, k, n, v in rows)).encode()
+
+
+def test_a_value_withdrawn_or_filled_in_is_said():
+    days = [LAST - timedelta(weeks=k) for k in range(29, -1, -1)]
+    full = [(d, k, n, 20 + i) for i, d in enumerate(days)
+            for k, n in (("04", "Arizona"), ("06", "California"))]
+    blank = [r if i != 40 else (*r[:3], "NA") for i, r in enumerate(full)]
+    a = D.ingest(_hub(full), "Flu", kind="count")
+    b = D.ingest(_hub(blank), "Flu", kind="count")
+    said, warn = DU.what_changed(a, b)
+    assert "no earlier value changed" not in said
+    assert warn == ["1 value the file before held is missing from this one, "
+                    "in weeks and groups both hold."]
+    said, warn = DU.what_changed(b, a)
+    assert said == "Since the file before: 1 earlier value filled in."
+    assert warn == []
+
+
+def test_populations_are_compared_too():
+    def pop(n, held=True):
+        head, *rows = _file(n=30).decode().split()
+        return ("\n".join([head + ",population" * held]
+                          + [r + f",{n}" * held for r in rows])
+                + "\n").encode()
+    a, b, none = (D.ingest(x, "Clinic", kind="count")
+                  for x in (pop(1000), pop(2000), pop(0, held=False)))
+    assert DU.what_changed(a, b)[0] == ("Since the file before: "
+                                        "2 populations changed, "
+                                        "no earlier value changed.")
+    assert DU.what_changed(a, none)[1] == [
+        "The file before had populations and this one has none: the "
+        f"{DU.FILTER} cannot run on it."]
+
+
+def test_the_weeks_named_are_a_run_or_the_first_and_last():
+    many = [f"G{k}" for k in range(8)]
+    old = D.ingest(_file(groups=many, n=30), "Clinic", kind="count")
+    new = D.ingest(_file(LAST + timedelta(weeks=3), groups=many[:1], n=30),
+                   "Clinic", kind="count")
+    said, warn = DU.what_changed(old, new)
+    assert "3 new weeks (2026-12-19 to 2027-01-02)" in said
+    assert any("held 3 weeks this one does not (2026-05-23 to 2026-06-06)."
+               in w for w in warn)
+    assert any(w.endswith("does not: G1, G2, G3, G4, G5 and 2 more.")
+               for w in warn)
+    # weeks both sides of what the file before held are no run
+    wide = D.ingest(_file(LAST + timedelta(weeks=1), n=32), "Clinic",
+                    kind="count")
+    said, _ = DU.what_changed(D.ingest(_file(n=30), "Clinic", kind="count"),
+                              wide)
+    assert "2 new weeks (2026-05-16 ... 2026-12-19)" in said
+
+
+def test_a_store_compares_with_the_newest_readable_file_before():
+    a = D.ingest(_file(LAST - timedelta(weeks=5), n=40), "Clinic",
+                 kind="count")
+    _older(a, 21)
+    b = D.ingest(_file(), "clinic ", kind="count")      # the name, less case
+    _older(b, 7)
+    html = _store(_file(LAST + timedelta(weeks=1), groups=("North",), n=61))
+    assert "1 new week (2026-12-19)" in html
+    # what is gone is a warning, in the notice's detail
+    assert "Groups the file before held and this one does not: South." in html
+    # b damaged: the one before it is compared
+    for f in b.path.rglob("*.csv"):
+        f.write_text("x\n", encoding="utf-8")
+    for d in D.list_datasets():
+        if d.id not in (a.id, b.id):
+            D.delete(d.id)
+    html = _store(_file(LAST + timedelta(weeks=2), n=62))
+    assert "Stored Clinic" in html
+    assert len(D.list_datasets()) == 3
+
+
+def test_a_store_never_fails_on_another_datasets_record():
+    import json
+    a, b = _two()
+    for bad in (None, 7, ["x"]):
+        p = a.path / "meta.json"
+        m = json.loads(p.read_text(encoding="utf-8"))
+        m["created"] = bad
+        p.write_text(json.dumps(m), encoding="utf-8")
+        assert {d.id for d in D.list_datasets()} == {a.id, b.id}
+    (a.path / "meta.json").write_text("[]", encoding="utf-8")
+    html = _store(_file(LAST + timedelta(weeks=2), n=62))
+    assert "Stored Clinic" in html
+
+
+def test_two_files_in_one_second_are_in_the_order_stored(monkeypatch):
+    from app.core.datasets import store
+    monkeypatch.setattr(store.time, "strftime",
+                        lambda *a: "2026-12-29T00:00:00Z")
+    ids = [D.ingest(_file(LAST + timedelta(weeks=k), n=60 + k), "Clinic",
+                    kind="count").id for k in range(5)]
+    assert [d.id for d in D.list_datasets()] == ids[::-1]
+
+
+def test_next_file_of_a_damaged_dataset_is_a_page(monkeypatch):
+    a, b = _two()
+    monkeypatch.setattr(DU, "damaged",
+                        lambda ds: "broken" if ds.id == b.id else "")
+    r = client.get(f"/data?update={b.id}")
+    assert r.status_code == 200 and "Next file for Clinic" in r.text
+    assert f'source={b.id}&' not in r.text
+
+
+def test_next_file_opens_the_dataset_named_and_keeps_its_values_choice():
+    a, b = _two()
+    lone = D.ingest(_file(groups=("East",)), "Other", kind="count")
+    client.get(f"/data?source={lone.id}")
+    html = client.get(f"/data?update={b.id}").text
+    assert source.dataset() == b.id
+    assert re.search(r'<option value="count" selected>', html)
+    # left to the numbers then, left to them now
+    auto = D.ingest(_file(groups=("West",)), "Third")
+    html = client.get(f"/data?update={auto.id}").text
+    assert not re.search(r'<option value="(count|rate)" selected>', html)
+
+
+def test_the_replay_picker_and_home_tell_the_files_apart():
+    a, b = _two()
+    html = client.get("/retro?tab=own").text
+    got = re.findall(r'<option value="([^"]+)"[^>]*>(Clinic[^<]*)</option>',
+                     html)
+    assert dict(got)[b.id].strip() == "Clinic"
+    assert "earlier file" in dict(got)[a.id]
+    client.get(f"/data?source={a.id}")                  # the earlier, opened
+    assert "Clinic (earlier file, " in client.get("/?tab=own").text
+
+
+def test_the_forecast_settings_follow_the_name(monkeypatch):
+    monkeypatch.setattr(DU, "_LAST", {})
+    a = D.ingest(_file(groups=("North", "South")), "Clinic", kind="count")
+    _older(a)
+    DU._LAST[a.id] = {"forecast_date": "2026-11-07", "locations": ["South"],
+                      "engine": "analogue", "weeks_to_drop": 1,
+                      "replicates": 3, "season_start": "", "flusurv": False,
+                      "ms_refused": True}
+    _store(_file(LAST + timedelta(weeks=1), n=61), kind="count")
+    new = D.list_datasets()[0]
+    kept = DU._LAST[new.id]
+    assert kept["locations"] == ["South"] and kept["weeks_to_drop"] == 1
+    assert kept["forecast_date"] == "2026-12-19" and not kept["ms_refused"]
+    # a kind read otherwise starts afresh
+    _store(_file(LAST + timedelta(weeks=2), n=62), kind="rate")
+    assert D.list_datasets()[0].id not in DU._LAST
+
+
+def test_an_earlier_file_uploaded_again_says_a_newer_is_stored():
+    a, b = _two()
+    html = _store(_file(), kind="count")
+    assert "already stored as Clinic" in html
+    assert "A newer file of that name is stored." in html
+
+
+def test_deleting_the_newest_says_which_file_follows():
+    a, b = _two()
+    html = client.get("/data?tab=own").text
+    main, fold = html.split('id="ds-earlier"')
+    assert 'data-before="1"' in main
+    assert 'data-before="1"' not in fold.split("<script>")[0]
+    assert re.search(r'data-stored="\d{4}-', fold)

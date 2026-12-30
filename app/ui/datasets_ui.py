@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import date as _date
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
@@ -108,6 +109,12 @@ def get_dataset(ds_id):
         return None
 
 
+def _name_of(ds) -> str:
+    """A dataset's name as its files are matched under it: letter case and
+    runs of spaces aside."""
+    return " ".join(ds.name.split()).casefold()
+
+
 def earlier_files(items) -> set:
     """The ids, among stored datasets newest first (list_datasets), that a
     newer upload has under the same name: last week's file, once this
@@ -115,70 +122,134 @@ def earlier_files(items) -> set:
     newest first and mark the others."""
     seen, out = set(), set()
     for ds in items:
-        (out.add(ds.id) if ds.name in seen else seen.add(ds.name))
+        k = _name_of(ds)
+        (out.add(ds.id) if k in seen else seen.add(k))
     return out
 
 
+def _earlier_ids() -> set:
+    try:
+        return earlier_files(_D().list_datasets())
+    except Exception:
+        return set()
+
+
 def stored_when(ds) -> str:
-    """When a dataset was stored, in this computer's time: '12-22 14:03'."""
+    """When a dataset was stored, in this computer's time: '2026-12-22
+    14:03'; '' when its record does not say."""
     import calendar
     try:
         made = calendar.timegm(time.strptime(str(ds.meta.get("created")),
                                              "%Y-%m-%dT%H:%M:%SZ"))
     except ValueError:
         return ""
-    return time.strftime("%m-%d %H:%M", time.localtime(made))
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(made))
 
 
 def what_changed(old, new) -> tuple:
     """(line, warnings) comparing a dataset's file with the one before it
-    under the same name, on their final data: the weeks added, the values
-    revised, and, as warnings, what the new file no longer holds and a
-    change of kind."""
+    under the same name, on their final data: the weeks and groups added,
+    the values revised or filled in, and, as warnings, what the new file no
+    longer holds and a change of kind."""
     a, b = old.truth(), new.truth()
     wa, wb = {d for _, d in a}, {d for _, d in b}
+    ga, gb = set(old.groups), set(new.groups)
 
     def n(k, word):
         return f"{k:,} {word}{'' if k == 1 else 's'}"
+
+    def span(days):
+        """The weeks named: one, a run of them, or the first and last."""
+        first, last = days[0], days[-1]
+        if len(days) == 1:
+            return f"({first})"
+        run = (_date.fromisoformat(last)
+               - _date.fromisoformat(first)).days == 7 * (len(days) - 1)
+        return f"({first} to {last})" if run else f"({first} ... {last})"
     added, gone = sorted(wb - wa), sorted(wa - wb)
-    lost = [g for g in old.groups if g not in set(new.groups)]
-    joined = [g for g in new.groups if g not in set(old.groups)]
+    lost = [g for g in old.groups if g not in gb]
+    joined = [g for g in new.groups if g not in ga]
     revised = sum(1 for k in a.keys() & b.keys() if a[k] != b[k])
+    # a value one file has and the other leaves out, in a week and a group
+    # both hold: a cell gone missing, or one filled in since
+    empty = sum(1 for g, d in a.keys() - b.keys() if g in gb and d in wb)
+    filled = sum(1 for g, d in b.keys() - a.keys() if g in ga and d in wa)
+    pa, pb = old.populations, new.populations
+    pops = sum(1 for g in pa.keys() & pb.keys() if pa[g] != pb[g])
     said = []
     if added:
-        said.append(n(len(added), "new week") + (
-            f" ({added[0]})" if len(added) == 1
-            else f" ({added[0]} to {added[-1]})"))
+        said.append(f"{n(len(added), 'new week')} {span(added)}")
     if joined:
         said.append(n(len(joined), "new group"))
-    said.append(n(revised, "earlier value") + " changed" if revised
-                else "no earlier value changed")
+    if filled:
+        said.append(f"{n(filled, 'earlier value')} filled in")
+    if revised:
+        said.append(f"{n(revised, 'earlier value')} changed")
+    if pops:
+        said.append(f"{n(pops, 'population')} changed")
+    if not (revised or filled or empty):
+        said.append("no earlier value changed")
     warn = []
+    if empty:
+        warn.append(f"{n(empty, 'value')} the file before held "
+                    f"{'is' if empty == 1 else 'are'} missing from this one, "
+                    "in weeks and groups both hold.")
     if gone:
         warn.append(f"The file before held {n(len(gone), 'week')} this one "
-                    f"does not ({gone[0]}"
-                    + (f" to {gone[-1]})." if len(gone) > 1 else ")."))
+                    f"does not {span(gone)}.")
     if lost:
         warn.append("Groups the file before held and this one does not: "
                     + ", ".join(lost[:5])
                     + (f" and {len(lost) - 5} more." if len(lost) > 5
                        else "."))
+    if pa and not pb:
+        warn.append(f"The file before had populations and this one has none: "
+                    f"the {FILTER} cannot run on it.")
     if old.kind != new.kind:
         words = {"count": "counts", "rate": "rates"}
         warn.append(f"Read as {words.get(new.kind, new.kind)}; the file "
                     f"before was {words.get(old.kind, old.kind)}.")
-    return "Since the file before: " + ", ".join(said) + ".", warn
+    return ("Since the file before: " + ", ".join(said) + "." if said
+            else "", warn)
+
+
+def _after_the_file_before(ds) -> tuple:
+    """(line, warnings) for a dataset just stored: what_changed since the
+    newest other file of its name, whose Forecast settings the new one
+    takes over. ("", []) when there is none, or when one of the stored
+    files cannot be read: the new file is stored whatever they hold."""
+    try:
+        prev = next((d for d in _D().list_datasets()
+                     if d.id != ds.id and _name_of(d) == _name_of(ds)
+                     and not damaged(d)), None)
+        if prev is None:
+            return "", []
+        said = what_changed(prev, ds)
+    except Exception:
+        return "", []
+    kept = _LAST.get(prev.id)
+    if kept and ds.id not in _LAST and prev.pf_eligible == ds.pf_eligible \
+            and prev.kind == ds.kind:
+        dates = ds.forecast_dates()
+        held = [g for g in kept.get("locations") or []
+                if g == "all" or g in ds.groups]
+        _LAST[ds.id] = {**kept, "locations": held or ["all"],
+                        "forecast_date": dates[-1] if dates else "",
+                        "ms_refused": False}
+    return said
 
 
 def dataset_rows() -> list:
     """The Data tab's list: one row per stored dataset; "earlier" is when
-    a file was stored that a newer one of the same name follows, else ''."""
+    a file was stored that a newer one of the same name follows, else '';
+    "before": it is the newest of a name with files before it."""
     out = []
     try:
         items = _D().list_datasets()
     except Exception:
         return out
     earlier = earlier_files(items)
+    followed = {_name_of(ds) for ds in items if ds.id in earlier}
     for ds in items:
         m = ds.meta
         try:
@@ -196,6 +267,7 @@ def dataset_rows() -> list:
             "warnings": m.get("warnings") or [],
             "earlier": (stored_when(ds) or "earlier")
             if ds.id in earlier else "",
+            "before": ds.id not in earlier and _name_of(ds) in followed,
             "busy": busy_with(ds.id)})
     return out
 
@@ -210,13 +282,21 @@ def choices() -> list:
     keeps it, with its Delete). A file a newer one of its name follows
     says so, after the newest of every name."""
     try:
-        items = [ds for ds in _D().list_datasets() if not damaged(ds)]
-        earlier = earlier_files(items)
-        return ([(ds.id, ds.name) for ds in items if ds.id not in earlier]
-                + [(ds.id, f"{ds.name} (earlier file, {stored_when(ds)})")
-                   for ds in items if ds.id in earlier])
+        return _named([ds for ds in _D().list_datasets()
+                       if not damaged(ds)])
     except Exception:
         return []
+
+
+def _named(items) -> list:
+    """[(id, name)] of stored datasets as a picker lists them: the newest
+    of every name, then the files before them, each with when it was
+    stored."""
+    earlier = earlier_files(items)
+    return ([(ds.id, ds.name) for ds in items if ds.id not in earlier]
+            + [(ds.id, f"{ds.name} (earlier file"
+                + (f", {when}" if (when := stored_when(ds)) else "") + ")")
+               for ds in items if ds.id in earlier])
 
 
 def damaged(ds) -> str:
@@ -672,13 +752,13 @@ async def upload(request: Request):
             else f"Stored the dataset {ds.name}: {counts}")
     # the same name as a stored dataset: this week's file after last week's
     since = ""
-    prev = None if again else next(
-        (d for d in await run_in_threadpool(D.list_datasets)
-         if d.name == ds.name and d.id != ds.id and not damaged(d)), None)
-    if prev is not None:
-        since, lost = await run_in_threadpool(what_changed, prev, ds)
-        done += " " + since
+    if again:
+        if ds.id in await run_in_threadpool(_earlier_ids):
+            since = "A newer file of that name is stored."
+    else:
+        since, lost = await run_in_threadpool(_after_the_file_before, ds)
         warn = lost + warn
+    done += f" {since}" if since else ""
     snaps = ""
     if ds.meta.get("snapshot_files"):
         vs = ds.vintages()
@@ -1459,7 +1539,8 @@ def storage_rows(workroots: list) -> list:
             goes.append(f"its {n_run} run workroot"
                         f"{'' if n_run == 1 else 's'}")
         out.append({"id": ds.id, "name": ds.name, "own_bytes": own,
-                    "earlier": stored_when(ds) if ds.id in earlier else "",
+                    "earlier": (("stored " + stored_when(ds)).strip()
+                                if ds.id in earlier else ""),
                     "bytes": own + run_b,
                     "size_h": retro.human_bytes(own + run_b),
                     "data_h": retro.human_bytes(own - rep),
@@ -1699,7 +1780,7 @@ def retro_context(selected: str = "") -> dict:
     panel = (dataset_panel(forms._knob_panel("forecast"),
                            where="replay", prefix="dsr-",
                            engine="dsr-engine") if view else None)
-    return {"dataset_replay": {"datasets": [(d.id, d.name) for d in items],
+    return {"dataset_replay": {"datasets": _named(items),
                                "ds": view,
                                "pf_state": pipeline._pf_engine_state(),
                                "running": dict(_REPLAY),

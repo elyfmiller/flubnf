@@ -491,13 +491,18 @@ def data_page(request: Request, loc: str = "", vintage: str = "",
     if update and nxt is None:
         _flash("That dataset is not stored.", "warn")
     if ds is None and not upload_then:
-        ds = nxt or _dsu.get_dataset(
+        ds = nxt if nxt is not None and not _dsu.damaged(nxt) else \
+            _dsu.get_dataset(
             _source.pick(i for i, _ in _dsu.choices()))
     ctx = {**_data_context(), "upload_then": upload_then,
            **_source.page(_source.OWN, ds.id if ds is not None else "")}
     if nxt is not None:
-        ctx["upload"] = {"name": nxt.name, "kind": "", "then": upload_then,
-                         "chk": None}
+        # Values as chosen for the file before; left to the numbers
+        # ("detect") when they were then
+        how = nxt.meta.get("options") or {}
+        ctx["upload"] = {"name": nxt.name, "then": upload_then, "chk": None,
+                         "kind": nxt.kind if how.get("kind_from")
+                         == "declared" else ""}
         ctx["upload_next"] = nxt.name
     if ds is not None:
         ctx.update(_dsu.data_context(ds, loc, vintage))

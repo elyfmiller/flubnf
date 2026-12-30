@@ -552,11 +552,14 @@ def list_datasets() -> list:
         if not valid_id(p.name) or not (p / META_FILE).is_file():
             continue
         try:
-            out.append(_pkg.get(p.name))
-        except (DatasetError, ValueError, OSError):
+            ds = _pkg.get(p.name)
+            # "created" is to the second: two uploads within one are in
+            # the order their records were written
+            out.append(((str(ds.meta.get("created") or ""),
+                         (p / META_FILE).stat().st_mtime_ns, ds.id), ds))
+        except (DatasetError, ValueError, OSError, AttributeError):
             continue
-    return sorted(out, key=lambda d: (d.meta.get("created", ""), d.id),
-                  reverse=True)
+    return [ds for _, ds in sorted(out, key=lambda x: x[0], reverse=True)]
 
 
 def delete(dataset_id: str) -> None:

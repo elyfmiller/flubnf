@@ -36,7 +36,7 @@
     <form method="post" action="/data/datasets/{{ d.id }}/delete" class="row dt-delform">
      <input type="hidden" name="confirm" value="">
      {{ tips.reason_button("Delete", "ds-del-" ~ key ~ loop.index, ((d.busy[:1] | upper) ~ d.busy[1:] ~ ".") if d.busy else "", off=d.busy | length > 0, cls="quiet", type="button",
-                           data={"del-dataset": "", "name": d.name, "stored": d.earlier}, label="why deleting " ~ d.name ~ " is unavailable") }}
+                           data={"del-dataset": "", "name": d.name, "stored": d.earlier, "before": "1" if d.before else ""}, label="why deleting " ~ d.name ~ " is unavailable") }}
     </form></div></td>
   </tr>{% endfor %}</tbody>
  </table></div>
@@ -61,7 +61,8 @@
     window.FluBNFConfirm({
      title:'Delete '+n+(b.dataset.stored?' (the file stored '+b.dataset.stored+')':'')+'?',
      msg:'This permanently deletes the dataset '+n+', its replays and its '
-       +'runs\' files. It cannot be undone.',
+       +'runs\' files. It cannot be undone.'
+       +(b.dataset.before?' The file stored before it then stands for '+n+'.':''),
      hint:'The runs stay in the ledger (Storage).',
      okLabel:'Delete permanently',
      onOk:function(){f.confirm.value=n;f.submit();}
