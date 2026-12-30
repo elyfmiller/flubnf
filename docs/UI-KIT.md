@@ -65,8 +65,8 @@ control does. Ask these of each one, in this order:
   ("modified settings" in a list that only catalogues runs) is passed as
   `neutral`, with the same words.
 - **A date is a fact, not a mark.** A deadline, a closing date or a count
-  goes in the line of words about its subject ("FluSight round 2026-12-26,
-  closed Wed 2026-12-23"), once on the page.
+  goes in the line of words about its subject ("FluSight round 2026-12-26
+  · closed Wed 2026-12-23"), once on the page.
 - **One mark per fact.** A real warning, a failure or work under way
   (`warn`, `error`, `pending`) is the one thing to notice on its heading,
   row or line, and it is said once, where the reader acts on it. A status

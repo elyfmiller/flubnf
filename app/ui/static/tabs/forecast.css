@@ -246,6 +246,9 @@ details[data-scope] > summary{scroll-margin-top:.75rem}
 .fc-datestats{margin:.2rem 0 .35rem;font-size:var(--fs-label)}
 p.fc-gives{margin:0;overflow-wrap:anywhere}
 p.fc-round{margin:.1rem 0 0}
+/* the round's last hours: the same icon and color as Output's line */
+.fc-urgent{color:var(--bad);margin-left:.3rem}
+.fc-urgent[hidden]{display:none}
 #fc-datestats[hidden],.fc-anchor-kv[hidden]{display:none}
 .fc-anchor-kv{display:inline-flex;align-items:center;gap:.2rem .4rem}
 /* the location presets: one select over the list (the filter and the

@@ -308,7 +308,8 @@ def test_each_date_card_names_its_hub_window_in_its_round_line(root):
     assert due["text"] == "Due Wed 2026-10-07, 11 PM ET."
     assert due["window"] == "due Wed 2026-10-07, 11 PM ET"
     soon = O._date_status("2026-10-10", today=dt.date(2026, 10, 1))
-    assert soon["window"] == "due Sun 2026-10-04 to Wed 2026-10-07, 11 PM ET"
+    assert soon["window"] == ("opens Sun 2026-10-04, due Wed 2026-10-07, "
+                              "11 PM ET")
     # the close in UTC for the page to name in the reader's clock
     # (11 PM EDT on Wed 2026-10-07 is 03:00 UTC on the Thursday)
     assert due["deadline"] == soon["deadline"] == "2026-10-08T03:00:00Z"
@@ -346,7 +347,7 @@ def test_a_closed_round_names_its_close_and_an_open_one_the_readers_clock(
     assert head.count("2026-10-07") == 1 and "uk-badge" not in head
     # empty until the script fills it in
     assert '<span data-out-local="2026-10-08T03:00:00Z"></span>' in head
-    assert "' ('+s+' your time)'" in page
+    assert "els[i].textContent=' ('+s+' your time)';" in page
 
 
 def test_a_seasons_older_dates_sit_behind_one_fold(root):

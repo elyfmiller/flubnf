@@ -121,7 +121,7 @@
    <div class="fc-datestats" id="fc-datestats"{% if not wi %} hidden{% endif %}>
     <p class="fc-gives" id="fc-label">{{ wi.label or "" }}</p>
     {% if not dataset %}
-    <p class="uk-run-sub fc-round"><span id="fc-ref">{{ wi.round or "" }}</span><span id="fc-win">{% if wi.window %} · {{ wi.window }}{% endif %}</span></p>
+    <p class="uk-run-sub fc-round"><span id="fc-ref">{{ wi.round or "" }}</span><span id="fc-win">{% if wi.window %} · {{ wi.window }}{% endif %}</span><span class="fc-urgent" id="fc-urgent"{% if not wi.urgent %} hidden{% endif %}>{{ tips.icon("warning") }}<span class="uk-sr">closes soon</span></span></p>
     {% endif %}
    </div>
    {# the newest week's reporting, shown while the anchor is that week #}
@@ -225,9 +225,11 @@
             if (!d || !d.label) { hideRound(row); return; }
             document.getElementById('fc-label').textContent = d.label;
             var ref = document.getElementById('fc-ref'),
-                win = document.getElementById('fc-win');
+                win = document.getElementById('fc-win'),
+                urg = document.getElementById('fc-urgent');
             if (ref) ref.textContent = d.round || '';
             if (win) win.textContent = d.window ? ' · ' + d.window : '';
+            if (urg) urg.hidden = !d.urgent;
             row.hidden = false;
             setClose(d);
           })
@@ -896,10 +898,11 @@
       forecasts, its start, a hub run's round under it), its status when
       it is not ok (a word and an icon, never color alone) and a modified
       run's mark, quietly when the Forecasts card above draws this run and
-      warns of it; the run page keeps the full record #}
+      warns of it (with no fans to draw it warns of nothing); the run page
+      keeps the full record #}
    <p class="fc-runline">{% if r.name is defined and r.name and r.name.text %}{{ tips.runname(r.name, href="/runs/" ~ r.run_id, id="fc-latest-run") }}{% else %}<a href="/runs/{{ r.run_id }}" id="fc-latest-run">{{ r.label }}</a>{% endif %}
     {%- if r.status != "ok" %} {{ tips.badge(RUN_STATE.get(r.status, "error"), r.status, id="fc-latest-status") }}{% endif %}
-    {%- if r.modified %} {{ tips.badge("neutral" if ((aids.fan_run or {}).run_id if (aids is defined and aids) else "") == r.run_id else "warn", "modified settings", id="fc-latest-mod") }}{% endif %}</p>
+    {%- if r.modified %} {{ tips.badge("neutral" if fanq_json != "{}" and ((aids.fan_run or {}).run_id if (aids is defined and aids) else "") == r.run_id else "warn", "modified settings", id="fc-latest-mod") }}{% endif %}</p>
    {# a run that failed says why where it is read: the first clause, the
       full reason in its tip #}
    {% if r.error and RUN_STATE.get(r.status, "error") == "error" %}

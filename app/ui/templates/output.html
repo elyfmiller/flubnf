@@ -13,7 +13,7 @@
 {% set st = d.status or {} %}{{ d.name.round }}
 {%- if st.window %}{% if d.name.round %} · {% endif %}
 {%- if st.deadline %}<span class="out-due"{% if st.flips %} data-out-flips="{{ st.flips | join(' ') }}"{% endif %}>{{ st.window }}<span data-out-local="{{ st.deadline }}"></span>
-{%- if st.left %} · <strong{% if st.urgent %} class="out-urgent"{% endif %}>{% if st.urgent %}{{ tips.icon("warning") }} {% endif %}<span data-out-left="{{ st.deadline }}">{{ st.left }}</span></strong>{% endif %}</span>
+{%- if st.left %} · <strong{% if st.urgent %} class="out-urgent"{% endif %}>{% if st.urgent %}{{ tips.icon("warning") }}<span class="uk-sr">closes soon:</span> {% endif %}<span data-out-left="{{ st.deadline }}">{{ st.left }}</span></strong>{% endif %}</span>
 {%- else %}{{ st.window }}{% endif %}{% endif %}
 {%- endmacro %}
 {# A forecast date's marks: a console run writing this date, with its link
@@ -68,8 +68,8 @@
 </div>
 {%- endmacro %}
 {# A past date or a record date on one line: its runs' name, its marks if
-   any, its FluSight round under the name (quieter; a past round's close
-   goes without saying), a download per file (the model's short name), and
+   any, its FluSight round and its close under the name (quieter), a
+   download per file (the model's short name), and
    a mark when any file fails the hub's checks. The run pages hold the rest
    (each model's run, coverage, Show in folder). #}
 {% macro dayline(d, di) -%}
@@ -77,7 +77,7 @@
 {% set bad = (d.files + d.modified) | selectattr("check") | rejectattr("check.ok") | list %}
 {% set high = (d.files + d.modified) | selectattr("check") | selectattr("check.ok") | selectattr("check.warn") | list %}
 <div class="out-line" id="fc-{{ d.asof }}">
- <span class="out-line-id"><span class="out-line-name"><strong class="out-line-ref">{{ d.name.text or ("Forecast " ~ d.ref) }}</strong>{% if d.name.round %}<span class="uk-run-sub">{{ d.name.round }}</span>{% endif %}</span>{{ marks(d, di) }}</span>
+ <span class="out-line-id"><span class="out-line-name"><strong class="out-line-ref">{{ d.name.text or ("Forecast " ~ d.ref) }}</strong>{% set said = roundline(d) | trim %}{% if said %}<span class="uk-run-sub">{{ said }}</span>{% endif %}</span>{{ marks(d, di) }}</span>
  <span class="out-line-dl">
  {%- for f in d.files + d.modified %}
   <a class="btn quiet out-dl" href="/output/download?path={{ f.path | urlencode }}" download="{{ f.name }}" aria-label="Download {{ f.name }}" title="{{ f.name }}">{{ tips.icon("download") }} {{ f.model.split("-", 1)[-1] }}{% if f.modified %} (modified){% elif f.settings_modified %} (modified settings){% endif %}</a>

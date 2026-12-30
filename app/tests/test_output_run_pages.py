@@ -462,7 +462,7 @@ def test_a_file_above_the_hubs_population_limit_is_marked_and_kept(
     assert ("More about the hub&#39;s population limit for "
             f"2026-10-17-{GH}.csv") in card
     line = html[line_at:].split("</div>", 1)[0]
-    assert "FluSight round 2026-10-10</span>" in line      # closed
+    assert "FluSight round 2026-10-10 · closed Wed 2026-10-07</span>" in line
     assert ('uk-badge--neutral" id="out-lpop-' in line
             and "above the hub&#39;s population limit" in line)
     assert "More about the hub&#39;s population limit for 2026-10-10" in line
