@@ -162,8 +162,8 @@ if ! a_run_goes && [ -f scripts/macos/move_home.sh ]; then
   /bin/bash scripts/macos/move_home.sh --relink
   [ $? -ne 3 ] || needs_terminal "FluBNF's venv needs reinstalling after a move"
 fi
-if [ -z "$BUSY" ] && [ "$(uname -s)" = Darwin ] \
-   && [ -f scripts/macos/move_home.sh ] \
+if [ "$(uname -s)" = Darwin ] && [ -f scripts/macos/move_home.sh ] \
+   && ! a_run_goes \
    && /bin/bash scripts/macos/move_home.sh --check; then
   needs_terminal "FluBNF moves out of Documents"
   if NEW="$(/bin/bash scripts/macos/move_home.sh)" && [ -n "$NEW" ] && cd "$NEW"; then
@@ -409,7 +409,7 @@ fi
 # FluBNF in the Dock, and Keep in Dock pins FluBNF.app. Without one (no
 # Command Line Tools, a failed build) the console runs as before.
 HOST=""
-if [ -z "$BUSY" ] && [ "$(uname -s)" = Darwin ] \
+if ! a_run_goes && [ "$(uname -s)" = Darwin ] \
    && [ -f scripts/macos/build_app_host.sh ]; then
   /bin/bash scripts/macos/build_app_host.sh && HOST="$PWD/FluBNF.app/Contents/MacOS/FluBNF"
 fi
