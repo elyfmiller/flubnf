@@ -115,7 +115,8 @@ def _block() -> str:
     body = text.split(START, 1)[1].split(END, 1)[0]
     return ("set -u\n"
             'needs_terminal() { echo "· $1: handing over to Terminal"; }\n'
-            "forget_reopen() { :; }\n" + START + body)
+            "forget_reopen() { :; }\na_run_goes() { return 1; }\n"
+            + START + body)
 
 
 def _exe(path: Path, text: str) -> None:
