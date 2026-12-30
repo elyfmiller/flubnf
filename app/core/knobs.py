@@ -827,7 +827,7 @@ def _read(knob: Knob, spec, extra: Mapping, default):
     if key == "groundhog.stage_side":
         # as the engine ran it: kept only beside a stage weight
         cfg = EA.effective_local_pools(extra) or {}
-        return str(cfg.get("stage_side", AN.SHIPPED_STAGE_SIDE))
+        return str(cfg.get("stage_side", default))
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
     return (extra.get("knobs") or {}).get(key, default)
 
@@ -1170,7 +1170,8 @@ DEFAULTS_KEY = "shipped_defaults"
 #: the jitter, the same-day week, the local pools), so this table never
 #: changes: when a default moves, its new value goes in the engine's constant,
 #: and the local pools it leaves in EARLIER_SHIPPED_LOCAL_POOLS too. A setting
-#: that is not here came later and reads its own default.
+#: that is not here came later and reads its own default. The stage weight's
+#: three later settings are here: runs were made with them before the tables.
 DEFAULTS_BEFORE_TABLES: Mapping = {
     "pf.particles": 10_000,
     "pf.replicates": 3,
@@ -1196,11 +1197,14 @@ DEFAULTS_BEFORE_TABLES: Mapping = {
     "oracle.count_floor": 10.0,
     "oracle.min_donor_seasons": 2,
     "oracle.min_paths": 30,
+    "oracle.stage_sd": 0.0,
+    "oracle.stage_side": "both",
     "groundhog.aux": "flusurv",
     "groundhog.aux_weight": 0.5,
     "groundhog.own_share": 0.5,
     "groundhog.kernel_sd": 1.0,
     "groundhog.stage_sd": 0.0,
+    "groundhog.stage_side": "both",
     "groundhog.trend_sd": 0.0,
     "groundhog.bandwidth": 2,
     "groundhog.min_donors": 30,
@@ -1280,7 +1284,8 @@ def moved_defaults(spec) -> list:
     rec, then, extra = record_of(spec), shipped_then(spec), _extra_of(spec)
     held = {*rec, *_SPEC_FIELDS, "groundhog.aux"}
     if not extra.get("local_pools"):            # the pooled form reads none
-        held |= {"groundhog.stage_sd", "groundhog.trend_sd"}
+        held |= {"groundhog.stage_sd", "groundhog.stage_side",
+                 "groundhog.trend_sd"}
     out = []
     for k in REGISTRY:
         if (k.key in held or then.get(k.key, k.default) == k.default
