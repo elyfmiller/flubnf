@@ -97,3 +97,10 @@ def test_the_pages_badge_a_research_run_and_not_one_on_your_own_data(
 def _title(html: str) -> str:
     """The run page's heading, its badges included."""
     return html.split("<h1", 1)[1].split("</div>", 1)[0]
+
+
+def test_the_donors_are_said_to_be_earlier_seasons():
+    from app.ui import state
+    words = " ".join((state.UI_DIR / "templates" / "_methods_own.html")
+                     .read_text(encoding="utf-8").split())
+    assert "earlier seasons" in words and "earlier weeks" not in words
