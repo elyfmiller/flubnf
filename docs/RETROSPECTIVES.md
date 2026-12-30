@@ -25,6 +25,36 @@ Retrospective tab and on the Storage tab, open as
 `/retro/<season>?archive=<stamp>` with the player and the report, and are
 deleted from either tab. They are never resumed.
 
+## What a resume keeps
+
+A season's weeks are scored as one, so they come from one configuration.
+A resume is refused, with both sides named and nothing written, when it
+would run the remaining weeks with:
+
+- another engine preset (the Groundhog alone, or the filter too);
+- the Oracle step the other way: each stored week's `oracle.json` says
+  whether it took the step, and the season's run record answers for a week
+  without one. A season whose stored weeks disagree is never added to;
+- another donor preset (`--aux`), or another form of the Groundhog. A
+  season replayed before 2026-10-15 holds the pooled form, and no resume
+  runs it today;
+- another value of a model setting. The season's run record keeps the
+  shipped defaults of the day it began, so a default that has moved since is
+  a difference too, and asking for the old value by name resumes the season;
+- another list of locations.
+
+Archive or discard the season to replay it another way. The Retrospective
+tab does not offer a replay without the Oracle step: a season begun so from
+the command line is finished there, with the command the refusal gives. On a
+season begun over
+every jurisdiction, `flubnf retro <season>` replays the season's own list,
+its US row included or not; `--national` adds the US row to a new one.
+
+A donor bank refreshed since the season began is not a refusal. The record
+names each bank, an earlier one with the newest week stored by then
+(`settings.week_extra` and `settings.week_extra_history`). A week stopped part way keeps its finished
+fits unless a setting of the fit itself changed.
+
 ## Resuming across engines
 
 A season resumes only on the engine and the build its weeks were fitted

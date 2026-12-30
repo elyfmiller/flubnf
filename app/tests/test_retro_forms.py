@@ -20,6 +20,7 @@ from datetime import date
 from pathlib import Path
 
 from app.core import custom_retro as CX
+from app.core.engines import analogue as an_engine
 from app.ui import datasets_ui as DU
 from app.ui import state as ui_state
 from test_datasets_ui import client, isolated, stored        # noqa: F401
@@ -248,7 +249,8 @@ def test_a_resume_refusal_says_the_zero_rule_the_record_stands_for(
     # asking for level, the record's side says abstain, as compared
     _replayed(rr, OTHER, {"season": OTHER, "engine": "analogue",
                           "scope": "panel6", "particles": 10000,
-                          "replicates": 3})
+                          "replicates": 3, "groundhog_local_pools":
+                          an_engine.shipped_local_pools()})
     ui_state._status.pop("flash", None)          # notices join until read
     client.post("/retro/run", data={
         "season": OTHER, "mode": "resume", "engine": "analogue",
@@ -265,6 +267,7 @@ def test_a_resume_refusal_says_the_zero_rule_the_record_stands_for(
     # setting differs): the asked side says no choice
     root = _replayed(rr, SEASON, {
         "season": SEASON, "engine": "pf",
+        "groundhog_local_pools": an_engine.shipped_local_pools(),
         "knobs": {"groundhog.zero_anchor": "abstain", "oracle.w": 0.25}})
     ui_state._status.pop("flash", None)          # notices join until read
     client.post("/retro/run", data={
@@ -279,7 +282,9 @@ def test_a_resume_refusal_says_the_zero_rule_the_record_stands_for(
     # as asked when another setting refuses the resume
     shutil.rmtree(rr / OTHER)
     _replayed(rr, OTHER, {"season": OTHER, "engine": "pf",
-                          "particles": 2000, "replicates": 3})
+                          "particles": 2000, "replicates": 3,
+                          "groundhog_local_pools":
+                          an_engine.shipped_local_pools()})
     ui_state._status.pop("flash", None)          # notices join until read
     client.post("/retro/run", data={
         "season": OTHER, "mode": "resume", "engine": "pf",

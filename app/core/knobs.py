@@ -1132,6 +1132,9 @@ def optional_label(spec) -> str:
 #: engine reads it, and modified(), is_research and the digests, which read
 #: RECORD_KEY, ignore it.
 TABLE_KEY = "settings_table"
+#: a replay's run record: the shipped defaults of the day it began
+#: (replay_defaults), which replay_differences reads on a resume
+DEFAULTS_KEY = "shipped_defaults"
 
 #: The shipped defaults as they stood on 2026-12-30, the day a run's record
 #: began to keep its own table. A record without one was made under these (of
@@ -1304,6 +1307,24 @@ def fit_extra(extra: Mapping) -> dict:
     return out
 
 
+#: extra keys a week's fits never read: the Oracle step's switch and the
+#: donors of the model that has no fit
+AFTER_FIT_KEYS = ("oracle", "aux_pools", "local_pools", "analogue_aux")
+
+
+def same_fits(a, b) -> bool:
+    """Whether two retro week manifests ask for the same fits: equal but for
+    what runs after them, so fits a stopped week holds are kept when only
+    that changed (or when an older manifest records it another way)."""
+    def fits(m):
+        m = dict(m)
+        extra = {k: v for k, v in fit_extra(m.pop("extra", None) or {}).items()
+                 if k not in AFTER_FIT_KEYS}
+        return {**m, **({"extra": extra} if extra else {})}
+    return (isinstance(a, Mapping) and isinstance(b, Mapping)
+            and fits(a) == fits(b))
+
+
 def summary(record: Mapping, override: str = "") -> dict:
     """What a modified run's records carry (results.json, knobs.json)."""
     return {"values": jsonable(record), "digest": digest(record),
@@ -1388,6 +1409,63 @@ def legacy_settings_knobs(settings: Mapping) -> dict:
     if bool(s.get("drop_same_day")) != BY_KEY["run.drop_same_day"].default:
         out["run.drop_same_day"] = bool(s.get("drop_same_day"))
     return out
+
+
+def replay_defaults() -> dict:
+    """{key: the shipped default} of every knob a replay can carry, for its
+    record: with the knobs recorded beside it, what its weeks ran at."""
+    return jsonable({k.key: k.default for k in REGISTRY
+                     if in_scope(k.key, "retro") and k.default is not None
+                     and not callable(k.default)})
+
+
+def replay_differences(prior: Mapping, knobs: Mapping, *,
+                       members: frozenset = BOTH, step: bool = True) -> list:
+    """[(knob, the value a replay's weeks ran at, the value `knobs` asks
+    for)] where the two differ. Read by value, not by what each record
+    names: a default that moved since the replay began (its record keeps the
+    defaults of its day) is a difference, and naming the old default is
+    not. Knobs that reach none of the replay's `members`, or the Oracle step
+    when it is off, are left out unless one side records them; so is the
+    donor preset where the record names it (week_extra), which --aux sets
+    without a knob: retro_settings.donor_change compares those names."""
+    prior = prior if isinstance(prior, Mapping) else {}
+    then = prior.get(DEFAULTS_KEY)
+    if not isinstance(then, Mapping):
+        then = DEFAULTS_BEFORE_TABLES
+    had, want = legacy_settings_knobs(prior), jsonable(knobs)
+    named = {"groundhog.aux"} if prior.get("week_extra") else set()
+    out = []
+    for k in REGISTRY:
+        if k.key in named or not (k.key in had or k.key in want or (
+                in_scope(k.key, "retro") and applies(k, members, step))):
+            continue
+        now = (MS.ZERO_ANCHOR_LEGACY if k.key == MS.ZERO_ANCHOR_KEY
+               else None if callable(k.default) else k.default)
+        a = _json_value(had.get(k.key, then.get(k.key, now)))
+        b = _json_value(want.get(k.key, now))
+        if a != b:
+            out.append((k, a, b))
+    return out
+
+
+def wrap_week_extra(base, name: str, change: Callable[[dict], dict],
+                    oracle: str | None = None):
+    """A replay's week_extra around another: `change` takes each week's
+    dictionary from `base` (None: an empty one) and returns the week's. What
+    a season's record reads without a call is declared on it: its name, the
+    own-state weighting `base` carries (local_pools), the settings each week
+    does (knobs) and which way the Oracle step goes (oracle: "applied",
+    "none", or None for a `base` that does not say)."""
+    def week_extra(asof, i, vintages):
+        return change(dict(base(asof, i, vintages) or {}) if base else {})
+
+    week_extra.__name__ = name
+    week_extra.local_pools = getattr(base, "local_pools", None)
+    week_extra.knobs = getattr(base, "knobs", None)
+    week_extra.oracle = oracle or (getattr(base, "oracle", None) if base
+                                   else ORACLE_APPLIED)
+    return week_extra
 
 
 #: knobs a retrospective takes as run_season ARGUMENTS, not week extra
@@ -1638,13 +1716,9 @@ def retro_week_extra(base, nd: Mapping):
     if not snap:
         return base
 
-    def _extra(asof, i, vintages):
-        d = dict(base(asof, i, vintages) or {}) if base else {}
-        return write_extra(snap, d, retro=True)
-
-    _extra.__name__ = (f"{getattr(base, '__name__', 'custom')}"
-                       f"+knobs@{digest(jsonable(snap))}")
-    # what the base carries for the Groundhog's own-state weighting, kept
-    # on the wrapper so a season record reads it without a call
-    _extra.local_pools = getattr(base, "local_pools", None)
-    return _extra
+    week_extra = wrap_week_extra(
+        base, f"{getattr(base, '__name__', 'custom')}"
+              f"+knobs@{digest(jsonable(snap))}",
+        lambda d: write_extra(snap, d, retro=True))
+    week_extra.knobs = jsonable(snap)
+    return week_extra

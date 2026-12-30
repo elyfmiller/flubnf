@@ -182,6 +182,9 @@ model tile, not a toggle, not on the site.
 
     flubnf retro 2026-27 --oracle none          a replay storing the plain filter under pf
 
+Such a replay is finished with the same command: a resume that would take
+the step for its remaining weeks is refused, and the other way round.
+
 For a console run, the run route accepts the field `oracle=none` (not on
 the Forecast form; the re-run route passes what the ledger row recorded).
 Under it the filter's own samples are stored as `pf`, the Oracle SIHRS

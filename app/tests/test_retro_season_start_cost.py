@@ -60,7 +60,9 @@ def _record(root: Path, start=None, seconds=None, season=SEASON) -> dict:
             "week_seconds": seconds or {},
             "settings": {"season": season, "engine": "pf",
                          "locations": [*PANEL6, "US"], "replicates": 3,
-                         "particles": 10_000, "width": 4, "knobs": knobs}}
+                         "particles": 10_000, "width": 4, "knobs": knobs,
+                         "groundhog_local_pools":
+                             retro.an_engine.shipped_local_pools()}}
     retro.write_meta(root, meta)
     ui_shared._invalidate_scans()
     return meta

@@ -618,6 +618,8 @@ def test_rerun_carries_the_knobs_but_never_the_override(tmp_path, monkeypatch):
 # --- the retrospective ------------------------------------------------------------------
 
 SEASON, W1, W2 = "2098-99", "2098-11-07", "2098-11-14"
+#: the calendar model's form a replay runs and records today
+FORM = EA.shipped_local_pools()
 
 
 def _gh_season(monkeypatch):
@@ -698,6 +700,7 @@ def test_the_retro_route_refuses_a_resume_with_other_knobs(tmp_path, monkeypatch
     (root / "weeks" / W1).mkdir(parents=True)
     retro.write_meta(root, {"season": SEASON, "status": "stopped",
                             "settings": {"season": SEASON, "engine": "pf",
+                                         "groundhog_local_pools": FORM,
                                          "knobs": {"oracle.w": 0.25}}})
     monkeypatch.setattr(ui_retro_seasons, "_weeks_done", lambda p: 1)
     base = {"season": SEASON, "locations": "panel6", "engine": "pf",
@@ -753,6 +756,7 @@ def test_the_retro_route_refuses_a_resume_over_other_locations(
     retro.write_meta(root, {"season": SEASON, "status": "stopped",
                             "settings": {"season": SEASON, "engine": "pf",
                                          "scope": "panel6",
+                                         "groundhog_local_pools": FORM,
                                          "locations": six}})
     monkeypatch.setattr(ui_retro_seasons, "_weeks_done", lambda p: 1)
     base = {"season": SEASON, "engine": "pf", "mode": "resume"}
@@ -834,11 +838,13 @@ def test_cli_retro_takes_knobs(monkeypatch, tmp_path):
         r = CliRunner().invoke(app, ["retro", SEASON, "--locations", "Ohio",
                                      "--knob", bad])
         assert r.exit_code != 0, bad
-    # no knob: the shipped call (no settings, no drop_same_day keyword)
+    # no knob: the shipped call (its scope alone, no drop_same_day keyword);
+    # Ohio is the whole of this locations table
     got.clear()
     CliRunner().invoke(app, ["retro", SEASON, "--locations", "Ohio",
                              "--root", str(tmp_path / SEASON)])
-    assert "settings" not in got[0][1]
+    assert got[0][1]["settings"] == {"scope": "all", "national": False}
+    assert "drop_same_day" not in got[0][1]
 
 
 def test_the_season_page_wears_the_modified_badge():
