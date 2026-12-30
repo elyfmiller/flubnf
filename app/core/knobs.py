@@ -247,14 +247,13 @@ REGISTRY: tuple = (
          "fast transmission falls.",
          lo=SP.S0_RANGE[0], hi=SP.S0_RANGE[1]),
     Knob("pf.narrow", "Filter spread narrowing", PF_ONLY, "plain", "method",
-         "float", OR.K_PRODUCTION, "flubnf.oracle:K_PRODUCTION",
+         "float", OR.FILTER_K, "flubnf.oracle:FILTER_K",
          "Exponent on each value's log-distance from the median: 1 is the "
          "filter's own spread, 0.7 narrower.",
          lo=0.1, hi=1.0,
-         note=("Only a run without the Oracle step reads it (your own data, "
-               "or a command-line replay with --oracle none), the median "
-               "stays, and on the stored 2024-25 replay every value below 1 "
-               "scored the filter alone worse.")),
+         note=("Only a run without the Oracle step reads it, and it is "
+               "set on the command line only: on the stored 2024-25 replay "
+               "every value below 1 scored the filter alone worse.")),
     Knob("run.season_start", "Season start", PF_ONLY, "fit", "run", "date",
          default_season_start, "app.core.runs:default_season_start",
          "First week the filter fits; August 1 of the forecast's season.",
@@ -1656,9 +1655,9 @@ def panel(scope: str, values: Optional[Mapping] = None,
     refused submission keeps what was typed); `engine` what the page's
     model select holds when it draws, as members_for reads it (a console
     engine or a member set; the Retrospective's Oracle preset runs both
-    members; None: no select, both). `oracle_step`: False for the forms of a
-    run without the step (your own data), whose rows are then the plain
-    filter's. Knobs with an older field name keep it
+    members; None: no select, both). `oracle_step`: False for the rows of a
+    run without the step, the plain filter's (Methods lists them; no form
+    shows them). Knobs with an older field name keep it
     (season_start, weeks_to_drop, drop_same_day, replicates, particles),
     so every earlier poster still works; the rest post as knob.<key>.
     Coming-later knobs are kept out of the template's groups (Methods

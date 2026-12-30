@@ -47,7 +47,7 @@ SOURCES = {
     "pf.seed_denominator": SP.SEED_DENOMINATOR,
     "pf.attack_rate": SF.ATTACK_RATE_DEFAULT,
     "pf.s0": SF.S0_SHIPPED,
-    "pf.narrow": OR.K_PRODUCTION,
+    "pf.narrow": OR.FILTER_K,
     "run.weeks_to_drop": RunSpec.weeks_to_drop,
     "run.drop_same_day": RunSpec.drop_same_day,
     "data.trailing_zero": MS.TRAILING_ZERO,

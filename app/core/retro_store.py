@@ -293,10 +293,13 @@ def _filter_members(wd: Path) -> dict:
                 out[FILTER_MEMBER] = {loc: floor_quantiles(qs)
                                       for loc, qs in plain.items()}
                 did = prov.get("narrowing") or {}
-                if did.get("applied"):
+                k = did.get("k")
+                # what apply_week writes, or no second figure
+                if (did.get("applied") is True
+                        and isinstance(k, (int, float)) and 0 < k <= 1):
                     out[NARROWED_MEMBER] = {
                         loc: floor_quantiles(qs) for loc, qs in
-                        _narrowed(plain, float(did["k"])).items()}
+                        _narrowed(plain, float(k)).items()}
     except Exception:
         out = {m: q for m, q in out.items() if m == FILTER_MEMBER}
     _FILTER_CACHE[key] = out
