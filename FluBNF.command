@@ -30,6 +30,25 @@ forget_reopen() {
   rm -f "${d%/}/edu.nau.flubnf-$(id -u 2>/dev/null)/terminal-handover-${key%% *}" 2>/dev/null
 }
 
+# A run going in the FluBNF that is open (its run marker beside app.pid,
+# read as the console's own start reads it before taking one over): this
+# open changes nothing under it. No update, no move out of Documents, no
+# dependency refresh, no engine step; the start below then finds the run,
+# says which, and leaves that window open. A check that fails counts as no
+# run: a stale marker must never keep a broken venv from its repair.
+BUSY=""
+for m in app/state/run_marker.*.json; do
+  if [ -e "$m" ] && [ -x .venv/bin/python ] && .venv/bin/python -c '
+import sys
+from pathlib import Path
+from flubnf.cli import _console_busy
+sys.exit(0 if _console_busy(Path("app/state/app.pid")) else 1)' 2>/dev/null; then
+    BUSY=1
+    echo "· FluBNF is open with a run going: nothing is updated or installed on this open"
+  fi
+  break
+done
+
 # Stay current (lab-share mode). Fast-forward only, so a real edit is never
 # silently overwritten. Say which cause blocks an update: stray tracked edits
 # (usually accidents) are stashed (git stash list) and fast-forwarded over;
@@ -37,7 +56,7 @@ forget_reopen() {
 # FLUBNF_UPDATE=off skips; FLUBNF_UPDATE=force resets to origin, discarding both.
 # The fetch prunes: a branch deleted or renamed upstream otherwise keeps its
 # last remote-tracking copy, and a clone on it read "up to date" for ever.
-if [ -d .git ] && [ "${FLUBNF_UPDATE:-}" != "off" ]; then
+if [ -z "${BUSY:-}" ] && [ -d .git ] && [ "${FLUBNF_UPDATE:-}" != "off" ]; then
   BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
   UP="$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null)"
   [ -n "$UP" ] || UP="origin/${BRANCH:-main}"
@@ -123,11 +142,12 @@ fi
 # Every open first points the recorded paths (the venv, .flubnf.env) at
 # where things are now, so a clone moved by hand, or a move cut short, is
 # repaired too. Headless, one it cannot finish is work to watch.
-if [ -f scripts/macos/move_home.sh ]; then
+if [ -z "${BUSY:-}" ] && [ -f scripts/macos/move_home.sh ]; then
   /bin/bash scripts/macos/move_home.sh --relink
   [ $? -ne 3 ] || needs_terminal "FluBNF's venv needs reinstalling after a move"
 fi
-if [ "$(uname -s)" = Darwin ] && [ -f scripts/macos/move_home.sh ] \
+if [ -z "${BUSY:-}" ] && [ "$(uname -s)" = Darwin ] \
+   && [ -f scripts/macos/move_home.sh ] \
    && /bin/bash scripts/macos/move_home.sh --check; then
   needs_terminal "FluBNF moves out of Documents"
   if NEW="$(/bin/bash scripts/macos/move_home.sh)" && [ -n "$NEW" ] && cd "$NEW"; then
@@ -181,7 +201,9 @@ refresh_cause() {
     echo "$2 stopped with the error above"
   fi
 }
-if [ ! -x .venv/bin/flubnf ]; then
+if [ -n "${BUSY:-}" ]; then
+  :   # the run imports from this venv
+elif [ ! -x .venv/bin/flubnf ]; then
   needs_terminal "first run"
   echo "First run, setting up (a few minutes)..."
   ./setup.sh || { forget_reopen; echo; echo "Setup hit a problem (see above). Press enter to close."; read -r; exit 1; }
@@ -245,7 +267,9 @@ private_fallback() {
   [ -x "${FLUBNF_PY_ENGINE:-/nonexistent}" ] && [ -f "${FLUBNF_PYBNF:-/nonexistent}/pybnf/pf.py" ] \
     && echo "  The private engine is installed here: ./setup_engine.sh --private switches this copy to it (the fallback)."
 }
-if [ "$ROUTE" = public ]; then
+if [ -n "${BUSY:-}" ]; then
+  :   # the run fits with this engine
+elif [ "$ROUTE" = public ]; then
   # The public engine, the default (docs/ENGINE.md). Ready when its venv's
   # Python is there and holds the lock as it is now: setup_engine.sh stamps
   # the lock's hash into the venv, so this costs no engine import. The route
@@ -353,7 +377,7 @@ fi
 # build (fast-forward only; another branch, local edits or newer commits are
 # left and the reason printed). Twin of FluBNF.bat's; FLUBNF_UPDATE=off skips
 # both. The console's build warning repeats the reason.
-if [ "${FLUBNF_UPDATE:-}" != "off" ] && [ -x .venv/bin/flubnf ] \
+if [ -z "${BUSY:-}" ] && [ "${FLUBNF_UPDATE:-}" != "off" ] && [ -x .venv/bin/flubnf ] \
    && command -v git >/dev/null 2>&1; then
   .venv/bin/flubnf engine-update --quiet || true
 fi

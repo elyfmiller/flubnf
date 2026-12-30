@@ -5,9 +5,9 @@ so two consoles of one checkout never replace or remove each other's.
 While a run of this console is going (a forecast, an own-data run, a
 dataset or season replay, a Sandbox fit or experiment) its file lists it,
 and when the last one ends the file is removed. A second launch reads
-every console's (flubnf/cli.py _console_busy) and leaves a busy console
-running instead of taking it over; a marker whose console or server is
-gone is ignored.
+every console's (flubnf/cli.py _console_busy; FluBNF.command before it
+updates or installs anything) and leaves a busy console running instead of
+taking it over; a marker whose console or server is gone is ignored.
 
 Only a launched console writes it. The CLI tells the server it starts:
 enable() for a server in its own process (the browser route, the thread

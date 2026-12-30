@@ -54,6 +54,7 @@ def _origin_and_clone(tmp_path: Path,
     _git(work, "-c", "init.defaultBranch=main", "init", "-q", ".")
     (work / "app.py").write_text("v1\n")
     for name, text in (also or {}).items():
+        (work / name).parent.mkdir(parents=True, exist_ok=True)
         (work / name).write_text(text)
     _git(work, "add", ".")
     _git(work, "commit", "-qm", "v1")
