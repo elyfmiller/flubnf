@@ -586,8 +586,11 @@ horizon's samples, before the output floor (`app/core/oracle.py`
 `narrow_filter`). Every run and replay on your own data reads it, and
 `flubnf retro --oracle none --knob pf.narrow=<k>`; no FluSight form shows
 it. The week's oracle.json records it (`narrowing`), beside `filed_as`,
-the name of the forecast the week does hold. The screen below was made on
-the member, so it says nothing about the filter alone.
+the name of the forecast the week does hold. Leave it at 1 unless your own
+replay says otherwise: the screen below was made on the member, and the
+filter alone goes the other way. On the stored 2024-25 replay (27 weeks,
+4,992 cells, US excluded) its relWIS is 0.798 at 1, 0.803 at 0.95, 0.810 at
+0.9, 0.819 at 0.85, 0.830 at 0.8 and 0.856 at 0.7.
 
 The screen that motivates it (the Submission lane, 2026-10-16, on the 44
 stored replay weeks of 2023-24 to 2025-26 under the stage rule at w =

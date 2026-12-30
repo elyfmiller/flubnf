@@ -171,6 +171,12 @@ def test_the_narrowed_filter_is_the_steps_own_narrowing_then_the_floor(season):
     want = floor_quantiles({"2": dict(zip(QL, narrow_quantiles(raw, 0.7)))})
     got = RS.narrowed_filter_quantiles(wd)["Ohio"]["2"]
     assert got == pytest.approx(want["2"])
+    # a flat zero gets the floor's width, narrowed or not
+    _write_oracle(wd, null={"Ohio": _null(0.0, 0.0)}, k=0.7)
+    RS._FILTER_CACHE.clear()
+    q = RS.narrowed_filter_quantiles(wd)["Ohio"]["2"]
+    assert q[0.975] > q[0.025] == 0.0
+    _narrow_week(wd, 0.7)
     assert got[0.5] == pytest.approx(raw[list(QL).index(0.5)])
     assert got[0.975] < RS.filter_quantiles(wd)["Ohio"]["2"][0.975]
 

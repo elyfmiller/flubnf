@@ -253,8 +253,8 @@ REGISTRY: tuple = (
          lo=0.1, hi=1.0,
          note=("Only a run without the Oracle step reads it (your own data, "
                "or a command-line replay with --oracle none), the median "
-               "stays, and the screen behind 0.7 was made on the Oracle "
-               "step's forecast, not on the filter alone.")),
+               "stays, and on the stored 2024-25 replay every value below 1 "
+               "scored the filter alone worse.")),
     Knob("run.season_start", "Season start", PF_ONLY, "fit", "run", "date",
          default_season_start, "app.core.runs:default_season_start",
          "First week the filter fits; August 1 of the forecast's season.",
