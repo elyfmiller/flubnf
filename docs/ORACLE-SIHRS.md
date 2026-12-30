@@ -189,8 +189,8 @@ model tile, not a setting that stays set, not on the site.
 Such a replay is finished with the same command: a resume that would take
 the step for its remaining weeks is refused, and the other way round.
 
-For a console run, Forecast's **Oracle step** set to off posts the field
-`oracle=none`. It is one run's choice: the form goes back to on once that
+For a console run, clearing **Oracle donor step** under the SIHRS on
+Forecast posts the field `oracle=none`. It is one run's choice: the form goes back to on once that
 run starts, on the visit after a refusal, and after a restart. A re-run
 passes what its ledger row recorded.
 Under it the filter's own samples are stored as `pf`, its file is an

@@ -200,9 +200,11 @@
 {% endif %}
 {% if not dates and hub_ids.latest %}
 {# a run was made and its files are exports (no hub names then, or the
-   filter without the Oracle step alone): they are on its own page #}
+   filter without the Oracle step alone): they are on its own page. A
+   stored file under the hub names (hub_ids.open is false) is then a run of
+   one model's, which is never the week's #}
 {% set to_run %}<a class="btn quiet" href="/runs/{{ hub_ids.latest }}#run-exports">Open the latest run's export files</a>{% endset %}
-<div class="card">{{ tips.empty("No hub files yet", "folder", action=to_run, id="out-empty") }}</div>
+<div class="card">{{ tips.empty("No hub files yet" if hub_ids.open else "No files yet from a run of both models", "folder", action=to_run, id="out-empty") }}</div>
 {% elif not dates %}
 <div class="card">{{ tips.empty("No forecasts yet", "clock", action='<a class="btn gold" href="/forecast">Run a forecast</a>' | safe, id="out-empty") }}</div>
 {% endif %}

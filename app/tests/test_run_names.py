@@ -56,6 +56,32 @@ def _const(page: str, name: str):
                                 re.S).group(1))
 
 
+def test_a_run_on_your_own_data_is_the_filters(run):
+    """It has no Oracle step to apply: its page never names the member that
+    does, whatever its record says of the step."""
+    from app.core.custom_run import MEMBER_LABELS
+    from app.core.runs import Ledger, RunSpec
+    from fastapi.testclient import TestClient
+    from app.ui import server as srv
+    assert MEMBER_LABELS["pf"] == PF_LABEL_FILTER
+    ds = {"id": "kids-0123456789ab", "name": "Kids"}
+    for said in ({}, {"oracle": "standard"}, {"oracle_wanted": True}):
+        assert runs_mod.pf_member_name({"dataset": ds["id"], **said}) == \
+            PF_LABEL_FILTER
+    led = Ledger()
+    rid = led.open_run(RunSpec(engine="all", forecast_date="2098-01-03",
+                               locations=["A"], extra={"dataset": ds}),
+                       runs_mod.APP_STATE / "workroots", {})
+    w = runs_mod.APP_STATE / "workroots" / rid
+    w.mkdir(parents=True)
+    led.set_workroot(rid, w)
+    led.close_run(rid, "error", {"error": "x", "dataset": ds["id"],
+                                 "pf_failures": {"A_r0": "FAIL"}})
+    words = _words(TestClient(srv.app).get(f"/runs/{rid}").text)
+    assert f"{PF_LABEL_FILTER} fit that failed" in words
+    assert "Oracle SIHRS" not in words
+
+
 def test_a_results_file_names_its_member():
     named = runs_mod.results_pf_name
     pf = {"models": {"pf": {"Ohio": {}}}}

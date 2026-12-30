@@ -298,7 +298,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
         wis_body = "".join(summary_table_html(
             frames.get(m, pd.DataFrame()), model=m, us_step=us_step,
             error=str(outcome.get(f"{m}_score_error")
-                      or outcome.get("score_error") or ""),
+                      or outcome.get("score_error")
+                      or outcome.get("scores_none") or ""),
             note=score_note(outcome, m), name=names.get(m, ""))
             for m in ran)
     else:
@@ -1451,6 +1452,8 @@ def _run_all(spec: RunSpec) -> None:
                         mdf.to_json(workroot / f"scores_{mname}.json")
                     mdf.attrs["truth_source"] = scoring.TRUTH_SOURCE
                     score_frames[mname] = mdf
+                except scoring.NoHub:
+                    outcome["scores_none"] = scoring.NO_HUB
                 except Exception as e:
                     outcome[f"{mname}_score_error"] = str(e)[:200]
             # both again as their files hold them, or would: the rows above
@@ -1462,8 +1465,17 @@ def _run_all(spec: RunSpec) -> None:
                     if _rel:
                         outcome[f"{mname}_relwis_written"] = _rel["relwis"]
                         outcome[f"{mname}_relwis_written_cells"] = _rel["cells"]
+                except scoring.NoHub:
+                    outcome["scores_none"] = scoring.NO_HUB
                 except Exception as e:
                     outcome[f"{mname}_written_score_error"] = str(e)[:200]
+            # a week too new to score has reached no baseline: with no hub
+            # folder it never will
+            if df.empty and all(f.empty for f in score_frames.values()) \
+                    and _data.example_weeks():
+                outcome["scores_none"] = scoring.NO_HUB
+        except scoring.NoHub:
+            outcome["scores_none"] = scoring.NO_HUB
         except Exception as e:
             outcome["score_error"] = str(e)[:200]
         # 5b. weekly report from its inputs bundle; contained
@@ -1674,11 +1686,12 @@ def _archive_run(workroot: Path, forecast_date: str,
     the archive unless the run the archive holds is ahead on the first of
     these that differs: the hub's own files for the round match it (the
     submitted record, app/core/submitted; weighed once the hub holds a
-    file for the round); it wrote a submission file; it is real-time (not
-    a backtest of the week); it covers the whole hub set; it is complete;
-    its files are for more models; its files carry the hub names where
-    the later run's carry the -modified ones (keep_reason, read from the
-    run's own folder). Otherwise nothing is
+    file for the round); it wrote a file; it is real-time (not a backtest
+    of the week); it covers the whole hub set; it is complete; its files
+    are for more models; its files carry the hub names where the later
+    run's do not (keep_reason, read from the run's own folder). The files
+    are its submission files and its exports, which are all that a run on
+    an install with no hub names writes. Otherwise nothing is
     copied, the run's files stay in its own folder, and the answer is
     "kept: <why>". The archive records which run it holds, whether that
     run was made with modified model settings and whether its files carry
@@ -1688,6 +1701,7 @@ def _archive_run(workroot: Path, forecast_date: str,
     import os
     import shutil
     from app.core import archive_record as _ar
+    from app.core.custom_run import EXPORT_DIR
     if full is None:
         full = _ar.full_of(workroot)
     from app.core.report_v2 import BUNDLE_NAME
@@ -1720,8 +1734,9 @@ def _archive_run(workroot: Path, forecast_date: str,
         for name in ("results.json", "report.html", BUNDLE_NAME, "knobs.json"):
             if (workroot / name).is_file():
                 shutil.copy2(workroot / name, build / name)
-        if (workroot / "submission").is_dir():
-            shutil.copytree(workroot / "submission", build / "submission")
+        for sub in ("submission", EXPORT_DIR):
+            if (workroot / sub).is_dir():
+                shutil.copytree(workroot / sub, build / sub)
         _ar.write_record(build, Path(workroot).name, complete, full,
                          modified=_archived_modified(build),
                          hub_names=_ar.files_hub_named(build))

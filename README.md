@@ -229,10 +229,10 @@ differ and are not read across.
     replay bit for bit; the 1,776 cells added are the ones the old rule
     skipped.
 
-Without the step, the plain particle filter on the Oracle SIHRS's cells
+Without the step, the SIHRS (Liu-West filter) on the Oracle SIHRS's cells
 scores 0.840, 0.794 and 0.843 (0.819 pooled); on the 9,279 cells of
-2024-25 and 2025-26 together the Oracle SIHRS scores 0.731 against the
-plain filter's 0.813. The particle filter alone on the private engine's
+2024-25 and 2025-26 together the Oracle SIHRS scores 0.731 against its
+0.813. The SIHRS (Liu-West filter) on the private engine's
 replay (the production engine before the switch; reseal of 2026-09-07,
 15,460 cells) scored 0.840, 0.797 and 0.846 (0.821 pooled). Choosing the Groundhog's bank over admissions
 growth alone (0.741 on the same 9,279 cells) was the project lead's

@@ -2,6 +2,7 @@
 with FluBNF (data/vintages/) run in Vintage, from the shipped file and the
 packaged locations table. A real-time run is refused as before, and an
 install with anything at the hub path is as it was."""
+import html
 import json
 import re
 import sys
@@ -12,11 +13,9 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import flubnf.settings as fs                          # noqa: E402
 from app.core import data as data_mod                 # noqa: E402
 from app.core import datasets                         # noqa: E402
 from app.core import runs                             # noqa: E402
-from app.core.knobs import MEMBERS                    # noqa: E402
 from app.ui import pipeline                           # noqa: E402
 from app.ui import server as srv                      # noqa: E402
 from app.ui import shared                             # noqa: E402
@@ -139,6 +138,15 @@ def test_the_pages_script_keeps_the_mode_that_runs(nohub, tmp_path, hub):
                    else ["vintage", "realtime", "vintage", "realtime"])
 
 
+def test_the_form_says_its_runs_have_no_scores(nohub):
+    no = "No scores: they are relative to FluSight-baseline, and there is no"
+    page = client.get("/forecast?tab=hub").text
+    assert no in page and "Baseline: FluSight-baseline" not in page
+    (nohub / "auxiliary-data").mkdir(parents=True)
+    page = client.get("/forecast?tab=hub").text
+    assert no not in page and "Baseline: FluSight-baseline" in page
+
+
 def test_a_quick_run_is_of_a_shipped_week(started, nohub):
     """A model page's Quick run opens on a week that runs and posts the
     mode that runs it; with a hub it posts no mode, as before."""
@@ -172,6 +180,7 @@ def test_the_form_for_your_own_data_is_as_it_was(nohub, monkeypatch,
     assert 'id="mode-field" value="realtime"' in page
     assert not re.search(r'data-mode="realtime"[^>]* disabled', page)
     assert "EXAMPLES = 0" in page and "past weeks that come" not in page
+    assert "Baseline: persistence, built from your own data" in page
 
 
 def test_home_and_data_say_the_weeks_can_be_run(nohub):
@@ -216,25 +225,34 @@ def test_the_packaged_table_is_the_hubs():
     assert t.population.astype(float).gt(0).all()
 
 
-def test_a_run_of_a_shipped_week_ends_with_its_files(nohub, monkeypatch):
+@pytest.mark.parametrize("week", [WEEK, shipped.weeks()[-1]])
+def test_a_run_of_a_shipped_week_ends_with_its_files(nohub, monkeypatch,
+                                                     week):
     """The console's own run, from the form to the export file, with
     nothing at the hub path."""
     monkeypatch.setattr(pipeline, "_sleep_guard", lambda: None)
-    assert _post().status_code == 303
+    assert _post(forecast_date=week).status_code == 303
     (row,) = runs.Ledger().rows(5)
     out = json.loads(row["outcome"]) if isinstance(row["outcome"], str) \
         else row["outcome"]
     assert row["status"] == "ok", out
     src = out["data_source"]
-    assert src["kind"] == "vintage" and src["newest_week"] == WEEK
-    assert src["sha256"] == data_mod.file_sha256(shipped.shipped_path(WEEK))
+    assert src["kind"] == "vintage" and src["newest_week"] == week
+    assert src["sha256"] == data_mod.file_sha256(shipped.shipped_path(week))
     assert src["locations_sha256"] == \
         data_mod.file_sha256(data_mod.PACKAGED_LOCATIONS)
-    # the console's one line about its scores names what is missing, and no
-    # button that cannot fetch it
-    assert out[f"{MEMBERS[1]}_score_error"] == (
-        "scores are relative to the hub's FluSight-baseline, and there is no "
-        f"hub folder at {fs.HUB}.")[:200]
+    # why there are no scores is one line of the run's results and of its
+    # report, whether or not the week can be scored yet; no step failed
+    why = ("scores are relative to the hub's FluSight-baseline, and there is "
+           "no hub folder")
+    assert out["scores_none"] == why
+    assert not [k for k in out if k.endswith("score_error")]
+    page = html.unescape(client.get(f"/runs/{row['run_id']}").text)
+    assert f'<th scope="row">Scores</th><td>none: {why}</td>' in page
+    assert "Partial-run detail" not in page
+    rep = html.unescape(client.get(f"/runs/{row['run_id']}/report").text)
+    assert f"could not be scored: {why}" in rep
+    assert "no scored weeks yet" not in rep
     files = [f for k in ("exports", "submissions")
              for f in (out.get(k) or {}).values()]
     assert files and all(Path(f).is_file() for f in files)
