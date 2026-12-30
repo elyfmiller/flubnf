@@ -280,7 +280,10 @@ takes it out of the search.
 
 ### Updates
 
-FluBNF updates itself each time `FluBNF.bat` opens. The engine is a
+FluBNF updates itself each time `FluBNF.bat` opens, and says what came:
+`updated: 3 new commit(s), build a1b2c3d to e4f5a6b`, or `up to date with
+origin`. What it says is read from git's record of the last two minutes, so
+reopening it that soon can name the same update twice. The engine is a
 separate folder, and what happens to it depends on which engine it is and
 how it was installed.
 

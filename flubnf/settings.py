@@ -768,17 +768,19 @@ def check(verbose: bool = True) -> list:
     return missing
 
 
-def load_locations():
-    """The locations table from the hub, else the packaged copy, so UI pages
-    do not 500 while the hub clone is missing or still fetching."""
+def load_locations(path=None):
+    """The locations table from the hub (or `path`, a run's copy of it), else
+    the packaged copy, so UI pages do not 500 while the hub clone is missing
+    or still fetching."""
     import pandas as pd
     packaged = Path(__file__).resolve().parent / "data/locations.csv"
     last = None
-    for src in (LOCATIONS, packaged):
+    for src in (path or LOCATIONS, packaged):
         try:
             return pd.read_csv(src, dtype=str)
         except Exception as e:
             last = e
     raise FileNotFoundError(
-        f"no locations table: neither {LOCATIONS} nor {packaged} is readable"
+        f"no locations table: neither {path or LOCATIONS} nor {packaged} "
+        "is readable"
     ) from last

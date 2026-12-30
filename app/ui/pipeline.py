@@ -16,7 +16,6 @@ _pf_engine_state, _optional_rows, _run_all) | the forecast archive
 from __future__ import annotations
 
 import math as _math
-import shutil
 import sys
 from pathlib import Path
 
@@ -637,6 +636,13 @@ def _unapplied(record: dict, forecast: dict, has) -> None:
         record["unapplied"] = out
 
 
+def _run_table(copy):
+    """The locations table a run reads: its own copy of the hub's, else
+    the hub's or the packaged one."""
+    from flubnf.settings import load_locations
+    return load_locations() if copy is None else load_locations(copy)
+
+
 @run_marker.marks("forecast", label=lambda spec: spec.forecast_date)
 def _run_all(spec: RunSpec) -> None:
     """The competition path: engines in ascending cost, then the two
@@ -706,23 +712,30 @@ def _run_all(spec: RunSpec) -> None:
         fails = {}
         # the observed file every step reads, resolved ONCE (the dated
         # vintage, or the live target file for a real-time run) and recorded
-        # with its sha256 and newest week
+        # with its sha256 and newest week; `run_locs` is the run's copy of
+        # the hub's locations table (None without one)
         # (a missing file is recorded here; each engine then refuses it
         # loudly in its own words, as before)
         from app.core import data as _data
+        run_locs = None
         try:
             src_path, src_kind = _data.spec_source(spec)
-            outcome["data_source"] = _data.source_record(src_path, src_kind)
             # a copy in the workroot, pinned for the run: Update data may
             # rewrite the hub while the filter runs, and every later step
             # (Groundhog, Oracle step, optional rows) must read what the
-            # record names
-            _snap = workroot / "observed" / Path(src_path).name
-            _snap.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src_path, _snap)
+            # record names. The record is taken from the copy
+            _snap = _data.copy_whole(src_path, workroot / "observed")
+            outcome["data_source"] = _data.source_record(src_path, src_kind,
+                                                         _snap)
             # the copy's git blob, and whether it is the hub's HEAD file
             # (additive keys; data.blob_record never raises)
             outcome["data_source"].update(_data.blob_record(_snap, src_path))
+            try:
+                run_locs = _data.copy_whole(_data.LOCATIONS, _snap.parent)
+                outcome["data_source"]["locations_sha256"] = \
+                    _data.file_sha256(run_locs)
+            except FileNotFoundError:
+                pass         # no table in the hub: each reader says so
             # the copy is whole (app/core/target_file.py), or the run stops
             # here; a check that itself fails is recorded and stops nothing
             from app.core import target_file as _tf
@@ -738,9 +751,32 @@ def _run_all(spec: RunSpec) -> None:
             if bad:
                 raise RuntimeError(f"The hub's target file cannot be used: "
                                    f"{bad}. {_tf.ADVICE}")
+            # the live file was chosen for ending at the as-of
+            ends = outcome["data_source"]["newest_week"]
+            if src_kind == "live" and ends != str(spec.forecast_date):
+                raise RuntimeError(
+                    f"The hub's data changed as the run started: it now ends "
+                    f"at {ends or 'no week'}, not {spec.forecast_date}. "
+                    "Start the run again.")
+            # and what was confirmed was this file's
+            if sure and sure.get("source_sha256") != \
+                    outcome["data_source"]["sha256"]:
+                raise RuntimeError(
+                    "The hub's data changed as the run started, after Run "
+                    "anyway was ticked for the earlier file. Start the run "
+                    "again.")
+            # so were the Data issues choices (a run on an archived week
+            # carries an earlier run's: the engines hold those to the data)
+            _chose = (spec.extra or {}).get("data_choices") or {}
+            if src_kind == "live" and _chose.get("source_sha256") and \
+                    _chose["source_sha256"] != \
+                    outcome["data_source"]["sha256"]:
+                raise RuntimeError(
+                    "The hub's data changed as the run started, after its "
+                    "Data issues choices were made. Start the run again.")
             src_path = _snap
-            _data.pin_source(spec, src_path, src_kind)
-        except OSError as e:
+            _data.pin_source(spec, src_path, src_kind, run_locs)
+        except FileNotFoundError as e:
             src_path, src_kind = None, None
             outcome["data_source_error"] = str(e)[:300]
         # observed admissions per location (vintage-true): floor, report, run
@@ -751,8 +787,7 @@ def _run_all(spec: RunSpec) -> None:
         obs = {}
         hist_series: dict = {}
         try:
-            from flubnf.settings import load_locations as _load_locs
-            _lo = _load_locs()
+            _lo = _run_table(run_locs)
             _n2fo = dict(zip(_lo.location_name, _lo.location.str.zfill(2)))
             tdf = pd.read_csv(src_path if src_path is not None
                               else _data.vintage_path(spec.forecast_date),
@@ -881,6 +916,7 @@ def _run_all(spec: RunSpec) -> None:
                     pf_samples, oprov = oracle_mod.apply_week(
                         pf_raw, spec.forecast_date, workroot, extra=spec.extra,
                         vintage=src_path, source_kind=src_kind,
+                        locations_csv=run_locs,
                         weeks_to_drop=int(spec.weeks_to_drop or 0),
                         drop_same_day=bool(getattr(spec, "drop_same_day",
                                                    False)))
@@ -1090,7 +1126,7 @@ def _run_all(spec: RunSpec) -> None:
         # absent from its file (the row's failure count names them)
         _phase("writing submissions")
         # 4. submissions (identity in the path)
-        locs = __import__("flubnf.settings", fromlist=["load_locations"]).load_locations()
+        locs = _run_table(run_locs)
         n2f = dict(zip(locs.location_name, locs.location.str.zfill(2)))
         subs = {}
         # model keys are submit.MODEL_ABBR's (model-output/<team>-<model>/);
@@ -1400,6 +1436,8 @@ def _run_all(spec: RunSpec) -> None:
             outcome["score_error"] = str(e)[:200]
         # 5b. weekly report from its inputs bundle; contained
         _phase_mark("writing the weekly report")
+        # the report names the build from the row, as the run page does
+        ledger.note_build(run_id)
         try:
             _write_weekly_report(spec, workroot, pf_samples, obs, df, locs,
                                  n2f, _time.time() - t_start, outcome,
