@@ -222,17 +222,22 @@ def _starts_a_run(clone: Path, proc, at: str) -> None:
                 f'case "$*" in fetch*) {put.strip()} ;; esac\nexit $rc\n')
         return
     f = {"move": clone / "scripts" / "macos" / "move_home.sh",
-         "refresh": clone / ".venv" / "bin" / "python"}[at]
+         "refresh": clone / ".venv" / "bin" / "python",
+         "engine-update": clone / ".venv" / "bin" / "flubnf"}[at]
+    when = {"refresh": '[ "$1" = -c ] || ',
+            "engine-update": '[ "$1" != engine-update ] || '}.get(at, "")
     head, body = f.read_text().split("\n", 1)
-    f.write_text(f"{head}\n" + (put if at == "move" else
-                                f'[ "$1" = -c ] || {put}') + body)
+    f.write_text(f"{head}\n{when}{put}{body}")
 
 
 @pytest.mark.parametrize("at, done, not_done", [
     ("fetch", [], ["move_home --relink", "python -m pip"]),
-    ("move", ["move_home --relink"], ["python -m pip", "setup_engine"]),
+    ("move", ["move_home --relink"],
+     ["move_home --check", "python -m pip", "setup_engine"]),
     ("refresh", ["move_home --relink", "python -m pip"],
-     ["setup_engine", "flubnf engine-update"])])
+     ["setup_engine", "flubnf engine-update"]),
+    # then only the start is left, which must not go through FluBNF.app
+    ("engine-update", ["setup_engine", "flubnf engine-update"], [])])
 def test_a_run_started_while_the_launcher_works_stops_the_next_step(
         clone, console, at, done, not_done):
     """The update's fetch takes seconds and a refresh minutes: a run the
