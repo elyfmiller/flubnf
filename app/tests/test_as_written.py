@@ -13,13 +13,12 @@ import json
 import re
 import subprocess
 from datetime import date, timedelta
-from pathlib import Path
 
 import pytest
 
 import app.core.runs as runs_mod
 from app.core import categorical as cat
-from app.core import fitted, report_grid, report_v2, written
+from app.core import report_grid, report_v2, written
 from app.core import horizons as hz
 from app.core.submit import QUANTILES, hub_model_id
 from app.ui import forecast_aids as FA
@@ -280,7 +279,7 @@ def _filed(**med) -> dict:
 
 
 FILED = _filed(pf={"OH": 300.0, "US": 12000.0},
-               analogue={"OH": 60.0, "US": 25000.0})
+               analogue={"OH": 104.0, "US": 25000.0})
 
 
 def _want(model, key, loc) -> dict:
@@ -335,11 +334,14 @@ def test_a_map_keeps_a_card_its_file_lacks():
 
 
 def test_a_map_measures_from_the_week_its_model_used():
-    """The Groundhog left Oct 17 out: two weeks from Oct 10's 150."""
+    """The Groundhog left Oct 17 out: two weeks from Oct 10's 150, 46 down to
+    104, which the hub calls a decrease over one week (35 for Ohio) and
+    stable over two (59)."""
     got = written.cards(_bundle(left_out={"analogue": [FD]}), FILED)
     card = got["cards_by_model"]["analogue"]["OH"]
     assert card["probs"] == cat.probs_from_quantiles(
         FILED["analogue"]["OH"][TIMES[0]], 150.0, _people()["OH"], 1)
+    assert _most(card["probs"]) == "stable"
     assert (card["weeks"], card["since"]) == (2, "2026-10-10")
     assert "newest week used: 150 (Oct 10)<br>change over 2 weeks" in \
         card["hover_html"]
@@ -364,8 +366,7 @@ def test_the_report_and_home_draw_the_files(tmp_path):
     assert line in cards["39"]["hover_html"] and not src["approx"]
     assert line in home._outlook_models(rid)["pf"]["39"]["hover_html"]
     out = report_v2.render_bundle(b, w / "report.html")
-    assert line.replace("<", "&lt;").replace(">", "&gt;") in \
-        out.read_text() or line in out.read_text()
+    assert line in out.read_text()
 
 
 def test_homes_tip_names_the_week_and_what_it_reads(monkeypatch):
