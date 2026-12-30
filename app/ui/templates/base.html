@@ -326,8 +326,9 @@
  },true);
  // preserve scroll across form posts/reloads -- keyed by page and source so
  // it never carries to a different tab or to the other source's view, and
- // never stomps a deliberate #anchor redirect
- const SCY='scy:'+location.pathname+':'+{{ hd.source | tojson }};
+ // never stomps a deliberate #anchor redirect (a page written to a file
+ // has no header, so no source)
+ const SCY='scy:'+location.pathname+':'+{{ (hd.source if hd is defined else '') | tojson }};
  addEventListener('beforeunload',()=>{
    try{sessionStorage.setItem(SCY,scrollY);}catch(e){}});
  // a page brought back from the back/forward cache names what was true
