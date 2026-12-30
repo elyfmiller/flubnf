@@ -189,6 +189,8 @@ def test_a_replay_from_before_the_rule_says_so(ds):
     page = _said(ds, old)
     assert "differs only where a group's newest week was not" in page
     assert "forecasts near zero also lacked the floor" in page
+    # (its stored name for the filter is an older one: the page's is today's)
+    assert "SIHRS (Liu-West filter)" in page and "plain" not in page
     # a record with a summary and no baseline at all is no blank row
     CX.write_meta(old, {k: v for k, v in was.items() if k != "baseline"})
     assert "in-house persistence baseline (an earlier rule" in _said(ds, old)
