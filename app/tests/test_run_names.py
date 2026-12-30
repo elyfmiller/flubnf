@@ -18,7 +18,9 @@ from app.ui import retro_seasons
 from app.ui import shared as ui_shared
 from app.ui.routes import home as ui_home
 
+import test_filter_member as FM                               # noqa: E402
 import test_outlook_toggle as OT                              # noqa: E402
+from test_filter_member import season                         # noqa: E402,F401
 
 RID = "20980103T000000-abcdef"
 #: a run id from before runs recorded what they asked of the step
@@ -73,6 +75,10 @@ def test_the_weekly_report_names_it(run, oracle, own, other):
     assert own in said and other not in said
     page = (w / "report.html").read_text(encoding="utf-8")
     assert f'data-mapmodel-label>{own} categorical forecast' in page
+    # and in what the page draws: a location's fan names its line
+    drawn = " ".join(re.findall(r"<script\b.*?</script>", page, re.S))
+    assert f'"name":"{own}' in drawn.replace('": "', '":"')
+    assert f'"name":"{other}' not in drawn.replace('": "', '":"')
 
 
 def test_a_report_drawn_again_reads_the_runs_own_record(run):
@@ -220,3 +226,79 @@ def test_the_site_names_each_season_where_they_differ():
         site_page._season_table(one)
     assert "<td>2024-25</td>" in site_page._season_table(one)
     assert PF_LABEL_FILTER.lower() not in site_page._season_table(one).lower()
+
+
+@pytest.mark.parametrize("applied", [True, False])
+def test_the_season_page_reads_what_its_weeks_store(season, applied):  # noqa: F811
+    """The player's note on the US figure goes with the step: the page
+    hands it the season tree's own answer."""
+    from app.ui.routes import retro as ui_retro
+    root, name, wd = season
+    FM._write_oracle(wd, applied=applied)
+    retro.score_season(root, name).to_json(root / "scores.json")
+    ctx = ui_retro.season_page_context(root, name, conv="ratio_of_sums")
+    assert ctx["us"]["pf_oracle"] is applied
+
+
+def _site_payload(monkeypatch, tmp_path, oracle: dict, rel: dict) -> dict:
+    """build_payload's own part over made-up seasons: season -> whether its
+    tree applied the step, and the filter's score."""
+    trees = {}
+    for s, on in oracle.items():
+        root = tmp_path / s
+        (root / "weeks").mkdir(parents=True)
+        retro.write_meta(root, {"season": s, "settings": {
+            "oracle": "applied"} if on else {}})
+        trees[s] = {"root": root}
+    monkeypatch.setattr(scoring, "load_truth", lambda *a, **k: (None, {}))
+    monkeypatch.setattr(site_build, "score_season", lambda s, *a, **k: {
+        "season": s, "weekly": [], "_totals": {"pf": [rel[s], 1.0, 9]},
+        "models": {"pf": {"rel": rel[s], "cells": 9}}})
+    monkeypatch.setattr(site_build, "build_outlook",
+                        lambda *a, **k: {"fans": {}, "hover": {}})
+    monkeypatch.setattr(site_build, "gh_label", lambda s: "Groundhog")
+    return site_build.build_payload(trees)
+
+
+def test_the_site_holds_each_season_to_what_its_tree_stores(monkeypatch,
+                                                            tmp_path):
+    """The drift alarm: the Oracle SIHRS against the console's table, a
+    filter alone against its own record, in one build."""
+    filt = site_build.FILTER_RESEAL_REL
+    table = {s: v["app_rel"] for s, v in site_build.harvest_placement(
+        ).items() if v.get("app_rel") is not None}
+    old = sorted(set(filt) & set(table))[0]
+    new = sorted(set(table) - {old})[0]
+    assert abs(filt[old] - table[old]) > site_build.CROSS_CHECK_TOLERANCE
+    got = _site_payload(monkeypatch, tmp_path, {old: False, new: True},
+                        {old: filt[old], new: table[new]})
+    assert got["pf_label"] == site_build.PF_LABEL_MIXED
+    assert got["consistency"] == [
+        {"what": f"{old} {PF_LABEL_FILTER} relWIS", "computed": filt[old],
+         "app": filt[old], "ok": True},
+        {"what": f"{new} {PF_LABEL_ORACLE} relWIS", "computed": table[new],
+         "app": table[new], "ok": True}]
+
+
+@pytest.mark.parametrize("bad, compared, says, code", [
+    ([{"what": "2024-25 x relWIS", "computed": 0.7, "app": 0.8}], 1,
+     "2024-25 x relWIS: computed 0.7000", 1),
+    ([], 2, "scores match the console's published figures", 0),
+    ([], 0, "no season's score was compared with a published figure", 0)])
+def test_the_build_command_names_the_member_and_says_what_was_compared(
+        monkeypatch, bad, compared, says, code):
+    from typer.testing import CliRunner
+
+    from flubnf.cli import app as cli
+    monkeypatch.setattr(site_build, "build", lambda **k: {
+        "out": "x", "page_bytes": 1, "payload_bytes": 1, "plotly_bytes": 1,
+        "outlook": {"label": "week"}, "locations": 53, "seasons": ["2024-25"],
+        "pooled": 0.81, "pf_label": PF_LABEL_FILTER, "elapsed_s": 0.1,
+        "mismatches": bad, "compared": compared, "engines_missing": []})
+    got = CliRunner().invoke(cli, ["site", "build", "--check"],
+                             env={"COLUMNS": "200"})
+    said = " ".join(got.output.split())
+    assert f"pooled {PF_LABEL_FILTER} relWIS 0.8100" in said
+    assert says in said and got.exit_code == code, said
+    if not compared:
+        assert "match" not in said

@@ -150,10 +150,10 @@ def tree_carries_oracle(root: Path) -> bool:
             f = w / "oracle.json"
             if f.is_file():
                 try:
-                    return json.loads(f.read_text(encoding="utf-8")
-                                      ).get("applied") is True
+                    got = json.loads(f.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     return False
+                return isinstance(got, dict) and got.get("applied") is True
         return False
     except OSError:
         return False

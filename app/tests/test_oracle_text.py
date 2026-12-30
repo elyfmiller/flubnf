@@ -245,6 +245,12 @@ def test_site_names_the_mechanistic_column_for_what_the_trees_store(tmp_path):
     (unrecorded / "weeks" / "2022-11-05" / "oracle.json").write_text(
         json.dumps({"applied": False, "reason": "oracle = none"}))
     assert not sb.tree_carries_oracle(unrecorded)
+    # a file that holds something else says nothing, and breaks no page
+    broken = tmp_path / "2021-22"
+    (broken / "weeks" / "2021-11-06").mkdir(parents=True)
+    for held in ("[]", '"applied"', "null", "{"):
+        (broken / "weeks" / "2021-11-06" / "oracle.json").write_text(held)
+        assert not sb.tree_carries_oracle(broken)
     # the public site's per-week fan name reads the same flag (build_outlook)
     assert sb._week_applied(member / "weeks" / "2025-11-15")
     assert not sb._week_applied(unrecorded / "weeks" / "2022-11-05")
