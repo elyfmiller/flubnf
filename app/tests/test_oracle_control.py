@@ -49,10 +49,12 @@ def _form(**fields) -> dict:
 
 
 def _picked(page: str) -> str:
-    """The control's value as the page opens."""
-    pick = re.search(r'<select name="oracle".*?</select>', page, re.S).group(0)
-    got = re.search(r'value="(\w+)" selected', pick)
-    return got.group(1) if got else re.search(r'value="(\w+)"', pick).group(1)
+    """The field's value as the page opens, the tick saying the same."""
+    got = re.search(r'<input type="hidden" name="oracle"[^>]*'
+                    r' value="(\w+)"', page).group(1)
+    tick = re.search(r'<input type="checkbox" id="fc-step"[^>]*>', page)
+    assert (" checked" in tick.group(0)) == (got == "on")
+    return got
 
 
 def test_on_is_the_run_it_always_was(started):  # noqa: F811
@@ -181,9 +183,10 @@ def test_the_page_follows_the_control(started, tmp_path):  # noqa: F811
     fires no change event) are followed on pageshow."""
     page = _client().get("/forecast?tab=hub").text
     # the browser must not put an old "off" back by itself
-    assert re.search(r'<select name="oracle"[^>]* autocomplete="off"', page)
+    for field in ('type="hidden" name="oracle"', 'type="checkbox" id="fc-step"'):
+        assert re.search(rf'<input {field}[^>]* autocomplete="off"', page)
     inline = [s for s in re.findall(r"<script>(.*?)</script>", page, re.S)
-              if "oracle-row" in s]
+              if "fc-member-on" in s]
     assert len(inline) == 1
     (tmp_path / "inline.js").write_text(inline[0], encoding="utf-8")
     got = SD.run(tmp_path, page, [tmp_path / "inline.js", PANEL_JS], """
@@ -191,7 +194,8 @@ def test_the_page_follows_the_control(started, tmp_path):  # noqa: F811
       var model = document.getElementById("model-pick");
       function view() {
         var rows = document.querySelectorAll(".ms-row[data-step]");
-        return {row: !document.getElementById("oracle-row").hidden,
+        return {row: !document.getElementById("oracle-row")
+                       .closest(".fc-member-more").hidden,
                 says: !document.getElementById("oracle-off").hidden,
                 rows: rows.filter(function (r) { return !r.hidden; }).length};
       }
@@ -203,11 +207,14 @@ def test_the_page_follows_the_control(started, tmp_path):  # noqa: F811
       set(pick, "none"); out.push(view());
       set(model, "%s"); out.push(view().row);
       set(model, "all"); set(pick, "on"); out.push(view());
-      pick.value = "none"; SHOWN.forEach(function (f) { f({}); });
+      document.getElementById("fc-step").checked = false;
+      SHOWN.forEach(function (f) { f({}); });
       out.push(view());
       return out;""" % K.MEMBERS[1], prelude="""
       var location = {pathname: "/forecast"}, SHOWN = [];
       var sessionStorage = {getItem: function () { return null; }};
+      function Event(type, init) {
+        this.type = type; this.bubbles = !!(init || {}).bubbles; }
       function addEventListener(name, f) {
         if (name === "pageshow") SHOWN.push(f);
       }""")

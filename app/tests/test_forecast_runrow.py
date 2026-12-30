@@ -331,7 +331,9 @@ def test_the_form_carries_the_estimate_and_the_line(hub, monkeypatch):
     import html as _html
     assert json.loads(_html.unescape(re.search(
         r'data-models="([^"]*)"', line).group(1))) == FC.RUN_MODELS
-    line = re.sub(r' data-models="[^"]*"', "", line)
+    assert json.loads(_html.unescape(re.search(
+        r'data-models-off="([^"]*)"', line).group(1))) == FC.RUN_MODELS_OFF
+    line = re.sub(r' data-models(-off)?="[^"]*"', "", line)
     assert ('<div id="fc-est" class="fc-est" data-all="53" data-pf="ready" '
             'data-gh="about a minute" data-closes="" data-closes-et="">'
             ) in line
@@ -599,7 +601,7 @@ def test_the_served_dataset_form_drives_the_donor_line(tmp_path):
     html = _page(url=f"/forecast?source={ds.id}").text
     shown, served = _alert(html)
     assert shown is True
-    assert '<option value="pf"' in _form_html(html)
+    assert 'data-key="pf"' in _form_html(html)
     got = _served(tmp_path, html, dates[-1], """
       var out = [donors()];
       set('[data-knob="groundhog.bandwidth"]', "6", "input"); out.push(donors());

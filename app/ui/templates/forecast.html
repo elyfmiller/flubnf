@@ -363,80 +363,8 @@
      <p class="fc-nomatch" id="fc-nomatch" hidden>No match</p>
    </div>
    {% endcall %}
-   {{ tips.label("Model", "fc-model", for_="model-pick") }}
    {% set pf_off = pf_state is defined and pf_state != "ready" %}
-   {% if dataset %}
-   <select name="engine" id="model-pick">{% for e in engines %}
-     <option value="{{ e }}" {% if e == form.engine %}selected{% endif %}
-       {% if e != "analogue" and not dataset.pf_ok %}disabled{% endif %}>{{ engine_names.get(e, e) }}</option>{% endfor %}</select>
-   {# why the particle filter's options are off, in the badge's words #}
-   {% if not dataset.pf_ok %}<p class="fc-under">{{ tips.badge("neutral", engine_names.analogue ~ ": " ~ dataset.pf_why, id="fc-pf-off", icon_name="lock") }}</p>
-   {% else %}{% set eb_ds %}{% with eb_id = "fcds", eb_short = true %}{% include "_engine_build.html" %}{% endwith %}{% endset %}
-   {% if eb_ds | trim %}<p class="fc-under">{{ eb_ds | trim }}</p>{% endif %}{% endif %}
-   {# off by default: the Groundhog draws growth from the data's own
-      earlier seasons #}
-   <div class="lblrow"><label class="ck" for="fc-flusurv"><input type="checkbox" name="flusurv" value="1" id="fc-flusurv"
-     {% if form.flusurv %}checked{% endif %}> Add FluSurv-NET donors (US flu hospital data only)</label></div>
-   {% else %}
-   {# posts `engine` (the run path's names); the engine row appears only
-      when the Oracle SIHRS runs; "all" writes both submission files #}
-   {% set engine_names = {"all": "Both (Oracle SIHRS + Groundhog)",
-                          "pf": "Oracle SIHRS only",
-                          "analogue": "Groundhog only"} %}
-   {# without the engine Oracle SIHRS only cannot run: off, as on a
-      dataset's form #}
-   <select name="engine" id="model-pick">{% for e in engines %}
-     <option value="{{ e }}" {% if e == form.engine and not (e == "pf" and pf_off) %}selected{% endif %}{% if e == "pf" and pf_off %} disabled{% endif %}>{{ engine_names.get(e, e) }}</option>{% endfor %}</select>
-   {% endif %}
-   {# one engine today: a labelled value, not a select with nothing to
-      pick; the production build's badge beside it, another build's
-      warning on its own line under it (the column is narrow) #}
-   <div id="engine-row"{% if dataset %} hidden data-dataset="1"{% endif %}>
-    {% set eb_after %}{% with eb_id = "fc", eb_ok = true, eb_short = true %}{% include "_engine_build.html" %}{% endwith %}{% endset %}
-    {% set eb_beside = 'data-engine-build="production"' in eb_after %}
-    {% if pf_off and not dataset %}
-    {# no engine: Both runs the Groundhog alone, said before the run in the
-       words the dataset form uses; a broken install fails Both at run
-       time, so it is named instead #}
-    <p class="fc-under">{% if pf_state == "absent" %}{{ tips.badge("neutral", "Groundhog only: the particle-filter engine is not installed on this machine", id="fc-pf-off", icon_name="lock") }}{% else %}{{ tips.badge("warn", "Oracle SIHRS engine install incomplete", id="fc-pf-off") }}{% endif %}</p>
-    {% else %}
-    {% call tips.stats("uk-stats--kv fc-kv") %}
-     {{- tips.stat("Engine", "Particle filter", id="fc-engine", after=(eb_after | trim if eb_beside else "")) -}}
-    {% endcall %}
-    {% endif %}
-    {% if eb_after | trim and not eb_beside %}<p class="fc-under">{{ eb_after | trim }}</p>{% endif %}
-   </div>
-   {% if not dataset and not pf_off %}
-   {# posts `oracle`: "on" is what a run takes with no field at all, "none"
-      the filter alone. One run's choice: the form opens with it on (it is
-      never remembered, routes/forecast.run_models; autocomplete off, so
-      neither does the browser on Back). A run without the filter has no
-      such step: its row is hidden and its run takes none #}
-   <div id="oracle-row">
-    {{ tips.label("Oracle step", "fc-oracle", for_="oracle-pick") }}
-    <select name="oracle" id="oracle-pick" autocomplete="off">
-     <option value="on">on</option>
-     <option value="none"{% if form.oracle == "none" %} selected{% endif %}>off: SIHRS (Liu-West filter)</option></select>
-    <p class="fc-under" id="oracle-off" role="status"{% if form.oracle != "none" %} hidden{% endif %}>For this run only. It is a research run: the filter's file is an export, and the run is never the week's forecast.</p>
-   </div>
-   {% endif %}
-   <script>
-    (function(){
-      var m=document.getElementById('model-pick'), r=document.getElementById('engine-row');
-      var o=document.getElementById('oracle-row'), s=document.getElementById('oracle-pick');
-      var w=document.getElementById('oracle-off');
-      function sync(){
-        var none = m.value === 'analogue';
-        r.hidden = none || !!r.dataset.dataset;
-        if (!o) return;
-        o.hidden = none;
-        w.hidden = s.value !== 'none';
-      }
-      m.addEventListener('change', sync); if (s) s.addEventListener('change', sync); sync();
-      // Back puts the fields' values back after this ran, with no event
-      addEventListener('pageshow', sync);
-    })();
-   </script>
+   {% include "_member_rows.html" %}
    {# no control for the research-only member (failed its full-grid gate);
       /run still accepts members=3 for research use #}
    {# the Model settings panel (absorbs the old Advanced block; season
@@ -463,7 +391,7 @@
        kept current by paintRound); the warning under it says when the
        run's estimate ends after that #}
     {% set wi = (week_info if (week_info is defined and week_info and not dataset) else {}) %}
-    {% if fc_est %}<div id="fc-est" class="fc-est" data-all="{{ fc_est.all }}" data-models="{{ fc_est.models | tojson | forceescape }}" data-pf="{{ fc_est.pf }}" data-gh="{{ fc_est.gh }}"{% if fc_est.ratio %} data-ratio="{{ fc_est.ratio }}"{% endif %} data-closes="{{ wi.closes or '' }}" data-closes-et="{{ wi.closes_et or '' }}"{% if not fc_est.text %} hidden{% endif %}>{{ tips.meta([("clock", fc_est.text, "Run time")], label="Run time") }}</div>
+    {% if fc_est %}<div id="fc-est" class="fc-est" data-all="{{ fc_est.all }}" data-models="{{ fc_est.models | tojson | forceescape }}" data-models-off="{{ fc_est.models_off | tojson | forceescape }}" data-pf="{{ fc_est.pf }}" data-gh="{{ fc_est.gh }}"{% if fc_est.ratio %} data-ratio="{{ fc_est.ratio }}"{% endif %} data-closes="{{ wi.closes or '' }}" data-closes-et="{{ wi.closes_et or '' }}"{% if not fc_est.text %} hidden{% endif %}>{{ tips.meta([("clock", fc_est.text, "Run time")], label="Run time") }}</div>
     {{ tips.alert("warn", "", id="fc-late", hidden=True, cls="fc-late") }}{% endif %}
     {# the form's settings digest (what a Run of it records; POST
        /api/forecast/settings-digest, redone on every change by
@@ -517,7 +445,7 @@
        var diff = [];
        var m = document.getElementById('model-pick');
        if (m && m.value !== LAST.engine) diff.push('Model');
-       var st = form.querySelector('select[name=oracle]');
+       var st = form.querySelector('[name=oracle]');
        if (st && !st.closest('[hidden]') && LAST.oracle
            && st.value !== LAST.oracle) diff.push('Oracle step');
        if (locKey() !== LAST.locations.join('|')) diff.push('Locations');

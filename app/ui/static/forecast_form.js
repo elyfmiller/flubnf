@@ -183,8 +183,10 @@
     var date = form.querySelector("input[name=forecast_date]");
     var season = form.querySelector('[data-knob="run.season_start"]');
     var ratio = parseFloat(line.getAttribute("data-ratio"));
-    var models = null;
-    try { models = JSON.parse(line.getAttribute("data-models") || "null"); }
+    // the names, by the Oracle step: off, the filter runs by its own
+    var models = null, st = form.querySelector('[name="oracle"]');
+    var names = st && st.value === "none" ? "data-models-off" : "data-models";
+    try { models = JSON.parse(line.getAttribute(names) || "null"); }
     catch (e) { models = null; }
     return {p: p, engine: model ? model.value : "", locations: n,
             replicates: knob(form, "pf.replicates"),

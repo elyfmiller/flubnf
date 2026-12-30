@@ -223,3 +223,5 @@ pre.sb-viewerr{white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0;
   .sbtabs{flex-wrap:wrap;border-bottom:0}
   .sbtablist{flex:1 1 100%;overflow-x:auto;border-bottom:1px solid var(--line)}
 }
+/* what the experiment's model borrows from, under its four choices */
+.sb-donors{margin:.35rem 0 0;color:var(--mut);font-size:var(--fs-label)}

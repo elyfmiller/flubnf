@@ -392,7 +392,9 @@ def test_rerun_refused_while_a_console_run_is_fitting(tmp_path, monkeypatch):
 # ------------------------------------------------ console card and run page
 
 def _render_forecast(row):
+    from app.ui.forecast_aids import member_rows
     return srv.templates.env.get_template("forecast.html").render(
+        mr=member_rows("all", dataset=False, fits=True),
         active="Forecast", engines=ui_state.ENGINES, status={"running": None},
         ledger=[row], all_locs=["Ohio"], locations_error="",
         form={"forecast_date": SATURDAY, "locations": ["all"],

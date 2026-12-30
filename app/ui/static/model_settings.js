@@ -147,7 +147,7 @@
     // the Oracle step's own settings go with it: off (the form's control),
     // the run takes and records none of them (knobs.applies)
     function stepOff() {
-      var s = form && form.querySelector('select[name="oracle"]');
+      var s = form && form.querySelector('[name="oracle"]');
       return !!s && s.value === 'none';
     }
     function filter() {

@@ -255,7 +255,7 @@ def test_forecast_with_a_dataset_lists_groups_and_its_weeks():
     assert f'<option value="{ds.forecast_dates()[-1]}">' in page
     srcq = re.search(r"const SRCQ = (\"[^\"]*\");", page).group(1)
     assert json.loads(srcq) == "&source=" + ds.id
-    assert "Add FluSurv-NET donors" in page
+    assert "FluSurv-NET donors (US flu" in page
     # the PF needs the engine: offered, disabled, with the reason
     assert "particle-filter engine is not installed" in page
     # the Oracle step's knobs are not offered on custom data

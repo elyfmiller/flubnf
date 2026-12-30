@@ -37,7 +37,7 @@ def test_one_name_everywhere_in_the_code():
 def test_forecast_run_and_replay_pages_say_own_data():
     ds = stored(TEMPLATE.read_bytes(), "Template")
     page = _text(client.get(f"/forecast?source={ds.id}").text)
-    assert f">{OWN} only</option>" in page
+    assert f"<b>{OWN}</b>" in page
     client.post("/run/dataset", data={"dataset": ds.id,
                                       "forecast_date": "2024-03-02",
                                       "locations": "all",
@@ -80,7 +80,7 @@ def test_the_hub_forecast_keeps_its_own_names():
     stored()
     page = client.get("/forecast").text
     form = page.split('id="fcform"')[1].split("</form>")[0]
-    assert ">Groundhog only</option>" in form and "own data" not in form
+    assert "<b>Groundhog</b>" in form and "own data" not in form
     names = json.loads(re.search(r"const MNAMES = (\{.*?\});",
                                  page).group(1))
     assert names["analogue"] == "Groundhog"

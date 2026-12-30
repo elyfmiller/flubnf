@@ -660,3 +660,66 @@ def page_aids(ledger_rows: list, rid, all_locs: list, us_choice: str,
         except Exception:
             pass
     return out
+
+
+# === The model rows (_member_rows.html) ===
+#: what FluSurv-NET's tick makes of the donor bank setting: it takes
+#: FluSurv-NET in or out and leaves another bank as it is
+BANK_FLIP = {"flusurv": "none", "none": "flusurv",
+             "both": "iliplus", "iliplus": "both"}
+
+
+def member_rows(engine: str, *, dataset: bool, fits: bool, step: str = "on",
+                bank: str = "", flusurv: bool = False) -> dict:
+    """The Forecast form's model rows, for the FluSight form and a
+    dataset's alike: one per model, with its option and the donors it then
+    draws on. `engine` is the form's choice as it opens and `fits` whether
+    the filter can be picked here; `step` is the Oracle donor step ("on" or
+    "none") and `bank` Model settings' donor bank, both FluSight's;
+    `flusurv` a dataset's own FluSurv-NET option.
+
+    The ticks carry no field of their own: the page's script writes the
+    form's `engine` ("both" for two ticks, else the row's "alone") and
+    `oracle` from them, the values the two selects before them posted."""
+    from app.core import knobs as K
+    from app.core import runs as _runs
+    pf, gh = K.MEMBERS
+    both = next(e for e, ms in K.ENGINE_MEMBERS.items() if len(ms) > 1)
+    own = "your data's own earlier seasons"
+    hub = "earlier seasons' weeks near this one, from every state"
+    words = {b: hub + ("" if b == "none" else
+                       f", with {K.choice_word('groundhog.aux', b)}")
+             for b in BANK_FLIP}
+    words["none"] += (". Without FluSurv-NET its file is withheld: a "
+                      "research run")
+    return {
+        "both": both, "engine": engine,
+        "rows": [
+            {"key": pf, "name": _runs.SIHRS_FILTER, "fits": fits,
+             "on": fits and engine in (both, pf), "alone": pf},
+            {"key": gh, "name": (_runs.GROUNDHOG_OWN_DATA if dataset else
+                                 _runs.HUB_MEMBER_NAMES[gh]), "fits": True,
+             "on": engine in (both, gh),
+             # the filter cannot run here: the form still posts what it
+             # opened with, and the run is this model's alone
+             "alone": gh if fits else engine}],
+        "step": step, "filed_as": _runs.HUB_MEMBER_NAMES[pf],
+        "bank": bank or "none", "flusurv": bool(flusurv),
+        "bank_flip": BANK_FLIP, "bank_words": words,
+        "own_words": {"off": own, "on": own + ", with FluSurv-NET"},
+        "step_words": {
+            "on": ("earlier seasons' growth at the same calendar week, "
+                   "blended into the filter's. This is the "
+                   + _runs.HUB_MEMBER_NAMES[pf]),
+            "none": "none. Not yet measured as it ships"},
+        "baseline": ("persistence, built from your own data" if dataset
+                     else "FluSight-baseline")}
+
+
+def panel_value(panel: dict, key: str) -> str:
+    """A Model settings row's value as the panel holds it, "" for none."""
+    for g in (panel or {}).get("groups") or ():
+        for r in g.get("rows") or ():
+            if r.get("key") == key:
+                return str(r.get("value") or r.get("default") or "")
+    return ""

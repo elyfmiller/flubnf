@@ -1,0 +1,146 @@
+{# The Forecast form's model rows, one piece for the FluSight form and a
+   dataset's (forecast_aids.member_rows). `mr`: its rows; `dataset`: the
+   dataset, or none; `pf_off`: the filter's engine is not ready here.
+
+   What the form posts is unchanged: `engine`, and on FluSight data
+   `oracle`, two hidden fields the script below writes from the ticks,
+   and a dataset's `flusurv`. The ticks themselves have no names, but for
+   that one. No scores here: two models' figures stand side by side only
+   where they share cells, rule and settings (Methods). #}
+<div class="fc-models" id="fc-models" role="group" aria-labelledby="fc-models-lbl" data-both="{{ mr.both }}">
+ <div class="lblrow"><label id="fc-models-lbl">Models</label></div>
+ <input type="hidden" name="engine" id="model-pick" value="{{ mr.engine }}" autocomplete="off">
+ {% for r in mr.rows %}
+ <div class="fc-member" data-key="{{ r.key }}" data-alone="{{ r.alone }}">
+  <label class="ck"><input type="checkbox" class="fc-member-on" id="fc-on-{{ loop.index }}"{% if r.on %} checked{% endif %}{% if not r.fits %} disabled aria-describedby="fc-pf-off"{% endif %}> <b>{{ r.name }}</b></label>
+  <div class="fc-member-more">
+  {% if loop.first %}
+   {% if not dataset and not pf_off %}
+   {# posts `oracle`: "on" is what a run takes with no field at all,
+      "none" the filter alone. One run's choice: the form opens with it on
+      (it is never remembered, routes/forecast.run_models; autocomplete
+      off, so neither does the browser on Back). A run without the filter
+      has no such step: the option is hidden and its run takes none #}
+   <div id="oracle-row">
+    <input type="hidden" name="oracle" id="oracle-pick" value="{{ mr.step }}" autocomplete="off">
+    <label class="ck"><input type="checkbox" id="fc-step" autocomplete="off"{% if mr.step != "none" %} checked{% endif %}> Oracle donor step</label>
+   </div>
+   {% endif %}
+   {% if r.fits %}<p class="fc-under">Donors: {% if dataset or pf_off %}none{% else %}<span data-step="on"{% if mr.step == "none" %} hidden{% endif %}>{{ mr.step_words["on"] }}</span><span data-step="none"{% if mr.step != "none" %} hidden{% endif %}>{{ mr.step_words["none"] }}</span>{% endif %}.</p>{% endif %}
+   {% if not dataset and not pf_off %}
+   <p class="fc-under" id="oracle-off" role="status"{% if mr.step != "none" %} hidden{% endif %}>For this run only. It is a research run: the filter's file is an export, and the run is never the week's forecast.</p>
+   {% endif %}
+   {% if dataset %}
+   {# why the filter cannot be picked, in the badge's words #}
+   {% if not dataset.pf_ok %}<p class="fc-under">{{ tips.badge("neutral", mr.rows[1].name ~ " only: " ~ dataset.pf_why, id="fc-pf-off", icon_name="lock") }}</p>
+   {% else %}{% set eb_ds %}{% with eb_id = "fcds", eb_short = true %}{% include "_engine_build.html" %}{% endwith %}{% endset %}
+   {% if eb_ds | trim %}<p class="fc-under">{{ eb_ds | trim }}</p>{% endif %}{% endif %}
+   {% else %}
+   {# one engine today: a labelled value, not a select with nothing to
+      pick; the production build's badge beside it, another build's
+      warning on its own line under it (the column is narrow) #}
+   <div id="engine-row">
+    {% set eb_after %}{% with eb_id = "fc", eb_ok = true, eb_short = true %}{% include "_engine_build.html" %}{% endwith %}{% endset %}
+    {% set eb_beside = 'data-engine-build="production"' in eb_after %}
+    {% if pf_off %}
+    {# no engine: the run is the other model alone, said before it in the
+       words the dataset form uses; a broken install fails the filter's run
+       at run time, so it is named instead #}
+    <p class="fc-under">{% if pf_state == "absent" %}{{ tips.badge("neutral", mr.rows[1].name ~ " only: the particle-filter engine is not installed on this machine", id="fc-pf-off", icon_name="lock") }}{% else %}{{ tips.badge("warn", mr.filed_as ~ " engine install incomplete", id="fc-pf-off") }}{% endif %}</p>
+    {% else %}
+    {% call tips.stats("uk-stats--kv fc-kv") %}
+     {{- tips.stat("Engine", "Particle filter", id="fc-engine", after=(eb_after | trim if eb_beside else "")) -}}
+    {% endcall %}
+    {% endif %}
+    {% if eb_after | trim and not eb_beside %}<p class="fc-under">{{ eb_after | trim }}</p>{% endif %}
+   </div>
+   {% endif %}
+  {% elif dataset %}
+   {# off by default: growth comes from the data's own earlier seasons #}
+   <label class="ck" for="fc-flusurv"><input type="checkbox" name="flusurv" value="1" id="fc-flusurv"
+     {% if mr.flusurv %}checked{% endif %}> FluSurv-NET donors (US flu hospital data only)</label>
+   <p class="fc-under">Donors: {% for w in ("off", "on") %}<span data-bank="{{ w }}"{% if (w == "on") != mr.flusurv %} hidden{% endif %}>{{ mr.own_words[w] }}</span>{% endfor %}.</p>
+  {% else %}
+   {# Model settings' donor bank, FluSurv-NET's part of it: this tick sets
+      that field and follows it, and posts nothing itself #}
+   <label class="ck"><input type="checkbox" id="fc-bank" data-field="groundhog.aux" data-flip="{{ mr.bank_flip | tojson | forceescape }}"{% if mr.bank in ("flusurv", "both") %} checked{% endif %}> FluSurv-NET donors</label>
+   <p class="fc-under">Donors: {% for b, w in mr.bank_words.items() %}<span data-bank="{{ b }}"{% if b != mr.bank %} hidden{% endif %}>{{ w }}</span>{% endfor %}.</p>
+  {% endif %}
+  </div>
+ </div>
+ {% endfor %}
+ <p class="fc-under">Baseline: {{ mr.baseline }}. Scores are relative to it; no file is written for it.</p>
+</div>
+<script>
+ // the ticks write the form's fields and say so with the change event the
+ // fields always gave; everything else on the page reads the fields
+ (function(){
+  var box=document.getElementById('fc-models'), pick=document.getElementById('model-pick');
+  var rows=Array.prototype.slice.call(box.querySelectorAll('.fc-member'));
+  var step=document.getElementById('fc-step'), oracle=document.getElementById('oracle-pick');
+  var says=document.getElementById('oracle-off'), bank=document.getElementById('fc-bank');
+  var own=document.getElementById('fc-flusurv');
+  function tick(r){ return r.querySelector('.fc-member-on'); }
+  function on(r){ return tick(r).checked && !tick(r).disabled; }
+  function tell(el){ el.dispatchEvent(new Event('change', {bubbles: true})); }
+  // the donor bank in the Model settings panel, which the page draws after
+  // this script
+  function field(){ return bank && document.querySelector(
+    '#fcform [data-knob="' + bank.dataset.field + '"]'); }
+  function only(name, v){
+    box.querySelectorAll('[data-'+name+']').forEach(function(el){
+      el.hidden = el.getAttribute('data-'+name) !== v; });
+  }
+  function paint(){
+    rows.forEach(function(r){
+      r.querySelector('.fc-member-more').hidden = !on(r) && !tick(r).disabled; });
+    if (oracle) { only('step', oracle.value); says.hidden = oracle.value !== 'none'; }
+    var f = field();
+    if (f) {
+      bank.checked = f.value === 'flusurv' || f.value === 'both';
+      only('bank', f.value);
+    }
+    if (own) only('bank', own.checked ? 'on' : 'off');
+  }
+  // nothing ticked posts a value the server refuses, never a blank one: a
+  // blank field runs both
+  function write(){
+    var run = rows.filter(on);
+    pick.value = run.length === rows.length ? box.dataset.both
+      : run.length ? run[0].dataset.alone : 'none';
+    if (oracle) oracle.value = step.checked ? 'on' : 'none';
+    var last = tick(rows[rows.length-1]);
+    last.setCustomValidity(run.length ? '' : 'Tick at least one model.');
+    paint();
+  }
+  // a field another script set, shown on the ticks
+  function read(){
+    rows.forEach(function(r){
+      tick(r).checked = !tick(r).disabled && (pick.value === box.dataset.both
+        || pick.value === r.dataset.key || pick.value === r.dataset.alone); });
+    if (oracle) step.checked = oracle.value !== 'none';
+    write();
+  }
+  rows.forEach(function(r){
+    tick(r).addEventListener('change', function(){ write(); tell(pick); }); });
+  pick.addEventListener('change', read);
+  if (step) {
+    step.addEventListener('change', function(){ write(); tell(oracle); });
+    oracle.addEventListener('change', read);
+  }
+  if (own) own.addEventListener('change', paint);
+  if (bank) bank.addEventListener('change', function(){
+    var f = field(); if (!f) return;
+    f.value = JSON.parse(bank.dataset.flip)[f.value] || 'flusurv';
+    tell(f); paint();
+  });
+  // Model settings: its own changes, and its Reset, which sets values with
+  // no change event
+  document.addEventListener('change', function(e){
+    if (bank && e.target === field()) paint(); });
+  document.addEventListener('ms-reset', paint);
+  // Back puts the ticks back after this ran, with no event
+  addEventListener('pageshow', write);
+  write();
+ })();
+</script>

@@ -47,6 +47,13 @@
    past the card's edge */
 .fc-under{margin:.35rem 0 .2rem}
 .fc-under .uk-badge-pair,.fc-under .uk-badge{white-space:normal}
+/* the model rows (_member_rows.html): a tick a model, and under it, at the
+   tick's text, its option and quiet words on what it draws on */
+.fc-member{margin:.1rem 0 .55rem}
+.fc-member-more{margin-left:1.35rem}
+.fc-member-more[hidden]{display:none}
+.fc-models p.fc-under{color:var(--mut);font-size:var(--fs-label);
+  margin:.15rem 0 .25rem}
 /* labelled values in the form's column: a compact key/value pair */
 .fc-kv{margin:.55rem 0 .3rem}
 /* the card's labels in one weight: the stat names (Reference date,
