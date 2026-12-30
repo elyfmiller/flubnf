@@ -285,6 +285,15 @@
    document.getElementById('nx').onclick=()=>{IDX++;draw();};
  }
  let drawSeq=0;
+ // what the fan is at loc, in the Forecast tab's words (its fanFiles): the
+ // run's file, or the model's own forecast where the file lacks it
+ function filesWords(loc){
+   const cap=(FACTS.tail||'').split(' ').pop();
+   if(((FACTS.kept||{})[MNAME]||[]).includes(loc))
+     return cap?'Shown before the '+cap+": not in the run's files."
+       :(FACTS.files||[]).includes(MNAME)?"Not in the run's files.":'';
+   return cap?"From the run's files, after "+FACTS.tail+'.':'';
+ }
  async function draw(){
    if(!LOCS.length) return;
    IDX=((IDX%LOCS.length)+LOCS.length)%LOCS.length;
@@ -296,15 +305,8 @@
      Object.assign(SERIES, await r.json());
    }
    if(tok!==drawSeq) return;            // a later flip draws its own location
-   // the run's file, or the model's own forecast where the file lacks the
-   // location, in the Forecast tab's words
-   const kept=((FACTS.kept||{})[MNAME]||[]).includes(loc),
-         cap=(FACTS.tail||'').split(' ').pop(),
-         words=kept?(cap?'Shown before the '+cap+": not in the run's files."
-                        :(FACTS.files||[]).includes(MNAME)?"Not in the run's files.":'')
-                   :cap?"From the run's files, after "+FACTS.tail+'.':'';
    const fl=document.getElementById('md-files');
-   fl.textContent=words; fl.hidden=!words;
+   fl.textContent=filesWords(loc); fl.hidden=!fl.textContent;
    const s=SERIES[loc]||{dates:[],values:[]};
    const hs=Object.keys(qs).sort();
    const FD={{ date | tojson }};
