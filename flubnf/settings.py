@@ -71,9 +71,24 @@ _LINE = re.compile(r"\s*(?:export\s+)?(FLUBNF_[A-Z_]+)=(.*)")
 #: the opening quote of the quoted form, group 3 the rest (_cmd_value)
 _LINE_WIN = re.compile(r'\s*@?\s*set\s+("?)(FLUBNF_[A-Z_]+)=(.*)',
                        re.IGNORECASE)
+#: A path's line, read more strictly than the engine's: one whole quoted
+#: string or one bare word, from the line's start, with nothing after it but
+#: a comment. Groups 2 to 4: in single quotes, in double quotes, bare.
+_PATH_LINE = re.compile(
+    r"""(?:export\s+)?(FLUBNF_[A-Z_]+)=
+        (?: '([^']*)' | "([^"`\\]*)"
+          | ((?:\$\{\w+\} | [^\s'"`\\;&|<>(){}*?\[\]])*) )
+        \s*;?(?:\s+\#.*|\s*)""", re.VERBOSE)
+#: the same for cmd: from the line's start (inside an `if (` it is indented)
+_PATH_LINE_WIN = re.compile(r'@?set\s+("?)(FLUBNF_[A-Z_]+)=(.*)',
+                            re.IGNORECASE)
+#: a name a line may set or unset; $NAME, ${NAME} and %NAME% only read one
+_NAME = re.compile(r"(?<![\w${%])FLUBNF_[A-Z_]+\b", re.IGNORECASE)
+_COMMENT, _COMMENT_WIN = re.compile(r"\s*#"), re.compile(
+    r"\s*@?\s*(?:rem\b|::)", re.IGNORECASE)
 #: the install this module belongs to, whose record is read
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
-#: (root, windows) -> the record's {name: text}, read once per process
+#: (root, windows) -> (_record_lines, _record_paths), read once per process
 _RECORD: dict = {}
 
 
@@ -147,6 +162,50 @@ def _record_lines(root) -> dict:
     return out
 
 
+def _sh_path(m) -> str | None:
+    """The path sh assigns in a _PATH_LINE match; None when it holds a
+    variable that is not set here, or a $ of any other kind."""
+    if m.group(2) is not None:                    # '...': as it stands
+        return m.group(2)
+    value = os.path.expandvars(m.group(3) or m.group(4) or "")
+    return None if "$" in value else value
+
+
+def _cmd_path(m) -> str | None:
+    """The path cmd assigns in a _PATH_LINE_WIN match; None when it holds a
+    %NAME% that is not set here, a %~dp0 or an escape. %% is one %."""
+    text = _cmd_value(bool(m.group(1)), m.group(3)).replace('"', "").strip()
+    if "^" in text or not re.fullmatch(r"(?:[^%]|%%|%[^%~]+%)*", text):
+        return None
+    names = [n for n in re.findall(r"%([^%]*)%", text) if n]
+    if any(n not in os.environ for n in names):
+        return None
+    return re.sub(r"%([^%]*)%", lambda v: os.environ[v.group(1)]
+                  if v.group(1) else "%", text)
+
+
+def _record_paths(root) -> dict:
+    """{path variable: the path its last line assigns}, None in place of one
+    this process cannot be sure of: the line is not a _PATH_LINE (another
+    command on it, a value in pieces, an `unset`), or its value needs a
+    shell, or bytes of it did not decode."""
+    win, out = _windows(), {}
+    comment = _COMMENT_WIN if win else _COMMENT
+    for ln in (_record_text(record_file(root), win) or "").splitlines():
+        if comment.match(ln):
+            continue
+        m = (_PATH_LINE_WIN if win else _PATH_LINE).fullmatch(ln)
+        if m is None:
+            out.update((n.upper(), None) for n in _NAME.findall(ln))
+            continue
+        if win:                           # a second command may set another
+            out.update((n.upper(), None) for n in _NAME.findall(m.group(3)))
+        name = m.group(2 if win else 1).upper()
+        value = _cmd_path(m) if win else _sh_path(m)
+        out[name] = None if "\ufffd" in (value or "") else value
+    return {k: v for k, v in out.items() if k in PATH_VARIABLES}
+
+
 def recorded_engine_raw(root) -> str | None:
     """The value the last FLUBNF_ENGINE line of `root`'s record assigns,
     as sh (or cmd on Windows) assigns it; None when the record sets none or
@@ -162,20 +221,20 @@ def recorded_engine(root) -> str | None:
     return None if raw is None else engine_name(raw)
 
 
-def _install_record() -> dict:
-    """INSTALL_ROOT's record (_record_lines), read once per process: a
-    running console or retro never changes engine or folder because someone
-    edited the record."""
+def _install_record() -> tuple:
+    """INSTALL_ROOT's record (_record_lines, _record_paths), read once per
+    process: a running console or retro never changes engine or folder
+    because someone edited the record."""
     key = (str(INSTALL_ROOT), _windows())
     if key not in _RECORD:
-        _RECORD[key] = _record_lines(INSTALL_ROOT)
+        _RECORD[key] = _record_lines(INSTALL_ROOT), _record_paths(INSTALL_ROOT)
     return _RECORD[key]
 
 
 def _install_record_raw() -> str | None:
     """The engine line's value in the install's record
     (recorded_engine_raw), read once per process."""
-    value = _install_record().get("FLUBNF_ENGINE")
+    value = _install_record()[0].get("FLUBNF_ENGINE")
     return value if value is None or _windows() else _sh_value(value)
 
 
@@ -187,33 +246,20 @@ def forget_record() -> None:
 
 def recorded_path(name: str) -> str:
     """The path the install's record gives `name`, as an open from the
-    launcher would hold it; "" when it gives none, or when the line takes a
-    shell to work out (record_unread). $HOME, ${HOME} and %USERPROFILE%
-    are filled in; a relative path is from the install's folder, where the
-    launcher reads the record."""
-    text = _install_record().get(name, "")
-    if _windows():
-        # cmd: a variable that is not set is empty, %% is one %
-        value = re.sub(r"%([^%]*)%", lambda m: os.environ.get(m.group(1), "")
-                       if m.group(1) else "%", text)
-    else:
-        value = _sh_value(text)
-        if text[:1] != "'":
-            value = os.path.expandvars(value)
-            if set(value) & set("$`\\"):
-                return ""
-    if not value or "\ufffd" in value:
-        return ""
-    return str(INSTALL_ROOT / os.path.expanduser(value))
+    launcher would hold it; "" when it gives none, or none this process can
+    be sure of (record_unread). $HOME, ${HOME} and %USERPROFILE% are filled
+    in; a relative path is from the install's folder, where the launcher
+    reads the record."""
+    value = _install_record()[1].get(name)
+    return str(INSTALL_ROOT / os.path.expanduser(value)) if value else ""
 
 
 def record_unread() -> list:
-    """The path variables the install's record sets to something only a
-    shell works out ($(...), a variable that is not set here, an escape):
-    the launcher follows them, this process cannot. For doctor."""
-    return [k for k in PATH_VARIABLES
-            if _install_record().get(k, "").strip("\"' ")
-            and not recorded_path(k)]
+    """The path variables the install's record sets in a way only its own
+    shell can follow (_record_paths): the launcher uses them, this process
+    does not. For doctor."""
+    paths = _install_record()[1]
+    return [k for k in PATH_VARIABLES if k in paths and paths[k] is None]
 
 
 def named_path(env: str) -> str:

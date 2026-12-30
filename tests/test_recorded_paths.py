@@ -112,10 +112,14 @@ def test_an_environment_variable_still_wins(clone):
     "export FLUBNF_HUB='/x/h'", "export FLUBNF_HUB='/x/$HOME'",
     'export FLUBNF_HUB="$HOME/a hub"', "export FLUBNF_HUB=${HOME}/h",
     "export FLUBNF_HUB=~/h", 'export FLUBNF_HUB="../beside"',
-    'export FLUBNF_HUB="/x/h"   # my hub', "export FLUBNF_HUB=/x/h; true",
+    'export FLUBNF_HUB="/x/h"   # FLUBNF_HUB', "export FLUBNF_HUB=/x/h;",
+    "export FLUBNF_HUB=/x/h#1", "export FLUBNF_HUB='/x/José é'",
     'export FLUBNF_HUB="/x/h"\nexport FLUBNF_HUB="/x/later"',
-    'export FLUBNF_HUB=""', "# export FLUBNF_HUB=/x/h",
-    'export FLUBNF_HUB_NOTE="/x/h"', ""])
+    'export FLUBNF_HUB="/x/h"\n  # not FLUBNF_HUB=/x/old',
+    'export FLUBNF_HUB="$(echo /x)"\nexport FLUBNF_HUB="/x/later"',
+    'export FLUBNF_HUB="/x/h"\nexport PATH="$FLUBNF_HUB/bin:${PATH}"',
+    'export FLUBNF_HUB=""', "export FLUBNF_HUB=", "# export FLUBNF_HUB=/x/h",
+    'export FLUBNF_HUB_NOTE="/x/h"', "ulimit -n 4096", ""])
 def test_a_line_reads_as_the_launchers_shell_reads_it(clone, line):
     """Whatever the line's form, the Terminal start and the launcher's are
     in the same folder. The launcher reads the record in the clone's
@@ -134,9 +138,21 @@ def test_a_line_reads_as_the_launchers_shell_reads_it(clone, line):
 @pytest.mark.parametrize("line", [
     'export FLUBNF_HUB="$(pwd)/hub"', "export FLUBNF_HUB=`pwd`/hub",
     'export FLUBNF_HUB="$NOT_SET_HERE/hub"', r"export FLUBNF_HUB=/x/my\ hub",
-    'export FLUBNF_HUB="${HOME:-/x}/hub"'])
-def test_a_line_only_a_shell_works_out_is_left_and_said(install, monkeypatch,
-                                                        line):
+    'export FLUBNF_HUB="${HOME:-/x}/hub"',
+    # a value in pieces, which was read as its first piece
+    'export FLUBNF_HUB="$HOME"/hub', "export FLUBNF_HUB='/a b'/c",
+    'export FLUBNF_HUB=/a/"b c"/d', 'export FLUBNF_HUB="/x/a"b',
+    "export FLUBNF_HUB=/x/{a,b}", "export FLUBNF_HUB=/x/h | cat",
+    # more than one command, or a command that may not run
+    "export FLUBNF_HUB=/x/h; FLUBNF_HUB=/x/other",
+    "export FLUBNF_NOTE=/p FLUBNF_HUB=/x/h",
+    "export FLUBNF_HUB=/x/h\nunset FLUBNF_HUB",
+    "declare -x FLUBNF_HUB=/x/h",
+    "if [ -d /nowhere ]; then\n  export FLUBNF_HUB=/x/h\nfi",
+    "[ -d /nowhere ] && export FLUBNF_HUB=/x/h",
+    "export FLUBNF_HUB=\\\n/x/h"])
+def test_a_line_only_a_shell_can_follow_is_left_and_said(install, monkeypatch,
+                                                         line):
     monkeypatch.delenv("NOT_SET_HERE", raising=False)
     _record(install, line)
     assert settings.recorded_path("FLUBNF_HUB") == ""
@@ -144,10 +160,12 @@ def test_a_line_only_a_shell_works_out_is_left_and_said(install, monkeypatch,
     assert settings.record_unread() == ["FLUBNF_HUB"]
     c = doctor._check_paths()
     assert c.status is doctor.Status.WARN
-    assert ".flubnf.env sets FLUBNF_HUB to more than a plain path" in c.detail
+    assert (".flubnf.env sets FLUBNF_HUB in a way only the launcher can "
+            "follow, so this Terminal does not use it") in c.detail
     assert "`. ./.flubnf.env`" in c.hint
     # a value the shell gives stands, and there is nothing to say
-    monkeypatch.setenv("FLUBNF_HUB", "/x/shell")
+    monkeypatch.setenv("FLUBNF_HUB", str(install))
+    monkeypatch.setattr(settings, "HUB", install)
     assert doctor._check_paths().status is doctor.Status.OK
 
 
@@ -174,9 +192,10 @@ def test_the_engine_line_still_reads(install, monkeypatch):
     ('set "FLUBNF_HUB=/x/my hub"', "/x/my hub"),
     ("set FLUBNF_HUB=/x/h", "/x/h"),
     ("@set flubnf_hub=/x/h& rem mine", "/x/h"),
+    ('set "FLUBNF_HUB=/x/wow!"', "/x/wow!"),
+    ('set "FLUBNF_HUB=/x/h"\r\n@rem not FLUBNF_HUB=/x/old', "/x/h"),
     ('set "FLUBNF_HUB=%USERPROFILE%/h"', "/users/jane/h"),
     ('set "FLUBNF_HUB=/x/100%%"', "/x/100%"),
-    ('set "FLUBNF_HUB=%NOT_SET_HERE%/h"', "/h"),
     ('set "FLUBNF_HUB="', ""),
     ('rem set "FLUBNF_HUB=/x/h"', "")])
 def test_the_windows_record(install, monkeypatch, line, want):
@@ -191,6 +210,27 @@ def test_the_windows_record(install, monkeypatch, line, want):
         str(install / want) if want else "")
     assert settings.path_source("FLUBNF_HUB") == (
         ".flubnf.env.cmd" if want else "default")
+
+
+@pytest.mark.parametrize("line", [
+    'set "FLUBNF_HUB=%NOT_SET_HERE%/h"',
+    'set "NOT_SET_HERE=/x"\r\nset "FLUBNF_HUB=%NOT_SET_HERE%/h"',
+    'set "FLUBNF_HUB=%~dp0hub"', 'set "FLUBNF_HUB=/x/100%"',
+    "set FLUBNF_HUB=/x/a^&b",
+    'set "FLUBNF_NOTE=/p"& set "FLUBNF_HUB=/x/h"',
+    'if exist C:\\nowhere (\r\n  set "FLUBNF_HUB=/x/h"\r\n)',
+    "set /p FLUBNF_HUB=<hub.txt"])
+def test_a_line_only_cmd_can_follow_is_left_and_said(install, monkeypatch,
+                                                     line):
+    monkeypatch.setattr(settings, "_windows", lambda: True)
+    monkeypatch.delenv("NOT_SET_HERE", raising=False)
+    (install / ".flubnf.env.cmd").write_bytes(line.encode() + b"\r\n")
+    settings.forget_record()
+    assert settings.recorded_path("FLUBNF_HUB") == ""
+    assert settings.record_unread() == ["FLUBNF_HUB"]
+    c = doctor._check_paths()
+    assert c.status is doctor.Status.WARN
+    assert "`call .flubnf.env.cmd`" in c.hint
 
 
 def test_a_windows_path_is_read_in_cmds_code_page(install, monkeypatch):
@@ -238,7 +278,7 @@ def test_doctor_names_the_recorded_hub(tmp_path):
         [sys.executable, "-c", "from flubnf.cli import app; app(['doctor'])"],
         env=_env(root, COLUMNS="400"), cwd=tmp_path, text=True,
         capture_output=True, timeout=120)
-    assert f"FluSight data: {hub} (FLUBNF_HUB in .flubnf.env)" in out.stdout, (
+    assert f"FluSight data: {hub} (FLUBNF_HUB in .flubnf.env;" in out.stdout, (
         out.stdout + out.stderr)
     assert f"no clone at {hub}" in out.stdout
 
@@ -249,26 +289,58 @@ def _lines(c) -> dict:
 
 def test_doctor_says_where_each_path_came_from(install, monkeypatch):
     monkeypatch.setenv("FLUBNF_ENGINE", "public")
-    _record(install, "export FLUBNF_HUB=/x/recorded",
-            "export FLUBNF_PY_ENGINE_PUBLIC=/x/py")
-    monkeypatch.setattr(settings, "HUB", Path("/x/recorded"))
+    hub, shell, py = (install / n for n in ("hub", "shell hub", "py"))
+    for p in (hub, shell, py):
+        p.mkdir()
+    _record(install, f'export FLUBNF_HUB="{hub}"',
+            f'export FLUBNF_PY_ENGINE_PUBLIC="{py}"')
+    monkeypatch.setattr(settings, "HUB", hub)
     monkeypatch.setattr(settings, "BNG", "/x/BNG2.pl")
     c = doctor._check_paths()
-    assert c.status is doctor.Status.OK
+    assert c.status is doctor.Status.OK and c.hint == ""
     assert _lines(c) == {
-        "FluSight data": "/x/recorded (FLUBNF_HUB in .flubnf.env)",
+        "FluSight data": f"{hub} (FLUBNF_HUB in .flubnf.env)",
+        # not there either, which the BioNetGen row says
         "BNG2.pl": "/x/BNG2.pl (the usual place)",
-        "engine Python": "/x/py (FLUBNF_PY_ENGINE_PUBLIC in .flubnf.env)"}
+        "engine Python": f"{py} (FLUBNF_PY_ENGINE_PUBLIC in .flubnf.env)"}
     # this Terminal's own value, with the record's beside it
-    monkeypatch.setenv("FLUBNF_HUB", "/x/shell")
-    monkeypatch.setattr(settings, "HUB", Path("/x/shell"))
+    monkeypatch.setenv("FLUBNF_HUB", str(shell))
+    monkeypatch.setattr(settings, "HUB", shell)
+    c = doctor._check_paths()
+    assert c.status is doctor.Status.OK
+    assert _lines(c)["FluSight data"] == (
+        f"{shell} (FLUBNF_HUB in the environment; .flubnf.env names {hub})")
+    monkeypatch.setenv("FLUBNF_HUB", str(hub))
+    monkeypatch.setattr(settings, "HUB", hub)
     assert _lines(doctor._check_paths())["FluSight data"] == (
-        "/x/shell (FLUBNF_HUB in the environment; .flubnf.env names "
-        "/x/recorded)")
-    monkeypatch.setenv("FLUBNF_HUB", "/x/recorded")
-    monkeypatch.setattr(settings, "HUB", Path("/x/recorded"))
-    assert _lines(doctor._check_paths())["FluSight data"] == (
-        "/x/recorded (FLUBNF_HUB in the environment)")
+        f"{hub} (FLUBNF_HUB in the environment)")
+
+
+@posix_only
+def test_doctor_warns_of_a_named_path_that_is_not_there(install, monkeypatch):
+    """A recorded folder that moved is used all the same: the default place
+    could hold another clone, and forecasting from it would say nothing."""
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    gone = install / "gone"
+    _record(install, f'export FLUBNF_HUB="{gone}"')
+    monkeypatch.setattr(settings, "HUB", settings._checkout("FLUBNF_HUB", "h"))
+    assert settings.HUB == gone
+    c = doctor._check_paths()
+    assert c.status is doctor.Status.WARN
+    assert _lines(c)["FluSight data"] == (
+        f"{gone} (FLUBNF_HUB in .flubnf.env; not there)")
+    assert c.hint == ("Correct FLUBNF_HUB in .flubnf.env, or remove it to "
+                      "use the usual place.")
+    # a ~ in the environment is the home folder, not a missing one
+    monkeypatch.setenv("HOME", str(install))
+    (install / "h").mkdir()
+    monkeypatch.setenv("FLUBNF_HUB", "~/h")
+    monkeypatch.setattr(settings, "HUB", settings._checkout("FLUBNF_HUB", "h"))
+    c = doctor._check_paths()
+    assert c.status is doctor.Status.OK, c.detail
+    assert _lines(c)["FluSight data"] == (
+        f"{install / 'h'} (FLUBNF_HUB in the environment; .flubnf.env names "
+        f"{gone})")
 
 
 def test_doctor_says_when_a_recorded_fork_is_passed_over(install, monkeypatch):
@@ -278,11 +350,16 @@ def test_doctor_says_when_a_recorded_fork_is_passed_over(install, monkeypatch):
     _record(install, "export FLUBNF_PYBNF=/x/empty")
     monkeypatch.setattr(settings, "PYBNF", Path("/x/PyBNF-Private"))
     assert _lines(doctor._check_paths())["PyBNF fork"] == (
-        "/x/PyBNF-Private (found here; the folder FLUBNF_PYBNF in "
-        ".flubnf.env names holds no engine)")
+        "/x/PyBNF-Private (found here; FLUBNF_PYBNF in .flubnf.env names "
+        "/x/empty, which holds no engine)")
     monkeypatch.setattr(settings, "PYBNF", Path("/x/empty"))
     assert _lines(doctor._check_paths())["PyBNF fork"] == (
-        "/x/empty (FLUBNF_PYBNF in .flubnf.env)")
+        "/x/empty (FLUBNF_PYBNF in .flubnf.env; not there)")
+    monkeypatch.setenv("FLUBNF_PYBNF", "~")
+    monkeypatch.setattr(settings, "PYBNF", Path("~").expanduser())
+    assert _lines(doctor._check_paths())["PyBNF fork"] == (
+        f"{Path('~').expanduser()} (FLUBNF_PYBNF in the environment; "
+        ".flubnf.env names /x/empty)")
 
 
 def test_a_bng2_the_record_names_is_blamed_on_the_record(install, monkeypatch):
@@ -292,6 +369,9 @@ def test_a_bng2_the_record_names_is_blamed_on_the_record(install, monkeypatch):
     for said in (pf.bng_missing_message("/x/BNG2.pl"),
                  pf.bng_broken_message("no such module")):
         assert "FLUBNF_BNG in .flubnf.env names" in said, said
+        assert "or delete that line to use" in said, said
+        assert "variable" not in said, said
     monkeypatch.setenv("FLUBNF_BNG", "/x/BNG2.pl")
-    assert "To fix it, FLUBNF_BNG names that path" in \
-        pf.bng_missing_message("/x/BNG2.pl")
+    said = pf.bng_missing_message("/x/BNG2.pl")
+    assert "To fix it, FLUBNF_BNG names that path" in said
+    assert "or remove the variable to use" in said

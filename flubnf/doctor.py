@@ -157,9 +157,9 @@ def _check_paths() -> "CheckResult":
     """The folders and programs this process uses, one a line, each with
     where it came from (settings.path_source): the environment, the
     install's record or the default place. A record that names another path
-    than the environment is said, and a line of it that only a shell can
-    work out is a WARN: an open from the launcher follows it, a Terminal
-    start cannot."""
+    than the environment is said. WARN when a path named by either is not
+    there, and when a line of the record can only be followed by a shell:
+    an open from the launcher uses it, a Terminal start does not."""
     from flubnf import settings
     record = settings.record_file(settings.INSTALL_ROOT).name
     rows = [("FluSight data", "FLUBNF_HUB", settings.HUB),
@@ -170,31 +170,34 @@ def _check_paths() -> "CheckResult":
     else:
         rows += [("engine Python", "FLUBNF_PY_ENGINE", settings.PY_ENGINE),
                  ("PyBNF fork", "FLUBNF_PYBNF", settings.PYBNF)]
-    lines, unread = [], []
+    lines, hints, unread = [], [], []
     for words, var, used in rows:
         src, recorded = settings.path_source(var), settings.recorded_path(var)
         where = {"environment": f"{var} in the environment",
                  "default": "the usual place"}.get(src, f"{var} in {src}")
-        if src != "default" and Path(used) != Path(settings.named_path(var)):
-            # a fork folder with no engine in it is passed over
-            # (settings._first_checkout)
-            where = f"found here; the folder {where} names holds no engine"
-        elif (src == "environment" and recorded
-              and Path(recorded) != Path(used)):
+        named = Path(settings.named_path(var)).expanduser()
+        if src == "default":
+            if var in settings.record_unread():
+                unread.append(var)
+        elif var == "FLUBNF_PYBNF" and Path(used) != named:
+            # settings._first_checkout passes over a folder with no engine
+            where = f"found here; {where} names {named}, which holds no engine"
+        elif not Path(used).exists():
+            where += "; not there"
+            hints.append(f"Correct {where.split(';')[0]}, or remove it to use "
+                         "the usual place.")
+        if src == "environment" and recorded and Path(recorded) != Path(used):
             where += f"; {record} names {recorded}"
         lines.append(f"{words}: {used} ({where})")
-        if src == "default" and var in settings.record_unread():
-            unread.append(var)
     if unread:
         load = (f"call {record}" if record.endswith(".cmd")
                 else f". ./{record}")
-        lines.append(f"{record} sets {', '.join(unread)} to more than a "
-                     "plain path: the launcher follows it, this Terminal "
-                     "does not")
-        return CheckResult("paths", Status.WARN, "\n".join(lines),
-                           f"Write the whole path in {record}, or run "
-                           f"`{load}` in the FluBNF folder before this.")
-    return CheckResult("paths", Status.OK, "\n".join(lines))
+        lines.append(f"{record} sets {', '.join(unread)} in a way only the "
+                     "launcher can follow, so this Terminal does not use it")
+        hints.append(f"Write it in {record} as one whole path on a line of "
+                     f"its own, or run `{load}` in the FluBNF folder first.")
+    return CheckResult("paths", Status.WARN if hints else Status.OK,
+                       "\n".join(lines), " ".join(hints))
 
 
 def _check_public_venv() -> "CheckResult":
