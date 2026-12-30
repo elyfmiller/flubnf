@@ -1718,10 +1718,11 @@ def run_models(request: Request,
                    f"archive starts at {near}.", "warn")
         return _back(request, "/forecast")
     # a file no run may read (a check that fails is said on the newest
-    # week, where it asks for a confirmation: _confirmed)
+    # week, where it asks for a confirmation: _confirmed; a file that is
+    # gone is the engines' to refuse, in their own words)
     from app.core import target_file as _tf
     try:
-        bad = _tf.refusal(_src)
+        bad = _tf.refusal(_src) if Path(_src).is_file() else ""
     except Exception:
         bad = ""
     if bad:

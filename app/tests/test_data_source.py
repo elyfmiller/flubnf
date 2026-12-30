@@ -392,7 +392,7 @@ def test_the_anchor_line_names_the_latest_week_on_or_before_the_day(
     # the anchor week as a labelled value under the date
     line = page[page.find('id="anchor-line"'):][:900]
     assert "Anchor week</span>" in line and f'<b id="fc-anchor-wk">{W3}</b>' in line, line
-    script = page.split('id="anchor-line"')[1].split("</script>")[0]
+    script = next(s for s in page.split("</script>") if "getUTCDay()" in s)
     # the script's copy: the NEWEST archived week on or before the day (the
     # list runs newest first), with the day read and moved in UTC so a zone
     # east of UTC never lands a day early
