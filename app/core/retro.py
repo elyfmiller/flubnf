@@ -1027,9 +1027,22 @@ def groundhog_form_change(prior: dict, form) -> str | None:
         return None
 
     def say(f):
+        if f and not isinstance(f, dict):
+            return "a Groundhog whose form cannot be read"
         return ("the pooled Groundhog" if not f else "the own-state Groundhog "
                 f"({', '.join(f'{k} {v}' for k, v in sorted(f.items()))})")
     return f"replayed with {say(had)}; this run asks for {say(form)}"
+
+
+def replayed_form(prior: dict):
+    """The form of the calendar model a command line resume of a recorded
+    replay runs: its donor preset's, with the settings its weeks ran at."""
+    from app.core import knobs as _knobs
+    bare = donor_names(prior.get("week_extra"))[0] == "bare_analogue"
+    return an_engine.effective_local_pools(
+        {"local_pools": None if bare else an_engine.shipped_local_pools(),
+         "knobs": {k.key: v for k, v, _ in _knobs.replay_differences(
+             prior, {})}})
 
 
 def member_change(root: Path, prior: dict, engine: str, week_extra,
@@ -1078,8 +1091,11 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
     whatever `weeks` says. A tree whose record holds another
     settings.experiment (an experiment's fingerprint) is never resumed,
     and one without it (a record that cannot be read, or weeks on disk
-    without one, included) matches only a run without it. Both refusals
-    come before any flag is cleared or anything written.
+    without one, included) matches only a run without it.
+
+    A refused resume, for this or for what member_change, settings_change,
+    location_scope_change and engine_build_change say, writes nothing and
+    clears no flag.
 
     Control points sit between fits (see run_week); a pause holds inside
     this call. `settings` (what the caller was asked for) is recorded with
@@ -1116,7 +1132,10 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
             f"{season} at {root}: {str(frozen)[:120]} is not a list of "
             "distinct weeks of the season here; nothing was replayed")
     vintages = list(seen if frozen is None else frozen)
-    clear_flags(root)              # no stale STOP/PAUSE from an earlier replay
+    # an earlier replay's STOP or PAUSE, cleared once this one is not refused;
+    # one asked for from here on is this replay's own
+    stale = {p: p.stat().st_mtime_ns
+             for p in (stop_path(root), pause_path(root)) if p.exists()}
     # recorded before the first week, so an interrupted run still says what ran
     rec = dict(settings or {})
     if frozen is not None:
@@ -1138,7 +1157,10 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
     # match before completed weeks are resumed; start over (archive or
     # discard) to change them. Recorded only when off the shipped set.
     from app.core import knobs as _knobs
-    want = _knobs.legacy_settings_knobs(rec)
+    # What the weeks carry (`knobs` on the callable) is asked for whether or
+    # not `settings` says so.
+    want = {**_knobs.legacy_settings_knobs(rec),
+            **(getattr(week_extra, "knobs", None) or {})}
     # the Groundhog's own-state weighting the weeks will run (None: the
     # pooled form), read from what the week dictionary DECLARES it carries
     # (`local_pools` on the callable: the presets and the knob wrapper
@@ -1213,7 +1235,8 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
             rec.setdefault("oracle", ORACLE_STEP_WORDS[step])
         # the donors' banks refreshed since: both names stay on record, the
         # earlier one with the last week stored under it
-        history = list(prior.get("week_extra_history") or [])
+        history = prior.get("week_extra_history")
+        history = list(history) if isinstance(history, list) else []
         was = prior.get("week_extra")
         if was and donor_names(was)[1] != donor_names(rec["week_extra"])[1]:
             history.append({"week_extra": was, "through": max(
@@ -1270,6 +1293,9 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
         rec["output_floor"] = prior_floor or FLOOR_FROM_RESUME
     else:
         rec["output_floor"] = FLOOR_APPLIED
+    for p, asked in stale.items():
+        if p.exists() and p.stat().st_mtime_ns == asked:
+            p.unlink(missing_ok=True)
     _start_record(root, season, len(vintages), rec)
     beat = _Heartbeat(root)
     beat.start()

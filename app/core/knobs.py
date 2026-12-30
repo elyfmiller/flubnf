@@ -1445,14 +1445,15 @@ def wrap_week_extra(base, name: str, change: Callable[[dict], dict],
     """A replay's week_extra around another: `change` takes each week's
     dictionary from `base` (None: an empty one) and returns the week's. What
     a season's record reads without a call is declared on it: its name, the
-    own-state weighting `base` carries (local_pools) and which way the
-    Oracle step goes (oracle: "applied", "none", or None for a `base` that
-    does not say)."""
+    own-state weighting `base` carries (local_pools), the settings each week
+    does (knobs) and which way the Oracle step goes (oracle: "applied",
+    "none", or None for a `base` that does not say)."""
     def week_extra(asof, i, vintages):
         return change(dict(base(asof, i, vintages) or {}) if base else {})
 
     week_extra.__name__ = name
     week_extra.local_pools = getattr(base, "local_pools", None)
+    week_extra.knobs = getattr(base, "knobs", None)
     week_extra.oracle = oracle or (getattr(base, "oracle", None) if base
                                    else ORACLE_APPLIED)
     return week_extra
@@ -1706,7 +1707,9 @@ def retro_week_extra(base, nd: Mapping):
     if not snap:
         return base
 
-    return wrap_week_extra(
+    week_extra = wrap_week_extra(
         base, f"{getattr(base, '__name__', 'custom')}"
               f"+knobs@{digest(jsonable(snap))}",
         lambda d: write_extra(snap, d, retro=True))
+    week_extra.knobs = jsonable(snap)
+    return week_extra

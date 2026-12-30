@@ -210,11 +210,14 @@ def test_retro_resume_post_launches_with_the_recorded_settings(tmp_path,
     fields = retro.resume_form_fields(retro.read_meta(root))
     r = client.post("/retro/run", data=fields, follow_redirects=False)
     assert r.status_code == 303
-    # the worker receives exactly the recorded settings (scope, engine, and
-    # national=False for a states-only record)
+    # the worker receives exactly the recorded settings (scope, engine,
+    # national=False for a states-only record, and the two off-default
+    # numbers as the settings they are)
     assert launched == [(SEASON, ["Ohio", "Utah"], 3, 2, 4000,
                          {"scope": "custom", "engine": "pf",
-                          "national": False}, "pf")]
+                          "national": False,
+                          "knobs": {"pf.particles": 4000,
+                                    "pf.replicates": 2}}, "pf")]
     # mode=resume: the completed week was neither archived nor discarded
     assert (wk / "samples.json").is_file()
     assert ui_retro_seasons._retro_status[SEASON] == "running"

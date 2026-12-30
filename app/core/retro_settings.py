@@ -115,6 +115,14 @@ def location_scope(locations) -> set:
     return {"US" if is_us(l) else str(l) for l in (locations or [])}
 
 
+def _every_state() -> set:
+    """What "all" is a replay of: every jurisdiction but the US row."""
+    from flubnf.settings import load_locations
+    t = load_locations()
+    return set(t.location_name[(t.location.str.len() == 2)
+                               & (t.abbreviation != "US")])
+
+
 def location_scope_change(prior_locations, locations) -> str | None:
     """None when a resume over `locations` keeps the recorded list (or none
     was recorded); otherwise the plain-words difference, for the console
@@ -205,37 +213,60 @@ def donor_change(prior, name) -> str | None:
 
 def command_line_flags(prior, stored: str | None) -> str:
     """The `flubnf retro run` options that finish a replay begun with what
-    the console's form does not offer: no Oracle step, another donor preset.
-    "" when neither, or when no option asks for it."""
+    the console's form does not offer: no Oracle step, another donor preset;
+    with them its own locations and each setting it ran at another value
+    than today's default. "" when it has neither, or when no option asks for
+    it (another caller's donors, a Groundhog-only replay)."""
+    import shlex
+
+    from app.core import knobs as K
     from app.core.engines.analogue import AUX_PRESETS, SHIPPED_AUX
-    preset = donor_names((prior or {}).get("week_extra"))[0]
+    prior = prior or {}
+    preset = donor_names(prior.get("week_extra"))[0]
     aux = ("none" if preset == "bare_analogue"
            else preset.partition(":")[2] or None)
-    if stored == STEP_MIXED or (preset and aux not in (*AUX_PRESETS, "none")):
+    if (stored == STEP_MIXED or not pf_ran(prior.get("engine"))
+            or not prior.get("locations")
+            or (preset and aux not in (*AUX_PRESETS, "none"))):
         return ""
-    return " ".join((["--oracle none"] if stored == "none" else [])
-                    + ([f"--aux {aux}"] if aux not in (None, SHIPPED_AUX)
-                       else []))
+    out = (["--oracle", "none"] if stored == "none" else []) + (
+        ["--aux", aux] if aux not in (None, SHIPPED_AUX) else [])
+    if not out:
+        return ""
+    where = location_scope(prior.get("locations")) - {"US"}
+    if where != _every_state():
+        # (the command's "all" is a season's own list when it is over all)
+        out += ["--locations", ",".join(map(str, prior["locations"]))]
+
+    def text(v):
+        return ("1" if v is True else "0" if v is False
+                else ",".join(map(str, v)) if isinstance(v, (list, tuple))
+                else str(v))
+    for k, ran, _now in K.replay_differences(prior, {},
+                                             step=stored != "none"):
+        out += ["--knob", f"{k.key}={text(ran)}"]
+    return " ".join(map(shlex.quote, out))
 
 
 def settings_change(prior, knobs, engine: str,
                     step: str | None) -> tuple[str, str] | None:
     """Whether a resume runs a model setting at another value than the
-    weeks (knobs.replay_differences): ("record", "") when the two records
-    differ, for the caller to print, else ("default", words) for a default
-    that moved since the replay began."""
+    weeks (knobs.replay_differences): ("default", words) naming each default
+    that moved since the replay began and that neither side names, else
+    ("record", "") when the two records differ, for the caller to print."""
     from app.core import knobs as K
     diffs = K.replay_differences(
         prior, knobs, members=K.BOTH if pf_ran(engine) else K.GH_ONLY,
         step=step != "none")
     if not diffs:
         return None
-    if (K.settings_digest(K.legacy_settings_knobs(prior or {}))
-            != K.settings_digest(K.jsonable(knobs))):
+    named = {*K.legacy_settings_knobs(prior or {}), *(knobs or {})}
+    moved = [d for d in diffs if d[0].key not in named]
+    if not moved:
         return "record", ""
     return "default", "replayed with " + ", ".join(
         f"{k.label} {K._fmt(had)}, the default then ({K._fmt(now)} now)"
-        for k, had, now in diffs)
+        for k, had, now in moved)
 
 
 #: labels for the retro form's scopes, when a replay recorded no location list

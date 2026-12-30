@@ -68,11 +68,15 @@ def season(tmp_path, monkeypatch):
                     for f in sorted(self.root.rglob("*")) if f.is_file()}
 
         def refuses(self, match, exc=retro.ResumeMismatch, **kw):
-            """The resume is refused in these words, with nothing written."""
+            """The resume is refused in these words, with nothing written
+            and no Stop or Pause asked of a running replay taken back."""
+            retro.stop_path(self.root).touch()
+            retro.pause_path(self.root).touch()
             before = self.tree()
             with pytest.raises(exc, match=match):
                 self.run(**kw)
             assert self.asked == {} and self.tree() == before
+            retro.clear_flags(self.root)
 
     s = Season()
 
@@ -240,16 +244,16 @@ def test_donors_named_two_ways_are_the_same_donors(season, by_knob_first):
 
 
 def test_a_refreshed_bank_resumes_and_both_are_on_record(season):
-    season.run([W1])
+    season.run([W1, W2])
     now = season.settings["week_extra"]
     was = "aux_preset:flusurv+flusurv@00000000"
     season.edit(week_extra=was)
-    assert season.run([W1, W2]) == [W2]
-    kept = [{"week_extra": was, "through": W1}]
+    assert season.run() == [W3]
+    kept = [{"week_extra": was, "through": W2}]
     assert season.settings["week_extra"] == now
     assert season.settings["week_extra_history"] == kept
     # the next resume, on the same bank, adds nothing and keeps the history
-    assert season.run() == [W3]
+    assert season.run() == []
     assert season.settings["week_extra_history"] == kept
 
 
@@ -284,6 +288,19 @@ def test_a_command_line_record_that_misnamed_its_form_resumes(season):
     assert "pooled" in retro.groundhog_form_change(
         bare, EA.shipped_local_pools())
     assert retro.groundhog_form_change(bare, None) is None
+    # one whose record has no such key is from before the form existed
+    assert "pooled" in retro.groundhog_form_change(
+        {"week_extra": PLAIN.__name__}, EA.shipped_local_pools())
+
+
+def test_weeks_without_a_record_resume_by_what_they_say(season):
+    """Its run_meta.json lost: the weeks' own files still hold the step, and
+    nothing says the form, so nothing is refused for it."""
+    season.run([W1])
+    retro.meta_path(season.root).unlink()
+    season.refuses("with the Oracle step; this run leaves it out",
+                   week_extra=PLAIN)
+    assert season.run([W1, W2]) == [W2]
 
 
 # ------------------------------------------------------- defaults that move
@@ -324,6 +341,56 @@ def test_a_default_that_moved_is_not_run_into_a_season(season, monkeypatch,
     assert [k.key for k, _, _ in K.replay_differences(now, {})] == ["oracle.w"]
 
 
+def test_what_the_weeks_carry_is_compared_whoever_records_it(season):
+    """A caller whose settings leave out what its week_extra carries is held
+    to the same rule, and the season's record says what ran."""
+    nd = {"oracle.w": 0.25}
+    wx = K.retro_week_extra(SHIPPED, nd)
+    assert season.run([W1], week_extra=wx) == [W1]
+    assert season.settings["knobs"] == nd
+    season.refuses(r"modified: oracle.w=0.25 \(\w+\); this run asks "
+                   "for default", retro.KnobsMismatch)
+    assert season.run([W1, W2], week_extra=wx) == [W2]
+
+
+@pytest.mark.parametrize("wx, engine", [(PLAIN, "pf"), (SHIPPED, "analogue")])
+def test_a_moved_default_the_weeks_never_read_does_not_matter(
+        season, monkeypatch, wx, engine):
+    season.run([W1], week_extra=wx, engine=engine)
+    _move(monkeypatch, "oracle.w", 0.25)
+    assert season.run([W1, W2], week_extra=wx, engine=engine) == [W2]
+
+
+def test_every_moved_default_nobody_named_is_named(season, monkeypatch):
+    season.run([W1])
+    _move(monkeypatch, "oracle.w", 0.25)
+    _move(monkeypatch, "oracle.narrow", 0.7)
+    nd = {"oracle.w": 0.5}
+    season.refuses(r"with Spread narrowing 1, the default then \(0\.7 now\)\. Set",
+                   retro.KnobsMismatch, settings={"knobs": nd},
+                   week_extra=K.retro_week_extra(SHIPPED, nd))
+
+
+def test_a_stop_from_an_earlier_replay_does_not_end_this_one(season,
+                                                             monkeypatch):
+    season.run([W1])
+    retro.stop_path(season.root).touch()
+    retro.pause_path(season.root).touch()
+    assert season.run([W1, W2]) == [W2]
+    assert not retro.pause_path(season.root).exists()
+    # one pressed again while this one was starting is its own
+    retro.stop_path(season.root).touch()
+    from app.core import engine_build as EB
+
+    def pressed(path=None):
+        retro.request_stop(season.root)
+        return {}
+    monkeypatch.setattr(EB, "engine_build", pressed)
+    with pytest.raises(retro.SeasonStopped):
+        season.run()
+    assert season.asked == {}
+
+
 def test_todays_defaults_are_the_ones_an_older_record_is_read_by():
     assert K.replay_differences({}, {}) == []
     assert set(K.replay_defaults()) <= set(K.DEFAULTS_BEFORE_TABLES)
@@ -343,6 +410,8 @@ def _manifest(**extra):
     ({"knobs": {"oracle.w": 0.25}}, {"knobs": {"oracle.narrow": 0.7}}, True),
     ({"knobs": {"pf.jitter": 0.3}, "jitter": 0.3}, {}, False),
     ({"model": "sihrs"}, {}, False),
+    ({"seed_salt": 1}, {}, False),
+    ({"continue_states": True}, {}, False),
     ({"seed_anchor": 5}, {"seed_anchor": 6}, False)])
 def test_only_what_a_fit_reads_starts_a_week_again(tmp_path, monkeypatch,
                                                    a, b, same):
@@ -411,7 +480,108 @@ def test_the_form_refuses_what_it_cannot_ask_for(season, console, wx, words,
     assert started == [] and season.tree() == before
     assert flash.startswith(f"Not started: {SEASON} has 1 week replayed ")
     assert words in flash
-    assert f"flubnf retro run {SEASON} {command}, or archive" in detail
+    assert (f"flubnf retro run {SEASON} {command} --locations Ohio, or "
+            "archive") in detail
+
+
+def _work(season, launched, monkeypatch):
+    """Do what the console's worker does with a launch: the weeks replayed."""
+    (a, kw), = launched
+    _, names, width, replicates, particles, settings, engine = a
+    monkeypatch.setattr(retro, "season_vintages", lambda s: list(WEEKS))
+    season.asked = {}
+    retro.run_season(season.root, SEASON, names, replicates=replicates,
+                     particles=particles, width=width, settings=settings,
+                     engine=engine, **kw)
+    return sorted(season.asked)
+
+
+@pytest.mark.parametrize("begun", [
+    ["--oracle", "none"],
+    ["--oracle", "none", "--national"],
+    ["--oracle", "none", "--locations", "New York,Ohio"],
+    ["--oracle", "none", "--knob", "pf.jitter=0.3"],
+    ["--oracle", "none", "--knob", "pf.replicates=2"],
+    ["--oracle", "none", "--replicates", "2"],
+    ["--oracle", "none", "--knob", "run.drop_same_day=true"],
+    ["--oracle", "none", "--knob", "groundhog.zero_anchor=level"],
+    ["--aux", "iliplus"], ["--aux", "none"],
+    ["--aux", "iliplus", "--knob", "groundhog.own_share=0.3"]])
+@pytest.mark.parametrize("moved", [False, True])
+def test_the_command_a_refusal_gives_finishes_the_season(
+        season, console, monkeypatch, tmp_path, begun, moved):
+    import re
+    import shlex
+
+    import flubnf.settings as fs
+    fs.load_locations().to_csv(tmp_path / "locations.csv", index=False)
+    monkeypatch.setattr(fs, "LOCATIONS", tmp_path / "locations.csv")
+
+    def run(args, weeks):
+        monkeypatch.setattr(retro, "season_vintages", lambda s: list(weeks))
+        season.asked = {}
+        r = CliRunner().invoke(cli, ["retro", "run", SEASON, "--root",
+                                     str(season.root), *args])
+        assert r.exit_code == 0, r.output
+        return sorted(season.asked)
+    assert run(begun, [W1]) == [W1]
+    before = season.settings
+    if moved:
+        _move(monkeypatch, "pf.jitter", 0.4)
+    monkeypatch.setattr(retro, "season_vintages", lambda s: list(WEEKS))
+    started, _, detail = console()
+    assert started == []
+    line = re.search(r"flubnf retro run (.*), or archive", detail)[1]
+    assert (" --locations " in line) is ("--locations" in begun)
+    assert run(shlex.split(line)[1:], WEEKS) == [W2, W3]
+    for k in ("locations", "knobs", "groundhog_local_pools", "oracle"):
+        assert season.settings.get(k) == before.get(k), k
+
+
+def test_the_form_and_the_replay_give_one_reason(season, console,
+                                                 monkeypatch):
+    """A season of the pooled form whose default has moved too: no value
+    would resume it, so neither says to set one."""
+    season.run([W1])
+    launched, _, _ = console()
+    season.edit(groundhog_local_pools=None)
+    _move(monkeypatch, "oracle.w", 0.25)
+    started, flash, detail = console()
+    assert started == [] and "the pooled Groundhog" in flash
+    assert "Set the value" not in detail and "flubnf retro" not in detail
+    with pytest.raises(retro.GroundhogFormMismatch, match="the pooled"):
+        _work(season, launched, monkeypatch)
+
+
+@pytest.mark.parametrize("nd", [{}, {"pf.jitter": 0.3}])
+def test_the_value_the_weeks_ran_at_resumes_from_the_form(
+        season, console, monkeypatch, nd):
+    """What the refusal says to do works to the end: started by the form and
+    taken by the replay, on a record with settings of its own or none."""
+    season.run([W1], **({"settings": {"knobs": nd}, "week_extra":
+                         K.retro_week_extra(SHIPPED, nd)} if nd else {}))
+    before = season.settings
+    _move(monkeypatch, "oracle.w", 0.25)
+    assert "Set the value they ran at" in console()[2]
+    fields = retro.resume_form_fields
+    monkeypatch.setattr(retro, "resume_form_fields", lambda meta: {
+        **fields(meta), "knobs": json.dumps({**nd, "oracle.w": 0.5})})
+    assert _work(season, console()[0], monkeypatch) == [W2, W3]
+    assert season.asked[W2]["knobs"]["oracle.w"] == 0.5
+    assert season.settings.get("knobs") == before.get("knobs")
+
+
+@pytest.mark.parametrize("form, says", [
+    ("x", "a Groundhog whose form cannot be read"), ([], "the pooled")])
+def test_a_damaged_record_is_refused_in_words(season, console, form, says):
+    season.run([W1])
+    season.edit(groundhog_local_pools=form, week_extra_history="abc")
+    started, flash, detail = console()
+    assert started == [] and says in flash and "Archive" in detail
+    season.refuses(says, retro.GroundhogFormMismatch)
+    season.edit(groundhog_local_pools=EA.shipped_local_pools())
+    season.run([W1, W2])
+    assert "week_extra_history" not in season.settings
 
 
 def test_the_form_resumes_what_it_can(season, console):
@@ -429,10 +599,14 @@ def test_the_form_offers_no_command_that_would_not_match(season, console):
     started, flash, detail = console()
     assert started == [] and "the pooled Groundhog" in flash
     assert "flubnf retro" not in detail and "Archive or discard" in detail
-    assert retro.command_line_flags({"week_extra": "mine"}, "none") == ""
-    assert retro.command_line_flags({}, retro.STEP_MIXED) == ""
-    assert retro.command_line_flags(
-        {"week_extra": SHIPPED.__name__}, "applied") == ""
+    has = {"locations": ["Ohio"], "week_extra": OTHER.__name__}
+    assert retro.command_line_flags(has, "applied")
+    for prior, step in [({**has, "week_extra": "mine"}, "none"),
+                        (has, retro.STEP_MIXED),
+                        ({**has, "week_extra": SHIPPED.__name__}, "applied"),
+                        ({**has, "engine": "analogue"}, None),
+                        ({**has, "locations": None}, "none")]:
+        assert retro.command_line_flags(prior, step) == "", prior
 
 
 def test_the_form_names_a_default_that_moved(season, console, monkeypatch):
