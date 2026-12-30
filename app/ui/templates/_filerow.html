@@ -38,8 +38,8 @@
 {% macro runref(run_id, when, incomplete=False, id="") -%}
 <span class="out-run"><a href="/runs/{{ run_id }}">{{ tips.icon("clock") }} run {{ when }}</a>
 {%- if incomplete %} <span class="out-bt">{% call tips.badge("warn", "incomplete", id=id) %}The run that wrote this file
-did not finish complete: it did not finish ok, or it dropped a location from
-this file or recorded an error for it. With no complete run for this date,
+did not finish complete: it did not finish ok, it dropped a location from
+this file or recorded an error for it, or a cap it asked for was not applied. With no complete run for this date,
 the card shows the newest run that wrote one; the other runs' files stay in
 their run folders.{% endcall %}</span>{% endif %}</span>
 {%- endmacro %}

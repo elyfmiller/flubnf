@@ -254,8 +254,10 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     """Whether a run is complete, the one reading for the archive step and
     the Output page: it finished (status "ok", or "partial" for a failed
     fit or a contained step), applied the Oracle step, withheld no file,
-    wrote a file for both models (under the hub name or the -modified
-    one) and each of its files is complete by itself (file_complete)."""
+    left no location without a cap or ceiling its settings ask for
+    (tail_cap["unapplied"], tail_hist["unapplied"]), wrote a file for both
+    models (under the hub name or the -modified one) and each of its files
+    is complete by itself (file_complete)."""
     from app.core.knobs import MEMBERS
     from app.core.runs import oracle_applied
     from app.core.submit import hub_model_id
@@ -263,7 +265,9 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     # a record that does not say ("oracle" absent: from before the step was
     # recorded) is not held incomplete for it
     if status not in ("ok", "partial") or o.get("submission_withheld") \
-            or ("oracle" in o and not oracle_applied(o["oracle"])):
+            or ("oracle" in o and not oracle_applied(o["oracle"])) \
+            or any((o.get(k) or {}).get("unapplied")
+                   for k in ("tail_cap", "tail_hist")):
         return False
     files = sorted(Path(folder).glob("submission/*/*.csv"))
     if not {hub_model_id(m) for m in MEMBERS} <= members_of(folder):

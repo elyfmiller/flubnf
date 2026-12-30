@@ -780,7 +780,8 @@ def run_page(request: Request, run_id: str):
             # a member's step that raised and was contained first (the
             # run went on without it: pipeline._STEP_FAILURES)
             step_errors = {k: str(o[k]) for k in
-                           ("pf_error", "oracle_error", "analogue_error",
+                           ("obs_error",
+                            "pf_error", "oracle_error", "analogue_error",
                             "pf2s_error",
                             "score_error", "analogue_score_error",
                             "archive_error", "report_inputs_error",

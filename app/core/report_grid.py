@@ -147,22 +147,110 @@ def attach_submitted(grid: dict | None, sub: dict) -> dict | None:
     {"times", "q"}) where the file differs from the panel's own, the
     model's before the upper-tail cap (Ely, 2026-10-28). Unchanged where
     nothing moved, rounding to whole admissions included: only a location
-    the cap changed carries a "cap applied" link."""
+    the cap changed carries a "cap applied" link. A model drawn on a panel
+    whose own file has no row for the location is in the panel's
+    "no_rows"; a drawn model with no file at all, when the run wrote the
+    other's, is in the grid's "no_file": neither is drawn from a file."""
     if not grid or not sub:
         return grid
-    panels = []
+    panels, no_file = [], set()
     for p in grid.get("panels") or []:
-        s = {}
+        s, none = {}, []
         for m, f in (p.get("models") or {}).items():
             by_t = (sub.get(m) or {}).get(p.get("key"))
+            if m not in sub:
+                no_file.add(m)
+            elif not by_t:
+                none.append(m)
             if not by_t or not all(str(x) in by_t for x in f["times"]):
                 continue
             q = [[_whole(_q(by_t[str(x)], L)) for L in LEVELS]
                  for x in f["times"]]
             if _moved(q, f["q"]):
                 s[m] = {"times": list(f["times"]), "q": q}
-        panels.append(dict(p, submitted=s) if s else p)
+        panels.append(dict(p, **({"submitted": s} if s else {}),
+                           **({"no_rows": none} if none else {})))
+    return dict(grid, panels=panels,
+                **({"no_file": [m for m in MODELS if m in no_file]}
+                   if no_file else {}))
+
+
+#: a panel's word for each mark of the cap's record (tailcap.FLAGS), and
+#: what it means on the panels' key
+CAP_WORDS = {
+    "thin_upper": ("thin", "the upper-tail cap cut most of a model's "
+                           "range above its median"),
+    "median_over_limit": ("over the cap", "a model's upper levels stay at or "
+                          "over the cap's limit, its median there too, or 0"),
+    "median_not_positive": ("over the cap", ""),
+    "no_level": ("no cap", "the cap had no level to work from there")}
+NO_ROWS = ("not in the file", "the location is not in a model's file")
+
+
+def attach_cap(grid: dict | None, rec: dict | None,
+               dropped: dict | None = None) -> dict | None:
+    """The grid with what the run's record marked on each panel: "marks",
+    [(word, title)], from the cap's record per location (`rec`: the
+    bundle's tail_cap, whose "by_location" holds tailcap.cap_record per
+    model) and from the locations a file lacks ("no_rows",
+    attach_submitted; `dropped`: the bundle's submission_dropped, for the
+    reason). Unchanged for a run that recorded neither."""
+    from flubnf import tailcap
+    if not grid:
+        return grid
+    by = (rec or {}).get("by_location") or {}
+    mode = str((rec or {}).get("mode") or "")
+    panels, seen = [], set()
+    for p in grid.get("panels") or []:
+        # the record names a location as the run did; a panel's name reads
+        # "United States" for the national series
+        names = [p.get("loc"), p.get("name"), p.get("key")]
+        marks: dict = {}
+        for m in MODELS:
+            if m not in (p.get("models") or {}):
+                continue
+            r = next(((by.get(m) or {})[n] for n in names
+                      if n in (by.get(m) or {})), None)
+            for f, words in (tailcap.flag_notes(r, mode) if r else {}).items():
+                marks.setdefault(CAP_WORDS[f][0], []).append(
+                    f"{_SHORT[m]}: {words}")
+                seen.add(f)
+            if m in (p.get("no_rows") or ()):
+                why = next((d[n] for k, d in (dropped or {}).items()
+                            if _is_model(k, m) for n in names if n in d), "")
+                marks.setdefault(NO_ROWS[0], []).append(
+                    f"{_SHORT[m]}: left out of this run's file"
+                    + (f" ({why})" if why else ""))
+        panels.append(dict(p, marks=[(w, "; ".join(t))
+                                     for w, t in marks.items()])
+                      if marks else p)
     return dict(grid, panels=panels)
+
+
+def _is_model(folder: str, m: str) -> bool:
+    """Whether a submission folder's name (<hub id>[-suffix]) is `m`'s."""
+    from app.core.submit import hub_model_id
+    hub = hub_model_id(m)
+    return folder == hub or str(folder).startswith(hub + "-")
+
+
+def left_out_html(line: str | None) -> str:
+    """The line for a hub file without the horizon that set the cap's
+    exponent (report_v2.cap_left_out), under the panels' key; "" without
+    one."""
+    return (f'<p class="g-tailkey" data-left-out>{_html.escape(line)}</p>'
+            if line else "")
+
+
+def marks_key(grid: dict | None) -> str:
+    """What the marks on the panels mean ("" for none), each word once."""
+    words = {w for p in (grid or {}).get("panels") or []
+             for w, _ in p.get("marks") or ()}
+    out = [f"{w}: {why}" for w, why in CAP_WORDS.values()
+           if why and w in words]
+    if NO_ROWS[0] in words:
+        out.append(f"{NO_ROWS[0]}: {NO_ROWS[1]}")
+    return " \u00b7 ".join(out)
 
 
 def any_capped(grid: dict | None) -> bool:
@@ -770,14 +858,22 @@ def _tail(p: dict, colors: dict, cap: dict | None = None) -> str:
             f'{"".join(vals)}</span>')
 
 
-def cap_switch() -> str:
+def cap_switch(no_file=(), why: str = "") -> str:
     """The report-wide switch (the kit's segmented switch): every chart
     shows this run's file (as it opens) or each model's own forecast
     before the upper-tail cap (Ely, 2026-10-28: to review how much the
     output stage moves the width). report_v2's handler moves every
     location's charts and detail parts. The file is the one this run
     wrote, never called the one sent: the report cannot know what the
-    hub took (app/core/submitted records that, on Output)."""
+    hub took (app/core/submitted records that, on Output). `no_file`: the
+    drawn models this run wrote no file for (attach_submitted), named
+    beside the switch, since their charts are never a file's; `why`: the
+    run's own words for it (submission_withheld), on the hover."""
+    none = ""
+    if no_file:
+        names = " or ".join(_SHORT[m] for m in no_file)
+        none = (f' <span class="rp-lbl" title="{_html.escape(why)}">'
+                f'no {names} file</span>')
     return ('<span class="uk-seg" id="capswitch" role="group" '
             'aria-label="Charts: this run&#x27;s file, or each model&#x27;s '
             'own forecast before the cap">'
@@ -786,7 +882,7 @@ def cap_switch() -> str:
             'This run&#x27;s file</button>'
             '<button type="button" data-ba-all="b" aria-pressed="false" '
             'title="each model&#x27;s own forecast, before the upper-tail '
-            'cap">Before cap</button></span>')
+            f'cap">Before cap</button></span>{none}')
 
 
 def cap_moves(panel: dict) -> list:
@@ -867,6 +963,9 @@ def _flag_spans(p: dict) -> str:
         f'<span class="g-flag g-flag--{"warn" if w == "falls" else "bad"}" '
         f'title="{_html.escape(why)}">{w}</span>'
         for w, why in flags(p))
+    fl += "".join(f'<span class="g-flag g-flag--warn" '
+                  f'title="{_html.escape(why)}">{_html.escape(w)}</span>'
+                  for w, why in p.get("marks") or ())
     if not p.get("models"):
         # nothing reported: "no data"; data but no fan: "no forecast"
         word = "no forecast" if p.get("observed") else "no data"
@@ -938,14 +1037,17 @@ def grid_html(grid: dict | None, colors: dict, details=(),
     # the tail figures' legend line, once, on the first page
     key_line = (tail_key(when, any_capped(grid), cap, drawn)
                 if any(tail_ratios(shown(p), cap) for p in panels) else "")
+    keyed = " \u00b7 ".join(x for x in (flag_key(when), marks_key(grid)) if x)
     out = ['<section class="card rp-grid" id="all-locations" '
            'aria-labelledby="h-grid">',
            '<div class="uk-heading"><h2 id="h-grid">All locations</h2></div>']
     for k, page in enumerate(pages, 1):
         out.append('<div class="gpage">'
-                   f'<div class="g-head" title="{_html.escape(flag_key(when))}">'
+                   f'<div class="g-head" title="{_html.escape(keyed)}">'
                    f'{_legend(colors, label, drawn)}'
-                   f'{key_line if k == 1 else ""}</div>'
+                   f'{key_line if k == 1 else ""}'
+                   f'{left_out_html(grid.get("left_out")) if k == 1 else ""}'
+                   '</div>'
                    '<div class="g-cells">')
         for i, p in enumerate(page):
             key = str(p.get("key", ""))
