@@ -443,7 +443,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               "tail_cap": ({**{k: outcome["tail_cap"].get(k)
                                for k in ("n", "level", "mode")},
                             **{k: outcome["tail_cap"][k]
-                               for k in ("by_location", "unapplied")
+                               for k in ("floor", "by_location", "unapplied")
                                if outcome["tail_cap"].get(k)}}
                            if outcome.get("tail_cap") else None),
               # the historical ceiling, the files withheld and the
@@ -1192,21 +1192,29 @@ def _run_all(spec: RunSpec) -> None:
                    for m in _knobs.MEMBERS}
             _mode = (_knobs.value_of(spec.extra, "output.tail_mode")
                      or _tc.MODE_PRODUCTION)
+            # the shrink form's smallest exponent (0: none)
+            _least = (float(_knobs.value_of(spec.extra, "output.tail_floor")
+                            or 0.0) if _mode == "shrink" else 0.0)
             # what the cap does to each location, read from the rows it is
             # given (tailcap.cap_record): its level, limit and exponent, the
             # horizon that set it, and what to look at. It moves no value
             _f2n = {f: n for n, f in n2f.items()}
             _by_loc = {m: {_f2n.get(f, f): r for f, r in sorted(
                                _tc.cap_record(rows, _lim[m], _at[m],
-                                              mode=str(_mode)).items())}
+                                              mode=str(_mode),
+                                              floor=_least).items())}
                        for m, rows in (("pf", pf_rows), ("analogue", an_rows))}
-            pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"], mode=str(_mode))
-            an_rows, _cap_an = _tc.cap_rows(an_rows, _lim["analogue"], mode=str(_mode))
+            pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"],
+                                            mode=str(_mode), floor=_least)
+            an_rows, _cap_an = _tc.cap_rows(an_rows, _lim["analogue"],
+                                            mode=str(_mode), floor=_least)
             outcome["tail_cap"] = {"n": float(_cap_n), "mode": str(_mode),
                                    "level": _level, "levels": _levels,
                                    "recent_weeks": _tc.RECENT_WEEKS,
                                    "cells": {"pf": _cap_pf, "analogue": _cap_an},
                                    "by_location": _by_loc}
+            if _least > 0:
+                outcome["tail_cap"]["floor"] = _least
             # locations whose level is unknown (no observed week to read).
             # A level of 0 is known, and the cap has no limit for it by its
             # own rule: marked no_level, not listed here

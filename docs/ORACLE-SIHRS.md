@@ -656,6 +656,8 @@ Four marks say where to look before a file is sent:
   horizon takes that exponent. On the 2026-11-07 round Delaware's horizon-3
   median was 225 against a limit of 230, so the exponent was 0.012 at all
   four horizons.
+- `floor_bound`: the floor below held the exponent above what a horizon
+  needed, so that horizon stays over the limit.
 - `median_over_limit`: the median is at or over the limit. The shrink form
   asks no exponent of that horizon, so its levels stay over the limit (the
   exponent falls to 0 as the median nears the limit and is 1 past it).
@@ -670,6 +672,19 @@ ceiling below), and a run with one is not complete
 (`app/core/archive_record.run_complete`). When a hub file is this run's
 with horizons left out, and one of those set a location's exponent, the
 run page and the report say so: the horizons sent carry its narrowing.
+
+`output.tail_floor = f` (0 = no floor, the registered form
+`flubnf.tailcap.FLOOR_PRODUCTION`) is the smallest exponent the shrink form
+may use: k = max(f, the worst horizon's). A location whose median is close to
+the limit then keeps some of its upper range and stays over the limit,
+instead of losing the range at all four horizons. A positive median at or
+over the limit counts as needing f, so the exponent no longer jumps from 0
+to 1 as the median passes the limit; such a block is narrowed, not clipped.
+The clip form has no exponent and ignores it. On 2026-11-07 a floor of 0.3
+would have left Delaware's horizon 3 at 384 for its 97.5% level, against 230
+and an uncapped 1,334. Since the level became `larger` the smallest exponent
+of a stored round has been 0.466, so a floor of 0.4 or less changes none of
+the files of rounds 2026-11-14, 11-21 and 11-28.
 
 The historical ceiling, `output.tail_hist` (research, 0 = off), is Spencer
 Fox's bound read on our data: per horizon, the levels above the median are

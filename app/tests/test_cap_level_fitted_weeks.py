@@ -316,10 +316,10 @@ def engines(console, hubfiles, tmp_path, monkeypatch):
     seen = []
     real_cap_rows = tc.cap_rows
 
-    def cap_spy(rows, limits, mode=tc.MODE_PRODUCTION):
+    def cap_spy(rows, limits, mode=tc.MODE_PRODUCTION, floor=0.0):
         seen.append({"rows": [dict(r) for r in rows], "limits": dict(limits),
-                     "mode": mode})
-        return real_cap_rows(rows, limits, mode=mode)
+                     "mode": mode, "floor": floor})
+        return real_cap_rows(rows, limits, mode=mode, floor=floor)
     monkeypatch.setattr(tc, "cap_rows", cap_spy)
     return {"set_ohio": set_ohio, "seen": seen, "real_cap_rows": real_cap_rows}
 
