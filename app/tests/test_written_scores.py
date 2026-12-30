@@ -1,9 +1,9 @@
 """A run's score of each forecast as its file holds it, beside the score of
 the forecast the model made: after the ceiling, the cap and the rounding to
 whole admissions. Both are recorded for a member whether or not its file was
-written; the pages name the two where a ceiling or a cap moved the figure
-they print."""
+written; the pages name the two where the figure they print differs."""
 import csv
+import json
 import sys
 from pathlib import Path
 
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app.core import runs as R                               # noqa: E402
 from app.core import scoring                                 # noqa: E402
 from app.core.submit import hub_model_id, quantile_rows      # noqa: E402
-from app.ui import shared                                    # noqa: E402
+from app.ui import pipeline, shared                          # noqa: E402
 from flubnf.tailcap import TARGET                            # noqa: E402
 
 from test_cap_level_fitted_weeks import (                    # noqa: E402,F401
@@ -61,7 +61,7 @@ def test_the_written_score_is_the_score_of_the_file(engines, truth):  # noqa: F8
     _, out = _run()
     _, free = _run(knobs={"output.tail_cap": 0.0})
     for m, name in MEMBERS.items():
-        f, = (p for k, p in out["submissions"].items() if name in k)
+        f, = (Path(p) for k, p in out["submissions"].items() if name in k)
         with open(f, newline="") as fh:
             want = _by_hand(csv.DictReader(fh), truth)
         assert out[f"{m}_relwis_written"] == want
@@ -70,7 +70,16 @@ def test_the_written_score_is_the_score_of_the_file(engines, truth):  # noqa: F8
         assert out[f"{m}_relwis"] == free[f"{m}_relwis"] > want + 0.01
         assert free[f"{m}_relwis_written"] == pytest.approx(
             free[f"{m}_relwis"], abs=0.01)
-        assert R.score_note(free, m) == ""
+        # and is its stored cells' ratio of sums, summed here
+        cells = json.loads((f.parents[2] / f"scores_{m}.json").read_text())
+        assert out[f"{m}_relwis"] == round(
+            sum(cells["wis"].values()) / sum(cells["base_wis"].values()), 3)
+        assert len(cells["wis"]) == 8
+    log = pipeline._status["log"][-2]                     # the capped run's
+    for m, word in (("pf", "pf"), ("analogue", "groundhog")):
+        assert (f"{word} relWIS {out[f'{m}_relwis']} (before the upper-tail "
+                "cap and rounding, "
+                f"{out[f'{m}_relwis_written']:.3f} after)") in log
 
 
 def test_a_member_whose_file_is_not_written_has_both_too(engines, truth):  # noqa: F811
@@ -78,6 +87,11 @@ def test_a_member_whose_file_is_not_written_has_both_too(engines, truth):  # noq
     _, out = _run(engine="pf")
     assert not any(MEMBERS["analogue"] in k for k in out["submissions"])
     assert out["analogue_relwis_written"] < out["analogue_relwis"]
+    # no page says a file was written
+    assert "written" not in R.score_note(out, "analogue")
+    assert "written" not in "".join(
+        str(i["chip"]) for i in shared._outcome_items(out) if "relWIS" in
+        str(i["chip"]))
 
 
 def test_a_week_with_no_truth_yet_has_no_score_of_either_kind(
@@ -129,13 +143,20 @@ CAPPED = {"pf_relwis": 0.95, "pf_relwis_cells": 8, "analogue_relwis": 1.2,
 
 
 @pytest.mark.parametrize("more, says", [
-    ({"pf_relwis_written": 0.912}, "before the upper-tail cap, 0.912 as "
-                                   "written"),
+    ({"pf_relwis_written": 0.912},
+     "before the upper-tail cap and rounding, 0.912 after"),
     ({"pf_relwis_written": 0.912, "tail_hist": {"level": 0.95}},
-     "before the historical ceiling and the upper-tail cap, 0.912 as written"),
+     "before the historical ceiling and the upper-tail cap and rounding, "
+     "0.912 after"),
     ({}, "before the upper-tail cap"),         # scored before 2026-12-30
+    ({"tail_cap": None, "tail_hist": {"level": 0.95}},
+     "before the historical ceiling"),
+    ({"pf_written_score_error": "no rows"},
+     "before the upper-tail cap, not scored after"),
+    ({"pf_written_score_error": "no rows", "tail_cap": None}, ""),
     ({"pf_relwis_written": 0.95}, ""),         # moved nothing that shows
-    ({"pf_relwis_written": 0.949, "tail_cap": None}, ""),      # the rounding
+    ({"pf_relwis_written": 0.949, "tail_cap": None},
+     "before rounding, 0.949 after"),
     ({"pf_relwis_written": 0.9, "pf_relwis": None}, "")])
 def test_the_pages_name_the_two(more, says):
     o = {**CAPPED, **more}
@@ -143,10 +164,12 @@ def test_the_pages_name_the_two(more, says):
     page = R.results_html(o, {"engine": "all"})
     chips = "".join(str(i["chip"]) for i in shared._outcome_items(o))
     for text in (page, chips):
-        assert text.count("as written") == ("as written" in says)
+        assert "as written" not in text
         assert (says in text) if says else True
         if o["pf_relwis"]:
-            assert ">0.950</span>" in text
+            # what follows the figure, up to the next member's
+            tail = text.split(">0.950</span>")[1].split('"relwis ')[0]
+            assert says or "before " not in tail
     # the report's table is the model's own forecast, and says so
     df = pd.DataFrame([{"location": "Ohio", "wis": 1.9, "base_wis": 2.0}])
     card = scoring.summary_table_html(df, model="pf", note=says)
@@ -157,7 +180,6 @@ def test_the_pages_name_the_two(more, says):
 def test_the_weekly_report_says_its_table_is_before_the_cap(tmp_path):
     from app.core import horizons as hz
     from app.core import report_v2
-    from app.ui import pipeline
     from flubnf.settings import load_locations
     locs = load_locations()
     n2f = dict(zip(locs.location_name, locs.location.str.zfill(2)))
@@ -172,4 +194,4 @@ def test_the_weekly_report_says_its_table_is_before_the_cap(tmp_path):
         spec, tmp_path, draws, {"Ohio": [[ASOF, 50.0]]}, df, locs, n2f, 1.0,
         {**CAPPED, "pf_relwis_written": 0.912})
     kept = (tmp_path / report_v2.BUNDLE_NAME).read_text(encoding="utf-8")
-    assert "before the upper-tail cap, 0.912 as written" in kept
+    assert "before the upper-tail cap and rounding, 0.912 after" in kept
