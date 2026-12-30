@@ -314,6 +314,35 @@ def score_quantiles(q_by_loc: Mapping, forecast_date: str,
     return _scored_frame(rows, forecast_date, truth)
 
 
+def score_rows(rows, forecast_date: str, name2fips: Mapping,
+               truth: Mapping) -> pd.DataFrame:
+    """score_quantiles of a member's submission rows: its forecast as the
+    file holds it, in whole admissions and after any ceiling or cap. Rows of
+    another target, and horizon -1, are not scored."""
+    from flubnf.tailcap import TARGET
+    names = {fips: loc for loc, fips in name2fips.items()}
+    q_by_loc: dict = {}
+    for r in rows:
+        if (r["output_type"] == "quantile" and r["target"] == TARGET
+                and r["location"] in names):
+            q_by_loc.setdefault(names[r["location"]], {}).setdefault(
+                str(int(r["horizon"])), {})[float(r["output_type_id"])] = \
+                float(r["value"])
+    return score_quantiles(q_by_loc, forecast_date, name2fips, truth)
+
+
+def pooled_relwis(df) -> dict | None:
+    """{"relwis", "cells"} of a scored frame, to three decimals: summed WIS
+    over summed baseline WIS, the fitted US row left out (it is the sum of
+    the others and would dominate). None when nothing is scored."""
+    from app.core.us_national import pooled_frame
+    p = pooled_frame(df)
+    if p.empty:
+        return None
+    return {"relwis": round(float(p["wis"].sum() / p["base_wis"].sum()), 3),
+            "cells": int(len(p))}
+
+
 # ----------------------------------------------------------------- summaries
 
 def _ratio(num, den):
@@ -387,7 +416,8 @@ def _member_name(model: str) -> str:
 
 
 def summary_table_html(df: pd.DataFrame, model: str | None = None,
-                       us_step: str | None = None, error: str = "") -> str:
+                       us_step: str | None = None, error: str = "",
+                       note: str = "") -> str:
     """The weekly report's accuracy table for one member (`model`, default
     the Oracle SIHRS), folded: the summary line names the member and its
     pooled relWIS over its scored weeks (data-model, data-pooled and data-n
@@ -400,7 +430,9 @@ def summary_table_html(df: pd.DataFrame, model: str | None = None,
     does not say) is accepted and unused. No notes under the table: the
     rule and the US row's era are the console's to explain (Ely,
     2026-10-07: the figures speak for themselves). `error`: why scoring
-    failed, said in place of "no scored weeks yet"."""
+    failed, said in place of "no scored weeks yet". `note`: said after the
+    pooled figure (runs.score_note: a run whose file is not the forecast
+    scored here)."""
     from app.core import us_national as usn
     if df.empty:
         if model is None:
@@ -443,7 +475,8 @@ def summary_table_html(df: pd.DataFrame, model: str | None = None,
         if total is not None else "")
     if total is not None:
         head = (f'<span class="rp-acc-m">{member}</span> pooled relWIS '
-                f'<b class="relwis {cls(total)}">{total:.3f}</b>')
+                f'<b class="relwis {cls(total)}">{total:.3f}</b>'
+                + (f", {note}" if note else ""))
         data = f' data-pooled="{total:.3f}" data-n="{len(pooled)}"'
     else:
         head = f'<span class="rp-acc-m">{member}</span> US row only'
