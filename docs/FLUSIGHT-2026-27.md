@@ -124,7 +124,8 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    menu entry on Windows). It updates itself on open, and checks the engine:
    the public engine against its lock, or, on a copy switched to the
    fallback, the private checkout against its pin. The console is at
-   http://127.0.0.1:8710.
+   http://127.0.0.1:8710. The first time, set the header's switch to
+   FluSight: a console opens on Your data, and keeps the source last used.
 2. Data tab: "check for new data", then "Update data" (fast-forwards the hub
    clone, and leaves out `target-data/time-series.csv`, which FluBNF does not
    read and a sparse clone fetches too slowly). Hub clone: `~/GitHub/FluSight-forecast-hub` (Mac/Linux) or
