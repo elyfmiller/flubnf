@@ -376,7 +376,9 @@ JS = r"""
       {x:obs.map(function(o){return o[0];}), y:obs.map(function(o){return o[1];}),
        mode:'lines+markers', name:NARROW ? 'observed' : 'observed (as of '+ASOF+')',
        line:{color:ink,width:2}, marker:{size:5},
-       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>observed</extra>'},
+       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>observed</extra>'}];
+    // a location only the Groundhog's file holds has its line alone
+    if (hs.some(function(h){ return d.q[h]; })) T.push(
       {x:fx, y:hi8, mode:'lines', line:{width:0}, showlegend:false,
        hoverinfo:'skip'},
       {x:fx, y:lo8, mode:'lines', fill:'tonexty', fillcolor:rgba(acc,.16),
@@ -387,8 +389,7 @@ JS = r"""
        line:{width:0}, name:NARROW ? '50%' : '50% interval', hoverinfo:'skip'},
       {x:fx, y:med, mode:'lines+markers', name:NARROW ? (FANNAME === 'Oracle SIHRS' ? 'Oracle' : 'SIHRS') + ' median' : FANNAME+' median',
        line:{color:acc,width:2.5}, marker:{size:6},
-       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>'+FANNAME+' median</extra>'}
-    ];
+       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>'+FANNAME+' median</extra>'});
     // The Groundhog's median is drawn when the source stored it: it is
     // the other submission, on the same axes (the legend toggles it).
     if (d.an) T.push({x:fx, y:an, mode:'lines',
@@ -1034,8 +1035,11 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     if src["kind"] == "run":
         # the run's own label is on this line too (src["label"], below)
         live = src.get("mode", "realtime") == "realtime"
-        prov = ("the file NAU sent, as the hub holds it &middot; "
-                f'observations: run {_e(src["run_id"])}' if src["sent"] else
+        by = src["written_by"] if src.get("whole") else []
+        prov = ("the file NAU sent, as the hub holds it"
+                + (f" &middot; run {_e(by[0])}" if len(by) == 1 else
+                   f" &middot; put together from {len(by)} runs" if by
+                   else "") if src["sent"] else
                 f'run {_e(src["run_id"])} &middot; '
                 + ("live weekly forecast" if live else
                    "vintage run, made later on the data of its week")
@@ -1052,7 +1056,8 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     beside = (", from the same forecast week, with the Groundhog's median "
               "as a dashed line"
               if any("an" in f for f in payload["fans"].values()) else "")
-    left_out = (" A location or a week the file sent leaves out is not drawn."
+    left_out = (" A location or a week that a model's file leaves out is not "
+                "drawn for that model."
                 if src.get("left_out") else "")
 
     # the sentence matches the overlay: all four, some, or none settled
@@ -1065,8 +1070,10 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
         settled_line = ("No target week has settled yet, so no fan carries a "
                         "settled overlay.")
     elif lo == hi:
-        settled_line = (f"{lo} of the four target weeks have settled; the "
-                        "overlay stops where truth does.")
+        settled_line = (("One" if lo == 1 else "Two" if lo == 2 else "Three")
+                        + " of the four target weeks "
+                        + ("has" if lo == 1 else "have")
+                        + " settled; the overlay stops where truth does.")
     else:
         settled_line = (f"Between {lo} and {hi} of the four target weeks have "
                         "settled, depending on the location; the overlay is "

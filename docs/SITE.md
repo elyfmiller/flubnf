@@ -55,23 +55,28 @@ is what would move the published page.
      what was sent for that week: the hub's own copies of the files, as
      Update data last read them. A file can be put together from several
      runs or leave locations and weeks out, and the map, its counts and the
-     fan then hold what the file holds. A run lends the observations: the
-     one that wrote the most of those files, the newest of several.
+     fan then hold what the file holds. Each forecast is compared with the
+     newest count its own run was made on; where no stored run wrote it, the
+     count is that of the run that wrote the most of the files, the newest
+     of several. The page names the run that wrote the files, or says from
+     how many they were put together.
 
      While the hub holds no file of yours for that week, nothing says which
      run was sent, so the build stops until Update data has read one or
      `--run` names the run. A run named so is shown from the files it wrote,
      whole, and the page says "the file this run wrote; not yet matched to a
      hub file". Once the hub holds the week's files, only a run that wrote
-     every one of them can be named.
+     every one of them can be named, so an older week whose files were put
+     together from several runs cannot be shown. A file sent again after
+     Update data last read the hub stops the build too, until it has.
 
      The build also stops when no run of that week covers the country, or
      while its only run is still going or has failed (name another run, or
      delete that one on Storage): it never falls back to an older week. A
      research run or a run on your own data cannot be named, and `--run`
-     does not go with `--season` or `--asof`. The run, whether it was named
-     and whether the files are the hub's (`sent`) are in the payload
-     (`outlook.source`).
+     does not go with `--season` or `--asof`. The run, whether it was named,
+     whether the files are the hub's (`sent`) and the runs that wrote them
+     (`written_by`) are in the payload (`outlook.source`).
    - `--season` / `--asof`, pin the home outlook to a specific stored week
      instead of the newest forecast. The default is deliberately *not*
      photogenic: in July the newest week is a quiet summer map, and picking

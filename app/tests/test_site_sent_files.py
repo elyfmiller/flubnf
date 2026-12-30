@@ -2,7 +2,8 @@
 
   * once the hub holds NAU's files for the week, the hub's own copies: a
     file can be put together from several runs or leave locations and weeks
-    out, so the map, the counts and the fan hold what it holds;
+    out, so the map, the counts and the fan hold what it holds, and each
+    forecast is compared with the count its own run was made on;
   * with none on the hub the build stops, unless --run names the run: then
     its files whole, and the page says they are not matched to a hub file;
   * the fan's target weeks count from the forecast date, whatever week a
@@ -57,11 +58,13 @@ def world(tmp_path, monkeypatch):
     hub: dict = {"week": None, "files": {}}
     monkeypatch.setattr(submitted, "week", lambda asof: hub["week"])
     monkeypatch.setattr(submitted, "forecasts", lambda asof: hub["files"])
+    monkeypatch.setattr(submitted, "behind", lambda asof: False)
 
     def store(rid=A, asof=ASOF, places=tuple(KEY), late=(), files=None,
-              **said):
+              knobs={"oracle.w": 0.25}, last=103.0, left_out=None, **said):
         w = tmp_path / "workroots" / rid
-        seen = {n: [[d, 100.0 + k] for k, d in enumerate(BACK)
+        seen = {n: [[d, last if d == ASOF else 100.0 + k]
+                    for k, d in enumerate(BACK)
                     if n not in late or d != ASOF] for n in places}
         own = {h: {str(lv): 999.0 for lv in QUANTILES} for h in hz.HORIZONS}
         w.mkdir(parents=True)
@@ -73,6 +76,7 @@ def world(tmp_path, monkeypatch):
                 "probs": {"stable": 1.0}} for n in places} for m in IDS},
             "grid": {"asof": asof, "times": WEEKS, "panels": [
                 {"key": KEY[n], "name": n, "observed": seen[n],
+                 **({"left_out": left_out} if left_out else {}),
                  "models": {}} for n in places]}}))
         (w / "results.json").write_text(json.dumps({
             "models": {m: {n: own for n in places} for m in IDS},
@@ -80,7 +84,8 @@ def world(tmp_path, monkeypatch):
             "observed": seen, **said, "spec": json.dumps({
                 "engine": "all", "forecast_date": asof,
                 "locations": list(places), "extra": {
-                    "mode": "realtime", "knobs": {"oracle.w": 0.25}}})}))
+                    "mode": "realtime",
+                    **({"knobs": knobs} if knobs else {})}})}))
         for m, by in (files or {}).items():
             d = w / "submission" / IDS[m]
             d.mkdir(parents=True)
@@ -119,20 +124,25 @@ def _page(outlook) -> str:
 
 
 def test_the_map_and_the_fan_hold_what_the_hub_holds(world):
-    """Two weeks of the Groundhog's file, Texas in its file alone."""
+    """Two weeks of the Groundhog's file, Texas in its file alone: a line
+    with no band, where the page used to say nothing of it."""
     world(), world.send(
         pf=_file(Ohio=300., Puerto_Rico=50., US=9000.),
         analogue=_file(2, Ohio=80., Texas=400., US=8000.))
     ol = sb.build_outlook({})
     assert ol["source"]["sent"] is True and ol["source"]["left_out"] is True
     fan = ol["fans"]["Ohio"]
-    assert sorted(ol["fans"]) == ["Ohio", "Puerto Rico", "US"]
+    assert sorted(ol["fans"]) == ["Ohio", "Puerto Rico", "Texas", "US"]
+    assert ol["fans"]["Texas"]["q"] == {}
+    assert ol["fans"]["Texas"]["an"] == {"0": 400.0, "1": 410.0}
     assert {h: q["0.5"] for h, q in fan["q"].items()} == {
         "0": 300.0, "1": 310.0, "2": 320.0, "3": 330.0}
     assert fan["an"] == {"0": 80.0, "1": 90.0}
     assert "an" not in ol["fans"]["Puerto Rico"]
     assert "median, week ending Jan 11: 300" in ol["fills"]["pf"]["39"]["h"]
-    assert "no data" in ol["fills"]["pf"]["48"]["h"]
+    assert "not in the file sent" in ol["fills"]["pf"]["48"]["h"]
+    svg = sb._map_svg(ol["_cards"], ol["fans"])
+    assert re.findall(r'data-abbr="(\w+)"', svg) == ["OH", "TX"]
     assert "400" in ol["fills"]["analogue"]["48"]["h"]
     # the national total is no jurisdiction, in the counts or the tally
     assert ol["counts"] == {
@@ -150,13 +160,55 @@ def test_settled_counts_go_to_their_own_location(world):
     assert fans["Texas"]["settled"] == []
 
 
-def test_what_was_sent_is_not_named_for_the_run(world):
-    """The files can come from several runs: neither the settings nor the
-    model step of the one that lends its observations is said of them."""
-    world(oracle="failed"), world.send(pf=_file(Ohio=300.))
-    src = sb.build_outlook({})["source"]
-    assert "settings" not in src["label"]
-    assert src["pf_label"] == sb.PF_LABEL_ORACLE
+def test_what_was_sent_is_named_for_the_runs_that_wrote_it(world):
+    """The settings and the model step the page names are those of the runs
+    whose own files hold what was sent, not the newest run's."""
+    ohio, texas = _file(Ohio=300.), _file(Texas=5.)
+    world(A, files={"pf": ohio}, knobs=None, oracle="flusurv@12345678")
+    world(B, files={"pf": texas}, places=("Texas",),
+          oracle="flusurv@12345678")
+    world(C, files={"pf": _file(Ohio=1.)}, oracle="failed")
+
+    def says(**pf):
+        world.send(pf=_file(**pf))
+        src = sb.build_outlook({})["source"]
+        _data, _weeks, *words = src["label"].split(" · ")
+        return src["written_by"], words, src["modified"], src["pf_label"]
+    changed = "model settings changed from the defaults"
+    member, plain = sb.PF_LABEL_ORACLE, sb.PF_LABEL_FILTER
+    assert says(Ohio=300.) == ([A], [], False, member)
+    assert says(Texas=5.) == ([B], [changed], True, member)
+    assert says(Ohio=300., Texas=5.) == (
+        [A, B], [changed + " for some locations"], True, member)
+    assert says(Ohio=1.) == ([C], [changed], True, plain)
+    assert says(Texas=5., US=77.) == (
+        [B], [changed + " for some locations"], True, member)
+    # no stored run wrote it: nothing to say but the hub's own name
+    assert says(Ohio=77.) == ([], [], False, member)
+
+
+def test_a_forecast_is_compared_with_the_count_its_run_was_made_on(world):
+    """Ohio's was made again without the newest week, Texas's was not: the
+    newest run's count and one week for both would be wrong for Ohio."""
+    from app.core.categorical import probs_from_quantiles
+    from flubnf.settings import load_locations
+    loc = load_locations()
+    people = dict(zip(loc.abbreviation, loc.population.astype(float)))
+    pf = _file(Ohio=1200., Texas=2500.)
+    world(A, files={"pf": {"OH": pf["OH"]}}, places=("Ohio",), last=900.,
+          left_out={"pf": [ASOF]})
+    world(B, files={"pf": {"TX": pf["TX"]}}, last=2000.)
+    world(C, last=5.)
+    world.send(pf=pf)
+    ol = sb.build_outlook({})
+    q = {k: pf[k][WEEKS[0]] for k in pf}
+    cards = ol["_cards"]
+    assert cards["39"]["probs"] == probs_from_quantiles(
+        q["OH"], 102.0, int(people["OH"]), 1)
+    assert cards["48"]["probs"] == probs_from_quantiles(
+        q["TX"], 2000.0, int(people["TX"]), 0)
+    assert ol["fans"]["Ohio"]["obs"][-1] == [ASOF, 900.0]
+    assert ol["fans"]["Texas"]["obs"][-1] == [ASOF, 2000.0]
 
 
 def test_a_run_that_matches_lends_its_observations(world):
@@ -207,14 +259,41 @@ def test_files_that_cannot_be_read_stop_the_build(world, monkeypatch):
     def torn(asof):
         raise OSError("the hub clone does not hold it")
     monkeypatch.setattr(submitted, "forecasts", torn)
-    with pytest.raises(sb.BuildError, match=f"{ASOF} cannot be read: the hub"):
+    with pytest.raises(sb.BuildError, match=f"{ASOF} cannot be read .*Press"):
         sb.build_outlook({})
+    monkeypatch.setattr(submitted, "behind", torn)
+    with pytest.raises(sb.BuildError, match="Check the clone"):
+        sb.build_outlook({})
+
+
+def test_a_record_behind_the_hub_stops_the_build(world, monkeypatch):
+    """A file sent again, or one Update data could not read: never the
+    older file, and never a run in its place."""
+    world(files={"pf": _file(Ohio=300.)})
+    monkeypatch.setattr(submitted, "behind", lambda asof: asof == ASOF)
+    for sent in (False, True):
+        if sent:
+            world.send([A], pf=_file(Ohio=300.))
+        for run in (None, A):
+            with pytest.raises(sb.BuildError, match="Press Update data"):
+                sb.build_outlook({}, run=run)
+
+
+def test_a_run_can_be_shown_with_no_hub_clone(world, monkeypatch):
+    def gone(asof):
+        raise OSError("no such folder")
+    monkeypatch.setattr(submitted, "behind", gone)
+    world(files={"pf": _file(Ohio=300.)})
+    assert sb.build_outlook({}, run=A)["source"]["sent"] is False
 
 
 def test_a_location_sent_is_never_dropped_in_silence(world):
     world(places=("Ohio", "US")), world.send(pf=_file(Ohio=300., Texas=5.))
-    with pytest.raises(sb.BuildError, match="no count .* Texas"):
+    with pytest.raises(sb.BuildError, match="has a count for Texas"):
         sb.build_outlook({})
+    # what the message says to do
+    world(B)
+    assert "Texas" in sb.build_outlook({})["fans"]
 
 
 def test_a_file_that_starts_a_week_later_has_a_fan_and_no_card(world):
@@ -252,7 +331,8 @@ def test_a_late_location_keeps_its_target_weeks(world, tmp_path):
     """Ohio's newest week is missing: its forecast was drawn a week early
     and the forecast date a week before the others'."""
     world(late=("Ohio",)), world.send(
-        pf=_file(Ohio=300., Texas=5.), analogue=_file(2, Ohio=80.))
+        pf=_file(Ohio=300., Texas=5.),
+        analogue=_file(2, Ohio=80., Puerto_Rico=7.))
     ol = sb.build_outlook({})
     assert ol["targets"] == WEEKS
     assert ol["fans"]["Ohio"]["obs"][-1][0] == BACK[-2]
@@ -276,6 +356,9 @@ def test_a_late_location_keeps_its_target_weeks(world, tmp_path):
         assert got[name]["x"]["Oracle SIHRS median"] == [last, *WEEKS]
     assert got["Ohio"]["y"]["Groundhog median"][1:] == [80, 90, None, None]
     assert "Groundhog median" not in got["Texas"]["x"]
+    # in the Groundhog's file alone: its line, and no median or band
+    assert sorted(got["Puerto Rico"]["x"]) == [
+        "Groundhog median", f"observed (as of {ASOF})"]
 
 
 def test_the_page_says_whose_file_it_draws(world):
@@ -286,16 +369,22 @@ def test_the_page_says_whose_file_it_draws(world):
     world(files={"pf": _file(Ohio=300., Puerto_Rico=5.)})
     named = text(sb.build_outlook({}, run=A))
     assert "the file this run wrote; not yet matched to a hub file" in named
-    assert "the file sent leaves out" not in named
+    assert "file leaves out" not in named
     assert "Groundhog's median as a dashed line" not in named
     world.send([A], pf=_file(Ohio=300., Puerto_Rico=5.),
                analogue=_file(2, Ohio=80.))
     sent = text(sb.build_outlook({}))
     assert "the file NAU sent, as the hub holds it" in sent
-    assert f"observations: run {A}" in sent
+    # no stored run wrote the Groundhog's: none is named for the files
+    assert A not in sent and "put together" not in sent
     assert "not yet matched" not in sent
-    assert "A location or a week the file sent leaves out is not drawn" in sent
+    assert "a model's file leaves out is not drawn for that model" in sent
     assert "Groundhog's median as a dashed line" in sent
     assert "2 jurisdictions forecast, 1 drawn" in sent
     assert "Puerto Rico is forecast but has no shape" in sent
     assert "every jurisdiction, every week" not in sent
+    # the Groundhog's by another run, then all of it by the first
+    world(B, files={"analogue": _file(Ohio=80.)})
+    assert "put together from 2 runs" in text(sb.build_outlook({}))
+    world.send([A], pf=_file(Ohio=300.))
+    assert f"holds it · run {A}" in text(sb.build_outlook({}))

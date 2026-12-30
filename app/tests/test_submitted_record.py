@@ -298,7 +298,9 @@ def test_a_rounds_files_are_read_as_the_hub_holds_them(hub, root):  # noqa: F811
     cut = cut[(cut.location == "01") & cut.horizon.isin(["0", "1"])]
     _publish(src, R28, {OR: _hubfile(R28, OR), GH: _csv(cut)}, clone)
     assert SUB.forecasts(A28) == {}               # no record yet
+    assert SUB.behind(A28) and not SUB.behind(A07)
     SUB.refresh()
+    assert not SUB.behind(A28)
     got = SUB.forecasts(A28)
     assert sorted(got) == ["analogue", "pf"]
     want = _df(_hubfile(R28, OR))
@@ -315,6 +317,13 @@ def test_a_rounds_files_are_read_as_the_hub_holds_them(hub, root):  # noqa: F811
     SUB.record_path().write_text(json.dumps(rec))
     with pytest.raises(OSError, match="press Update data"):
         SUB.forecasts(A28)
+    # a file sent again: the clone has it, the record not yet
+    SUB.refresh()
+    _publish(src, R28, {GH: _hubfile(R28, GH)}, clone)
+    assert SUB.behind(A28)
+    SUB.refresh()
+    assert not SUB.behind(A28)
+    assert "US" in SUB.forecasts(A28)["analogue"]
 
 
 def test_a_second_read_compares_only_what_changed(hub, root, monkeypatch):  # noqa: F811

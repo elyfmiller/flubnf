@@ -149,6 +149,18 @@ def rank(asof, run_id, model_dir: str | None = None) -> int | None:
     return int(rid in ((files.get(_base(model_dir)) or {}).get("runs") or []))
 
 
+def behind(asof) -> bool:
+    """Whether the clone's origin/main holds other files for an as-of
+    date's round than the record does: fetched since, or the record could
+    not be made. Read with git, no network; an OSError when it cannot be."""
+    rnd = round_of(asof)
+    _commit, held = hub_files()
+    e = (read().get("rounds") or {}).get(rnd)
+    files = (e.get("files") if isinstance(e, dict) else None) or {}
+    return {mid: blob for (r, mid), (_path, blob) in held.items()
+            if r == rnd} != {mid: f.get("blob") for mid, f in files.items()}
+
+
 def forecasts(asof, timeout: float = 60) -> dict:
     """What the hub's own files say for an as-of date's round, {model:
     report_grid.file_fans' forecasts}: read from the clone's git by the ids

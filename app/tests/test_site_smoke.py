@@ -922,8 +922,8 @@ def test_a_run_on_your_own_data_is_no_week_of_the_sites(stored):
 def test_a_named_run_is_shown_and_recorded(stored, monkeypatch):
     from app.core import usmap
     monkeypatch.setattr(sb, "_run_files", lambda *a, **k: ({}, False))
-    monkeypatch.setattr(sb, "_cards_from_files", lambda rid, bundle, *a: (
-        sb._usable_cards(bundle)))
+    monkeypatch.setattr(sb, "_cards_from_files", lambda filed, runs, *a: (
+        sb._usable_cards(runs[0][1])))
     monkeypatch.setattr(sb, "_fans_from_files", lambda *a: {})
     monkeypatch.setattr(usmap, "state_swap_payload", lambda c: dict(c))
     stored(A), stored(B)

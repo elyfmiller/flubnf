@@ -161,7 +161,9 @@ def site_build_cmd(
     console.print(f"  plotly    {res['plotly_bytes']:>9,} bytes"
                   "   (cached sibling, not inlined)")
     console.print(f"  outlook   {src['label']}"
-                  + (f" (run {src['run_id']})" if src.get("run_id") else ""))
+                  + (" (the files sent, as the hub holds them)"
+                     if src.get("sent") else
+                     f" (run {src['run_id']})" if src.get("run_id") else ""))
     console.print(f"  locations {res['locations']}")
     console.print(f"  seasons   {', '.join(res['seasons']) or 'none'}")
     for name, rel, over in res["pooled"]:
