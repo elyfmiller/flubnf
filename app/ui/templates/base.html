@@ -673,8 +673,8 @@
          +'weeks). Run starts a fresh replay from week one and does not '
          +'touch them.';
        so.hint.textContent='The sealed results stay exactly as they are, and '
-         +'they remain on the season page until the new replay has completed '
-         +'more weeks.';
+         +'they remain on the season page until the new replay has finished '
+         +'a week.';
        so.ok.textContent='Run a fresh replay';
        so.ok.className='gold';
        so.choice.hidden=true;so.confirmRow.hidden=false;
@@ -693,6 +693,8 @@
         +'.';
       so.hint.textContent=(info.complete
         ? 'This season is complete, so there is nothing left to resume. '
+        : info.resume_refused
+        ? 'Resume cannot go on with it: '+info.resume_refused+'. '
         : (info.added
            ? info.added+' week'+(info.added===1?' was':'s were')+' added to '
              +'the season after this run finished; Resume keeps the '
@@ -702,7 +704,7 @@
         +'the season list, then runs a clean season from week one.'
         +(info.archives?' '+info.archives+' archived run'
           +(info.archives===1?'':'s')+' already kept.':'');
-      so.resume.hidden=!!info.complete;
+      so.resume.hidden=!!(info.complete||info.resume_refused);
       so.ret=el;
       window.GUARD_BUSY=true;so.back.hidden=false;
       document.getElementById('so-cancel').focus();

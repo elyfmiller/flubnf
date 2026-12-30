@@ -6,7 +6,9 @@ form, before anything is written. What does not change a model resumes: a
 season with nothing left to run, a refreshed donor bank, a record that names
 an old default. A stopped week's fits are kept when only what runs after
 them changed."""
+import html as html_mod
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -203,6 +205,10 @@ def test_a_stored_week_is_asked_without_its_quantiles(tmp_path, monkeypatch):
     assert oracle_mod.week_applied(wd) is False
     (wd / "oracle.json").write_text("{}")
     assert oracle_mod.week_applied(wd) is None
+    # another part's word is not the week's
+    oracle_mod.write_provenance(wd, {"bank": {"applied": True},
+                                     "applied": False})
+    assert oracle_mod.week_applied(wd) is False
     oracle_mod.write_provenance(wd, {"applied": True, **pad})
     monkeypatch.setattr(oracle_mod, "read_provenance",
                         lambda d: pytest.fail("the whole file was parsed"))
@@ -393,13 +399,27 @@ def test_a_stop_from_an_earlier_replay_does_not_end_this_one(season,
     with pytest.raises(retro.SeasonStopped):
         season.run()
     assert season.asked == {}
+    # and one taken back in that moment is no error
+    monkeypatch.setattr(EB, "engine_build", lambda path=None: (
+        retro.stop_path(season.root).unlink(), {})[1])
+    assert season.run() == [W3]
 
 
 def test_todays_defaults_are_the_ones_an_older_record_is_read_by():
     assert K.replay_differences({}, {}) == []
-    # a setting that came later is in no older record: it reads its own
-    assert set(K.replay_defaults()) - set(K.DEFAULTS_BEFORE_TABLES) == {
-        "pf.narrow"}
+    # one that came later among them, at the value that changes nothing: an
+    # older record does not follow its default when that moves
+    assert set(K.replay_defaults()) <= set(K.DEFAULTS_BEFORE_TABLES)
+
+
+@pytest.mark.parametrize("prior", [
+    {}, {K.DEFAULTS_KEY: {}}, {K.DEFAULTS_KEY: "abc"},
+    {K.DEFAULTS_KEY: {"pf.jitter": 0.15}}])
+def test_a_record_older_than_a_setting_ran_without_it(monkeypatch, prior):
+    _move(monkeypatch, "pf.narrow", 0.9)
+    assert [(k.key, had, asks) for k, had, asks in K.replay_differences(
+        {**prior, "oracle": "none"}, {}, step=False)] == [
+            ("pf.narrow", 1.0, 0.9)]
 
 
 # ------------------------------------------------- the fits a stop leaves
@@ -599,12 +619,98 @@ def test_the_form_resumes_what_it_can(season, console):
     assert len(console()[0]) == 1
 
 
+def _without_step(season, monkeypatch):
+    season.edit(week_extra=PLAIN.__name__, oracle="none")
+    (season.root / "weeks" / W1 / "oracle.json").unlink()
+
+
+def _refused_builds(season, monkeypatch):
+    from app.core import engine_build as EB
+    season.edit(engine_build={"commit": "a" * 40, "dirty": False})
+    monkeypatch.setattr(EB, "engine_build",
+                        lambda path=None: {"commit": "b" * 40, "dirty": False})
+
+
+@pytest.mark.parametrize("state", ["stopped", "interrupted", "done"])
+@pytest.mark.parametrize("change, taken", [
+    (lambda s, m: None, True),
+    (lambda s, m: s.edit(groundhog_local_pools=None), False),
+    (_without_step, False),
+    (lambda s, m: s.edit(particles="12", knobs={"pf.particles": -1}), False),
+    (lambda s, m: _move(m, "oracle.w", 0.25), False),
+    (lambda s, m: _move(m, "pf.particles", 20_000), True),
+    (_refused_builds, False)])
+def test_the_pages_offer_resume_exactly_where_it_is_taken(
+        season, console, monkeypatch, state, change, taken):
+    """The card's button, the season page's link and the start-over prompt
+    ask what the form asks, and say why not in its words."""
+    season.run([W1])
+    change(season, monkeypatch)
+    meta = retro.read_meta(season.root)
+    retro.write_meta(season.root, {**meta, "status": state})
+    monkeypatch.setattr(retro, "season_vintages", lambda s: list(WEEKS))
+    page = TestClient(srv.app)
+
+    def read():
+        RS._retro_status.clear()
+        if state == "interrupted":
+            RS._retro_status[SEASON] = state
+        before = season.tree()
+        out = (page.get("/retro").text, page.get(f"/retro/{SEASON}").text,
+               page.get(f"/api/retro/startover?season={SEASON}").json())
+        assert before == {k: v for k, v in season.tree().items()
+                          if k in before}
+        return out
+    card, own, prompt = read()
+    started, flash, detail = console()
+    assert bool(started) is taken, flash
+    assert ('class="resume-run"' in card) is taken
+    assert ("Resume on Retrospective" in own) is taken
+    assert ("Replay on Retrospective" in own) is not taken
+    assert (prompt["resume_refused"] == "") is taken
+    assert ("Resume cannot" in _card_words(card)) is not taken
+    if state == "done":
+        assert ("runs only those weeks" in card) is taken
+        assert ("(Resume cannot run them)" in own) is not taken
+    if not taken:
+        why = prompt["resume_refused"]
+        if flash:                      # (a refused setting says so in its row)
+            assert flash == f"Not started: {why}.".replace(
+                "; a resume ", "; this run ")
+        assert why in _card_words(card)
+        assert not detail or detail in _card_words(card)
+
+
+def _card_words(html):
+    """The first season card's words, without the page's scripts."""
+    card = html.split('class="card season-card"')[1].split("<script")[0]
+    return re.sub(r"\s+", " ", html_mod.unescape(card))
+
+
+def test_a_replay_that_cannot_be_resumed_is_priced_whole(season, console,
+                                                         monkeypatch):
+    """The form's cost counts the weeks left only where a resume runs them."""
+    season.run([W1])
+    monkeypatch.setattr(retro, "season_vintages", lambda s: list(WEEKS))
+
+    def left(why):
+        return ui_retro._form_costs(
+            [{"name": SEASON, "resume_refused": why}], {}, ["Ohio"],
+            {})["rt_costs"][SEASON]["left"]
+    assert left(None) == [W2, W3] and left(("why", "how")) is None
+
+
 def test_the_form_offers_no_command_that_would_not_match(season, console):
     season.run([W1])
     season.edit(groundhog_local_pools=None)
     started, flash, detail = console()
-    assert started == [] and "the pooled Groundhog" in flash
+    assert started == [] and flash.endswith(
+        "replayed with the pooled Groundhog; this run asks for the own-state "
+        "Groundhog.")
     assert "flubnf retro" not in detail and "Archive or discard" in detail
+    # two of the own-state form are told apart by their settings
+    assert "own_share 0.3)" in retro.groundhog_form_change(
+        {"groundhog_local_pools": {"own_share": 0.3}}, {"own_share": 0.5})
     # nor one that would only be refused in its turn, for the form
     season.edit(week_extra=PLAIN.__name__, oracle="none")
     (season.root / "weeks" / W1 / "oracle.json").unlink()
@@ -672,6 +778,25 @@ def test_a_command_line_replay_can_be_an_experiments_reference(season,
     assert X._shipped({"settings": {
         "engine": "pf", "oracle": "applied", "particles": 10_000,
         "replicates": 3, **said}})
+
+
+@pytest.mark.parametrize("step, key, value, other", [
+    ("applied", "oracle.w", 0.25, "pf.narrow"),
+    ("none", "pf.narrow", 0.9, "oracle.w")])
+def test_a_replay_from_before_a_default_moved_is_no_reference(
+        monkeypatch, step, key, value, other):
+    """An experiment is compared with today's shipped replay; a default the
+    replay's step never reads is no difference."""
+    meta = {"settings": {
+        "engine": "pf", "oracle": step, "particles": 10_000,
+        "replicates": 3, "scope": "all", "national": True}}
+    assert X._shipped(meta, step)
+    _move(monkeypatch, other, 0.75)
+    assert X._shipped(meta, step)
+    _move(monkeypatch, key, value)
+    assert not X._shipped(meta, step)
+    assert X._shipped({"settings": {
+        **meta["settings"], K.DEFAULTS_KEY: K.replay_defaults()}}, step)
 
 
 @pytest.mark.parametrize("us", ["US", "United States", None])

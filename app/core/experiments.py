@@ -336,9 +336,10 @@ def _weeks(st: Mapping) -> list[str]:
 
 def _shipped(meta: Mapping, step: str = "applied") -> bool:
     """A run record of the shipped replay: SHIPPED_SETTINGS held, no knobs,
-    its settings an object. With step "none", the same replay run without
-    the Oracle step, by the first word of what its record says (the words
-    after it have changed before)."""
+    its settings an object, and no default moved since it ran. With step
+    "none", the same replay run without the Oracle step, by the first word
+    of what its record says (the words after it have changed before)."""
+    from app.core import knobs as _knobs
     st = (meta or {}).get("settings")
     if not isinstance(st, dict) or "knobs" in st:
         return False
@@ -346,7 +347,8 @@ def _shipped(meta: Mapping, step: str = "applied") -> bool:
         if str(st.get("oracle") or "").split(" ")[0] != "none":
             return False
         st = {**st, "oracle": SHIPPED_SETTINGS["oracle"]}
-    return all(st.get(k) == v for k, v in SHIPPED_SETTINGS.items())
+    return all(st.get(k) == v for k, v in SHIPPED_SETTINGS.items()) and not (
+        _knobs.replay_differences(st, {}, step=step != "none"))
 
 
 def _shipped_quantiles(root: Path, asof: str, member: str) -> dict | None:
