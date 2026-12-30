@@ -254,14 +254,17 @@ def test_the_names_are_typed_on_output(state):
     assert _names()["pf"] == "Lab-Mech"
 
 
-def test_the_form_says_before_the_run_that_it_writes_exports(state):
+def test_the_form_says_before_the_run_that_it_writes_exports(
+        state, tmp_path, monkeypatch):
     """Names typed after a run do not change its files: the page that starts
     it says what it writes, for FluSight's form alone."""
     says = "This run writes export files, not hub files."
     page = client.get("/forecast?tab=hub").text
     assert says in page and 'href="/output?tab=hub#h-out-ids"' in page
     assert 'id="h-out-ids"' in client.get("/output?tab=hub").text
+    from app.core import datasets
     from test_datasets_ui import stored
+    monkeypatch.setattr(datasets, "ROOT", tmp_path / "datasets")
     ds = stored()
     own = client.get(f"/forecast?source={ds.id}").text
     assert 'class="fc-member' in own and says not in own
