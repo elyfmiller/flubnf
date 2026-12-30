@@ -249,6 +249,7 @@ __all__ = [
                      "national_of",
                      "list_datasets",
                      "name_dates",
+                     "name_key",
                      "number_style",
                      "parse_date",
                      "pf_stem",
