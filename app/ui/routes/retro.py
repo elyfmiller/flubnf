@@ -709,7 +709,9 @@ def retro_season_resume(request: Request, season: str):
     if not _valid_season(season):
         _flash("Not resumed: unrecognized season name.", "warn")
         return _back(request, "/retro")
-    if _refuse_if_restart_pending("Not resumed"):
+    if _refuse_if_restart_pending(
+            "Not resumed", more="The replay's finished weeks are kept, and "
+            "the reopened app resumes it from them."):
         return _back(request, "/retro")
     retro.clear_pause(_live_root(season))
     _flash(f"Resuming {season}.", "ok")

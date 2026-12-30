@@ -234,23 +234,25 @@ RESTART_FIRST = ("Quit the app fully and reopen it. Started now, the work "
                  "would mix the build this window runs with the new one.")
 
 
-def _refuse_if_restart_pending(prefix: str = "Not started",
-                               flash: bool = True) -> str:
+def _refuse_if_restart_pending(prefix: str = "Not started", *,
+                               more: str = "", flash: bool = True) -> str:
     """Why nothing may start now: the app's code was updated under this
     process, which has the old build in memory and would load the rest from
     the new one, so no build it recorded would be the one that ran. "" when
-    nothing stands in the way; else the reason, flashed after `prefix`
-    unless `flash` is False. Every route that starts or resumes a run, a
-    replay or an experiment asks this first (test_restart_pending.py walks
-    the routes). FLUBNF_STALE_RUNS=1 lets them start, for work on the app
-    itself; the run's record still names both builds."""
+    nothing stands in the way; else the reason, flashed after `prefix` (and
+    `more` after what to do) unless `flash` is False. Every route that
+    starts or resumes a run, a replay or an experiment asks this first
+    (test_restart_pending.py walks the routes). FLUBNF_STALE_RUNS=1 lets
+    them start, for work on the app itself; the run's record still names
+    both builds."""
     from app.ui import versions
     if _os.environ.get("FLUBNF_STALE_RUNS") == "1" or \
             not versions._restart_needed(fresh=True):
         return ""
     why = "FluBNF was updated after it was opened"
     if flash:
-        _flash(f"{prefix}: {why}.", "warn", detail=RESTART_FIRST)
+        _flash(f"{prefix}: {why}.", "warn",
+               detail=f"{RESTART_FIRST} {more}".strip())
     return why
 
 

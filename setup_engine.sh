@@ -343,7 +343,7 @@ public_route() {
       # pyvenv.cfg was checked above: only a venv is ever removed here.
       warn "its Python is not 3.12, or no longer starts: making it again"
       rm -rf "$PUBLIC_VENV"
-    elif "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK" 2>/dev/null; then
+    elif "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK" 2>/dev/null; then
       record_public
       return 0
     else
@@ -396,13 +396,13 @@ public_route() {
   fi
   pip_lock
   if [ -n "$_stale" ] \
-     && ! "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK" >/dev/null 2>&1; then
+     && ! "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK" >/dev/null 2>&1; then
     warn "still not what the lock names: installing every package again"
     pip_lock --force-reinstall
   fi
 
   say "verify"
-  if ! "$PUBLIC_VENV/bin/python" "$HERE/scripts/engine_lock.py" check "$LOCK"; then
+  if ! "$PUBLIC_VENV/bin/python" -I "$HERE/scripts/engine_lock.py" check "$LOCK"; then
     warn "the public engine is NOT ready (see the reason above)"
     exit 1
   fi
@@ -505,7 +505,7 @@ if [ -n "$RECORD_ROUTE" ]; then
     fi
   done
   if [ -z "$_swpy" ]; then
-    ok "not installed yet, or it does not load: installing it"
+    ok "not installed yet, does not load, or runs on another bngsim: installing it"
   elif [ -n "$(replacing_archive "$_swpf")" ]; then
     # A different engine archive is offered for this copy: the install
     # below puts it in place of the one on disk, in this venv.
@@ -844,7 +844,10 @@ say "private engine venv (the fallback)"
   || { warn "dependency install failed (see pip's output above)"; exit 1; }
 
 say "bngsim"
-_have="$("$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)' 2>/dev/null)"
+bngsim_here() {
+  "$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)' 2>/dev/null
+}
+_have="$(bngsim_here)"
 if [ "$_have" = "$PRIVATE_BNGSIM" ]; then
   ok "bngsim $_have already installed"
 else
@@ -859,7 +862,12 @@ else
     warn "this window. The console still runs, analogue forecasts only."
     exit 1
   fi
-  ok "bngsim installed: $("$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)')"
+  # Another one still: pip had the pin on record already and changed
+  # nothing. Its files alone (numpy stays below 2, and the install above saw
+  # to what bngsim needs).
+  [ "$(bngsim_here)" = "$PRIVATE_BNGSIM" ] \
+    || "$ENGINE_VENV/bin/pip" install -q --force-reinstall --no-deps "bngsim==$PRIVATE_BNGSIM"
+  ok "bngsim installed: $(bngsim_here)"
 fi
 
 say "PyBNF install"

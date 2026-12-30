@@ -202,13 +202,16 @@ def _setup(repo: Path, home: Path, *args: str, **env) -> subprocess.CompletedPro
 
 def _ready_venv(venv: Path, site: Path) -> Path:
     """A public venv stand-in whose python is 3.12 to the version test and
-    runs this interpreter on the stand-in site otherwise."""
+    runs this interpreter on the stand-in site otherwise. The site reaches
+    it as PYTHONPATH, which the callers' -I would leave out, so -I is
+    dropped here (test_engine_pins.py asks a real venv with it)."""
     (venv / "bin").mkdir(parents=True)
     (venv / "pyvenv.cfg").write_text("version = 3.12.7\n")
     py = venv / "bin" / "python"
     py.write_text(
         "#!/bin/sh\n"
         'case "$*" in *"version_info[:2] == (3, 12)"*) exit 0 ;; esac\n'
+        '[ "$1" = -I ] && shift\n'
         f'PYTHONPATH="{site}" exec "{sys.executable}" "$@"\n')
     py.chmod(0o755)
     return py

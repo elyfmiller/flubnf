@@ -492,7 +492,7 @@ def test_the_public_section_never_reaches_for_the_private_fork():
         assert word not in code, word
     taken = PUBLIC.index("if ($PublicVenvTaken) {")
     wheel = PUBLIC.index('Invoke-Captured $VenvPy @($LockTool, "wheel", $EngineLock)')
-    check = PUBLIC.index('Invoke-Captured $PublicPy @($LockTool, "check", $EngineLock)')
+    check = PUBLIC.index('Invoke-Captured $PublicPy @("-I", $LockTool, "check", $EngineLock)')
     assert taken < wheel < check
     assert '$LockTool = Join-Path $Here "scripts\\engine_lock.py"' in PS1
     guard = PS1[PS1.index("$PublicVenvTaken = $null"):PS1.index('Say "plan')]
@@ -521,7 +521,7 @@ def test_the_public_commands_are_hash_checked_and_survive_a_space():
                         "--only-binary", ":all:", "-r",
                         PUBLIC_EXPANSIONS["EngineLock"]], args
     check = [ln for ln in commands if " check " in ln]
-    assert _cmd_split(check[0]) == [PUBLIC_EXPANSIONS["PublicPy"],
+    assert _cmd_split(check[0]) == [PUBLIC_EXPANSIONS["PublicPy"], "-I",
                                     PUBLIC_EXPANSIONS["LockTool"], "check",
                                     PUBLIC_EXPANSIONS["EngineLock"]]
     venv = [ln for ln in commands if " -m venv " in ln]

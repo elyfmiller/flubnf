@@ -471,8 +471,11 @@ def change(prior: dict | None, now: dict | None) -> str | None:
         return None
     p, n = record(prior), record(now)
     # the simulator under the filter: another version, or another build of it
+    # (a commit, as long as either record has it)
     sims = [k for k in ("bngsim", "bngsim_build")
-            if p.get(k) and n.get(k) and p[k] != n[k]]
+            if p.get(k) and n.get(k) and p[k] != n[k]
+            and not (k == "bngsim_build" and
+                     (p[k].startswith(n[k]) or n[k].startswith(p[k])))]
     if n and p["commit"][:8] == n["commit"][:8] and p["dirty"] == n["dirty"] \
             and not sims:
         return None
