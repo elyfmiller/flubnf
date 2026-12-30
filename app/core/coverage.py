@@ -8,7 +8,10 @@ analogue_anchor_notes (a fit origin or anchor moved back by unreported
 newest weeks, an abstention, the Groundhog's "no forecast: newest week
 reads 0"), submission_dropped (a location whose rows failed the checks,
 app/core/submit.write_submission), submission_partial (a location written
-without one of the horizons 0..3, submit.missing_horizons), data_flags
+without one of the horizons 0..3, submit.missing_horizons), submission_flat
+(one written with one value at every quantile of a horizon,
+submit.flat_note), submission_cut (one written without optional rows that
+failed a check), data_flags
 (newest weeks a missing-data rule or a per-state choice set aside),
 left_out (states left out of both files on the Forecast tab, with the
 reason), tail_cap (the locations the upper-tail cap marked) and tail_hist
@@ -137,6 +140,9 @@ def file_coverage(outcome: dict, member: str, model_id: str,
      "missing": [(location, reason)], "moved": [(location, note)] for
      locations in the file, "partial": [(location, reason)] for locations
      in the file without one of the horizons 0..3 (submission_partial),
+     "flat": the same for one value at every quantile of a horizon
+     (submission_flat), "cut": for optional rows left out of the file
+     (submission_cut),
      "cap": [(location, note)] for locations in the file the upper-tail
      cap marked (cap_notes),
      "not_requested": hub locations the run did not ask for (0 when
@@ -147,14 +153,18 @@ def file_coverage(outcome: dict, member: str, model_id: str,
                for loc in requested if loc not in present]
     moved = [(loc, why) for loc, why in moved_notes(outcome, member).items()
              if loc in present]
-    part = ((outcome.get("submission_partial") or {}).get(model_id)
-            or {})
-    partial = [(loc, str(why)) for loc, why in sorted(part.items())
-               if loc in present] if isinstance(part, dict) else []
+
+    def noted(key: str) -> list:
+        """The file's locations the writer recorded under `key`."""
+        got = (outcome.get(key) or {}).get(model_id) or {}
+        return [(loc, str(why)) for loc, why in sorted(got.items())
+                if loc in present] if isinstance(got, dict) else []
     cap = [(loc, why) for loc, why in cap_notes(outcome, member).items()
            if loc in present]
     n = sum(1 for loc in requested if loc in present)
     extra = max(0, int(hub_total) - len(requested)) if hub_total else 0
     return {"n": n, "of": len(requested), "missing": missing,
-            "moved": moved, "partial": partial, "cap": cap,
+            "moved": moved, "partial": noted("submission_partial"),
+            "flat": noted("submission_flat"), "cut": noted("submission_cut"),
+            "cap": cap,
             "not_requested": extra}

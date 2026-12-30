@@ -243,6 +243,98 @@ def test_the_knobs_are_off_by_default_and_never_mark_a_run_modified():
                   forecast_date=ASOF)
 
 
+@pytest.mark.parametrize("other", ["output.tail_cap", "output.tail_hist"])
+def test_rate_change_rows_never_go_with_a_moved_tail(other):
+    """The rows come from the forecast before its upper tail is moved, so
+    the pair would write a file that disagrees with itself."""
+    from app.core import knobs as K
+    on = {"output.rate_change_pmf": "1", other: "0.99" if "hist" in other
+          else "10"}
+    with pytest.raises(K.KnobError, match=K.BY_KEY[other].label):
+        K.resolve(on, "all", forecast_date=ASOF)
+    # each alone, and horizon -1 rows beside either, are fine
+    for drop in on:
+        K.resolve({k: v for k, v in on.items() if k != drop}, "all",
+                  forecast_date=ASOF)
+    assert K.resolve({other: on[other], "output.horizon_minus1": "1"},
+                     "all", forecast_date=ASOF)["output.horizon_minus1"]
+
+
+def test_a_run_holding_the_pair_writes_its_files_without_the_rows(
+        pipeline_env):
+    """A spec set up before the pair was refused: its files are the capped
+    ones, the rate-change rows are left out, and the run says why."""
+    from app.core import submit as SB
+    names = pipeline_env["names"]
+    _, plain = _default_run(names, knobs={"output.tail_cap": 10.0})
+    _, out = _default_run(names, knobs={"output.tail_cap": 10.0,
+                                        "output.rate_change_pmf": 1})
+    assert not out.get("submission_errors"), out
+    assert set(out["submissions"]) == set(plain["submissions"])
+    assert "Rate-change rows cannot go with the Upper-tail cap" in (
+        out["optional_rows_error"])
+    assert "optional_rows" not in out
+    for mid, path in out["submissions"].items():
+        assert _frame(path).equals(_frame(plain["submissions"][mid]))
+        assert SB.RATE_CHANGE_TARGET not in set(_frame(path).target)
+
+
+def test_the_pair_leaves_the_horizon_minus1_rows(pipeline_env):
+    """Only the rate-change rows disagree with a moved tail."""
+    from app.core import submit as SB
+    names = pipeline_env["names"]
+    knobs = {"output.tail_cap": 10.0, "output.horizon_minus1": 1}
+    _, plain = _default_run(names, knobs=knobs)
+    _, out = _default_run(names, knobs={**knobs, "output.rate_change_pmf": 1})
+    assert "Rate-change rows cannot go with" in out["optional_rows_error"]
+    assert "optional_rows_error" not in plain
+    assert out["optional_rows"] == plain["optional_rows"]
+    pf = SB.hub_model_id("pf")
+    assert any(k.startswith(pf) and v["horizon -1"]
+               for k, v in out["optional_rows"].items())
+    for mid, path in out["submissions"].items():
+        assert _frame(path).equals(_frame(plain["submissions"][mid]))
+
+
+def test_rows_the_checks_refused_everywhere_are_not_called_missing():
+    """Every location's rows were written and refused: the note says that,
+    not that no location had a baseline week or an anchor."""
+    from app.core.optional_outputs import notes
+    said = notes({"a": {"m1": 0, "pmf": 0, "m1_cut": 3, "pmf_cut": 3,
+                        "groundhog": True},
+                  "b": {"m1": 0, "pmf": 0, "groundhog": True}}, True, True)
+    assert said["a"]["why"] == (
+        "no horizon -1 rows: the file's checks refused them for every "
+        "location that had them; no rate-change rows: the file's checks "
+        "refused them for every location that had them")
+    assert "no location had a baseline week" in said["b"]["why"]
+    assert "starts from that week's reported count" in said["b"]["why"]
+
+
+def test_optional_rows_that_fail_cost_no_file(pipeline_env, monkeypatch):
+    """A raise while the optional rows are built leaves the files as they
+    are without them; the run page names the step and the reason."""
+    from fastapi.testclient import TestClient
+    from app.core.runs import Ledger
+    from app.ui import pipeline as P
+    from app.ui import server as srv
+    names = pipeline_env["names"]
+    _, off = _default_run(names)
+
+    def _boom(*a, **k):
+        raise RuntimeError("no draws for the anchor week")
+    monkeypatch.setattr(P, "_optional_rows", _boom)
+    _, out = _default_run(names, knobs=ON)
+    assert "no draws for the anchor week" in out["optional_rows_error"]
+    assert "optional_rows" not in out and not out.get("submission_errors")
+    for mid, path in out["submissions"].items():
+        assert _frame(path).equals(_frame(off["submissions"][mid]))
+    rid = next(iter(Ledger().rows(1)))["run_id"]
+    page = TestClient(srv.app).get(f"/runs/{rid}").text
+    assert "optional_rows_error" in page
+    assert "no draws for the anchor week" in page
+
+
 def test_the_panel_offers_them_with_a_plain_hint():
     from app.core import knobs as K
     p = K.panel("forecast", {"output.horizon_minus1": "1"})

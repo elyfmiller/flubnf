@@ -1173,7 +1173,9 @@ def knob_values(ds, knob_fields, knobs_json) -> dict:
     fields = {} if knob_fields is None else knob_fields  # keeps .repeated
     raw = forms._knob_raw(fields, knobs_json)
     for k, why in _refused().items():
-        if k in raw and K.resolve({k: raw.pop(k)}, "all", scope="forecast"):
+        # read alone, not by resolve: a setting of the cap is refused here
+        # with or without a cap
+        if k in raw and K.non_default(K.parse({k: raw.pop(k)}, "all")):
             raise K.KnobError(f"{k}: {why}")
     return {k: v for k, v in raw.items()
             if k not in AUX_KEYS and k not in K.OPTIONAL_KEYS

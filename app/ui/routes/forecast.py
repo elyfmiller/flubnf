@@ -782,7 +782,7 @@ def run_page(request: Request, run_id: str):
             step_errors = {k: str(o[k]) for k in
                            ("obs_error",
                             "pf_error", "oracle_error", "analogue_error",
-                            "pf2s_error",
+                            "pf2s_error", "optional_rows_error",
                             "score_error", "analogue_score_error",
                             "archive_error", "report_inputs_error",
                             "report_error")

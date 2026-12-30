@@ -387,3 +387,29 @@ def test_cli_knobs_table_and_panel():
     r = CliRunner().invoke(app, ["knobs"], terminal_width=200)
     assert r.exit_code == 0, r.output
     assert "pf.particles" in r.output and "Locked" in r.output
+
+
+# ------------------------------------------ the cap's settings without a cap
+
+def test_a_cap_setting_without_a_cap_leaves_the_run_as_shipped():
+    """The cap at 0 reads none of its settings, so a run that sets one is
+    the shipped model: nothing recorded, no -modified name."""
+    vals = {"output.tail_level": "larger", "output.tail_mode": "shrink",
+            "output.tail_floor": "0.3"}
+    for off in ({}, {"output.tail_cap": "0"}):
+        for key, v in vals.items():
+            assert K.resolve({key: v, **off}, "all",
+                             forecast_date="2026-10-03") == {}
+        assert K.resolve({**vals, **off}, "all",
+                         forecast_date="2026-10-03") == {}
+    assert K.resolve({**vals, "output.tail_cap": "10"}, "all",
+                     forecast_date="2026-10-03") == {
+        "output.tail_cap": 10.0, "output.tail_level": "larger",
+        "output.tail_mode": "shrink", "output.tail_floor": 0.3}
+    # a value it could not take is refused all the same
+    with pytest.raises(K.KnobError):
+        K.resolve({"output.tail_level": "tallest"}, "all",
+                  forecast_date="2026-10-03")
+    # beside another change, only that change is recorded
+    assert K.resolve({**vals, "oracle.w": "0.25"}, "all",
+                     forecast_date="2026-10-03") == {"oracle.w": 0.25}

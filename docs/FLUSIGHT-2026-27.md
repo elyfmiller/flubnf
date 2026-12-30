@@ -112,7 +112,9 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
 - By default: `wk inc flu hosp` quantiles, horizons 0-3, all 53 locations
   (US fitted directly; can be unticked), whole numbers kept monotone.
 - Optional knobs: `output.horizon_minus1` (adds h -1) and
-  `output.rate_change_pmf` (adds the rate-change pmf).
+  `output.rate_change_pmf` (adds the rate-change pmf). The rate-change rows
+  are read from each model's forecast before its upper tail is moved, so
+  they are refused with `output.tail_cap` or `output.tail_hist`.
 - Not produced: the ED-visit target, both peak targets, sample output.
   For 2026-27 the team submits the weekly admissions target only (below).
 
@@ -355,7 +357,13 @@ Engine findings to respect:
 
 - Writer gates: all 23 quantiles, monotone, no negatives, no zero-width
   distribution. A defect in one location drops that location (listed in
-  `submission_dropped`); a file-level defect refuses the whole file.
+  `submission_dropped`); a file-level defect refuses the whole file. Width
+  is judged before the values are rounded: a horizon that only the rounding
+  to whole admissions, the historical ceiling or the upper-tail cap left at
+  one value stays, and the run page and Output flag it (`submission_flat`).
+  A range under 1% of the count is no width: 500 to 500.3 is dropped. A
+  defect in a location's horizon -1 or rate-change rows leaves out those
+  rows alone (`submission_cut`).
 - Missing data is dropped, never imputed. A newest week of 0 makes Groundhog
   abstain unless a per-state zero-anchor choice is made.
 - Holiday weeks: the hub often skips archiving a vintage; backdated runs then

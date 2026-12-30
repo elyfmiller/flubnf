@@ -14,6 +14,8 @@ LEVELS). By the knob output.tail_mode (MODES) the cap clips every quantile
 ABOVE THE MEDIAN of a (location, horizon) block there, or pulls the levels
 above the median in, at every horizon of the location by one exponent, until
 the worst horizon's 97.5% quantile meets it; the 99% can then stay above.
+A run that writes horizon -1 rows caps them too, so that week's quantiles
+can be the ones that set the exponent of the scored horizons.
 Either way the median and every lower quantile are untouched, order is
 preserved, no level goes below the block's own median, and a location whose
 recent level is 0 or unknown is left alone.
@@ -112,6 +114,24 @@ FLAGS = ("thin_upper", "floor_bound", "median_over_limit",
          "median_not_positive", "no_level")
 #: the hub target the cap applies to
 TARGET = "wk inc flu hosp"
+
+#: the key a hub row carries when its block's values had width before they
+#: were moved and hold one value since: added where the values are rounded to
+#: whole admissions (app.core.submit's row builders) and where the cap or the
+#: ceiling moves them (_flattened, below). submit's writer keeps such a block,
+#: with a flag, and leaves the key out of the file; a block of one value above
+#: 0 without the key is a defect there
+FLATTENED = "_flattened"
+#: the least share of its highest quantile that a block's range may be and
+#: still count as width: 7 to 7.4 has it and 500 to 500.3 does not. A range
+#: that rounds to one whole number is under 1, so above 100 none has it
+WIDTH_SHARE = 0.01
+
+
+def has_width(values: Iterable[float]) -> bool:
+    """Whether a block's quantiles span at least WIDTH_SHARE of the highest."""
+    v = [float(x) for x in values]
+    return max(v) - min(v) >= WIDTH_SHARE * abs(max(v)) > 0
 
 
 def recent_level(values: Iterable[float], weeks: int = RECENT_WEEKS) -> float:
@@ -434,6 +454,15 @@ def whole_block(capped: Mapping[float, float], block: Mapping[float, float]) -> 
     return out
 
 
+def _flattened(rows: list, idx: list, before: Mapping[float, float],
+               after: Mapping[float, float]) -> None:
+    """Mark (FLATTENED) the rows `idx` of a block that had width before it
+    was moved (has_width) and holds one value after."""
+    if len(set(after.values())) == 1 and has_width(before.values()):
+        for i in idx:
+            rows[i][FLATTENED] = True
+
+
 def _epiweek(d: "date") -> int:
     return int(d.isocalendar()[1])
 
@@ -527,6 +556,7 @@ def clip_rows_by_horizon(rows: list, limits_by_fips: Mapping[str, Mapping[int, f
             if capped[level] != block[level]:
                 out[i]["value"] = capped[level]
                 changed = True
+        _flattened(out, idx, block, capped)
         cells += int(changed)
     return out, cells
 
@@ -563,5 +593,6 @@ def cap_rows(rows: list, limit_by_fips: Mapping[str, float],
             if capped[level] != block[level]:
                 out[i]["value"] = capped[level]
                 changed = True
+        _flattened(out, idx, block, capped)
         cells += int(changed)
     return out, cells

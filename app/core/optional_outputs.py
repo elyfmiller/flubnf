@@ -139,11 +139,17 @@ def notes(counts: dict, want_m1: bool, want_pmf: bool) -> dict:
         if want_pmf:
             d["rate change"] = c.get("pmf", 0)
         why = []
-        if want_m1 and not c.get("m1") and c.get("groundhog"):
+        for kind, k, want in (("horizon -1", "m1", want_m1),
+                              ("rate-change", "pmf", want_pmf)):
+            if want and not c.get(k) and c.get(k + "_cut"):
+                why.append(f"no {kind} rows: the file's checks refused them "
+                           "for every location that had them")
+        if (want_m1 and not c.get("m1") and not c.get("m1_cut")
+                and c.get("groundhog")):
             why.append("no horizon -1 rows: the Groundhog's forecast starts "
                        "from that week's reported count, so it has no "
                        "spread to give for it")
-        if want_pmf and not c.get("pmf"):
+        if want_pmf and not c.get("pmf") and not c.get("pmf_cut"):
             why.append("no rate-change rows: no location had a baseline week "
                        "the model could use")
         if why:
