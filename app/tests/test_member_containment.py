@@ -31,6 +31,8 @@ fixture of test_oracle_step (fake engines, the real Oracle step):
 """
 import gzip
 import json
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -476,7 +478,17 @@ def test_the_plain_filter_writes_an_export_never_the_members_file(
     from app.core import report_grid, written
     fans = report_grid.submitted_fans(w)
     assert set(fans) == set(report_grid.MODELS) and fans["pf"]
-    assert written.files_mtime(w) >= f.stat().st_mtime
+    # the page is drawn again when the export changes
+    later = f.stat().st_mtime + 500
+    os.utime(f, (later, later))
+    assert written.files_mtime(w) == later
+    # and an export folder of no member of this run is not the filter's
+    other = w / "export" / "FluBNF-Other"
+    other.mkdir()
+    (other / f.name).write_bytes(f.read_bytes().replace(b"0", b"9"))
+    os.utime(other / f.name, (later + 500,) * 2)
+    assert report_grid.submitted_fans(w) == fans
+    shutil.rmtree(other)
     assert client.get("/output/download", params={"path": str(f)}
                       ).content == f.read_bytes()
     # it is no file of the week's

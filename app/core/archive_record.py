@@ -184,20 +184,26 @@ def one_model(spec) -> bool:
 
 
 def export_member(model_dir: str) -> str:
-    """The member key (knobs.MEMBERS) a hub run's export folder is of: the
-    filter's, for a run without the Oracle step (submit.PLAIN_ID); "" for
-    any other folder."""
+    """The member key (knobs.MEMBERS) whose forecast a hub run's export
+    folder holds, under FluBNF's own names (submit.OWN_IDS): the filter
+    without the Oracle step is the filter's; "" for any other folder."""
     from app.core.knobs import MEMBERS
-    from app.core.submit import MODIFIED_EXPORT, PLAIN_ID
-    return (MEMBERS[0] if model_dir in (PLAIN_ID, PLAIN_ID + MODIFIED_EXPORT)
-            else "")
+    from app.core.submit import MODIFIED_EXPORT, OWN_IDS, PLAIN
+    m = next((m for m, own in OWN_IDS.items()
+              if model_dir in (own, own + MODIFIED_EXPORT)), "")
+    return MEMBERS[0] if m == PLAIN else m
 
 
 def _member(model_dir: str) -> str:
-    """The member key (knobs.MEMBERS) of a submission folder under its hub
-    name or its -modified one; "" for any other folder."""
+    """The member (submit.file_member) whose file a run's folder of this
+    name holds: a submission folder's under its hub name or its -modified
+    one, an export's under FluBNF's own (submit.OWN_IDS); "" for any other
+    folder."""
     from app.core.knobs import MEMBERS, MODIFIED_SUFFIX
-    from app.core.submit import hub_model_id
+    from app.core.submit import MODIFIED_EXPORT, OWN_IDS, hub_model_id
+    for m, own in OWN_IDS.items():
+        if model_dir in (own, own + MODIFIED_EXPORT):
+            return m
     base = (model_dir[:-len(MODIFIED_SUFFIX)]
             if model_dir.endswith(MODIFIED_SUFFIX) else model_dir)
     return next((m for m in MEMBERS if hub_model_id(m) == base), "")
@@ -240,14 +246,13 @@ def file_complete(outcome: dict, model_dir: str, spec, path=None) -> bool:
     count. With no `path` (the file is not at hand) the record alone
     decides."""
     from app.core.knobs import MEMBERS
+    from app.core.submit import PLAIN
     o = outcome if isinstance(outcome, dict) else {}
     for key in ("submission_dropped", "submission_errors",
                 "submission_partial"):
         if (o.get(key) or {}).get(model_dir):
             return False
-    mech = MEMBERS[0]
-    if path is None or mech not in (_member(model_dir),
-                                    export_member(model_dir)):
+    if path is None or _member(model_dir) not in (MEMBERS[0], PLAIN):
         return True
     from app.core.runs import _spec_dict
     from app.core.us_national import is_us
@@ -276,6 +281,7 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     from app.core.knobs import MEMBERS
     from app.core.oracle import wanted
     from app.core.runs import _spec_dict, oracle_applied
+    from app.core.submit import PLAIN
     o = outcome if isinstance(outcome, dict) else {}
     d = _spec_dict(spec)
     extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
@@ -289,16 +295,12 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
             or any((o.get(k) or {}).get("unapplied")
                    for k in ("tail_cap", "tail_hist")):
         return False
-    files = sorted(Path(folder).glob("submission/*/*.csv"))
-    # the member each folder's file is of; without the step, the filter's
-    # is its export, and no file under the member's hub name stands for it
-    has = {_member(p.parent.name) for p in files}
-    if plain:
-        own = sorted(Path(folder).glob(f"{EXPORT_DIR}/*/*.csv"))
-        has.discard(MEMBERS[0])
-        has |= {export_member(p.parent.name) for p in own}
-        files += own
-    if not set(asked) <= has:
+    files = [p for sub in ("submission", EXPORT_DIR)
+             for p in sorted(Path(folder).glob(f"{sub}/*/*.csv"))]
+    # the member each folder's file is of: without the step the filter's own,
+    # which no file under the member's hub name stands for, nor it for that
+    want = {PLAIN if plain and m == MEMBERS[0] else m for m in asked}
+    if not want <= {_member(p.parent.name) for p in files}:
         return False
     return all(file_complete(o, p.parent.name, spec, p) for p in files)
 

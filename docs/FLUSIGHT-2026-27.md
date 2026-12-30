@@ -80,6 +80,10 @@ location's population since 2026-11-12, after 0.1% from 2026-10-29.
 
 ## The team and its models
 
+These are this team's names. Another team registers its own with the hub and
+types them once under **Hub names** on Output; until then a FluSight run writes
+export files, which the hub does not take.
+
 Team `NAU_PyBNF` (registered 2026-09-22; the old `LosAlamos_NAU` team is
 retired). Both models are `designated_model: true`, which is within the
 two-per-target limit for the admissions target.

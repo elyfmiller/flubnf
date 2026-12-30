@@ -44,7 +44,7 @@ from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
 
 #: member key -> exported model id (never a registered NAU_PyBNF identity);
 #: a hubverse name, as is export_id's for a run with changed settings
-EXPORT_IDS = {"analogue": f"{SB.OWN_TEAM}-Groundhog", "pf": SB.PLAIN_ID}
+EXPORT_IDS = {"analogue": SB.OWN_IDS["analogue"], "pf": SB.PLAIN_ID}
 #: what earlier versions called them -> the member; read, never written
 EARLIER_IDS = {"FluBNF-SIHRS-PF": "pf"}
 #: member key -> what pages call it on custom data ("Groundhog (own data)":
@@ -298,7 +298,7 @@ def write_export(rows: list, model_id: str, workroot: Path,
 
 def export_gaps(outcome: dict) -> list:
     """[(what a run's exports lack, why)] for a list of runs: a file not
-    written, a location left out of one that was."""
+    written, a group left out of one that was."""
     def words(n: int, what: str) -> str:
         return f"{n} {what}{'' if n == 1 else 's'}"
     bad = outcome.get("export_errors") or {}
@@ -307,7 +307,7 @@ def export_gaps(outcome: dict) -> list:
     page = "The run page gives the reason."
     return ([(words(len(bad), "export file") + " refused", page)]
             if bad else []) + (
-        [(words(len(out), "location") + " left out of an export file", page)]
+        [(words(len(out), "group") + " left out of an export file", page)]
         if out else [])
 
 

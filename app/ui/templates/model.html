@@ -190,7 +190,7 @@
       setting; Replicates starts at the registered count) and leaves the
       Forecast form as it was (routes/forecast.RUN_ORIGINS) #}
    <input type="hidden" name="origin" value="quick">
-   {{ tips.meta(["Registered settings; files take the hub names" ~ reps_note ~ "."], label="Settings") }}
+   {{ tips.meta(["Registered settings; " ~ ("files take the hub names" if has_hub_names() else "export files only") ~ reps_note ~ "."], label="Settings") }}
    <input type="hidden" name="weeks_to_drop" value="0">
    <input type="hidden" name="weeks_to_nowcast" value="0">
    {# same /run endpoint, so the same interference guard as Forecast; off

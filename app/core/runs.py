@@ -217,7 +217,7 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
     mk = model_settings_label(d)
     if mk:
         pairs.append(("model settings", mk))
-        pairs.append(("files", files_label(d)))
+        pairs.append(("files", files_label(d, o)))
     # the per-state data choices and the zero-anchor rule (app/core/missing.py):
     # recorded data decisions, never "modified"; absent on a plain run
     pairs.append(("Data issues", data_issues_label(extra)))
@@ -336,16 +336,15 @@ def model_settings_label(spec, notes=None) -> str:
         return "modified (unreadable record)"
 
 
-def files_label(spec) -> str:
+def files_label(spec, outcome=None) -> str:
     """How a modified run's files were named: 'hub names, by override' or
     'non-hub names (-modified)', with an export's own mark (knobs
     .file_marks); '' for a shipped spec."""
     from app.core import knobs as K
     if not K.modified(spec):
         return ""
-    return ("hub names, by override" if K.override_reason(spec)
-            else "non-hub names (" + K.file_marks(spec).replace(
-                "<hub id>", "").replace("<model>", "") + ")")
+    return K.files_named(K.file_marks(spec, outcome), K.override_reason(spec)
+                         ).replace("<hub id>", "").replace("<model>", "")
 
 
 def report_settings(spec, outcome=None) -> list:

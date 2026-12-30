@@ -201,7 +201,7 @@ def run_forecast(folder: Path) -> tuple:
 
 def written(folder: Path, model: str) -> tuple:
     """(the newest file the run wrote for `model`, its quantile rows)."""
-    hub = submit.hub_model_id(model)
+    hub = f"{submit.TEAM_ABBR}-{submit.MODEL_ABBR[model]}"
     files = sorted((f for d in (folder / "submission").glob("*") if d.name == hub or d.name.startswith(hub + "-")
                     for f in d.glob("*.csv")), key=lambda f: f.stat().st_mtime)
     if not files:

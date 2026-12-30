@@ -117,7 +117,7 @@
  {{ tips.heading("Modified model settings", "run-mod") }}
  {% call tips.stats("uk-stats--kv fc-kv") %}
  {% if override %}
-  {{ tips.stat("Files named", "hub names, by override", id="run-mod-name") }}
+  {{ tips.stat("Files named", files_named, id="run-mod-name") }}
   {{ tips.stat("Reason", ("<q>" | safe) ~ override ~ ("</q>" | safe), id="run-mod-why") }}
  {% else %}
   {{ tips.stat("Files named", ("<code>" | safe) ~ file_marks ~ ("</code>" | safe), id="run-mod-name") }}
@@ -218,7 +218,9 @@
    only where the title does not (no settings record, as for a run whose
    ledger row was cleared), and so does a hub-named file of such a run
    (the hub names by override: the Modified model settings card says it
-   where the title carries the mark) #}
+   where the title carries the mark). A run whose files are all exports
+   has the next card alone #}
+{% if subs or sub_errors or not (own_files or own_errors) %}
 <div class="card fc-subs">{{ tips.heading("Submission files", "run-subs") }}
 {% set archived = subs | selectattr("archived") | list %}
 {% set current = subs | rejectattr("archived") | list %}
@@ -248,8 +250,10 @@
 {% endif %}
 {{ fr.copy_script() }}
 </div>
-{# the filter of a run without the Oracle step, under FluBNF's own name
-   (submit.file_member): an export, as a dataset run's are (_dataset_run.html) #}
+{% endif %}
+{# exports, under FluBNF's own names (submit.exported), as a dataset run's
+   are (_dataset_run.html): the filter of a run without the Oracle step, and
+   every file of an install with no hub names of its own #}
 {% if own_files or own_errors %}
 <div class="card" id="run-exports">{{ tips.heading("Export files", "run-own-exports", after=tips.tag("hubverse CSV, not submitted")) }}
  {% for e in own_files %}

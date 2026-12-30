@@ -74,6 +74,8 @@ app.include_router(methods_routes.router)
 app.include_router(retro_routes.router)
 # the Storage panel's read-only sandbox line (a tab's own Jinja global)
 templates.env.globals["sandbox_storage"] = sandbox_routes._sandbox_storage_line
+# whether this install's hub files have names (app/core/install_ids.py)
+templates.env.globals["has_hub_names"] = output_routes.has_hub_names
 
 
 # === Startup warm (the version probe itself: app/ui/versions.py) ===
@@ -86,6 +88,14 @@ def _start_background_warm() -> None:
 
     def _warm():
         t0 = time.perf_counter()
+        # the names an install's stored hub files carry, recorded at its
+        # first start with the record (install_ids.read gives the same
+        # names until then)
+        try:
+            from app.core import install_ids
+            install_ids.ensure()
+        except Exception:
+            pass
         state._trace("warm: thread begin (versions probe)")
         versions._warm_versions()
         state._trace(

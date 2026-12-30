@@ -1354,6 +1354,8 @@ def output_page(request: Request, tab: str = ""):
     return templates.TemplateResponse(request, "output.html", {
         **_source.page(_source.HUB), "active": "Output", "rid": rid,
         "own_view": False, "dates": dates,
+        # the names this install's hub files carry (None: exports only)
+        "hub_ids": _ids(),
         # the past weeks the picker offers, newest first: those whose
         # archive holds a report (a run whose report failed is archived
         # without one) and those with no archive folder whose run
@@ -1384,6 +1386,60 @@ def output_page(request: Request, tab: str = ""):
                         if has_report else None),
         "report_mod": report_mod,
         "stamp": stamp, "server_now": server_now})
+
+
+def has_hub_names() -> bool:
+    """Whether this install's hub files have names (install_ids.read)."""
+    from app.core import install_ids
+    return install_ids.read() is not None
+
+
+def _ids() -> dict:
+    """The Output page's Hub names card (app/core/install_ids.py): the names
+    this install's hub files carry, whether they can still be changed, what
+    the form's fields hold; and the newest run whose files are exports, for a
+    page with no hub file to list."""
+    from app.core import install_ids
+    from app.core.custom_run import EXPORT_DIR
+    from app.core.runs import APP_STATE, HUB_MEMBER_NAMES, Ledger
+    from app.core.submit import MODEL_ABBR
+    ids = install_ids.read() or {}
+    latest = next(
+        (r["run_id"] for r in Ledger().rows(200, hub_only=True)
+         if _outcome_of(r).get("exports")
+         and (APP_STATE / "workroots" / r["run_id"] / EXPORT_DIR).is_dir()),
+        "")
+    return {"team": ids.get("team", ""),
+            "models": {m: (HUB_MEMBER_NAMES[m],
+                           (ids.get("models") or {}).get(m, ""))
+                       for m in MODEL_ABBR},
+            "entered": bool(ids), "latest": latest,
+            "damaged": install_ids.damaged(),
+            "open": install_ids.can_enter(), "typed": install_ids.typed()}
+
+
+@router.post("/output/hub-names")
+def output_hub_names(team: str = Form(""), member: list[str] = Form([]),
+                     model: list[str] = Form([])):
+    """Record the team and model names this install's hub files carry
+    (install_ids.enter), then Output. ``member`` and ``model`` are pairs: a
+    submit.MODEL_ABBR key and the name typed for it. Refused while a run
+    writes: its files would be under two names."""
+    from fastapi.responses import RedirectResponse
+    from app.core import install_ids
+    try:
+        if _status.get("running"):
+            raise install_ids.IdsError(
+                "A run is in progress: save the names once it ends.")
+        install_ids.enter(team, dict(zip(member, model)))
+        shared._flash("Hub names saved. Runs from now on write hub files.",
+                      "ok")
+    except install_ids.IdsError as e:
+        shared._flash(str(e), "warn")
+    except OSError as e:
+        shared._flash("The names could not be saved.", "error",
+                      detail=f"{type(e).__name__}: {e}")
+    return RedirectResponse("/output?tab=hub", status_code=303)
 
 
 def _datasets_stored() -> bool:
@@ -1752,7 +1808,8 @@ def output_report(request: Request, date: str = ""):
 def _weekly_report_name(date: str, suffix: str = "", run_id: str = "") -> str:
     """Saved weekly report name (every run writes report.html). An as-of
     date names it by its hub reference date, as the submission CSVs are
-    (2026-09-26 -> 2026-10-03-NAU_PyBNF-weekly-report.html), so a report
+    (2026-09-26 -> 2026-10-03-<team>-weekly-report.html, the install's
+    own team or, with none, FluBNF: app/core/install_ids.py), so a report
     sorts beside the files it describes; `suffix` is its files' own
     (_report_suffix: -modified). `run_id` is a run's own (_report_tag):
     every run's report carries it, so two runs of a week never save under
@@ -1763,7 +1820,10 @@ def _weekly_report_name(date: str, suffix: str = "", run_id: str = "") -> str:
         ref = _reference_date(date)
         if ref:
             tag = f"-{run_id}" if run_id else ""
-            return f"{ref}-NAU_PyBNF-weekly-report{tag}{suffix}.html"
+            from app.core import install_ids
+            from app.core.submit import OWN_TEAM
+            team = (install_ids.read() or {}).get("team") or OWN_TEAM
+            return f"{ref}-{team}-weekly-report{tag}{suffix}.html"
     return f"FluBNF-weekly-report-{date}.html" if date \
         else "FluBNF-weekly-report.html"
 
@@ -1790,8 +1850,8 @@ def _report_tag(dirpath: Path) -> str:
 
 def _report_suffix(dirpath: Path) -> str:
     """The suffix the report's own run put on its files: "-modified" for
-    modified settings without the override (pipeline names them so), ""
-    otherwise. The run is the workroot's id, or the run an archive holds;
+    modified settings without the override (pipeline names them so), or
+    with one that no hub file took (_named_as_hub), "" otherwise. The run is the workroot's id, or the run an archive holds;
     its ledger row (or close record) says, else the folder's own record
     (_folder_suffix)."""
     from app.core.runs import run_row
@@ -1803,7 +1863,20 @@ def _report_suffix(dirpath: Path) -> str:
         spec = ""
     if not spec:
         return _folder_suffix(d)
-    return "" if _knobs.hub_names(spec) else _knobs.MODIFIED_SUFFIX
+    return "" if _named_as_hub(d, spec) else _knobs.MODIFIED_SUFFIX
+
+
+def _named_as_hub(d: Path, spec) -> bool:
+    """Whether a run's report goes under the plain name: registered
+    settings, or an override, unless the run wrote exports alone (an
+    install with no hub names does, whatever the override asks)."""
+    return _knobs.hub_names(spec) and (
+        not _knobs.modified(spec) or not _exports_alone(d))
+
+
+def _exports_alone(d: Path) -> bool:
+    from app.core.custom_run import EXPORT_DIR
+    return (d / EXPORT_DIR).is_dir() and not (d / "submission").is_dir()
 
 
 def _folder_suffix(d: Path) -> str:
@@ -1819,13 +1892,14 @@ def _folder_suffix(d: Path) -> str:
     except Exception:
         spec = ""
     if spec:
-        return "" if _knobs.hub_names(spec) else _knobs.MODIFIED_SUFFIX
+        return "" if _named_as_hub(d, spec) else _knobs.MODIFIED_SUFFIX
     try:
         kn = _json.loads((d / "knobs.json").read_text(encoding="utf-8"))
     except Exception:
         kn = None
     if isinstance(kn, dict):
-        return "" if kn.get("override") else _knobs.MODIFIED_SUFFIX
+        return ("" if kn.get("override") and not _exports_alone(d)
+                else _knobs.MODIFIED_SUFFIX)
     try:
         subs = [p.name for p in (d / "submission").iterdir() if p.is_dir()]
     except Exception:

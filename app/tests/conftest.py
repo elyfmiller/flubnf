@@ -170,6 +170,29 @@ def _the_flusight_source(monkeypatch):
     monkeypatch.setattr(source, "default", lambda: source.HUB)
 
 
+# The tests' install has the registered hub names on record, whatever state
+# folder a test makes for itself; set at import, before a test module or a
+# module's own fixture asks for a name. The record's own tests
+# (test_install_ids.py) ask for the real reading (real_install_ids).
+from app.core import install_ids as _install_ids               # noqa: E402
+
+_READ_HUB_NAMES = _install_ids.read
+
+
+def _registered_hub_names() -> dict:
+    from app.core.submit import HUB_IDS
+    return {"team": HUB_IDS["team"], "models": dict(HUB_IDS["models"])}
+
+
+_install_ids.read = _registered_hub_names
+
+
+@pytest.fixture
+def real_install_ids(monkeypatch):
+    """The names as the test's own state folder has them (opt-in)."""
+    monkeypatch.setattr(_install_ids, "read", _READ_HUB_NAMES)
+
+
 @pytest.fixture(autouse=True)
 def _no_map_card_warm(monkeypatch):
     """No season's map-card warm (retro_prep, after a results job) runs in

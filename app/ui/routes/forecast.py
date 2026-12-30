@@ -989,7 +989,8 @@ def run_page(request: Request, run_id: str):
         "sub_errors": {output_routes.model_display(m, w): why
                        for m, why in sub_errors.items()},
         # how a modified run's files are named
-        "file_marks": _knobs.file_marks(_sd),
+        "file_marks": (marks := _knobs.file_marks(_sd, o)),
+        "files_named": _knobs.files_named(marks, _knobs.override_reason(_sd)),
         "own_files": [] if dsx else own_files,
         "own_errors": {} if dsx else (o.get("export_errors") or {}),
         # the weeks the medians' h0 and h3 end on

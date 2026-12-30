@@ -438,9 +438,13 @@ def test_a_group_with_bad_rows_costs_the_file_only_itself(tmp_path,
     # the lists of runs say so too
     from app.ui import shared
     from app.ui.datasets_ui import outcome_chips
-    gap = "1 location left out of an export file"
+    gap = "1 group left out of an export file"
     assert gap in outcome_chips(o)
     assert gap in [i["text"] for i in shared._outcome_items(o)]
+    # groups are counted, not files: two of one file, one of them in both
+    assert [t for t, _why in CR.export_gaps({"export_dropped": {
+        "analogue": {"a": "x", "b": "x"}, "pf": {"a": "x"}}})] == [
+        "2 groups left out of an export file"]
     # every group bad: no file, and the reason
     monkeypatch.setattr(CR, "export_rows", lambda *a, **k: [
         dict(r, value=7) for r in rows_of(*a, **k)])

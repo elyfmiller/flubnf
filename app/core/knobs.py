@@ -1338,19 +1338,35 @@ def same_fits(a, b) -> bool:
             and fits(a) == fits(b))
 
 
-def file_marks(spec) -> str:
+def file_marks(spec, outcome=None) -> str:
     """How a modified run's files are named: hub files "<hub id>-modified",
     exports (a run on a user's own data, the filter without the Oracle
-    step) "<model>_mod"."""
+    step, every file of an install with no hub names) "<model>_mod". By
+    what its `outcome` holds, else by what the run would write now."""
+    from app.core import install_ids
     from app.core.submit import MODIFIED_EXPORT
-    extra = _extra_of(spec)
     hub, own = f"<hub id>{MODIFIED_SUFFIX}", f"<model>{MODIFIED_EXPORT}"
-    if extra.get("dataset"):
-        return own
-    runs = ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH)
-    if MEMBERS[0] not in runs or str(extra.get("oracle") or "") != "none":
-        return hub
-    return own if len(runs) == 1 else f"{hub}, exports {own}"
+    o = outcome if isinstance(outcome, Mapping) else {}
+    subs, exports = bool(o.get("submissions")), bool(o.get("exports"))
+    if not subs and not exports:
+        extra = _extra_of(spec)
+        runs = ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH)
+        plain = str(extra.get("oracle") or "") == "none" and MEMBERS[0] in runs
+        subs = (not extra.get("dataset") and bool(install_ids.read())
+                and not (plain and len(runs) == 1))
+        exports = plain or not subs
+    return (f"{hub}, exports {own}" if subs and exports
+            else hub if subs else own)
+
+
+def files_named(marks: str, override: str = "") -> str:
+    """How a modified run's files were named, in words: `marks` as
+    file_marks gives them. An override is about hub names, so it says
+    nothing of a run's exports."""
+    if not override or "hub id" not in marks:
+        return f"non-hub names ({marks})"
+    exports = marks.partition(", ")[2]
+    return "hub names, by override" + (f"; {exports}" if exports else "")
 
 
 def summary(record: Mapping, override: str = "", spec=None) -> dict:
@@ -1359,8 +1375,7 @@ def summary(record: Mapping, override: str = "", spec=None) -> dict:
     return {"values": jsonable(record), "digest": digest(record),
             "label": label(from_record(record)),
             "override": ({"reason": override} if override else None),
-            "files": ("hub names, by override" if override
-                      else f"non-hub names ({file_marks(spec)})")}
+            "files": files_named(file_marks(spec), override)}
 
 
 def _json_value(v):
