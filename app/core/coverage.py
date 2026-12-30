@@ -8,10 +8,11 @@ analogue_anchor_notes (a fit origin or anchor moved back by unreported
 newest weeks, an abstention, the Groundhog's "no forecast: newest week
 reads 0"), submission_dropped (a location whose rows failed the checks,
 app/core/submit.write_submission), submission_partial (a location written
-without one of the horizons 0..3, submit.missing_horizons), data_flags (newest weeks a
-missing-data rule or a per-state choice set aside) and left_out (states
-left out of both files on the Forecast tab, with the reason). Nothing is
-recomputed.
+without one of the horizons 0..3, submit.missing_horizons), data_flags
+(newest weeks a missing-data rule or a per-state choice set aside),
+left_out (states left out of both files on the Forecast tab, with the
+reason), tail_cap (the locations the upper-tail cap marked) and tail_hist
+(those the historical ceiling could not act on). Nothing is recomputed.
 """
 from __future__ import annotations
 
@@ -85,6 +86,48 @@ def moved_notes(outcome: dict, member: str) -> dict:
     return out
 
 
+def cap_notes(outcome: dict, member: str) -> dict:
+    """{location: note} for the locations the run's upper-tail cap marked
+    in `member`'s forecast (tail_cap["by_location"], flubnf.tailcap
+    .cap_record), and those the historical ceiling could not act on
+    (tail_hist["unapplied"]). {} for a run that recorded neither."""
+    from flubnf import tailcap
+    out = {}
+    cap = outcome.get("tail_cap")
+    if isinstance(cap, dict):
+        by = (cap.get("by_location") or {}).get(member) or {}
+        for loc in sorted(by):
+            notes = tailcap.flag_notes(by[loc], str(cap.get("mode") or ""))
+            if notes:
+                out[loc] = "; ".join(notes.values())
+    hist = outcome.get("tail_hist")
+    if isinstance(hist, dict):
+        for loc in (hist.get("unapplied") or {}).get(member) or ():
+            bit = "the historical ceiling had no history to read, so it " \
+                  "was not applied"
+            out[loc] = f"{out[loc]}; {bit}" if loc in out else bit
+    return out
+
+
+def cap_from_left_out(by_location: dict, held: dict, codes: dict) -> tuple:
+    """(count, horizons): the locations of the hub's file whose exponent
+    (tailcap.cap_record: the shrink form's, one for every horizon) was set
+    by a horizon that file leaves out, and which horizons those are.
+    `by_location` is one member's record, `held` the submitted record's
+    entry for the hub's file (app.core.submitted.held), `codes` maps
+    location names to the hub's codes. (0, []) for none."""
+    from flubnf.tailcap import TARGET
+    sent = (held.get("horizons") or {}).get(TARGET) or {}
+    n, which = 0, set()
+    for loc, rec in (by_location or {}).items():
+        h, hs = rec.get("horizon"), sent.get(str(codes.get(loc, loc)))
+        if h is None or not hs or h in hs:
+            continue
+        n += 1
+        which.add(h)
+    return n, sorted(which, key=str)
+
+
 def file_coverage(outcome: dict, member: str, model_id: str,
                   requested: list, present: set,
                   hub_total: int | None = None) -> dict:
@@ -94,6 +137,8 @@ def file_coverage(outcome: dict, member: str, model_id: str,
      "missing": [(location, reason)], "moved": [(location, note)] for
      locations in the file, "partial": [(location, reason)] for locations
      in the file without one of the horizons 0..3 (submission_partial),
+     "cap": [(location, note)] for locations in the file the upper-tail
+     cap marked (cap_notes),
      "not_requested": hub locations the run did not ask for (0 when
      unknown)}."""
     requested = [str(x) for x in (requested or [])]
@@ -106,7 +151,10 @@ def file_coverage(outcome: dict, member: str, model_id: str,
             or {})
     partial = [(loc, str(why)) for loc, why in sorted(part.items())
                if loc in present] if isinstance(part, dict) else []
+    cap = [(loc, why) for loc, why in cap_notes(outcome, member).items()
+           if loc in present]
     n = sum(1 for loc in requested if loc in present)
     extra = max(0, int(hub_total) - len(requested)) if hub_total else 0
     return {"n": n, "of": len(requested), "missing": missing,
-            "moved": moved, "partial": partial, "not_requested": extra}
+            "moved": moved, "partial": partial, "cap": cap,
+            "not_requested": extra}

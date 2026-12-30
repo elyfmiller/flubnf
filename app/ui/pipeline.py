@@ -16,6 +16,7 @@ _pf_engine_state, _optional_rows, _fitted_obs, _run_all) | the forecast archive
 from __future__ import annotations
 
 import html as _htmlmod
+import math as _math
 import shutil
 import sys
 from pathlib import Path
@@ -410,6 +411,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               # v7: the as-of, and the hub reference date under its own
               # name (older bundles held the as-of in reference_date)
               "asof": spec.forecast_date,
+              # the run, by which the submitted record names it
+              "run_id": Path(workroot).name,
               "reference_date": str(
                   hub_reference_date(spec.forecast_date).date()),
               # the newest week the run read (outcome data_source), which
@@ -435,10 +438,20 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               # v8: the "All locations" pages (report_grid)
               "grid": grid,
               # the upper-tail cap the run applied (n, level, mode; null
-              # for none), so the report's red line stays the run's own
-              "tail_cap": ({k: (outcome.get("tail_cap") or {}).get(k)
-                            for k in ("n", "level", "mode")}
+              # for none), so the report's red line stays the run's own,
+              # and what it did to each location (tailcap.cap_record)
+              "tail_cap": ({**{k: outcome["tail_cap"].get(k)
+                               for k in ("n", "level", "mode")},
+                            **{k: outcome["tail_cap"][k]
+                               for k in ("by_location", "unapplied")
+                               if outcome["tail_cap"].get(k)}}
                            if outcome.get("tail_cap") else None),
+              # the historical ceiling, the files withheld and the
+              # locations a file dropped, as the run recorded them (absent:
+              # none)
+              **{k: outcome[k] for k in
+                 ("tail_hist", "submission_withheld", "submission_dropped")
+                 if outcome.get(k)},
               "elapsed_s": elapsed_s,
               # run settings, app build and engine versions: the run's
               # recorded ones (the run page's, and an override's reason),
@@ -601,6 +614,20 @@ def _write_run_timing(workroot: Path, run_id, ended) -> None:
         pass
 
 
+def _unapplied(record: dict, forecast: dict, has) -> None:
+    """Names in a cap's or a ceiling's `record`, per member, the locations
+    of `forecast` ({member: locations}) that `has(member, location)` says
+    it could not act on: record["unapplied"] = {member: [locations]}, only
+    when there are any. A run with one is not complete
+    (archive_record.run_complete): its files lack a step its settings
+    ask for."""
+    out = {m: sorted(loc for loc in locs if not has(m, loc))
+           for m, locs in forecast.items()}
+    out = {m: locs for m, locs in out.items() if locs}
+    if out:
+        record["unapplied"] = out
+
+
 def _fitted_obs(obs, weeks_to_drop, outcome, scope=None) -> tuple:
     """The observed weeks each member fitted, for the cap's level: per
     member (knobs.MEMBERS), `obs` (the reported weeks as ISO dates, without
@@ -728,12 +755,16 @@ def _run_all(spec: RunSpec) -> None:
         except OSError as e:
             src_path, src_kind = None, None
             outcome["data_source_error"] = str(e)[:300]
-        # observed admissions per location (vintage-true): floor, report, run page
+        # observed admissions per location (vintage-true): floor, report, run
+        # page, and the upper-tail cap's level. The names come from the hub's
+        # list or, without it, the packaged one (load_locations), as the
+        # files' codes do. A failure is recorded (obs_error): the run goes on,
+        # and what read these weeks says so (tail_cap["unapplied"])
         obs = {}
         hist_series: dict = {}
         try:
-            from flubnf.settings import LOCATIONS as _LOCCSV
-            _lo = pd.read_csv(_LOCCSV, dtype=str)
+            from flubnf.settings import load_locations as _load_locs
+            _lo = _load_locs()
             _n2fo = dict(zip(_lo.location_name, _lo.location.str.zfill(2)))
             tdf = pd.read_csv(src_path if src_path is not None
                               else _data.vintage_path(spec.forecast_date),
@@ -758,8 +789,8 @@ def _run_all(spec: RunSpec) -> None:
                                for r in g.sort_values("date").itertuples()
                                if _npo.isfinite(r.value)]
                            for f, g in tdf.groupby("location") if f != "US"}
-        except Exception:
-            pass
+        except Exception as e:
+            outcome["obs_error"] = _step_reason(e)[:300]
         pf_samples = {}
         params: dict = {}     # fitted-parameter medians per member/location
         pf_wanted = spec.engine in ("all", "pf")
@@ -1114,7 +1145,10 @@ def _run_all(spec: RunSpec) -> None:
         # the recent level times what history produced at this calendar
         # position; off (0) is the registered form.
         _hist_q = _knobs.value_of(spec.extra, "output.tail_hist")
-        if _hist_q and hist_series:
+        # the locations each member forecast, by its rows
+        _forecast = {"pf": {loc for loc in pf_samples if loc in n2f},
+                     "analogue": {loc for loc in an_q if loc in n2f}}
+        if _hist_q:
             from flubnf import tailcap as _tc
             _ratios = _tc.history_ratios(hist_series, spec.forecast_date,
                                          level=float(_hist_q))
@@ -1125,8 +1159,14 @@ def _run_all(spec: RunSpec) -> None:
             an_rows, _hist_an = _tc.clip_rows_by_horizon(an_rows, _hl)
             outcome["tail_hist"] = {"level": float(_hist_q),
                                     "window": _tc.HIST_WINDOW, "floor": _tc.HIST_FLOOR,
-                                    "ratios": {str(h): r for h, r in _ratios.items()},
+                                    "ratios": {str(h): (r if _math.isfinite(r) else None)
+                                               for h, r in _ratios.items()},
                                     "cells": {"pf": _hist_pf, "analogue": _hist_an}}
+            # locations with no ceiling at any horizon: no level, or no
+            # history at this vintage (the history could not be read)
+            _unapplied(outcome["tail_hist"], _forecast, lambda m, loc: any(
+                _math.isfinite(x) for x in _hl[n2f[loc]].values())
+                or _tc.recent_level([v for _, v in obs.get(loc, [])]) == 0)
         _cap_n = _knobs.value_of(spec.extra, "output.tail_cap")
         if _cap_n:
             from flubnf import tailcap as _tc
@@ -1139,24 +1179,39 @@ def _run_all(spec: RunSpec) -> None:
             # (_fitted_obs); with no Data issues choice, no missing-data
             # rule and no weeks_to_drop that is obs itself, so the limits
             # and files are as before
-            _scope = {loc for loc in set(pf_samples) | set(an_q) if loc in n2f}
-            _forecast = {"pf": set(pf_samples), "analogue": set(an_q)}
+            _scope = _forecast["pf"] | _forecast["analogue"]
             _fit, _level_left = _fitted_obs(
-                obs, spec.weeks_to_drop, outcome,
-                {m: _forecast[m] & _scope for m in _knobs.MEMBERS})
-            _lim = {m: {n2f[loc]: _tc.limit_for(float(_cap_n),
-                                                [v for _, v in _fit[m].get(loc, [])],
-                                                level=_levels[m])
-                        for loc in _scope}
+                obs, spec.weeks_to_drop, outcome, _forecast)
+            _weeks = {m: {n2f[loc]: [v for _, v in _fit[m].get(loc, [])]
+                          for loc in _scope} for m in _knobs.MEMBERS}
+            _lim = {m: {f: _tc.limit_for(float(_cap_n), v, level=_levels[m])
+                        for f, v in _weeks[m].items()}
                     for m in _knobs.MEMBERS}
+            _at = {m: {f: _tc.cap_level(v, _levels[m])
+                       for f, v in _weeks[m].items()}
+                   for m in _knobs.MEMBERS}
             _mode = (_knobs.value_of(spec.extra, "output.tail_mode")
                      or _tc.MODE_PRODUCTION)
+            # what the cap does to each location, read from the rows it is
+            # given (tailcap.cap_record): its level, limit and exponent, the
+            # horizon that set it, and what to look at. It moves no value
+            _f2n = {f: n for n, f in n2f.items()}
+            _by_loc = {m: {_f2n.get(f, f): r for f, r in sorted(
+                               _tc.cap_record(rows, _lim[m], _at[m],
+                                              mode=str(_mode)).items())}
+                       for m, rows in (("pf", pf_rows), ("analogue", an_rows))}
             pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"], mode=str(_mode))
             an_rows, _cap_an = _tc.cap_rows(an_rows, _lim["analogue"], mode=str(_mode))
             outcome["tail_cap"] = {"n": float(_cap_n), "mode": str(_mode),
                                    "level": _level, "levels": _levels,
                                    "recent_weeks": _tc.RECENT_WEEKS,
-                                   "cells": {"pf": _cap_pf, "analogue": _cap_an}}
+                                   "cells": {"pf": _cap_pf, "analogue": _cap_an},
+                                   "by_location": _by_loc}
+            # locations whose level is unknown (no observed week to read).
+            # A level of 0 is known, and the cap has no limit for it by its
+            # own rule: marked no_level, not listed here
+            _unapplied(outcome["tail_cap"], _forecast,
+                       lambda m, loc: _math.isfinite(_at[m][n2f[loc]]))
             # the weeks a member's level left out, at the locations it
             # forecast, only when there are any (a run with none records
             # tail_cap as before)

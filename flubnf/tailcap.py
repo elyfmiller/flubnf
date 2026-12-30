@@ -83,6 +83,16 @@ HIST_PRODUCTION = 0.0
 HIST_WINDOW = 2
 HIST_FLOOR = 10.0
 HORIZONS = (0, 1, 2, 3)
+#: an exponent under this leaves a location's upper half thin: every level
+#: above the median sits close to it at the horizon that needed the pull
+#: (Delaware on 2026-11-07: a horizon-3 median of 225 under a limit of 230,
+#: an exponent of 0.012, so its 90% and 97.5% levels fell within 3% of the
+#: median). It marks a location in the run's record (cap_record) and
+#: changes no value.
+THIN_K = 0.3
+#: what cap_record marks, in the order pages list them
+FLAGS = ("thin_upper", "median_over_limit", "median_not_positive",
+         "no_level")
 #: the hub target the cap applies to
 TARGET = "wk inc flu hosp"
 
@@ -185,6 +195,149 @@ def shrink_block(values_by_level: Mapping[float, float], k: float) -> dict:
     for level, v in out.items():
         if float(level) > 0.5 and math.isfinite(float(v)) and float(v) > 0:
             out[level] = float(m) * (float(v) / float(m)) ** k
+    return out
+
+
+def _blocks(rows: list) -> dict:
+    """The rows' indices by (location, horizon), as text, over TARGET's
+    quantile rows, in the rows' order."""
+    out: dict = {}
+    for i, r in enumerate(rows):
+        if r.get("target") == TARGET and r.get("output_type") == "quantile":
+            out.setdefault((str(r["location"]), str(r["horizon"])), []).append(i)
+    return out
+
+
+def _levels_of(rows: list, idx: list) -> dict:
+    """One block's {level: value}."""
+    return {float(rows[i]["output_type_id"]): float(rows[i]["value"])
+            for i in idx}
+
+
+def exponents(rows: list, limit_by_fips: Mapping[str, float]) -> dict:
+    """{location: (k, horizon)}: the smallest exponent any of a location's
+    horizons needs (exponent_needed) and the horizon that needs it, as
+    text; (1.0, None) where none does. The shrink form applies k to every
+    horizon of the location (cap_rows), and the run's record names both
+    (cap_record)."""
+    out: dict = {}
+    for (fips, h), idx in _blocks(rows).items():
+        k = exponent_needed(_levels_of(rows, idx),
+                            limit_by_fips.get(fips, float("nan")))
+        if fips not in out:
+            out[fips] = (1.0, None)
+        if k < out[fips][0]:
+            out[fips] = (k, h)
+    return out
+
+
+def _horizon(h):
+    """A horizon as a number where it reads as one."""
+    try:
+        return int(h)
+    except (TypeError, ValueError):
+        return h
+
+
+def cap_record(rows: list, limit_by_fips: Mapping[str, float],
+               level_by_fips: Mapping[str, float],
+               mode: str = MODE_PRODUCTION) -> dict:
+    """What the cap did to each location of `rows`, the rows as cap_rows
+    was given them: {location: {"level", "limit", "k", "horizon",
+    "flags"}}. `level` is what the limit multiplies and `limit` the limit,
+    each None where there is none. `k` is the exponent the shrink form
+    applied to every horizon of the location (1.0: it moved none) and
+    `horizon` the one that needed it (None at 1.0); under the clip form,
+    which works horizon by horizon, both are None.
+
+    `flags` maps each mark (FLAGS) to the horizons it is about:
+      thin_upper           a horizon needed an exponent under THIN_K to
+                           come down to the limit, so little is left of its
+                           range above the median; under the shrink form
+                           that exponent is every horizon's
+      median_over_limit    the median is at or over the limit and the
+                           97.5% level is over it: the shrink form asks no
+                           exponent of that horizon, and the clip form
+                           leaves its upper levels at the median
+      median_not_positive  the median is 0 and the 97.5% level is over the
+                           limit: the shrink form cannot narrow it
+      no_level             the location has no level, or a level of 0, so
+                           the cap has no limit for it ([], the location's)
+    A location with nothing to say has no flags ({})."""
+    if mode not in MODES:
+        raise ValueError(f"tail cap mode must be one of {MODES}, got {mode!r}")
+
+    def _num(x):
+        ok = x is not None and math.isfinite(float(x))
+        return round(float(x), 4) if ok else None
+    out: dict = {}
+    for fips, (k, h) in exponents(rows, limit_by_fips).items():
+        lim = _num(limit_by_fips.get(fips))
+        out[fips] = {"level": _num(level_by_fips.get(fips)), "limit": lim,
+                     "k": round(float(k), 4) if mode == "shrink" else None,
+                     "horizon": _horizon(h) if mode == "shrink" else None,
+                     "flags": {} if lim is not None else {"no_level": []}}
+    for (fips, h), idx in _blocks(rows).items():
+        lim = limit_by_fips.get(fips, float("nan"))
+        block = _levels_of(rows, idx)
+        m, q = block.get(0.5), block.get(0.975)
+        if (lim is None or not math.isfinite(lim) or m is None or q is None
+                or not q > lim):
+            continue
+        if not m > 0:
+            if mode == "clip":
+                continue            # clipped at the limit as any other
+            mark = "median_not_positive"
+        elif m >= lim:
+            mark = "median_over_limit"
+        elif exponent_needed(block, lim) < THIN_K:
+            mark = "thin_upper"
+        else:
+            continue
+        out[fips]["flags"].setdefault(mark, []).append(_horizon(h))
+    for rec in out.values():
+        rec["flags"] = {f: rec["flags"][f] for f in FLAGS if f in rec["flags"]}
+    return out
+
+
+def _limit_word(v) -> str:
+    """A limit in words: whole admissions from 100 on, else to a tenth."""
+    return f"{v:,.0f}" if v >= 100 or float(v).is_integer() else f"{v:,.1f}"
+
+
+def flag_notes(rec: Mapping, mode: str = MODE_PRODUCTION) -> dict:
+    """{flag: sentence}, in FLAGS' order, for one location of a run's
+    record (cap_record): the words the run page, Output and the weekly
+    report share."""
+    fl, lim = rec.get("flags") or {}, rec.get("limit")
+    limit = "the limit" if lim is None else f"the limit of {_limit_word(lim)}"
+    shrink = mode == "shrink"
+    out = {}
+    for f in FLAGS:
+        if f not in fl:
+            continue
+        if f == "no_level":
+            out[f] = ("no observed week to take a level from, so the cap "
+                      "was not applied" if rec.get("level") is None else
+                      "its recent level is 0, so the cap has no limit for it")
+            continue
+        hs = [str(h) for h in fl[f]]
+        one = len(hs) == 1
+        whose = (f"horizon {hs[0]}'s median" if one else
+                 f"the medians of horizons {', '.join(hs[:-1])} and {hs[-1]}")
+        medians = f"{whose} {'is' if one else 'are'}"
+        if f == "thin_upper":
+            out[f] = f"{limit} leaves little of the range above {whose}"
+            if shrink and rec.get("k") is not None:
+                out[f] += (f"; the exponent, {float(rec['k']):.2g}, narrows "
+                           "every horizon")
+        elif f == "median_over_limit":
+            out[f] = f"{medians} at or over {limit}, so " + (
+                "the levels above stay over it too" if shrink else
+                "every level above was set to the median")
+        else:
+            out[f] = (f"{medians} 0, which an exponent cannot narrow, so the "
+                      f"levels above stay over {limit}")
     return out
 
 
@@ -313,21 +466,14 @@ def cap_rows(rows: list, limit_by_fips: Mapping[str, float],
     `mode` ("clip" or "shrink", MODES) and the moved levels rounded back to
     whole admissions (whole_block). Returns (rows, cells) where cells
     counts the blocks that changed."""
-    blocks: dict = {}
-    for i, r in enumerate(rows):
-        if r.get("target") == TARGET and r.get("output_type") == "quantile":
-            blocks.setdefault((str(r["location"]), str(r["horizon"])), []).append(i)
+    blocks = _blocks(rows)
     if mode not in MODES:
         raise ValueError(f"tail cap mode must be one of {MODES}, got {mode!r}")
     cells = 0
     out = [dict(r) for r in rows]
     # the location-wide exponent: the worst horizon's, for the shrink form
-    k_loc: dict = {}
-    if mode == "shrink":
-        for (fips, _h), idx in blocks.items():
-            lim = limit_by_fips.get(fips, float("nan"))
-            block = {float(out[i]["output_type_id"]): float(out[i]["value"]) for i in idx}
-            k_loc[fips] = min(k_loc.get(fips, 1.0), exponent_needed(block, lim))
+    k_loc = ({f: k for f, (k, _h) in exponents(rows, limit_by_fips).items()}
+             if mode == "shrink" else {})
     for (fips, _h), idx in blocks.items():
         lim = limit_by_fips.get(fips, float("nan"))
         if lim is None or not math.isfinite(lim):

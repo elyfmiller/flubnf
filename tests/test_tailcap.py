@@ -352,3 +352,133 @@ def test_the_larger_level_spares_a_block_the_mean_would_cut(mode):
     for a, b in zip(on_mean, rows):
         if a["output_type_id"] <= 0.5:
             assert a["value"] == b["value"]
+
+
+# ------------------------------------------- the record of what it did
+
+def _hub_rows(blocks: dict) -> list:
+    """Hub rows from {(location, horizon): {level: value}}."""
+    return [{"location": f, "horizon": h, "target": TC.TARGET,
+             "output_type": "quantile", "output_type_id": q, "value": v}
+            for (f, h), b in blocks.items() for q, v in b.items()]
+
+
+def _three(med, top) -> dict:
+    return {0.025: med / 4, 0.5: med, 0.975: top}
+
+
+#: Delaware (10) as the 2026-11-07 round's run had it: a level of 23, so a
+#: limit of 230 at 10 times, and a horizon-3 median of 225; Idaho (16) with
+#: room to spare; Alaska (02) never over its limit
+ROUND = {("10", 0): _three(77, 260), ("10", 3): _three(225, 1405),
+         ("16", 0): _three(40, 192), ("16", 3): _three(100, 900),
+         ("02", 0): _three(10, 60), ("02", 3): _three(12, 90)}
+LEVEL = {"10": 23.0, "16": 30.0, "02": 40.0}
+LIMIT = {f: 10 * v for f, v in LEVEL.items()}
+
+
+def test_the_record_says_which_horizon_set_the_exponent_and_how_hard():
+    got = TC.cap_record(_hub_rows(ROUND), LIMIT, LEVEL, "shrink")
+    assert got["10"] == {"level": 23.0, "limit": 230.0, "k": 0.012,
+                         "horizon": 3, "flags": {"thin_upper": [3]}}
+    k = math.log(300 / 100) / math.log(900 / 100)
+    assert got["16"] == {"level": 30.0, "limit": 300.0, "k": round(k, 4),
+                         "horizon": 3, "flags": {}}
+    assert got["02"] == {"level": 40.0, "limit": 400.0, "k": 1.0,
+                         "horizon": None, "flags": {}}
+
+
+def test_the_recorded_exponent_is_the_one_the_rows_took():
+    """The record and the files cannot disagree: each level above the
+    median is the median times its ratio to the power the record gives."""
+    rows = _hub_rows(ROUND)
+    ks = TC.exponents(rows, LIMIT)
+    out, _ = TC.cap_rows(rows, LIMIT, mode="shrink")
+    for was, now in zip(rows, out):
+        k = ks[was["location"]][0]
+        med = ROUND[was["location"], was["horizon"]][0.5]
+        if was["output_type_id"] == 0.975 and k < 1:
+            assert now["value"] == round(med * (was["value"] / med) ** k)
+        else:
+            assert now["value"] == was["value"]
+
+
+def test_the_record_changes_no_row():
+    rows = _hub_rows(ROUND)
+    before = [dict(r) for r in rows]
+    TC.cap_record(rows, LIMIT, LEVEL, "shrink")
+    assert rows == before
+
+
+def test_a_median_at_or_over_the_limit_is_marked_with_its_horizon():
+    """One admission over the limit, the exponent asked of that horizon
+    jumps back to 1: the shrink form leaves it alone, over the limit."""
+    for med in (230, 231):
+        rows = _hub_rows({("10", 0): _three(77, 90),
+                          ("10", 3): _three(med, 1405)})
+        got = TC.cap_record(rows, LIMIT, LEVEL, "shrink")["10"]
+        assert got["k"] == 1.0 and got["horizon"] is None
+        assert got["flags"] == {"median_over_limit": [3]}
+        assert TC.cap_rows(rows, LIMIT, mode="shrink")[0] == rows
+    # over the limit, with a 97.5% that is not: nothing to say
+    rows = _hub_rows({("10", 3): _three(200, 230)})
+    assert TC.cap_record(rows, LIMIT, LEVEL, "shrink")["10"]["flags"] == {}
+
+
+def test_a_median_of_zero_is_marked_only_where_the_cap_was_needed():
+    rows = _hub_rows({("10", 1): _three(0, 300), ("10", 2): _three(0, 100)})
+    got = TC.cap_record(rows, LIMIT, LEVEL, "shrink")["10"]
+    assert got["flags"] == {"median_not_positive": [1]}
+    # the clip form clips it like any other
+    assert TC.cap_record(rows, LIMIT, LEVEL, "clip")["10"]["flags"] == {}
+
+
+@pytest.mark.parametrize("level,recorded", [(0.0, 0.0),
+                                            (float("nan"), None)])
+def test_a_location_without_a_level_is_marked_and_has_no_limit(level,
+                                                               recorded):
+    got = TC.cap_record(_hub_rows(ROUND), {**LIMIT, "02": float("nan")},
+                        {**LEVEL, "02": level}, "shrink")["02"]
+    assert got == {"level": recorded, "limit": None, "k": 1.0,
+                   "horizon": None, "flags": {"no_level": []}}
+    words = TC.flag_notes(got, "shrink")["no_level"]
+    assert ("level is 0" in words) == (level == 0.0)
+
+
+def test_the_clip_form_records_no_exponent():
+    got = TC.cap_record(_hub_rows(ROUND), LIMIT, LEVEL, "clip")
+    assert got["10"] == {"level": 23.0, "limit": 230.0, "k": None,
+                         "horizon": None, "flags": {"thin_upper": [3]}}
+    over = TC.cap_record(_hub_rows({("10", 3): _three(300, 900)}), LIMIT,
+                         LEVEL, "clip")["10"]
+    assert "set to the median" in TC.flag_notes(over, "clip")[
+        "median_over_limit"]
+    with pytest.raises(ValueError):
+        TC.cap_record([], {}, {}, "squeeze")
+
+
+def test_only_the_hub_targets_quantiles_are_recorded():
+    rows = _hub_rows({("10", 3): _three(20, 40)})
+    rows += [{**rows[0], "target": "wk flu hosp rate change",
+              "output_type": "pmf", "output_type_id": "stable",
+              "location": "44"}]
+    assert set(TC.cap_record(rows, LIMIT, LEVEL)) == {"10"}
+
+
+def test_the_marks_read_as_sentences():
+    rec = TC.cap_record(_hub_rows(ROUND), LIMIT, LEVEL, "shrink")["10"]
+    assert TC.flag_notes(rec, "shrink") == {"thin_upper":
+        "the limit of 230 leaves little of the range above horizon 3's "
+        "median; the exponent, 0.012, narrows every horizon"}
+    rec = {"level": 2.3, "limit": 23.3333, "k": 1.0, "horizon": None,
+           "flags": {"median_not_positive": [1],
+                     "median_over_limit": [0, 2, 3]}}
+    got = TC.flag_notes(rec, "shrink")
+    assert list(got) == ["median_over_limit", "median_not_positive"]
+    assert got["median_over_limit"] == (
+        "the medians of horizons 0, 2 and 3 are at or over the limit of "
+        "23.3, so the levels above stay over it too")
+    assert got["median_not_positive"] == (
+        "horizon 1's median is 0, which an exponent cannot narrow, so the "
+        "levels above stay over the limit of 23.3")
+    assert TC.flag_notes({"flags": {}}) == {}
