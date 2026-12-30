@@ -375,8 +375,10 @@ for (const m of [null, ...D.outlook.models]) {
     return [p.attrs['data-fips'], [tip.innerHTML, tip.style.display,
                                    p.attrs['aria-label']]]; }));
 }
-const [a, b] = svg.kids;
+const [a, b, bare] = svg.kids;
 svg.fire('click', {target:a});
+svg.fire('click', {target:bare});
+svg.fire('keydown', {target:b, key:' '});
 svg.fire('keydown', {target:b, key:'Enter'});
 svg.fire('keydown', {target:b, key:'Tab'});
 console.log(JSON.stringify({said, counted, made, picked, scrolled}));
@@ -397,12 +399,17 @@ def _states(svg: str) -> list:
 
 @pytest.mark.skipif(not shutil.which("node"), reason="no node")
 def test_the_maps_card_is_the_chosen_models(site, tmp_path):
-    """One card, the map's: it follows the model switch, and a click or
-    Enter on a state opens its fan."""
+    """One card, the map's: it follows the model switch, and a click,
+    Enter or Space on a state with a fan opens it."""
     import html as h
     _o, _r, page, payload = site
     paths = [{k: h.unescape(v) for k, v in re.findall(
         r'([\w-]+)="([^"]*)"', p)} for p in _states(page)]
+    # one as the map draws a state with no fan
+    hinted = "<br>click for details"
+    bare = paths[2]
+    del bare["data-abbr"]
+    bare["data-hover"] = bare["data-hover"].removesuffix(hinted)
     tallies = re.findall(
         r'<span data-tally="(\w+)"( hidden)?>(.*?)</span>', page)
     script = page[page.index("// ---- outlook model toggle"):]
@@ -427,8 +434,7 @@ def test_the_maps_card_is_the_chosen_models(site, tmp_path):
     for m, cards in got["said"].items():
         fills = ol["fills"][ol["default_model"] if m == "loaded" else m]
         for fips, (card, shown, label) in cards.items():
-            hint = "<br>click for details" if f2n.get(fips) in \
-                payload["fans"] else ""
+            hint = "" if fips == bare["data-fips"] else hinted
             assert card == fills[fips]["h"] + hint and shown == "block"
             assert label == fills[fips]["a"]
     one, two = (got["said"][m] for m in ol["models"])
@@ -446,8 +452,10 @@ def test_the_maps_card_is_the_chosen_models(site, tmp_path):
         assert all(0 <= n[k] - top.count(k) <= 2 for k in set(top))
     assert len({words for _m, _off, words in tallies}) == 2
     assert got["made"] == 0                     # no second card
-    assert got["picked"] == [f2n[p["data-fips"]] for p in paths[:2]]
-    assert got["scrolled"] == 2
+    assert got["picked"] == [
+        f2n[paths[k]["data-fips"]] for k in (0, 1, 1)]
+    assert got["scrolled"] == 3
+    assert "#usmap-tip{background:var(--card)!important" in page
 
 
 def test_a_state_with_no_fan_is_no_button():

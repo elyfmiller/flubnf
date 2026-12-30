@@ -462,7 +462,8 @@ JS = r"""
   // chosen above gives that state
   var F2N = D.fips_to_name;
   function toFan(e){
-    var p = e.target.closest('[data-fips]'); if(!p) return;
+    // the states the map drew as buttons (site_build._map_svg)
+    var p = e.target.closest('[data-abbr]'); if(!p) return;
     var name = F2N[p.getAttribute('data-fips')];
     if (name && F[name]){
       pick(name);
@@ -970,7 +971,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
         f'<span data-tally="{_e(m)}"'
         f'{"" if m == ol["default_model"] else " hidden"}>'
         "Most likely category this week: " + ", ".join(
-            f"{n} {k.replace('_', ' ')}" for k, n in tally.items())
+            f"{n} {_e(k.replace('_', ' '))}" for k, n in tally.items())
         + ".</span>" for m, tally in ol["modal_tallies"].items() if tally)
     tally_line = ""
 
