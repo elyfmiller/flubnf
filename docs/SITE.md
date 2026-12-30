@@ -102,9 +102,11 @@ Three of those deserve a note.
 The Groundhog may have three seasons and the mechanistic model one, so each
 has a row of its own at the foot of the season table, naming its seasons,
 with the ensemble scored on the same cells beside it. The home page's record
-names them too. A row prints the weeks scored of the weeks in the season. A
-replay that has not run every week is marked "part of the season" and is in
-no pooled figure; a week that cannot be read stops the build. A replayed week
+names them too. Where the ensemble's files leave out some of a row's cells,
+its score is not printed. A row prints the weeks scored of the weeks in the
+season. A
+replay that is not finished, or lacks weeks of its season, is marked "replay
+not complete" and is in no pooled figure; a week that cannot be read stops the build. A replayed week
 with no FluSight baseline, or whose target weeks are not in yet, has no
 score, and its season still counts.
 

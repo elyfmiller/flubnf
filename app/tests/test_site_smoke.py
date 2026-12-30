@@ -8,6 +8,7 @@ and one name for the mechanistic member (a tree replayed by the plain
 filter never names the Oracle SIHRS outside Methods, which describes it).
 The numbers are invented and asserted on nowhere.
 """
+import html as html_mod
 import json
 import math
 import random
@@ -598,17 +599,131 @@ def test_each_model_is_pooled_over_its_own_seasons(uneven):
 @pytest.mark.parametrize("gap, cells, level", [
     (0.019, 9, True), (0.021, 9, False), (0.0, 8, False)])
 def test_level_is_said_of_one_set_of_cells(gap, cells, level):
-    """The gap between the filter and the ensemble on the filter's cells,
-    whatever the ensemble scored over every season."""
+    """The gap between the filter and the ensemble on the filter's cells;
+    an ensemble on fewer is not beside it either."""
     pay = {"seasons": [{"season": "2023-24", "models": {
         "pf": {"rel": .7, "cells": 9},
         "FluSight-ensemble": {"rel": .7, "cells": 9}}}],
         "pf_label": sb.PF_LABEL_ORACLE, "pooled": {"pf": {
+            "name": sb.PF_LABEL_ORACLE,
             "rel": .7, "cells": 9, "weeks": 5, "seasons": ["2023-24"],
             "beside": {"rel": round(.7 - gap, 4), "cells": cells}}}}
     out = site_page._season_table(pay)
     assert ("are level: a gap of 0.019 over 5 forecast weeks" in out) is level
     assert ("are level" in out) is level
+    foot = _rows(out)[-1]
+    assert foot[3] == ("partly scored" if cells != 9 else f"{.7 - gap:.3f}")
+    assert ("Partly scored: the ensemble's files leave out" in out) is (
+        cells != 9)
+
+
+def test_an_ensemble_on_fewer_cells_is_not_beside_a_model(
+        uneven, tmp_path, monkeypatch):
+    """Its files begin with the second season, and leave out states then."""
+    (_tmp, truth, n2f), first, *_ = uneven
+    _world(monkeypatch, tmp_path, truth, n2f)
+    # trees of its own: a week once read keeps the hub files it was read with
+    seasons = {s: dict(info, root=tmp_path / s, weeks=_tree(
+        tmp_path / s, s, truth, n2f, True,
+        pf_on=sorted(n2f)[:20] if s == "2023-24" else ()))
+        for s, info in first.items()}
+    _ensemble_files(tmp_path / "hub", seasons["2023-24"]["weeks"], truth,
+                    dict(sorted(n2f.items())[:10]))
+    _ensemble_files(tmp_path / "hub", seasons["2024-25"]["weeks"], truth, n2f)
+    p = sb.build_payload(seasons)
+    table = site_page._season_table(p)
+    assert [r[3] for r in _rows(table)] == [
+        "not scored", "partly scored",
+        f"{p['seasons'][2]['models']['FluSight-ensemble']['rel']:.3f}",
+        "partly scored", "partly scored"]
+    assert "Partly scored: the ensemble's files leave out" in table
+
+
+def test_a_week_without_a_baseline_has_no_score(uneven, monkeypatch):
+    """The season still counts, and its row prints the weeks."""
+    world, seasons, *_ = uneven
+    _world(monkeypatch, *world)
+    base = scoring._baseline_cells
+    gone = seasons["2024-25"]["weeks"][-1]
+    for mod in (scoring, playback):
+        monkeypatch.setattr(mod, "_baseline_cells", lambda asof, f, tr: (
+            {} if asof == gone else base(asof, f, tr)))
+    p = sb.build_payload(seasons)
+    s, gh = p["seasons"][2], p["pooled"]["analogue"]
+    assert (s["scored_weeks"], s["season_weeks"]) == (WEEKS - 1, WEEKS)
+    assert not s["short"] and "2024-25" in gh["seasons"]
+    assert gh["weeks"] == 3 * WEEKS - 1
+    says = "A replayed week has no score when FluSight has no baseline"
+    table = site_page._season_table(p)
+    assert says in table and _rows(table)[2][4] == f"{WEEKS - 1} of {WEEKS}"
+    assert says not in site_page._season_table(uneven[2])
+
+
+def test_a_pooled_row_has_the_name_of_its_own_seasons(uneven, tmp_path,
+                                                      monkeypatch):
+    """A filter-only season that is not complete is in the table's mixed
+    column, and not in the pooled row nor its name."""
+    (tmp, truth, n2f), seasons, *_ = uneven
+    _world(monkeypatch, tmp, truth, n2f)
+    weeks = _tree(tmp_path / "s", "2024-25", truth, n2f, False,
+                  status="stopped")
+    p = sb.build_payload({**seasons, "2024-25": {
+        "root": tmp_path / "s", "origin": "lab run", "weeks": weeks}})
+    assert p["pf_label"] == sb.PF_LABEL_MIXED
+    pf = p["pooled"]["pf"]
+    assert (pf["name"], pf["seasons"]) == (sb.PF_LABEL_ORACLE, ["2023-24"])
+    foot = _rows(site_page._season_table(p))[3]
+    assert foot[0] == f"{sb.PF_LABEL_ORACLE}, 2023-24"
+    assert f"{sb.PF_LABEL_ORACLE}, relWIS over 2023-24" in \
+        site_page._standing(p)
+
+
+def test_the_groundhogs_name_is_of_the_seasons_it_was_scored_in(
+        uneven, monkeypatch):
+    world, seasons, *_ = uneven
+    _world(monkeypatch, *world)
+    asked = []
+    monkeypatch.setattr(sb, "gh_label",
+                        lambda s: asked.append(sorted(s)) or "Groundhog")
+    real = sb.score_season
+
+    def without(season, *a, **k):
+        got = real(season, *a, **k)
+        if season == "2022-23":
+            for d in (got["models"], got["_totals"], got["_weeks"]):
+                d.pop("analogue")
+        return got
+    monkeypatch.setattr(sb, "score_season", without)
+    sb.build_payload(seasons)
+    assert asked and all(s == ["2023-24", "2024-25"] for s in asked)
+
+
+def test_the_page_says_what_was_compared_beside_a_mismatch():
+    ok = {"what": "2023-24 x relWIS", "computed": .7, "app": .7, "ok": True}
+    bad = {"what": "2024-25 x relWIS", "computed": .8, "app": .7, "ok": False}
+    left = [{"season": "2026-27", "why": "no published figure"}]
+
+    def note(checks, left):
+        return site_page._consistency_note(
+            {"consistency": checks, "unchecked": left})
+    both = note([ok, bad], left)
+    says = ("Seasons of the mechanistic model compared with the figure the "
+            "console publishes: ")
+    assert (says + "2 of 3, 1 matching. Not compared: 2026-27 (no published "
+            "figure).") in html_mod.unescape(both)
+    assert "Scores disagree with the console" in both
+    one = html_mod.unescape(note([ok], []))
+    assert says + "1 of 1, 1 matching." in one
+    assert "Not compared" not in one and "disagree" not in one
+    none = html_mod.unescape(note([], left))
+    assert says + "0 of 1. Not compared: 2026-27" in none
+    assert note([], []) == ""
+    # which seasons those are
+    whole = {"season": "2026-27", "models": {"pf": {"rel": .7}}}
+    assert sb.unchecked([whole], lambda s: {}) == left
+    assert sb.unchecked([whole], lambda s: {"2026-27": {
+        "app_rel": .7}}) == []
+    assert sb.unchecked([dict(whole, models={})], lambda s: {}) == []
 
 
 @pytest.mark.parametrize("change", [
@@ -630,12 +745,13 @@ def test_part_of_a_season_is_in_no_pooled_figure(uneven, tmp_path,
         p["seasons"][k]["models"]["analogue"]["cells"] for k in (0, 2))
     # nor is it held to the figure published for the whole season
     assert p["consistency"] == []
-    assert p["unchecked"] == [{"season": "2023-24",
-                               "why": f"{WEEKS} of {of} weeks replayed"}]
+    assert p["unchecked"] == [{"season": "2023-24", "why": (
+        f"{WEEKS} of {of} weeks replayed" if of > WEEKS
+        else "replay not finished")}]
     table = site_page._season_table(p)
-    assert "<td>2023-24, part of the season</td>" in table
+    assert "<td>2023-24, replay not complete</td>" in table
     assert f"<td class=\"n\">{WEEKS} of {of}</td>" in table
-    assert "2023-24: the replay has not run every week" in table
+    assert "2023-24: the replay is not complete, so no bottom row" in table
     assert "2022-23 and 2024-25</td>" in table
 
 

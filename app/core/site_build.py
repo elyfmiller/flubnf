@@ -454,8 +454,9 @@ def score_season(season: str, info: dict, truth, n2f,
         "short": short,
         "first_week": info["weeks"][0] if info["weeks"] else None,
         "last_week": info["weeks"][-1] if info["weeks"] else None,
-        "scored_weeks": max((weeks.get(m, 0) for m in MODEL_ORDER),
-                            default=0),
+        # of the model the row's cells and ensemble are on (_as_published)
+        "scored_weeks": next((weeks[m] for m in MODEL_ORDER if m in weeks),
+                             0),
         "models": {m: {"rel": round(_rel(a), 4), "cells": a[2]}
                    for m, a in _as_published(totals).items()
                    if _rel(a) is not None},
@@ -1290,7 +1291,9 @@ def unchecked(scored: list, placement_of) -> list:
         if "pf" not in s["models"]:
             continue
         if s.get("short"):
-            why = f"{s['weeks']} of {s['season_weeks']} weeks replayed"
+            why = (f"{s['weeks']} of {s['season_weeks']} weeks replayed"
+                   if s["weeks"] < s["season_weeks"] else
+                   "replay not finished")
         elif (placement_of(s).get(s["season"]) or {}).get("app_rel") is None:
             why = "no published figure"
         else:
@@ -1357,6 +1360,12 @@ def build_payload(seasons: dict | None = None,
             s["pf_label"] = season_pf_label(seasons[s["season"]]["root"])
     with_pf = {s["season"]: seasons[s["season"]] for s in scored
                if "pf_label" in s}
+
+    # each pooled figure under the name of the seasons in it
+    for m, name in (("pf", pf_label), ("analogue", gh_label)):
+        if m in pooled:
+            pooled[m]["name"] = name(
+                {s: seasons[s] for s in pooled[m]["seasons"]})
 
     placement = harvest_placement()
 
@@ -1459,11 +1468,8 @@ def build(out_dir: Path | None = None, seasons: dict | None = None,
         "locations": len(payload["fans"]),
         "outlook": payload["outlook"]["source"],
         # [(name, pooled score, its seasons)], a line each
-        "pooled": [(name, payload["pooled"][m]["rel"],
-                    span(payload["pooled"][m]["seasons"]))
-                   for m, name in (("pf", payload["pf_label"]),
-                                   ("analogue", payload["gh_label"]))
-                   if m in payload["pooled"]],
+        "pooled": [(p["name"], p["rel"], span(p["seasons"]))
+                   for p in payload["pooled"].values()],
         "pf_label": payload["pf_label"],
         # the season scores compared with a published figure, and not
         "compared": len(payload["consistency"]),
