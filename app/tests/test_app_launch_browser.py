@@ -165,6 +165,19 @@ def test_macos_without_pywebview_prints_the_same_address(
     assert seen["opened"] == f"http://localhost:{browser_route.port}"
 
 
+def test_the_browser_route_marks_its_runs(monkeypatch, browser_route):
+    """Its server is this process: told directly that it serves this
+    launch's console (app/ui/run_marker.py), not through the environment
+    every child would inherit."""
+    import os
+    from app.ui import run_marker
+    monkeypatch.setitem(sys.modules, "webview", None)
+    monkeypatch.setattr(cli, "_no_window_toolkit", lambda platform=None: False)
+    cli.app_serve(port=8710)
+    assert run_marker._console_set == (os.getpid(), browser_route.port)
+    assert not os.environ.get("FLUBNF_CONSOLE_PID")
+
+
 def test_linux_with_gtk_keeps_the_native_window(monkeypatch, browser_route):
     monkeypatch.setitem(sys.modules, "webview", types.ModuleType("webview"))
     _linux_probe(monkeypatch, "gi")

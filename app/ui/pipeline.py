@@ -10,7 +10,7 @@ the dataset workers) and pipeline._pf_engine_state at call time.
 
 Sections, in file order: the forecast pipeline (_harvest_params,
 _WinSleepGuard / _sleep_guard, _write_weekly_report, _build_pairs,
-_pf_engine_state, _optional_rows, _run_all) | the forecast archive
+_pf_engine_state, _optional_rows, _fitted_obs, _run_all) | the forecast archive
 (_archive_run).
 """
 from __future__ import annotations
@@ -20,10 +20,11 @@ import shutil
 import sys
 from pathlib import Path
 
-from app.core.runs import (Ledger, RunSpec, lease_workroot,
+from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
+                           RunSpec, lease_workroot, oracle_applied,
                            report_settings, settings_html, spec_settings,
                            version_pairs)
-from app.ui import state, versions
+from app.ui import run_marker, state, versions
 from app.ui.forms import _knobs
 from app.ui.shared import (_invalidate_scans, _name_workroot, _phase,
                            _phase_mark, _phase_seconds, _phase_start)
@@ -600,6 +601,46 @@ def _write_run_timing(workroot: Path, run_id, ended) -> None:
         pass
 
 
+def _fitted_obs(obs, weeks_to_drop, outcome, scope=None) -> tuple:
+    """The observed weeks each member fitted, for the cap's level: per
+    member (knobs.MEMBERS), `obs` (the reported weeks as ISO dates, without
+    the same-day row when the run drops it) less its newest `weeks_to_drop`
+    rows and less the weeks that member's engine treated as unreported
+    (missing.aside_weeks: a week set aside in the Data issues box, or one a
+    missing-data rule flagged). The rows aside_weeks drops leave no week
+    out: a zero-anchor row records how a member forecast a newest week that
+    reads 0 (its level, extend or blend rule), not a week it treated as
+    unreported, and a left-out row names a state with no forecast.
+    `scope` ({member: locations}) limits what left_out names, per member;
+    None names every location of `obs`.
+
+    Returns (series, left_out): series {member: {location: [[week,
+    value], ...]}}; left_out {member: {location: [weeks]}}, oldest first,
+    of the weeks left out. With no choice, no rule and no weeks_to_drop,
+    left_out is empty and every member's series holds `obs`'s rows."""
+    from app.core import missing as _ms
+    k = max(int(weeks_to_drop or 0), 0)
+    aside = _ms.aside_weeks(outcome)
+    series: dict = {}
+    left_out: dict = {}
+    for m in _knobs.MEMBERS:
+        mine = aside.get(m) or {}
+        names = None if scope is None else set(scope.get(m) or ())
+        series[m] = {}
+        for loc, rows in (obs or {}).items():
+            rows = list(rows or ())
+            skip = set(mine.get(loc) or ())
+            n = max(len(rows) - k, 0)
+            fitted = [i < n and str(r[0])[:10] not in skip
+                      for i, r in enumerate(rows)]
+            series[m][loc] = [r for r, f in zip(rows, fitted) if f]
+            if not all(fitted) and (names is None or loc in names):
+                left_out.setdefault(m, {})[loc] = [
+                    str(r[0])[:10] for r, f in zip(rows, fitted) if not f]
+    return series, left_out
+
+
+@run_marker.marks("forecast", label=lambda spec: spec.forecast_date)
 def _run_all(spec: RunSpec) -> None:
     """The competition path: engines in ascending cost, then the two
     standalone submissions (no blend; each under its own hub identity,
@@ -613,30 +654,34 @@ def _run_all(spec: RunSpec) -> None:
                                  rows_from_quantiles, write_submission)
 
     import time as _time
-    _phase_start("setting up the run")
-    ledger = Ledger()
+    # every name the handlers and the finally read is bound before the try,
+    # and all setup is inside it: a raise anywhere in setup releases the
+    # route's "starting" claim (the finally) instead of leaving it held
+    ledger = None
     run_id = None
     workroot = None
     ended = None                    # how the run ended, for run_timing.json
     outcome = {}
-    guard = _sleep_guard()          # macOS: no idle sleep mid-run
-    # the route starts the clock on click; direct calls (scripts, tests) here
-    if not _status.get("started_utc"):
-        _status["started_utc"] = _time.time()
-    t_start = float(_status["started_utc"])
-    # the same scope wording as the route's queued label
-    from app.ui.routes.forecast import _scope_label
-    _status["run_label"] = (
-        f"{spec.forecast_date} · {_scope_label(spec.locations)}")
-    # also set by the route; here so direct calls are described too. With
-    # no engine on this machine both models run as the Groundhog alone:
-    # the card says so, as the record will (spec_settings reads it)
-    _status["settings"] = spec_settings(
-        spec, {"pf_skipped": "engine venv not installed (Tier A)"}
-        if spec.engine in ("all", "pf") and _pf_engine_state() == "absent"
-        else None)
+    guard = None
     try:
-        # setup INSIDE the try so a failed insert/lease releases the claim;
+        _phase_start("setting up the run")
+        ledger = Ledger()
+        guard = _sleep_guard()          # macOS: no idle sleep mid-run
+        # the route starts the clock on click; direct calls (scripts, tests) here
+        if not _status.get("started_utc"):
+            _status["started_utc"] = _time.time()
+        t_start = float(_status["started_utc"])
+        # the same scope wording as the route's queued label
+        from app.ui.routes.forecast import _scope_label
+        _status["run_label"] = (
+            f"{spec.forecast_date} · {_scope_label(spec.locations)}")
+        # here so direct calls are described too. With no engine on this
+        # machine both models run as the Groundhog alone: the card says
+        # so, as the record will (spec_settings reads it)
+        _status["settings"] = spec_settings(
+            spec, {"pf_skipped": "engine venv not installed (Tier A)"}
+            if spec.engine in ("all", "pf") and _pf_engine_state() == "absent"
+            else None)
         # the row's engine_versions (not this process's) is "Produced by"
         run_id = ledger.open_run(
             spec, Path("pending"),
@@ -675,6 +720,9 @@ def _run_all(spec: RunSpec) -> None:
             _snap = workroot / "observed" / Path(src_path).name
             _snap.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src_path, _snap)
+            # the copy's git blob, and whether it is the hub's HEAD file
+            # (additive keys; data.blob_record never raises)
+            outcome["data_source"].update(_data.blob_record(_snap, src_path))
             src_path = _snap
             _data.pin_source(spec, src_path, src_kind)
         except OSError as e:
@@ -723,58 +771,112 @@ def _run_all(spec: RunSpec) -> None:
             msg = pf_engine.engine_missing_message()
             outcome["pf_engine_broken"] = msg
             raise RuntimeError(msg)
+        # a raise in one member's step costs that member's file, never the
+        # other's: when the other member writes a file, the raise is
+        # recorded and the run goes on (pf_error, oracle_error,
+        # analogue_error; the run ends "partial"). A run in which no other
+        # member writes a file (a run of one model, the bare analogue, the
+        # plain filter) still ends in an error. Stop always passes.
+        _both = spec.engine == "all"
+        # the analogue member writes a file in a run of both models that
+        # carries its donors (the write loop below withholds the bare
+        # analogue)
+        _gh_ships = _both and bool((spec.extra or {}).get("aux_pools"))
+        _pf_failed = False
         if pf_wanted and pf_state == "ready":
-            _phase("materializing models (BNG network generation)")
-            pf_engine.prepare(spec, workroot)
-            _phase(f"filtering {len(spec.locations)} location(s) × "
-                   f"{spec.replicates} replicate(s)")
-            # what the run asks of the Oracle step, recorded before the
-            # fits: a run that ends between them and the step (an error)
-            # is still named for the member it was running
-            # (runs.pf_member_name), never taken for one from before the step
             from app.core import oracle as oracle_mod
-            outcome["oracle_wanted"] = oracle_mod.wanted(spec.extra)
-            status = pf_engine.execute(workroot)
-            fails = {k: v for k, v in status.items() if v != "ok"}
-            outcome["pf_cells"] = len(status)
-            outcome["pf_failures"] = fails
-            # fit origins moved back by an unreported newest week, or
-            # abstentions (prepare's notes; absent on a shipped run)
-            _pf_notes = pf_engine.read_anchor_notes(workroot)
-            if _pf_notes:
-                outcome["pf_anchor_notes"] = _pf_notes
-            _phase_mark("reading the fits")
-            pf_samples = pf_engine.collect(workroot)
-            # collect() records a torn trajectory in pf_status.json after
-            # execute's status was read: carry it into the run record, so
-            # a location missing from the file is named with its reason
+            _stage = "prepare"
             try:
-                import json as _jcf
-                _st = _jcf.loads((workroot / "pf_status.json")
-                                 .read_text(encoding="utf-8"))
-                fails.update({k: str(v) for k, v in _st.items()
-                              if v != "ok" and k not in fails})
+                _phase("materializing models (BNG network generation)")
+                pf_engine.prepare(spec, workroot)
+                _phase(f"filtering {len(spec.locations)} location(s) × "
+                       f"{spec.replicates} replicate(s)")
+                # what the run asks of the Oracle step, recorded before the
+                # fits: a run that ends between them and the step (an error)
+                # is still named for the member it was running
+                # (runs.pf_member_name), never taken for one from before
+                # the step
+                outcome["oracle_wanted"] = oracle_mod.wanted(spec.extra)
+                _stage = "execute"
+                status = pf_engine.execute(workroot)
+                fails = {k: v for k, v in status.items() if v != "ok"}
+                outcome["pf_cells"] = len(status)
                 outcome["pf_failures"] = fails
-            except Exception:
-                pass
+                # fit origins moved back by an unreported newest week, or
+                # abstentions (prepare's notes; absent on a shipped run)
+                _pf_notes = pf_engine.read_anchor_notes(workroot)
+                if _pf_notes:
+                    outcome["pf_anchor_notes"] = _pf_notes
+                _phase_mark("reading the fits")
+                _stage = "collect"
+                pf_samples = pf_engine.collect(workroot)
+                # collect() records a cell it could not read in
+                # pf_status.json after execute's status was read: carry it
+                # into the run record, so a location missing from the file
+                # is named with its reason
+                try:
+                    import json as _jcf
+                    _st = _jcf.loads((workroot / "pf_status.json")
+                                     .read_text(encoding="utf-8"))
+                    fails.update({k: str(v) for k, v in _st.items()
+                                  if v != "ok" and k not in fails})
+                    outcome["pf_failures"] = fails
+                except Exception:
+                    pass
+            except pf_engine.RunStopped:
+                raise
+            except Exception as e:
+                if not _gh_ships:
+                    raise
+                # the filter's samples are lost for every cell: each cell
+                # (or location) not already recorded as failed gets the
+                # step's reason in pf_status.json, which keeps the fit
+                # trees as evidence, and the run goes on
+                _pf_failed = True
+                pf_samples = {}
+                outcome["pf_error"] = f"{_stage}: {_step_reason(e)}"[:300]
+                outcome.setdefault("oracle_wanted",
+                                   oracle_mod.wanted(spec.extra))
+                fails.update({k: v for k, v in pf_engine.record_stage_failure(
+                                  workroot, _stage, e, spec.locations).items()
+                              if k not in fails})
+                outcome["pf_failures"] = fails
+        if pf_wanted and pf_state == "ready" and not _pf_failed:
             # the Oracle step (app/core/oracle.py), before anything downstream
             # and before the floor. oracle = none is research: file withheld
             # in step 4, oracle.json records the step did not run.
             if outcome["oracle_wanted"]:
                 _phase("the Oracle step: the donor bank from the vintage")
                 pf_raw = pf_samples
-                pf_samples, oprov = oracle_mod.apply_week(
-                    pf_raw, spec.forecast_date, workroot, extra=spec.extra,
-                    vintage=src_path, source_kind=src_kind,
-                    weeks_to_drop=int(spec.weeks_to_drop or 0),
-                    drop_same_day=bool(getattr(spec, "drop_same_day", False)))
-                outcome["oracle"] = oprov["bank"]["label"]
-                _phase_mark("keeping the filter's own forecasting sample")
+                # the filter's own forecasting sample, kept before the step:
+                # a step that raises leaves it on disk, whatever follows
                 try:
                     oracle_mod.write_filter_record(workroot, spec.forecast_date,
                                                    pf_raw)
                 except Exception:
                     pass      # the kept copy is a courtesy; the member stands
+                try:
+                    pf_samples, oprov = oracle_mod.apply_week(
+                        pf_raw, spec.forecast_date, workroot, extra=spec.extra,
+                        vintage=src_path, source_kind=src_kind,
+                        weeks_to_drop=int(spec.weeks_to_drop or 0),
+                        drop_same_day=bool(getattr(spec, "drop_same_day",
+                                                   False)))
+                    outcome["oracle"] = oprov["bank"]["label"]
+                except pf_engine.RunStopped:
+                    raise
+                except Exception as e:
+                    if not _gh_ships:
+                        raise
+                    # nothing goes out under the member's name: its samples
+                    # are cleared for every later step (files, scores,
+                    # report, results.json); the filter's own sample was
+                    # kept above
+                    outcome["oracle"] = ORACLE_FAILED
+                    outcome["oracle_error"] = _step_reason(e)[:300]
+                    pf_samples = {}
+                # (the phase the record's write had, kept in its place)
+                _phase_mark("keeping the filter's own forecasting sample")
             else:
                 oracle_mod.write_not_applied(
                     workroot, spec.forecast_date,
@@ -791,7 +893,7 @@ def _run_all(spec: RunSpec) -> None:
                               recent=[v for _, v in obs.get(loc, [])],
                               **_fkw)
                           for loc, s in pf_samples.items()}
-        else:
+        elif not (pf_wanted and pf_state == "ready"):
             outcome["pf_skipped"] = ("analogue-only run"
                                      if spec.engine == "analogue"
                                      else "engine venv not installed (Tier A)")
@@ -814,16 +916,39 @@ def _run_all(spec: RunSpec) -> None:
                                               "variant": "2strain"})
             w2 = workroot / "pf2s"
             w2.mkdir()
-            _phase("materializing the two-strain member (BNG network generation)")
-            pf_engine.prepare(spec2s, w2)
-            _phase(f"fitting the two-strain member: {len(spec.locations)} "
-                   f"location(s) × {spec.replicates} replicate(s)")
-            status2s = pf_engine.execute(w2)
-            fails2s = {k: v for k, v in status2s.items() if v != "ok"}
-            outcome["pf2s_cells"] = len(status2s)
-            outcome["pf2s_failures"] = fails2s
-            fails.update({f"pf2s:{k}": v for k, v in fails2s.items()})
-            pf2s_samples = pf_engine.collect(w2)
+            # contained like the filter: a raise costs this research member
+            # only (pf2s_error), never the run's files. It is fitted even
+            # when the filter's step failed above: a member of its own,
+            # whose table results.json keeps (no hub file)
+            _stage2s = "prepare"
+            try:
+                _phase("materializing the two-strain member (BNG network generation)")
+                pf_engine.prepare(spec2s, w2)
+                _phase(f"fitting the two-strain member: {len(spec.locations)} "
+                       f"location(s) × {spec.replicates} replicate(s)")
+                _stage2s = "execute"
+                status2s = pf_engine.execute(w2)
+                fails2s = {k: v for k, v in status2s.items() if v != "ok"}
+                outcome["pf2s_cells"] = len(status2s)
+                outcome["pf2s_failures"] = fails2s
+                fails.update({f"pf2s:{k}": v for k, v in fails2s.items()})
+                _stage2s = "collect"
+                pf2s_samples = pf_engine.collect(w2)
+                # the cells collect could not read, as for the filter
+                _late2s = {k: v for k, v in pf_engine.collect_failures(w2).items()
+                           if k not in fails2s}
+                if _late2s:
+                    fails2s.update(_late2s)
+                    fails.update({f"pf2s:{k}": v for k, v in _late2s.items()})
+            except pf_engine.RunStopped:
+                raise
+            except Exception as e:
+                pf2s_samples = {}
+                outcome["pf2s_error"] = f"{_stage2s}: {_step_reason(e)}"[:300]
+                _rec2s = pf_engine.record_stage_failure(w2, _stage2s, e,
+                                                        spec.locations)
+                outcome["pf2s_failures"] = _rec2s
+                fails.update({f"pf2s:{k}": v for k, v in _rec2s.items()})
             try:
                 params["pf2s"] = _harvest_params(w2)
             except Exception:
@@ -865,8 +990,30 @@ def _run_all(spec: RunSpec) -> None:
             _an_kw["flags"] = _gh_flags
         if "stop" in _inspect.signature(an_engine.run).parameters:
             _an_kw["stop"] = _stop_check
-        an_q = {loc: floor_quantiles(q, **_fkw)
-                for loc, q in an_engine.run(spec, **_an_kw).items()}
+        try:
+            an_q = {loc: floor_quantiles(q, **_fkw)
+                    for loc, q in an_engine.run(spec, **_an_kw).items()}
+        except pf_engine.RunStopped:
+            raise
+        except Exception as e:
+            # contained only while the filter's member has a file to write
+            # (its samples, the Oracle step applied): with none, this
+            # member's raise ends the run as before. It is contained in a
+            # run of the filter's member alone too, where it serves pages
+            if not (pf_samples and oracle_applied(outcome.get("oracle"))):
+                raise
+            an_q = {}
+            outcome["analogue_error"] = _step_reason(e)[:300]
+            # what it noted before the raise describes no forecast
+            an_notes.clear()
+            del _gh_flags[:]
+        if not an_q and (_pf_failed
+                         or outcome.get("oracle") == ORACLE_FAILED):
+            # the filter's member was lost and the analogue member has no
+            # forecast either: no file can be written, so the run ends in
+            # the error it went on past
+            raise RuntimeError(outcome.get("pf_error")
+                               or outcome.get("oracle_error"))
         if an_notes:
             outcome["analogue_anchor_notes"] = an_notes
         if _record:
@@ -923,6 +1070,21 @@ def _run_all(spec: RunSpec) -> None:
             prior = outcome.get("submission_withheld")
             outcome["submission_withheld"] = (f"{prior}; {reason}" if prior
                                               else reason)
+        # a member whose step raised (contained above) writes no file: the
+        # record names it and why, as for a deliberate withholding
+        _pf_hub, _an_hub = (HUB_MEMBER_NAMES[m] for m in _knobs.MEMBERS)
+        if outcome.get("pf_error"):
+            _withhold(f"{_pf_hub}: the filter failed ({outcome['pf_error']}); "
+                      "no file under its name")
+        elif outcome.get("oracle") == ORACLE_FAILED:
+            _withhold(f"{_pf_hub}: the Oracle step failed "
+                      f"({outcome.get('oracle_error')}); no file under its "
+                      "name, and the filter's own forecasting sample is kept "
+                      "(pf_filter.json.gz)")
+        if outcome.get("analogue_error") and _both:
+            # (a run of the filter's member alone writes none for it)
+            _withhold(f"{_an_hub}: it failed ({outcome['analogue_error']}); "
+                      "no file under its name")
         # the optional hub rows (knobs output.horizon_minus1 and
         # output.rate_change_pmf, app/core/optional_outputs.py); both off by
         # default, and then the rows below are exactly the shipped ones
@@ -944,8 +1106,9 @@ def _run_all(spec: RunSpec) -> None:
                                                     spec.forecast_date)]
         # the upper-tail cap (knob output.tail_cap, flubnf/tailcap.py): both
         # members' quantile rows, levels above the median clipped at n times
-        # the recent level; off (0) is the registered form. Recorded with the
-        # cells it touched; a location without observed weeks is left alone.
+        # the recent level of the weeks each member fitted; off (0) is the
+        # registered form. Recorded with the cells it touched; a location
+        # without observed weeks is left alone.
         # the historical ceiling (knob output.tail_hist, flubnf/tailcap.py):
         # before the n-cap, each horizon's levels above the median clipped at
         # the recent level times what history produced at this calendar
@@ -972,11 +1135,20 @@ def _run_all(spec: RunSpec) -> None:
             _level = str(_knobs.value_of(spec.extra, "output.tail_level")
                          or _tc.LEVEL_PRODUCTION)
             _levels = _tc.member_levels(_level)
+            # each member's level reads the weeks that member fitted
+            # (_fitted_obs); with no Data issues choice, no missing-data
+            # rule and no weeks_to_drop that is obs itself, so the limits
+            # and files are as before
+            _scope = {loc for loc in set(pf_samples) | set(an_q) if loc in n2f}
+            _forecast = {"pf": set(pf_samples), "analogue": set(an_q)}
+            _fit, _level_left = _fitted_obs(
+                obs, spec.weeks_to_drop, outcome,
+                {m: _forecast[m] & _scope for m in _knobs.MEMBERS})
             _lim = {m: {n2f[loc]: _tc.limit_for(float(_cap_n),
-                                                [v for _, v in obs.get(loc, [])],
+                                                [v for _, v in _fit[m].get(loc, [])],
                                                 level=_levels[m])
-                        for loc in set(pf_samples) | set(an_q) if loc in n2f}
-                    for m in ("pf", "analogue")}
+                        for loc in _scope}
+                    for m in _knobs.MEMBERS}
             _mode = (_knobs.value_of(spec.extra, "output.tail_mode")
                      or _tc.MODE_PRODUCTION)
             pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"], mode=str(_mode))
@@ -985,6 +1157,11 @@ def _run_all(spec: RunSpec) -> None:
                                    "level": _level, "levels": _levels,
                                    "recent_weeks": _tc.RECENT_WEEKS,
                                    "cells": {"pf": _cap_pf, "analogue": _cap_an}}
+            # the weeks a member's level left out, at the locations it
+            # forecast, only when there are any (a run with none records
+            # tail_cap as before)
+            if _level_left:
+                outcome["tail_cap"]["level_left_out"] = _level_left
         for model, rows in (("pf", pf_rows), ("analogue", an_rows)):
             if not rows:
                 continue
@@ -1009,21 +1186,26 @@ def _run_all(spec: RunSpec) -> None:
             # bounce) costs that file, never the run; recorded for the run page
             # a location whose rows alone fail the checks is dropped and
             # the file written with the rest (recorded by name, per file)
+            # a location written without one of the horizons 0..3 is
+            # recorded too (submission_partial): its file is not complete
             _dropped: dict = {}
+            _partial: dict = {}
             try:
                 subs[hub_model_id(model) + _suffix] = str(write_submission(
                     rows, model, spec.forecast_date,
                     workroot / "submission",
                     **({"suffix": _suffix} if _suffix else {}),
-                    dropped=_dropped))
+                    dropped=_dropped, partial=_partial))
             except Exception as e:
                 outcome.setdefault("submission_errors", {})[
                     hub_model_id(model) + _suffix] = str(e)[:400]
-            if _dropped:
-                _f2n = {f: n for n, f in n2f.items()}
-                outcome.setdefault("submission_dropped", {})[
-                    hub_model_id(model) + _suffix] = {
-                        _f2n.get(f, f): why for f, why in _dropped.items()}
+            _f2n = {f: n for n, f in n2f.items()}
+            for _key, _got in (("submission_dropped", _dropped),
+                               ("submission_partial", _partial)):
+                if _got:
+                    outcome.setdefault(_key, {})[
+                        hub_model_id(model) + _suffix] = {
+                            _f2n.get(f, f): why for f, why in _got.items()}
         outcome["submissions"] = subs
         if "optional_rows" in outcome:
             outcome["optional_rows"] = {k: v for k, v in
@@ -1079,7 +1261,7 @@ def _run_all(spec: RunSpec) -> None:
         except Exception as e:
             outcome["report_error"] = str(e)[:200]
         # 6. results index for the run page
-        _phase_mark("writing the results and the archive")
+        _phase_mark("writing the results")
         import json as _json
         import numpy as _np
         from app.core import horizons as _hz
@@ -1118,47 +1300,62 @@ def _run_all(spec: RunSpec) -> None:
                    if pf2s_samples else {}),
             })}), encoding="utf-8")
         _os.replace(_tmp, workroot / "results.json")   # readers never see a half-write
-        # 7. forecast archive: one folder per date, latest run wins; a full
-        # run of both models archives whatever its model settings (a
-        # modified run's files keep their -modified names, and never
-        # replace a week's hub-named files); a research run never does
-        # (audit rr-1)
+        # the pipeline completed: fit failures make it "partial" (the chips
+        # count them); "failed"/"error" are reserved for runs that died
+        _phase_mark("closing the run, archiving it and pruning its fit folders")
+        ended = "partial" if fails else "ok"
+        # a member's step that raised and was contained (no failed fit
+        # need be recorded for it): the run is partial too
+        if ended == "ok" and any(outcome.get(k) for k in _STEP_FAILURES):
+            ended = "partial"
+        # 7. forecast archive: one folder per date (app/core/archive_record:
+        # the rule, decision D12); a run of both models archives whatever
+        # its model settings (a modified run's files keep their -modified
+        # names); a research run and a one-model run never do (audit rr-1)
+        from app.core import archive_record as _ar
+        _archive = None
         if _research:
             outcome["archived"] = "skipped: research run"
-        elif spec.engine in ("analogue", "pf"):
+        elif _ar.one_model(spec):
             outcome["archived"] = (f"skipped: {'analogue' if spec.engine == 'analogue' else 'Oracle SIHRS'}"
                                    "-only run is not the date's forecast")
         else:
-            # no downgrade: only a complete run (finished ok, both files
-            # written whole, no submission error) replaces an archived one,
-            # but hub-named files replace -modified ones (_archive_run)
-            _complete = (not fails
-                         and not outcome.get("submission_errors")
-                         and not outcome.get("submission_withheld")
-                         and not outcome.get("submission_dropped")
-                         and {hub_model_id("pf"), hub_model_id("analogue")}
-                         <= _members_written(subs))
-            from app.core.archive_record import full_scope as _full_scope
-            _full = _full_scope(spec.locations)
-            # a backtest of a past week (vintage) never replaces the run
-            # made in that week
+            # complete: each file whole by itself (archive_record
+            # .run_complete, the Output page's reading too); full: the
+            # whole hub set, states left out on the Forecast tab counted
+            # in; a backtest of a past week (vintage) never replaces the
+            # run made in that week
+            _complete = _ar.run_complete(outcome, spec, workroot,
+                                         status=ended)
+            _full = _ar.scope_of(spec)
             _rt = (spec.extra or {}).get("mode") != "vintage"
-            try:
-                # the common case keeps the plain call; the rule's flags are
-                # passed only when they differ from the defaults
-                outcome["archived"] = (
-                    _archive_run(workroot, spec.forecast_date)
-                    if _complete and _full and _rt
-                    else _archive_run(workroot, spec.forecast_date,
-                                      complete=_complete, full=_full,
-                                      realtime=_rt))
-            except Exception as e:
-                outcome["archive_error"] = str(e)[:200]
-        # the pipeline completed: fit failures make it "partial" (the chips
-        # count them); "failed"/"error" are reserved for runs that died
-        _phase_mark("closing the run and pruning its fit folders")
-        ended = "partial" if fails else "ok"
+            # the common case keeps the plain call; the rule's flags are
+            # passed only when they differ from the defaults
+            _archive = (((workroot, spec.forecast_date), {})
+                        if _complete and _full and _rt
+                        else ((workroot, spec.forecast_date),
+                              {"complete": _complete, "full": _full,
+                               "realtime": _rt}))
+            # the row closes first and says so; the archive's answer
+            # follows (a run that dies between the two keeps "pending":
+            # the archive folder's own record names the run it holds)
+            outcome["archived"] = "pending"
         ledger.close_run(run_id, ended, outcome)
+        if _archive is not None:
+            try:
+                _done = {"archived": _archive_run(*_archive[0],
+                                                  **_archive[1])}
+            except Exception as e:
+                _done = {"archived": "not archived: see archive_error",
+                         "archive_error": str(e)[:200]}
+            outcome.update(_done)
+            try:
+                ledger.update_outcome(run_id, _done)
+            except Exception as e:
+                # the row keeps "pending"; the archive's record names the
+                # run it holds
+                _status["log"].append(f"{run_id}: the archive's answer "
+                                      f"was not recorded ({e})")
         # prune per-cell fit trees once the record is on disk; a run with
         # failures keeps them as evidence. Never fatal.
         if not fails:
@@ -1174,17 +1371,20 @@ def _run_all(spec: RunSpec) -> None:
                       (("pf", "pf_relwis"), ("groundhog", "analogue_relwis"))
                       if k in outcome))
     except Exception as e:
-        from app.core.engines.pf import RunStopped
         if run_id is None:
+            # no ledger row yet (run_id comes from it): the log says why
             _status["log"].append(f"run setup failed: {str(e)[:200]}")
-        elif isinstance(e, RunStopped):
-            ended = "stopped"
-            ledger.close_run(run_id, "stopped", outcome)
-            _status["log"].append("run stopped by user")
         else:
-            ended = "error"
-            ledger.close_run(run_id, "error", {"error": str(e)[:300], **outcome})
-            _status["log"].append(f"{run_id}: ERROR {e}")
+            from app.core.engines.pf import RunStopped
+            if isinstance(e, RunStopped):
+                ended = "stopped"
+                ledger.close_run(run_id, "stopped", outcome)
+                _status["log"].append("run stopped by user")
+            else:
+                ended = "error"
+                ledger.close_run(run_id, "error",
+                                 {"error": str(e)[:300], **outcome})
+                _status["log"].append(f"{run_id}: ERROR {e}")
     finally:
         if workroot is not None:
             _write_run_timing(workroot, run_id, ended)
@@ -1209,16 +1409,19 @@ def _run_all(spec: RunSpec) -> None:
         _status["started_utc"] = None
 
 
+#: the run record's keys for a member's step that raised and was contained
+#: (_run_all): any one makes the run "partial"; the run page lists each
+_STEP_FAILURES = ("pf_error", "analogue_error", "pf2s_error", "oracle_error")
+
+
+def _step_reason(e: BaseException) -> str:
+    """A contained raise's reason for the run record: its message, or its
+    type's name when it has none (a bare assert), so the record is never
+    empty and every reader that tests it sees the failure."""
+    return str(e) or type(e).__name__
+
+
 # === Forecast archive ===
-def _members_written(subs) -> set:
-    """The hub model ids a run wrote a file for, under either name: its
-    hub name or, for a run with modified model settings, the -modified one
-    (knobs.MODIFIED_SUFFIX), so the archive counts both runs' files alike."""
-    suffix = _knobs.MODIFIED_SUFFIX
-    return {str(m)[:-len(suffix)] if str(m).endswith(suffix) else str(m)
-            for m in (subs or {})}
-
-
 def _archived_modified(folder: Path) -> bool:
     """Whether the run whose files `folder` holds was made with modified
     model settings: its results.json spec says so, else the knobs.json
@@ -1234,30 +1437,32 @@ def _archived_modified(folder: Path) -> bool:
 
 
 def _archive_run(workroot: Path, forecast_date: str,
-                 complete: bool = True, full: bool = True,
+                 complete: bool = True, full: bool | None = None,
                  realtime: bool = True) -> str:
     """Copy the run's deliverables to app/state/archive/<forecast_date>/,
     replacing any earlier archive for the date. Built beside, then swapped:
     a crash mid-copy costs this attempt, never the existing record.
 
-    Never a downgrade (app/core/archive_record.py): an incomplete run
-    (`complete` False) does not replace an archive that holds a complete
-    one, nor a backtest (`realtime` False) one that holds a real-time run,
-    nor a run that wrote no submission file one that holds files, nor a
-    run whose files carry the -modified names one whose files carry the
-    hub names (read from the run's own folder); a run whose files
-    carry the hub names replaces one whose files carry the -modified
-    names, complete or not, unless it is a backtest of a real-time run's
-    week, or covers part of the hub set where the archive holds a complete
-    run on all of it. Otherwise nothing is
+    The rule is archive_record's (decision D12): a later run replaces
+    the archive unless the run the archive holds is ahead on the first of
+    these that differs: the hub's own files for the round match it (the
+    submitted record, app/core/submitted; weighed once the hub holds a
+    file for the round); it wrote a submission file; it is real-time (not
+    a backtest of the week); it covers the whole hub set; it is complete;
+    its files are for more models; its files carry the hub names where
+    the later run's carry the -modified ones (keep_reason, read from the
+    run's own folder). Otherwise nothing is
     copied, the run's files stay in its own folder, and the answer is
     "kept: <why>". The archive records which run it holds, whether that
     run was made with modified model settings and whether its files carry
     the hub names (archive.json); it keeps -modified files under their
-    -modified names."""
+    -modified names. With `full` not given, the run's scope is read from
+    its own results.json (archive_record.full_of), as the held run's is."""
     import os
     import shutil
     from app.core import archive_record as _ar
+    if full is None:
+        full = _ar.full_of(workroot)
     from app.core.report_v2 import BUNDLE_NAME
     from app.core.runs import APP_STATE
     arch = APP_STATE / "archive" / forecast_date
@@ -1273,8 +1478,12 @@ def _archive_run(workroot: Path, forecast_date: str,
             os.replace(old, arch)   # the parked previous archive comes back
     # None: a run that wrote no file is held to neither name, and never
     # replaces an archive that holds files
+    from app.core import submitted as _sub
     keep = _ar.keep_reason(arch, complete, full, realtime,
-                           hub_names=_ar.files_hub_named(workroot))
+                           hub_names=_ar.files_hub_named(workroot),
+                           members=_ar.members_of(workroot),
+                           submitted=_sub.rank(forecast_date,
+                                               Path(workroot).name))
     if keep:
         return f"kept: {keep}"
     build.mkdir(parents=True)
@@ -1298,3 +1507,97 @@ def _archive_run(workroot: Path, forecast_date: str,
     if old.exists():
         shutil.rmtree(old, ignore_errors=True)
     return str(arch)
+
+
+def archive_submitted() -> list:
+    """Put each week's archive on the run the hub's own files match, where
+    the submitted record (app/core/submitted) ranks a stored run above the
+    one the archive holds, or the week has no folder: _archive_run, whose
+    rule ranks the record first, with that run's own completeness, scope
+    and mode. Among several such runs the archive's rule picks
+    (archive_record.held_after). A run whose folder is gone, a research
+    run and a run of one model alone are never archived, as at a run's
+    end. The run's ledger row records the archive's answer. One line per
+    week whose archive changed, naming the run it held (and saying so
+    when that run's files were only there, now gone) or that the week had
+    no folder. Update data calls it once the record is made, never while a
+    console run is on."""
+    import json as _json
+    from app.core import archive_record as _ar
+    from app.core import submitted as _sub
+    from app.core.runs import (APP_STATE, Ledger, is_research,
+                               read_close_record, run_row)
+    rounds = _sub.read().get("rounds") or {}
+    try:
+        ledger = Ledger()
+    except Exception:
+        ledger = None
+    notes = []
+    for rnd in sorted(rounds):
+        asof = str((rounds[rnd] or {}).get("asof") or "")
+        if not asof:
+            continue
+        held = _ar.held_of(APP_STATE / "archive" / asof)
+        floor = (held or {}).get("submitted") or 0
+        cands = []
+        for rid in _sub.matched(asof):
+            wr = APP_STATE / "workroots" / rid
+            res = _ar._read(wr / "results.json") or {}
+            spec = res.get("spec", "")
+            r = _sub.rank(asof, rid)
+            if (not r or r <= floor or not spec or res.get("dataset")
+                    or res.get("research") or is_research(spec)
+                    or _ar.one_model(spec)
+                    or str(res.get("forecast_date") or "") != asof):
+                continue
+            # the run's row, else its close record once Clear ledger
+            # removed the row; with neither, complete once both files are
+            # there, as Output counts it: never incomplete for want of a
+            # record
+            row = run_row(rid, ledger) if ledger else read_close_record(wr)
+            try:
+                outcome = _json.loads((row or {}).get("outcome") or "{}")
+            except (ValueError, TypeError):
+                outcome = {}
+            outcome = outcome if isinstance(outcome, dict) else {}
+            if row is None:
+                from app.core.submit import MODEL_ABBR, hub_model_id
+                complete = ({hub_model_id(k) for k in MODEL_ABBR}
+                            <= _ar.members_of(wr))
+            else:
+                complete = _ar.run_complete(
+                    outcome, spec, wr, status=str(row.get("status") or ""))
+            cands.append({
+                "run_id": rid, "wr": wr, "submitted": r,
+                "had_error": "archive_error" in outcome,
+                "complete": complete,
+                "full": _ar.full_of(wr), "realtime": _ar.realtime_of(spec),
+                "hub_names": _ar.files_hub_named(wr),
+                "members": _ar.members_of(wr)})
+        best = _ar.held_after(cands)
+        if best is None:
+            continue
+        try:
+            got = _archive_run(best["wr"], asof, complete=best["complete"],
+                               realtime=best["realtime"])
+        except Exception as e:
+            notes.append(f"archive {asof} not changed: "
+                         f"{_step_reason(e)[:200]}")
+            continue
+        if got.startswith("kept"):
+            continue
+        if ledger is not None:
+            try:
+                ledger.update_outcome(best["run_id"], {
+                    "archived": got,
+                    **({"archive_error": ""} if best["had_error"] else {})})
+            except Exception:
+                pass
+        old = str((held or {}).get("run_id") or "")
+        was = ("it had no folder" if held is None else
+               f"it held {old}" if old else "it held a run with no record")
+        if old and not (APP_STATE / "workroots" / old).is_dir():
+            was += ", whose files were kept only there"
+        notes.append(f"archive {asof} now holds {best['run_id']}, the run "
+                     f"the hub's files match ({was})")
+    return notes

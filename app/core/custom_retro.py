@@ -207,7 +207,12 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
     `engine`: 'analogue' (the Groundhog alone) or 'all' (plus the plain
     SIHRS filter when the dataset is eligible and the engine is ready).
     `progress(asof, i, n)` is called after each week; `stop_file`, when it
-    appears, stops the replay between steps (the record says so).
+    appears, stops the replay between steps (the record says so). A raise
+    in the filter's prepare, execute or collect costs that week's filter
+    forecast only: it is recorded under pf_errors[asof] and
+    pf_failures[asof] and the replay goes on. A replay with no forecast in
+    any week and a filter failure ends "error". A 'broken' engine is
+    refused before any week.
 
     Model settings (app/core/knobs.py), as a dataset run takes them: the
     knobs record in `extra` (knobs.write_extra; the output floor's rate is
@@ -299,18 +304,48 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                     shutil.rmtree(wr)
                 if on_workroot:
                     on_workroot(wr)
-                pf_cells = pf_engine.prepare(spec, wr)
+                pf_cells, fails, failed = [], {}, False
+                stage = "prepare"
+                try:
+                    pf_cells = pf_engine.prepare(spec, wr)
+                    stage = "execute"
+                    status = pf_engine.execute(wr)
+                    fails = {k: v for k, v in status.items() if v != "ok"}
+                    stage = "collect"
+                    samples = pf_engine.collect(wr)
+                    # a cell collect could not read (pf_status.json) is a
+                    # failed fit too, recorded with the week's failures
+                    fails.update({k: v for k, v in
+                                  pf_engine.collect_failures(wr).items()
+                                  if k not in fails})
+                except (Stopped, pf_engine.RunStopped):
+                    raise
+                except Exception as e:
+                    # a raise in one of the filter's steps costs the
+                    # filter's forecast for this week only: the week's
+                    # step and reason in pf_errors, each group in the
+                    # week's pf_failures, and the replay goes on with the
+                    # other model's forecast and the later weeks. Stop
+                    # always passes.
+                    failed = True
+                    meta.setdefault("pf_errors", {})[asof] = (
+                        f"{stage}: {str(e) or type(e).__name__}"[:300])
+                    fails.update({
+                        k: v for k, v in pf_engine.record_stage_failure(
+                            wr, stage, e, groups,
+                            tag_of=pf_engine.dataset_tag).items()
+                        if k not in fails})
                 if wk_flags is not None:
                     wk_flags["pf"] = MS.cell_flags(pf_cells)
-                status = pf_engine.execute(wr)
-                fails = {k: v for k, v in status.items() if v != "ok"}
-                samples = pf_engine.collect(wr)
-                if count:
-                    samples = {n: floor_samples(s, n, asof, **fkw)
-                               for n, s in samples.items()}
-                pq = {n: CR.quantiles_from_samples(s)
-                      for n, s in samples.items()}
-                members["pf"] = {n: q for n, q in pq.items() if q}
+                if not failed:
+                    if count:
+                        samples = {n: floor_samples(s, n, asof, **fkw)
+                                   for n, s in samples.items()}
+                    pq = {n: CR.quantiles_from_samples(s)
+                          for n, s in samples.items()}
+                    # a week the filter failed holds no forecast from it,
+                    # so its groups are not counted as abstaining
+                    members["pf"] = {n: q for n, q in pq.items() if q}
                 if fails:
                     meta.setdefault("pf_failures", {})[asof] = fails
                 shutil.rmtree(wr, ignore_errors=True)
@@ -340,6 +375,18 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
         meta["status"] = ("done" if any(q for f in forecasts.values()
                                         for q in f.values())
                           else "no forecast")
+        if meta["status"] != "done" and meta.get("pf_errors"):
+            # no week has a forecast and the filter failed: the replay
+            # ends in the filter's error, as it did at that week before
+            # the filter was contained, now with every week tried
+            first = min(meta["pf_errors"])
+            n = len(meta["pf_errors"])
+            meta["status"] = "error"
+            meta["error"] = (
+                f"The plain SIHRS particle filter failed in {n} of "
+                f"{len(weeks)} week{'s' if len(weeks) != 1 else ''} and no "
+                f"model forecast any week (first, {first}: "
+                f"{meta['pf_errors'][first]}).")
     except (Stopped, pf_engine.RunStopped):
         meta["status"] = "stopped"
     except Exception as e:

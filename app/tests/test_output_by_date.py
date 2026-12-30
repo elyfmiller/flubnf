@@ -165,7 +165,10 @@ def test_runs_started_in_the_same_second_show_the_one_opened_last(root):
 
 def test_with_no_complete_run_the_newest_file_shows_marked_incomplete(root):
     _run(root, "2098-01-03", [GH], status="stopped")
-    late = _run(root, "2098-01-03", [GH], status="partial")
+    # each file by its own record (11-L1): this run's Groundhog file lost
+    # a location; a failed fit elsewhere would not mark it incomplete
+    late = _run(root, "2098-01-03", [GH], status="partial",
+                outcome={"submission_dropped": {GH: {"Ohio": "a check"}}})
     (d,) = O.forecast_dates()[0]
     (f,) = d["files"]
     assert f["run_id"] == late.name and not f["complete"]

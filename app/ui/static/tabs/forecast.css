@@ -183,6 +183,11 @@ details.ms-panel{margin:.7rem 0 .4rem}
 details.ms-panel > summary{min-height:24px}
 .fc-ms-state{color:var(--mut);font-size:var(--fs-label);font-weight:500}
 .fc-ms-state:empty{display:none}
+/* the changed settings with their values, on a line of their own under
+   the title (the summary wraps), in the same quiet words */
+.fc-ms-list{flex:1 1 100%;margin-left:1.1rem;color:var(--mut);
+  font-size:var(--fs-label);font-weight:500;overflow-wrap:anywhere}
+.fc-ms-list:empty{display:none}
 details[data-scope] > summary{scroll-margin-top:.75rem}
 /* a refusal's reason under the head */
 .fc-ms-refused{margin:.4rem 0 .2rem}
@@ -265,6 +270,9 @@ p.fc-round{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .5rem;
 .fc-est{flex:1 1 100%;min-width:0}
 .fc-est .uk-meta{margin:0}
 .fc-est[hidden]{display:none}
+/* the run may end after the round's window closes: a line of its own */
+.fc-late{flex:1 1 100%;margin:0}
+.fc-late[hidden]{display:none}
 #model-settings[open] ~ .fc-runrow{position:sticky;bottom:0;z-index:2;
   margin:.6rem calc(-1 * var(--card-px)) 0;padding:.55rem var(--card-px);
   background:var(--card);border-top:1px solid var(--line);

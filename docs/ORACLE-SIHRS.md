@@ -615,14 +615,31 @@ the per-member form, the larger for the Groundhog and the mean for the
 Oracle SIHRS. The Model lane's cap screen (2026-11-11,
 `docs/team/model-cap-both-halves-2026-11/`) scored the larger level on the
 Groundhog only. Each level is read from the same observed weeks, and a
-level of 0 or unknown still means no cap there.
+level of 0 or unknown still means no cap there. Since 2026-12-04 those
+are the weeks each member fitted: a week set aside in the Data issues
+box, treated as unreported by a missing-data rule, or trimmed by
+`weeks_to_drop` is left out of that member's level
+(`app/ui/pipeline._fitted_obs`). In a week with none of these the level
+reads the reported weeks as before. Two readers still use the reported
+weeks: the weekly report's tail figures (`app/core/report_grid.tail_ratios`:
+the figure, its red and the arrow) and the pre-submission gate
+`scripts/sense_check.py` (the horizon-3 97.5% quantile over the mean of the
+last three reported weeks, failing above 30 times). For a state with a week
+left out of the cap's level, the report can show the filed figure above n
+while the file sits at the cap's limit, and the gate can fail. When the
+cap and the gate read the same three weeks, 10 times the larger level is
+never above 30 times their mean (the newest week is at most three times
+it); a state reading 13, 12, 11, 0, 0 with both zeros set aside now has
+its limit at 120 (10 times 12), 32.7 times the gate's level of 3.67.
 In both forms the levels the cap moves are rounded back to whole
 admissions and the block kept monotone (`flubnf.tailcap.whole_block`), as
 `app.core.submit` writes every row, so the limit is met to within half an
 admission and the file carries no decimals.
 It runs in `app/ui/pipeline` on the rows after the Oracle step, the
 narrowing and the output floor, so the run record (`tail_cap`: n, the mode,
-the level and each member's level, the weeks, the cells touched per member)
+the level and each member's level, the weeks, the cells touched per
+member, and `level_left_out`, the weeks a member's level left out, only
+when there are any)
 and the files agree; a run at n > 0
 is a modified run (the override and its reason), and the replays do not
 apply it (`NOT_IN_RETRO`; it is screened post hoc).

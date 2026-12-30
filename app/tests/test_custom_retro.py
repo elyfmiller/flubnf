@@ -165,6 +165,36 @@ def test_pf_replay_runs_plain_and_cleans_its_workroots(monkeypatch):
     assert not (out / "work").exists()
 
 
+def test_a_cell_collect_could_not_read_is_a_recorded_pf_failure(monkeypatch):
+    """A cell the filter's collect could not read (it left no forecast
+    output) is recorded by collect in the week's pf_status.json, after
+    execute reported the cell ok. The replay reads that record back: the
+    week's pf failures name the cell with collect's reason, in the record
+    returned and in the stored run_meta.json."""
+    from app.core.engines import pf as PF
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    dead = ds.groups[0]
+    key, why = f"{dead}_r0", "FAIL: no forecast output (test)"
+    every = PF.collect(None)                 # _fake_pf's samples
+
+    def collect(w):
+        # as collect's _record_collect_failure leaves it: the cell's reason
+        # in pf_status.json beside the cells that are ok
+        w = Path(w)
+        w.mkdir(parents=True, exist_ok=True)
+        st = {f"{n}_r0": "ok" for n in ds.groups}
+        st[key] = why
+        (w / "pf_status.json").write_text(json.dumps(st), encoding="utf-8")
+        return {n: s for n, s in every.items() if n != dead}
+    monkeypatch.setattr(PF, "collect", collect)
+    wk = "2023-12-02"
+    out, meta = _replay(ds, [wk], engine="all", pf_state="ready")
+    assert meta["status"] == "done"
+    assert meta["pf_failures"] == {wk: {key: why}}
+    assert CX.read_meta(out)["pf_failures"] == {wk: {key: why}}
+
+
 def test_pf_replay_is_skipped_when_ineligible():
     ds = D.ingest(grouped_bytes(pop=False), "nopop", kind="count")
     _out, meta = _replay(ds, ["2023-12-02"], engine="all", pf_state="ready")

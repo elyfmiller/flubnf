@@ -202,17 +202,30 @@
       // window (read-only GET; the newest answer wins)
       var roundSeq = 0,
           roundWeek = {{ ((week_info or {}).week if week_info is defined else none) | default(none, true) | tojson }};
+      // the window's close, for the run's late warning
+      // (static/forecast_form.js reads it on fc-round); cleared with the
+      // row, so a week whose round is not known never warns
+      function setClose(d) {
+        var est = document.getElementById('fc-est'),
+            fm = document.getElementById('fcform');
+        if (est) {
+          est.setAttribute('data-closes', (d && d.closes) || '');
+          est.setAttribute('data-closes-et', (d && d.closes_et) || '');
+        }
+        if (fm && window.CustomEvent) fm.dispatchEvent(new CustomEvent('fc-round'));
+      }
+      function hideRound(row) { row.hidden = true; setClose(null); }
       function paintRound(a) {
         var row = document.getElementById('fc-datestats');
         if (!row || a === roundWeek) return;
         roundWeek = a;
-        if (!a || !window.fetch) { row.hidden = true; return; }
+        if (!a || !window.fetch) { hideRound(row); return; }
         var seq = ++roundSeq;
         fetch('/api/forecast/week-info?week=' + encodeURIComponent(a))
           .then(function (r) { return r.json(); })
           .then(function (d) {
             if (seq !== roundSeq) return;
-            if (!d || !d.label) { row.hidden = true; return; }
+            if (!d || !d.label) { hideRound(row); return; }
             document.getElementById('fc-label').textContent = d.label;
             var ref = document.getElementById('fc-ref'),
                 slot = document.getElementById('fc-win-slot'),
@@ -221,8 +234,9 @@
             if (slot) slot.hidden = d.state === 'record';
             if (b && window.FluBNFUI) FluBNFUI.setBadge(b, d.badge[0], d.badge[1]);
             row.hidden = false;
+            setClose(d);
           })
-          .catch(function () { if (seq === roundSeq) row.hidden = true; });
+          .catch(function () { if (seq === roundSeq) hideRound(row); });
       }
       function paint() {
         if (!line || !box) return;
@@ -412,11 +426,23 @@
        live region kept on the page, empty when there is nothing to say,
        that describes the button #}
     {% if dataset %}<p class="fc-runwhy" id="fc-runwhy" role="status"></p>{% endif %}
-    {% if lr %}<span id="fc-vslast" class="fc-vslast" aria-live="polite">{{ tips.badge("ok", "Same as last run", id="fc-vs-last") }}</span>{% endif %}
+    {# the badge names the run it compares with (its short id) #}
+    {% if lr %}<span id="fc-vslast" class="fc-vslast" aria-live="polite">{{ tips.badge("ok", ("Same as run " ~ lr.run) if lr.run else "Same as last run", id="fc-vs-last") }}</span>{% endif %}
     {# how long the run takes here: the models, the locations and the
        cost model's span (routes/forecast.run_words), redone on every
        change by static/forecast_form.js. Display only #}
-    {% if fc_est %}<div id="fc-est" class="fc-est" data-all="{{ fc_est.all }}" data-pf="{{ fc_est.pf }}" data-gh="{{ fc_est.gh }}"{% if fc_est.ratio %} data-ratio="{{ fc_est.ratio }}"{% endif %}{% if not fc_est.text %} hidden{% endif %}>{{ tips.meta([("clock", fc_est.text, "Run time")], label="Run time") }}</div>{% endif %}
+    {# data-closes: when the anchor week's round window closes (week_info,
+       kept current by paintRound); the warning under it says when the
+       run's estimate ends after that #}
+    {% set wi = (week_info if (week_info is defined and week_info and not dataset) else {}) %}
+    {% if fc_est %}<div id="fc-est" class="fc-est" data-all="{{ fc_est.all }}" data-pf="{{ fc_est.pf }}" data-gh="{{ fc_est.gh }}"{% if fc_est.ratio %} data-ratio="{{ fc_est.ratio }}"{% endif %} data-closes="{{ wi.closes or '' }}" data-closes-et="{{ wi.closes_et or '' }}"{% if not fc_est.text %} hidden{% endif %}>{{ tips.meta([("clock", fc_est.text, "Run time")], label="Run time") }}</div>
+    {{ tips.alert("warn", "", id="fc-late", hidden=True, cls="fc-late") }}{% endif %}
+    {# the form's settings digest (what a Run of it records; POST
+       /api/forecast/settings-digest, redone on every change by
+       static/forecast_form.js) beside the newest archived round's run's
+       (forecast_aids.archived_round). Display only #}
+    {% set ar = (aids.archived_round if (aids is defined and aids and not dataset) else none) %}
+    {% if not dataset %}<div id="fc-digest" class="fc-est fc-digest"{% if ar and ar.digest %} data-ref="{{ ar.digest }}" data-ref-name="round {{ ar.round }}'s run {{ ar.run }}"{% endif %} hidden>{{ tips.meta([("", "", "")]) }}</div>{% endif %}
    </div>
   </form>
   {% if lr %}
@@ -457,6 +483,8 @@
        if (us && us.checked) v.push('US');
        return v.join('|');
      }
+     // the run compared with, by its short id (forecast_aids.last_run_values)
+     var NAME = LAST.run ? 'run ' + LAST.run : 'last run';
      function check() {
        var diff = [];
        var m = document.getElementById('model-pick');
@@ -475,10 +503,11 @@
            && tick.checked !== LAST.hub_names) diff.push('File names');
        if (!window.FluBNFUI) return;
        if (diff.length) {
-         FluBNFUI.setBadge(badge, 'neutral', 'Differs: ' + diff.slice(0, 2).join(', ')
+         FluBNFUI.setBadge(badge, 'neutral', 'Differs from ' + NAME + ': '
+           + diff.slice(0, 2).join(', ')
            + (diff.length > 2 ? ' +' + (diff.length - 2) : ''));
        } else {
-         FluBNFUI.setBadge(badge, 'ok', 'Same as last run');
+         FluBNFUI.setBadge(badge, 'ok', 'Same as ' + NAME);
        }
      }
      form.addEventListener('change', check);

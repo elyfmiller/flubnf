@@ -41,13 +41,18 @@
    <div class="md-field">
     <label for="rr-reps">Replicates</label>
     <input id="rr-reps" name="replicates" type="number"
-      value="{{ form.replicates }}" min="{{ replicates_knob.lo }}" max="{{ replicates_knob.hi }}">
+      value="{{ replicates_knob.default }}" min="{{ replicates_knob.lo }}" max="{{ replicates_knob.hi }}">
    </div>
   </div>
   <input type="hidden" name="engine" value="all">
   <input type="hidden" name="members" value="3">
   <input type="hidden" name="weeks_to_drop" value="0">
   <input type="hidden" name="weeks_to_nowcast" value="0">
+  {# the registered settings with the particles and replicates above (it
+     posts no other model setting); the Forecast form stays as it was
+     (routes/forecast.RUN_ORIGINS) #}
+  <input type="hidden" name="origin" value="research">
+  {{ tips.meta(["Registered settings, with the particles and replicates above."], label="Settings") }}
   {# same guard as every /run control (the server re-checks if bypassed) #}
   {# off, with its reason, while a run holds the engine (the alert above
      says so; the server refuses a start then too) #}

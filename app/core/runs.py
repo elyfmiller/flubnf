@@ -168,6 +168,16 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
     pairs.append(("Groundhog donors", analogue_donors_label(extra)))
     if pf_absent or engine == "analogue":
         pairs.append(("Oracle step", "not run (no PF member ran)"))
+    elif o.get("pf_error"):
+        # contained: the filter's own step raised, so the step had nothing
+        # to work on (pf_error names the step and why)
+        pairs.append(("Oracle step", "not run: the filter failed "
+                                     f"({o['pf_error']})"))
+    elif o.get("oracle") == ORACLE_FAILED:
+        # contained: the run went on without the member (oracle_error)
+        pairs.append(("Oracle step", "failed "
+                                     f"({o.get('oracle_error') or 'no reason recorded'}), "
+                                     "so no file under the member's name"))
     elif pf_pre_step:
         # the filter ran and the run recorded no bank: the step did not
         # exist yet (it records one on every run since)
@@ -532,6 +542,23 @@ HUB_MEMBER_NAMES = {"pf": "Oracle SIHRS", "analogue": "Groundhog"}
 ORACLE_STEP_SINCE = "20260922T195344"
 
 
+#: a console run's outcome["oracle"] when the Oracle step raised and the run
+#: went on without the member (app/ui/pipeline.py): the filter's own sample
+#: is kept, nothing ships under the member's name
+ORACLE_FAILED = "failed"
+
+
+def oracle_applied(value) -> bool:
+    """Whether a recorded Oracle-step value says the step was applied: a
+    run's bank label (outcome and results.json "oracle") or a replay's
+    "applied" (its settings). No value, "none" (the plain filter, a
+    research run, in any wording that starts so) and ORACLE_FAILED are
+    not applied. The one reading of the value for the run pages, the
+    season trees and the pipeline."""
+    v = str(value or "")
+    return bool(v) and v != ORACLE_FAILED and not v.startswith("none")
+
+
 def pf_member_name(outcome: dict, run_id: str = "") -> str:
     """The mechanistic member's name on one run, from its ledger outcome,
     by the season trees' rule (site_build.PF_LABEL_ORACLE and
@@ -539,7 +566,9 @@ def pf_member_name(outcome: dict, run_id: str = "") -> str:
     bank label) or asked for it (oracle_wanted, which the pipeline records
     before the fits: a run that ended between them and the step), the
     filter alone when it ran without it (oracle = none, or a run from
-    before the step: _before_the_step, which `run_id` dates). Any other
+    before the step: _before_the_step, which `run_id` dates) or when the
+    step failed (ORACLE_FAILED: nothing was written under the member's
+    name). Any other
     run (its filter never ran, or it ended in an error after the step came
     in, before recording either) is named for the member it was to run; a
     run on a dataset as the dataset pages name its member
@@ -552,7 +581,7 @@ def pf_member_name(outcome: dict, run_id: str = "") -> str:
         return MEMBER_LABELS["pf"]
     ox = str(o.get("oracle") or "")
     if ox:
-        return PF_LABEL_FILTER if ox.startswith("none") else PF_LABEL_ORACLE
+        return PF_LABEL_ORACLE if oracle_applied(ox) else PF_LABEL_FILTER
     if "oracle_wanted" in o:
         return PF_LABEL_ORACLE if o["oracle_wanted"] else PF_LABEL_FILTER
     return (PF_LABEL_FILTER if _before_the_step(o, run_id)
@@ -999,6 +1028,12 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
     elif o.get("pf_skipped"):
         rows.append(("PF fits", "none (" + _html.escape(str(o["pf_skipped"]))
                      + ")"))
+    elif o.get("pf_error"):
+        # prepare or execute raised (custom_run contained it), so no fit
+        # was counted or used: the run page's partial-run detail names the
+        # step, reason and groups
+        rows.append(("PF fits",
+                     '<span class="bad">none: the filter failed</span>'))
     for m, names in sorted((o.get("abstained") or {}).items()):
         rows.append((f"{MEMBER_LABELS.get(m, m)} abstained",
                      _html.escape(", ".join(names[:8]))
@@ -1199,6 +1234,72 @@ def _pybnf_sha() -> str:
     return _git_sha(settings.PYBNF)
 
 
+#: a run's close record, beside its results.json: a copy of the run's
+#: ledger row (Ledger.row's shape), written whenever the row closes or its
+#: outcome changes, and by Clear ledger before it removes the row. Output,
+#: the run page and Storage read it once the row is gone (run_row), so a
+#: cleared ledger changes neither which file Output shows nor what a run's
+#: page says of it (lane 11 F2).
+CLOSE_RECORD = "close.json"
+
+_ROW_KEYS = ("run_id", "created_utc", "spec", "status", "outcome",
+             "finished_utc", "elapsed_s", "flubnf_sha", "engine_versions")
+
+
+def write_close_record(row: dict, workroot) -> bool:
+    """Write a ledger row (Ledger.row's shape) as the close record of its
+    run's workroot, replacing any, whole (a reader sees the old record or
+    the new one). Only into the run's own folder, the one named for it;
+    False, and nothing written, for a folder that is not there or not the
+    run's, or a write that failed. Never raises: a run's close never
+    fails for its record."""
+    try:
+        w = Path(workroot)
+        rid = str((row or {}).get("run_id") or "")
+        if not rid or w.name != rid or not w.is_absolute() or not w.is_dir():
+            return False
+        # a name of this writer's own: two writers at once never move each
+        # other's half-written file
+        import threading
+        tmp = w / f"{CLOSE_RECORD}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            tmp.write_text(json.dumps({k: row.get(k) for k in _ROW_KEYS}),
+                           encoding="utf-8")
+            os.replace(tmp, w / CLOSE_RECORD)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return True
+    except Exception:
+        return False
+
+
+def read_close_record(workroot) -> Optional[dict]:
+    """A workroot's close record as a ledger row (Ledger.row's shape), with
+    "from_close_record": True; None when it has none, the record cannot be
+    read, or it names another run than the folder's."""
+    try:
+        w = Path(workroot)
+        d = json.loads((w / CLOSE_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(d, dict) or str(d.get("run_id") or "") != w.name:
+        return None
+    return {**{k: d.get(k) for k in _ROW_KEYS}, "from_close_record": True}
+
+
+def run_row(run_id, ledger=None) -> Optional[dict]:
+    """A run's ledger row; once Clear ledger removed it, the close record in
+    its workroot (read_close_record); None for neither. `ledger` is an
+    open Ledger to read, else the state's."""
+    rid = str(run_id or "")
+    if not rid:
+        return None
+    row = (ledger if ledger is not None else Ledger()).row(rid)
+    if row is not None or not is_run_id(rid):
+        return row
+    return read_close_record(APP_STATE / "workroots" / rid)
+
+
 class Ledger:
     """Append-only sqlite record: spec, seeds, engine versions, git SHAs,
     workroot, outcome. Reproducing any submission = re-executing its row."""
@@ -1268,6 +1369,67 @@ class Ledger:
             "elapsed_s=MAX(0, ? - created_utc) WHERE run_id=?",
             (status, json.dumps(outcome), now, now, run_id))
         self._db.commit()
+        self.keep_record(run_id)
+
+    def update_outcome(self, run_id: str, changes: dict) -> None:
+        """Set some keys of a closed run's outcome, the rest kept (the
+        archive's answer, recorded after the row closed: the pipeline's
+        step 7). One transaction: a reader sees the outcome before or
+        after, never half of it. Once Clear ledger removed the row, the
+        run's close record takes the change instead."""
+        with self._db:
+            r = self._db.execute(
+                "SELECT outcome_json FROM runs WHERE run_id=?",
+                (str(run_id),)).fetchone()
+            if r is None:
+                self._update_record(run_id, changes)
+                return
+            try:
+                o = json.loads(r[0] or "{}")
+            except (ValueError, TypeError):
+                o = {}
+            o = o if isinstance(o, dict) else {}
+            o.update(changes or {})
+            self._db.execute("UPDATE runs SET outcome_json=? WHERE run_id=?",
+                             (json.dumps(o), str(run_id)))
+        self.keep_record(run_id)
+
+    def folder_of(self, run_id) -> Optional[Path]:
+        """The run's folder in this ledger's own state (its workroots
+        folder, beside ledger.sqlite), never the row's workroot column: a
+        row can name 'pending', or a folder of another copy of the state
+        (a state copied, moved or restored keeps the paths it was made
+        with). None for an id that is not a run id's shape."""
+        rid = str(run_id or "")
+        if not is_run_id(rid):
+            return None
+        return Path(self.path).resolve().parent / "workroots" / rid
+
+    def keep_record(self, run_id) -> bool:
+        """Copy a run's row as it now stands to the close record in the
+        run's folder in this state (folder_of; write_close_record);
+        False when there is no such folder or nothing was written."""
+        w = self.folder_of(run_id)
+        try:
+            row = self.row(run_id)
+        except sqlite3.Error:
+            return False
+        return bool(w and row) and write_close_record(row, w)
+
+    def _update_record(self, run_id, changes: dict) -> bool:
+        """Set some keys of the outcome a cleared run's close record holds
+        (update_outcome once the row is gone); False when it has none."""
+        w = self.folder_of(run_id)
+        rec = read_close_record(w) if w else None
+        if rec is None:
+            return False
+        try:
+            o = json.loads(rec.get("outcome") or "{}")
+        except (ValueError, TypeError):
+            o = {}
+        o = o if isinstance(o, dict) else {}
+        o.update(changes or {})
+        return write_close_record({**rec, "outcome": json.dumps(o)}, w)
 
     #: newest first: created_utc (sub-second), then insertion order, so two
     #: runs opened in the same instant still list in the order they opened
@@ -1318,13 +1480,18 @@ class Ledger:
                           "finished_utc", "elapsed_s", "flubnf_sha",
                           "engine_versions"), r)) if r else None)
 
-    def delete_runs(self, run_ids) -> int:
-        """Permanently remove the named rows; returns the count. Callers must
-        never pass an active run, and must tell the user only the ledger
-        entry goes (the workroot stays until the storage panel deletes it)."""
+    def delete_runs(self, run_ids, keep: bool = True) -> int:
+        """Permanently remove the named rows; returns the count. Each row is
+        first kept as its run's close record (keep_record; `keep` False
+        when the caller kept them itself), so the run's folder still says
+        how the run ended. Callers must never pass an active run, and must
+        tell the user only the ledger entry goes (the workroot stays until
+        the storage panel deletes it)."""
         ids = [str(r) for r in (run_ids or []) if r]
         if not ids:
             return 0
+        for rid in ids if keep else ():
+            self.keep_record(rid)
         marks = ",".join("?" for _ in ids)
         cur = self._db.execute(
             f"DELETE FROM runs WHERE run_id IN ({marks})", ids)
@@ -1335,24 +1502,38 @@ class Ledger:
 def run_order(ledger_path: Path, run_ids) -> dict:
     """run_id -> (created_utc, rowid) from the ledger at `ledger_path`, read
     only: the order runs started in, for ids that share a start second
-    (an id carries only the second). {} when the ledger is absent or
-    unreadable; ids it does not know are left out."""
+    (an id carries only the second). An id the ledger no longer holds
+    (Clear ledger) takes its close record's start, (created_utc, 0), from
+    its folder beside the ledger; ids neither knows are left out."""
     ids = [str(r) for r in (run_ids or []) if r]
     p = Path(ledger_path)
-    if not ids or not p.is_file():
+    if not ids:
         return {}
-    try:
-        con = sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True)
+    out = {}
+    if p.is_file():
         try:
-            marks = ",".join("?" for _ in ids)
-            cur = con.execute(
-                "SELECT run_id, COALESCE(created_utc, 0), rowid FROM runs "
-                f"WHERE run_id IN ({marks})", ids)
-            return {r[0]: (float(r[1]), int(r[2])) for r in cur.fetchall()}
-        finally:
-            con.close()
-    except (sqlite3.Error, OSError, ValueError):
-        return {}
+            con = sqlite3.connect(p.resolve().as_uri() + "?mode=ro",
+                                  uri=True)
+            try:
+                marks = ",".join("?" for _ in ids)
+                cur = con.execute(
+                    "SELECT run_id, COALESCE(created_utc, 0), rowid FROM "
+                    f"runs WHERE run_id IN ({marks})", ids)
+                out = {r[0]: (float(r[1]), int(r[2]))
+                       for r in cur.fetchall()}
+            finally:
+                con.close()
+        except (sqlite3.Error, OSError, ValueError):
+            out = {}
+    for rid in ids:
+        if rid in out or not is_run_id(rid):
+            continue
+        rec = read_close_record(p.parent / "workroots" / rid)
+        try:
+            out[rid] = (float((rec or {})["created_utc"]), 0)
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
 
 
 def lease_workroot(run_id: str, base: Optional[Path] = None) -> Path:

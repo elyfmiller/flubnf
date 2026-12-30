@@ -178,6 +178,17 @@ def test_template_passes_season_official_catalog():
     assert "seasonOfficials: []" in html2
 
 
+def test_template_passes_the_seasons_locations():
+    # every location some stored week forecasts reaches the player, so the
+    # list is the season's whichever week the page opens on
+    html = templates.env.get_template("retro_season.html").render(
+        **dict(CONTEXT, season_locations=["Iowa", "Ohio"]))
+    assert 'seasonLocations: ["Iowa", "Ohio"]' in html
+    # a render site without it (the replaying page's context, a test's)
+    # hands over an empty list: the player builds from the payloads
+    assert "seasonLocations: []" in _render()
+
+
 # ------------------------------- live scores and the verdicts' new figures
 
 def _page_i(html):

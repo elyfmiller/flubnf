@@ -613,6 +613,33 @@ def test_prepare_stage_failures_reach_the_weeks_failure_record(tmp_path,
     assert pruned == []
 
 
+def test_a_cell_collect_could_not_read_reaches_the_weeks_failure_record(
+        tmp_path, monkeypatch):
+    """A cell whose fit marker says ok but that collect could not read
+    (recorded in pf_status.json, its location left out of the samples) is
+    named with its reason in the week's failure record and in failures.log,
+    and the week is not pruned. An ok entry in pf_status.json is not a
+    failure."""
+    why = "FAIL: no forecast output (test)"
+    pruned = _stub_week(monkeypatch, {"Ohio_r0": "ok", "Utah_r0": "ok"})
+
+    def fake_collect(wd):
+        # what collect leaves behind: Utah_r0 recorded as it skips the cell
+        (Path(wd) / "pf_status.json").write_text(
+            json.dumps({"Ohio_r0": "ok"}), encoding="utf-8")
+        pf._record_collect_failure(Path(wd), "Utah_r0", why)
+        return {"Ohio": {"0": [1.0]}}
+
+    monkeypatch.setattr(retro.pf_engine, "collect", fake_collect)
+    root = tmp_path / SEASON
+    out = retro.run_week(root, SEASON, W1, ["Ohio", "Utah"], width=1)
+    assert out["pf_failures"] == {"Utah_r0": why}
+    assert retro.read_week_samples(root, W1)["pf_failures"] == {
+        "Utah_r0": why}
+    assert "Utah_r0" in (root / "failures.log").read_text()
+    assert pruned == []
+
+
 def test_a_week_of_only_torn_trajectories_is_refused_not_stored_empty():
     """Markers can say ok while collect() downgrades every trajectory, so the
     storage refusal must trigger on empty pf_samples alone, with both

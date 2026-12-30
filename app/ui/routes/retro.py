@@ -28,7 +28,7 @@ from fastapi.responses import (FileResponse, HTMLResponse,
                                PlainTextResponse, RedirectResponse)
 
 from app.core.runs import RunSpec, fmt_hms
-from app.ui import pipeline, retro_prep, retro_seasons, templating
+from app.ui import pipeline, retro_prep, retro_seasons, run_marker, templating
 from app.ui.forms import (_knob_form, _knob_panel, _knob_raw, _knobs,
                           _str_field)
 from app.ui.retro_prep import (_job_covered, _relwis_figures, _results_jobs,
@@ -499,6 +499,7 @@ def api_retro_results_status(season: str, archive: str = ""):
 
 
 # === Retrospective: season worker and run controls ===
+@run_marker.marks("season replay", ident=lambda season, *a, **k: season)
 def _retro_bg(season: str, locations: list, width: int,
               replicates: int = 3, particles: int = 10_000,
               settings: dict | None = None, engine: str = "pf",
@@ -507,6 +508,7 @@ def _retro_bg(season: str, locations: list, width: int,
     engine preset); run_season records them with the rest in run_meta.json
     before the first week."""
     from app.core import retro
+    retro.ON_HOLD = run_marker.paused  # a pause shows in the run marker
     root = retro_seasons.RETRO_ROOT / season
     _retro_status[season] = "running"
     _retro_stop.discard(season)     # no stale stop flag from a past run
@@ -1269,7 +1271,8 @@ def retro_results(request: Request, season: str, week: str = "",
                 "weeks": weeks, "week": weeks[-1], "map_html": "",
                 "timeline": weeks, "notes": {},
                 "no_data_note": _playback.NO_DATA_NOTE,
-                "official_catalog": [], "prog": None, "n_weeks": 0})
+                "official_catalog": [], "season_locations": [],
+                "prog": None, "n_weeks": 0})
         if job["error"]:
             # show the failure, never pass it off as "truth not settled"
             score_error = job["error"]
@@ -1568,6 +1571,12 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         official_catalog = _playback.season_official_catalog(root)
     except Exception:
         official_catalog = []
+    # every location some stored week forecasts (the player's location
+    # list, whichever week the page opens on)
+    try:
+        season_locations = _playback.season_locations(root)
+    except Exception:
+        season_locations = []
     # the player's timeline: the stored weeks plus the season's no-data
     # weeks as placeholders, and the captions (data provenance) per week
     timeline, notes = _playback.week_notes(season, weeks)
@@ -1602,6 +1611,7 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         "timeline": timeline, "notes": notes,
         "no_data_note": _playback.NO_DATA_NOTE,
         "official_catalog": official_catalog,
+        "season_locations": season_locations,
         "prog": (_archive_progress(root, season) if archive
                  else retro_seasons._retro_progress(season)),
         "archive": archive,

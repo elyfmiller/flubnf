@@ -5,7 +5,7 @@ registers as middleware; the request helpers (flash notice, redirect
 back, run phase, console clock); the cached disk scans and their one
 invalidation hook; run labels, outcome chips and the latest shipped
 results; and the readers of the sandbox's engine claim. Among app.ui
-modules it imports only state.
+modules it imports only state and run_marker.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from app.core import runs as _runs
 from app.core import ttlcache
+from app.ui import run_marker
 from app.ui.state import _sandbox_status, _status
 
 
@@ -193,6 +194,9 @@ def _name_workroot(workroot: Path, running: str) -> bool:
         _status["running"] = running
         _status["workroot"] = str(workroot)
         stop = bool(_status.pop("stop_requested", False))
+    # the run marker's entry for this worker gets the run id and label
+    run_marker.note(id=str(running).split(":", 1)[-1],
+                    label=_status.get("run_label"))
     if stop:
         (Path(workroot) / "STOP").touch()
     return stop
@@ -289,7 +293,7 @@ def _run_name(run_id: str, spec_json="", outcome=None, asof: str = "",
     is_run = _runs.is_run_id(run_id)
     if outcome is None and is_run and date:
         try:
-            outcome = (_runs.Ledger().row(run_id) or {}).get("outcome")
+            outcome = (_runs.run_row(run_id) or {}).get("outcome")
         except Exception:
             outcome = None
     wr = (Path(_runs.APP_STATE) / "workroots" / run_id) if is_run else None
@@ -419,7 +423,15 @@ def _outcome_items(outcome_json, deleted: bool = False,
         word = f"{ns} submission{'s' if ns != 1 else ''} refused"
         add(f'<span class="bad">{word}</span>', word, "error",
             "The run page gives each refused file's reason.")
-    if o.get("submission_withheld"):
+    if (o.get("submission_withheld") or o.get("dataset_id")) and any(
+            o.get(k) for k in ("pf_error", "oracle_error", "analogue_error")):
+        # a member's step raised and the run went on without its file (a
+        # hub file withheld, or a dataset run's export not written)
+        add('<span class="bad">a model failed; its file not written</span>',
+            "a model failed", "error",
+            "A model's step failed and the run went on without its file. "
+            "The run page names the step and the reason.")
+    elif o.get("submission_withheld"):
         # deliberate withholding (research run); the run page names the model
         add('<span class="hint">submission withheld (research run)</span>',
             "submission withheld", "",
@@ -469,9 +481,9 @@ def _run_aside(rid) -> dict:
     of its ledger outcome); {} for no run or an unreadable row."""
     import json as _json
     from app.core import missing as _missing
-    from app.core.runs import Ledger
+    from app.core.runs import run_row
     try:
-        row = Ledger().row(rid) if rid else None
+        row = run_row(rid) if rid else None
         return _missing.aside_weeks(_json.loads((row or {}).get("outcome")
                                                 or "{}"))
     except Exception:

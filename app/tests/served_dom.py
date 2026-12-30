@@ -23,7 +23,10 @@ or child combinators, attributes, value, checked, selected, options, a
 form's elements (namedItem), disabled, hidden, textContent (nested
 elements' text included), and events that bubble. Anything else it
 is asked for throws, so a test fails rather than passing on a guess.
-Timers queue until flush() runs them (the scripts wait a tick).
+Timers queue until flush() runs them (the scripts wait a tick); repeating
+timers wait for tick(). fakeNet() in the prelude gives the page a
+network the test drives, the same under jsc and node: each fetch waits
+for the test to answer or fail it.
 """
 from __future__ import annotations
 
@@ -345,6 +348,59 @@ function flush() {
     if (fn) fn();
   }
   TIMERS = [];
+}
+// a repeating timer never fires on its own (node's real one would keep
+// the process alive); tick() runs each one once, as a minute later would
+var INTERVALS = [];
+var setInterval = function (fn) { INTERVALS.push(fn); return INTERVALS.length; };
+var clearInterval = function (id) { if (id) INTERVALS[id - 1] = null; };
+function tick() {
+  INTERVALS.forEach(function (fn) { if (fn) fn(); });
+}
+// the network as a test drives it, the same under jsc (which has no fetch
+// or FormData) and node (whose FormData takes no form): fakeNet() in a
+// prelude puts a fetch and a FormData on the global object and returns
+// the calls; each waits until the test answers it (answer(json)) or fails
+// it (fail()), and its .then and .catch callbacks run then, in order
+function Later() { this.state = 0; this.value = undefined; this.subs = []; }
+Later.prototype.settle = function (state, value) {
+  if (this.state) return;
+  var self = this;
+  if (state === 1 && value && typeof value.then === "function") {
+    value.then(function (v) { self.settle(1, v); },
+               function (e) { self.settle(2, e); });
+    return;
+  }
+  this.state = state; this.value = value;
+  var subs = this.subs; this.subs = [];
+  subs.forEach(function (fn) { fn(); });
+};
+Later.prototype.then = function (ok, bad) {
+  var next = new Later(), self = this;
+  function go() {
+    var h = self.state === 1 ? ok : bad;
+    if (typeof h !== "function") { next.settle(self.state, self.value); return; }
+    try { next.settle(1, h(self.value)); } catch (e) { next.settle(2, e); }
+  }
+  if (this.state) go(); else this.subs.push(go);
+  return next;
+};
+Later.prototype["catch"] = function (bad) { return this.then(null, bad); };
+function fakeNet() {
+  var G = typeof globalThis !== "undefined" ? globalThis : this, calls = [];
+  G.FormData = function (form) { this.form = form; };
+  G.URLSearchParams = undefined;
+  G.fetch = function (url, opts) {
+    var p = new Later();
+    calls.push({url: url, method: opts && opts.method,
+                form: opts && opts.body && opts.body.form,
+                answer: function (json) {
+                  p.settle(1, {json: function () { return json; }});
+                },
+                fail: function () { p.settle(2, new Error("no answer")); }});
+    return p;
+  };
+  return calls;
 }
 """
 

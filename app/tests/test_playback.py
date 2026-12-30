@@ -332,6 +332,34 @@ def test_season_official_catalog_empty_hub(tmp_path, monkeypatch):
     assert playback.season_official_catalog(root) == []
 
 
+def test_season_locations_is_every_weeks_locations(tmp_path, monkeypatch):
+    """The player's location list is the union over the stored weeks,
+    sorted as a payload's: a week that forecasts fewer locations (the
+    earlier week here holds Ohio alone) leaves none out."""
+    root = _mk_root(tmp_path, monkeypatch)
+    early = "2025-12-27"
+    d = json.loads((root / "weeks" / ASOF / "samples.json").read_text())
+    d = {k: ({"Ohio": v["Ohio"]} if isinstance(v, dict) else early)
+         for k, v in d.items()}
+    (root / "weeks" / early).mkdir()
+    (root / "weeks" / early / "samples.json").write_text(json.dumps(d))
+    # no quantile sidecar yet: no week can be read cheaply, so none adds
+    # anything (the player then builds from the payloads)
+    assert playback.season_locations(root) == []
+    pays = [playback.build_week(root, SEASON, w)
+            for w in playback.season_weeks(root)]
+    assert [p["locations"] for p in pays] == [["Ohio"], ["Ohio", "Utah"]]
+    assert playback.season_locations(root) == ["Ohio", "Utah"]
+    # a rewritten sidecar is read again; an unreadable one adds nothing
+    side = root / "weeks" / early / retro.QUANTILES_NAME
+    q = json.loads(side.read_text())
+    q["pf"]["Iowa"] = q["pf"]["Ohio"]
+    side.write_text(json.dumps(q))
+    assert playback.season_locations(root) == ["Iowa", "Ohio", "Utah"]
+    side.write_text("{not json")
+    assert playback.season_locations(root) == ["Ohio", "Utah"]
+
+
 # ---------------------------------------------------------------- route + real
 
 def test_route_unknown_week_is_plain_404():

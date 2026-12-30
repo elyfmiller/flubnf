@@ -76,6 +76,15 @@
  {% for m, n in abstained.items() if n %}
  <p class="rt-abst">{{ tips.badge("neutral", member_names.get(m, m) ~ " abstained on " ~ n ~ " group-week" ~ ("" if n == 1 else "s"), id="rd-abst-" ~ m) }}</p>
  {% endfor %}
+ {# weeks the filter's step raised: no forecast from it those weeks, the
+    other model's kept; each week's step and reason in the fold #}
+ {% if pf_errors %}{% set n = pf_errors | length %}
+ <p class="rt-abst">{{ tips.badge("error", pf_name ~ " failed in " ~ n ~ " week" ~ ("" if n == 1 else "s"), id="rd-pf-failed") }}</p>
+ {% call tips.fold("The weeks " ~ pf_name ~ " failed, with the step and reason", id="rd-pf-errors", cls="rd-detail") %}
+  <table class="compact"><tr><th>week</th><th>step and reason</th></tr>
+   {% for w, why in pf_errors | dictsort %}<tr><td>{{ w }}</td><td>{{ why }}</td></tr>{% endfor %}</table>
+ {% endcall %}
+ {% endif %}
 </div>
 
 <div class="card"><h2>Forecasts against the data</h2>

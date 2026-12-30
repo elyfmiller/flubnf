@@ -215,6 +215,44 @@ def season_official_catalog(root: Path) -> list:
             if any(om in _official_files_present(w) for w in weeks)]
 
 
+#: {sidecar path: (mtime_ns, size, location names)}: season_locations reads
+#: each week's names once per change of its sidecar
+_LOC_CACHE: dict = {}
+
+
+def _week_location_names(root: Path, asof: str) -> frozenset:
+    """The locations one stored week's members forecast: the keys of its
+    quantile sidecar, the names build_week's `locations` lists (no level
+    parsed). Empty when the sidecar is absent or unreadable."""
+    fp = retro_store._week_dir(root, asof) / retro_store.QUANTILES_NAME
+    try:
+        st = fp.stat()
+    except OSError:
+        return frozenset()
+    key = str(fp)
+    hit = _LOC_CACHE.get(key)
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return hit[2]
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+        names = frozenset().union(*(set(locs) for locs in raw.values()
+                                    if isinstance(locs, dict)))
+    except Exception:
+        return frozenset()
+    _LOC_CACHE[key] = (st.st_mtime_ns, st.st_size, names)
+    return names
+
+
+def season_locations(root: Path) -> list:
+    """Every location some stored week of the season forecasts, sorted as a
+    payload's `locations` is: the player's location list, so a location
+    only some weeks hold (the season's first week forecasts fewer than its
+    peak weeks) can be chosen from any week. A week whose sidecar cannot be
+    read adds nothing here; its payload adds its own when it arrives."""
+    return sorted(set().union(*(_week_location_names(root, w)
+                                for w in season_weeks(root))))
+
+
 def _official_quantiles(model: str, asof: str, f2n: dict) -> dict | None:
     """{location_name_or_US: {"0".."3": {float level: value}}} parsed from the
     hub's submitted file for this week, or None when the file is absent

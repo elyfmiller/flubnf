@@ -191,6 +191,18 @@ def _posix_parent_pid(pid: int):
         return None
 
 
+def _parent_pid(pid: int):
+    """The parent of a live `pid`: Windows from one Toolhelp snapshot, else
+    _posix_parent_pid. None when it cannot be read. Never raises."""
+    import os
+    try:
+        if os.name == "nt":
+            return _windows_parent_map().get(int(pid))
+        return _posix_parent_pid(pid)
+    except Exception:
+        return None
+
+
 def _windows_parent_map(kernel32=None) -> dict:
     """pid -> parent pid for every process, from one Toolhelp snapshot
     (CreateToolhelp32Snapshot / Process32FirstW / Process32NextW). {} when
@@ -370,6 +382,10 @@ def _ancestor_pids(start=None, parent_of=None, limit: int = 32,
 # in their own process groups, so killing the server leaves them fitting.
 # MUST match app/core/engines/pf.py RUNNER_PIDS_FILE.
 PF_RUNNER_PIDS_FILE = APP_PID_FILE.parent / "pf_runners.json"
+# The consoles' run markers, beside the pidfile: one per console,
+# run_marker.<its pid>.json, listing the runs it is running, which a
+# launch must not take over. MUST match app/ui/run_marker.py PATTERN.
+RUN_MARKER_GLOB = "run_marker.*.json"
 
 def _server_fail_page(platform: str | None = None) -> str:
     """The page the load watchdog shows when every reload fails, with where
@@ -660,8 +676,15 @@ def _terminate_predecessor(pidfile: Optional[Path] = None,
     entry point, SIGTERM it (SIGKILL after `wait`) so the relaunch owns the
     port. The stale pidfile is removed either way. PF runner groups are
     swept AFTER the server dies (so it cannot dispatch replacements), and
-    even with no pidfile (a window close skips the finally blocks). Never
-    raises; True when a predecessor was signalled.
+    even with no pidfile (a window close skips the finally blocks). True
+    when a predecessor was signalled.
+
+    While a console of this checkout is running something (a run marker
+    beside the pidfile is live, _console_busy), nothing is taken over:
+    this launch stands down (_stand_down) before anything is signalled,
+    removed or swept, and exits with code 0. That SystemExit is the only
+    exception this raises. The markers of consoles that are gone, and the
+    taken-over console's own, are removed with the pidfile.
 
     An explicit `pidfile` with no `runner_pids` sweeps nothing, so a test
     probing a private pidfile never reclaims the real console's fits."""
@@ -672,10 +695,14 @@ def _terminate_predecessor(pidfile: Optional[Path] = None,
         pidfile = APP_PID_FILE
         if runner_pids is None:
             runner_pids = PF_RUNNER_PIDS_FILE
+    busy = _console_busy(pidfile, markers)
+    if busy:
+        _stand_down(*busy)              # SystemExit(0)
     signalled = False
+    named = None                        # the pid the pidfile names
     try:
         if pidfile.is_file():
-            pid = int(pidfile.read_text().strip())
+            pid = named = int(pidfile.read_text().strip())
             if pid != os.getpid():
                 cmd = _pid_cmdline(pid)
                 if (_cmdline_has_marker(cmd, markers)
@@ -700,9 +727,393 @@ def _terminate_predecessor(pidfile: Optional[Path] = None,
         pidfile.unlink(missing_ok=True)
     except Exception:
         pass
+    _drop_stale_marker(pidfile, named, markers)
     if runner_pids is not None:
         _sweep_runner_groups(runner_pids, wait=wait)
     return signalled
+
+
+def _marker_files(pidfile: Path) -> list:
+    """The run markers beside `pidfile` (app/ui/run_marker.py writes one
+    per console), in name order. Never raises."""
+    try:
+        return sorted(Path(pidfile).parent.glob(RUN_MARKER_GLOB))
+    except Exception:
+        return []
+
+
+def _marker_name(owner) -> str:
+    """Console `owner`'s run marker (app/ui/run_marker.py name())."""
+    return f"run_marker.{int(owner)}.json"
+
+
+def _read_marker(path: Path, tries: int = 10, pause: float = 0.1):
+    """One run marker as {"owner", "server", "owner_started", "runs"}, or
+    None when it is gone or not a marker (also a copy under another name,
+    such as a Finder duplicate or a sync conflict: its console never
+    removes it). A read Windows refuses for a moment (the server replacing
+    the file) is tried again. Never raises."""
+    import json
+    import time
+    text = None
+    for i in range(max(1, tries)):
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+            break
+        except PermissionError:
+            if i + 1 < tries:
+                time.sleep(pause)
+        except Exception:
+            return None
+    try:
+        data = json.loads(text)
+        owner, server = data["owner"], data["server"]
+        if not (type(owner) is int and type(server) is int
+                and owner > 0 and server > 0):
+            return None
+        if Path(path).name != _marker_name(owner):
+            return None
+        started = data.get("owner_started")
+        return {"owner": owner, "server": server,
+                "owner_started": started if isinstance(started, str)
+                and started else None,
+                "runs": [r for r in (data.get("runs") or [])
+                         if isinstance(r, dict)]}
+    except Exception:
+        return None
+
+
+def _proc_stat(pid, proc_root=None):
+    """The fields of /proc/<pid>/stat after the command name (the first is
+    the state, field 3), or None without procfs (macOS) or the process.
+    Never raises."""
+    try:
+        text = (Path(proc_root or "/proc") / str(int(pid)) / "stat") \
+            .read_text()
+        return text[text.rindex(")") + 2:].split()
+    except Exception:
+        return None
+
+
+def _process_started(pid, proc_root=None):
+    """When the live process `pid` started, as text that differs for a
+    later process given the same pid and is the same at every reading:
+      - Linux: its start in clock ticks since boot (/proc/<pid>/stat field
+        22; ps's lstart is recomputed from the uptime at each call there,
+        and can read a second apart);
+      - macOS: ps's lstart, in UTC, to the second (kept by the kernel);
+      - Windows: its creation time.
+    None when it cannot be read. The run marker records its console's
+    (app/ui/run_marker.py). Never raises."""
+    import os
+    import subprocess
+    try:
+        pid = int(pid)
+        if os.name == "nt":
+            born = _windows_create_time(pid)
+            return None if born is None else str(born)
+        stat = _proc_stat(pid, proc_root)
+        if stat is not None:
+            return f"boot+{stat[19]}" if len(stat) > 19 else None
+        if (Path(proc_root or "/proc") / "self").exists():
+            return None                  # procfs, and the process is gone
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=5,
+                             env={**os.environ, "LC_ALL": "C", "TZ": "UTC"})
+        return " ".join(out.stdout.split()) or None
+    except Exception:
+        return None
+
+
+def _pid_zombie(pid, proc_root=None) -> bool:
+    """`pid` has exited but its parent has not reaped it: alive to a
+    signal-0 probe (_pid_alive), gone in fact. The window holds its server
+    child unreaped until it closes, so a crashed server reads this way.
+    POSIX only (False on Windows). Never raises."""
+    import os
+    import subprocess
+    if os.name == "nt":
+        return False
+    try:
+        stat = _proc_stat(pid, proc_root)
+        if stat is not None:
+            return stat[0].startswith("Z")
+        if (Path(proc_root or "/proc") / "self").exists():
+            return False
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(int(pid))],
+                             capture_output=True, text=True, timeout=5)
+        return out.stdout.strip().startswith("Z")
+    except Exception:
+        return False
+
+
+def _starts_always_readable(platform=None, proc_root=None) -> bool:
+    """This user can always read when its own live processes started, so a
+    live pid whose start cannot be read is not its console: on Windows (a
+    console of this user can always be opened) and with procfs (Linux;
+    hidepid hides only other users' processes). Not with ps (macOS), which
+    can time out under load. Never raises. `platform` and `proc_root`
+    injectable for tests."""
+    import os
+    if (platform or os.name) == "nt":
+        return True
+    try:
+        return (Path(proc_root or "/proc") / "self").exists()
+    except Exception:
+        return False
+
+
+def _owner_verdict(pid, started=None, markers=APP_ENTRY_MARKERS,
+                   platform=None) -> str:
+    """What `pid` is now, for the takeover:
+      - "console": a live console entry (APP_ENTRY_MARKERS), neither this
+        process nor an ancestor, and, when `started` (a run marker's
+        record) is given, the process that started then;
+      - "gone": dead or a zombie, this process or an ancestor, another
+        program, or a later process given the pid (its start differs from
+        `started`, or cannot be read where this user can always read its
+        own: _starts_always_readable);
+      - "unknown": alive, but its command line cannot be read even on a
+        second try (ps or WMI timing out under load).
+    Never raises (a failure reads "gone", as the takeover always did).
+    `platform` ("nt" or "posix") injectable for tests."""
+    import os
+    try:
+        pid = int(pid)
+        if pid <= 0 or pid == os.getpid() or not _pid_alive(pid):
+            return "gone"
+        if _pid_zombie(pid):
+            return "gone"
+        if started:
+            now = _process_started(pid)
+            if now and now != started:
+                return "gone"
+            if now is None and _starts_always_readable(platform):
+                return "gone"
+        cmd = _pid_cmdline(pid) or _pid_cmdline(pid)
+        if not cmd:
+            return "unknown"
+        if not _cmdline_has_marker(cmd, markers):
+            return "gone"
+        return "gone" if pid in _ancestor_pids() else "console"
+    except Exception:
+        return "gone"
+
+
+def _live_console(pid, markers=APP_ENTRY_MARKERS) -> bool:
+    """`pid` is a live process, neither this one nor an ancestor, whose
+    command line is a console entry: the takeover's own test. Never
+    raises."""
+    return _owner_verdict(pid, None, markers) == "console"
+
+
+def _console_busy(pidfile: Path, markers=APP_ENTRY_MARKERS):
+    """(owner pid, runs) when a live console of this checkout is running
+    something, read from the run markers beside `pidfile` (one per
+    console); None otherwise. Every console's marker counts, whatever the
+    pidfile names: a console that lost its pidfile, or a second console of
+    this checkout, is left running too, and its fits are not swept. A
+    marker is live when all of these hold:
+      - it lists runs;
+      - its owner is still the console that wrote it (_owner_verdict:
+        alive, a console entry, started when the marker says);
+      - its server is the owner (the browser route, or the server's thread
+        on Windows) or a live flubnf.window_server child of the owner
+        (which leaves within a second of its window; a crashed one the
+        window has not reaped yet is a zombie).
+    A process that is alive but cannot be read counts as live: the launch
+    stands down rather than stop a run it could not see. Any other marker
+    is stale and changes nothing. Never raises."""
+    for path in _marker_files(pidfile):
+        busy = _marker_busy(_read_marker(path), markers)
+        if busy:
+            return busy
+    return None
+
+
+def _marker_busy(got, markers=APP_ENTRY_MARKERS):
+    """(owner pid, runs) when the run marker `got` (_read_marker) is live
+    (_console_busy), else None. Never raises."""
+    try:
+        if not got or not got["runs"]:
+            return None
+        owner, server = got["owner"], got["server"]
+        if _owner_verdict(owner, got["owner_started"], markers) == "gone":
+            return None
+        if server != owner:
+            if not _pid_alive(server) or _pid_zombie(server):
+                return None
+            parent = _parent_pid(server)
+            if parent is not None and parent != owner:
+                return None
+            cmd = _pid_cmdline(server) or _pid_cmdline(server)
+            if cmd and "window_server" not in cmd:
+                return None
+        return owner, got["runs"]
+    except Exception:
+        return None
+
+
+def _drop_stale_marker(pidfile: Path, named=None,
+                       markers=APP_ENTRY_MARKERS) -> None:
+    """Remove the run markers beside `pidfile` once a takeover went ahead,
+    except those that may belong to a live console other than `named`
+    (the pidfile's pid, just taken over): a marker of a console that is
+    gone must never make a later, idle console look busy. Never raises."""
+    for path in _marker_files(pidfile):
+        try:
+            got = _read_marker(path)
+            if (got is not None and got["owner"] != named
+                    and _owner_verdict(got["owner"], got["owner_started"],
+                                       markers) != "gone"):
+                continue
+            path.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
+def _run_words(run: dict) -> str:
+    """One run of the marker in words: 'a season replay (2024-25), started
+    at 14:02', or 'a paused season replay (...)'."""
+    import time
+    kind = str(run.get("kind") or "run")
+    if run.get("paused") is True:
+        kind = f"paused {kind}"
+    words = f"{'an' if kind[:1].lower() in 'aeiou' else 'a'} {kind}"
+    said = []
+    for part in (run.get("label"), run.get("id")):
+        part = str(part or "").strip()
+        if part and not any(part in s for s in said):
+            said.append(part)
+    if said:
+        words += f" ({', '.join(said)})"
+    try:
+        at = time.strftime("%H:%M", time.localtime(float(run["started"])))
+        words += f", started at {at}"
+    except Exception:
+        pass
+    return words
+
+
+def _bring_forward(pid, platform=None, appkit=None) -> bool:
+    """macOS: ask the app of `pid` (the running console's window) to come
+    to the front, so a launch that stands down shows the console it left
+    running. Best effort: macOS may decline, and elsewhere nothing is
+    done. Never raises. `appkit` injectable for tests."""
+    import sys
+    if (platform or sys.platform) != "darwin":
+        return False
+    try:
+        if appkit is None:
+            import AppKit as appkit      # pyobjc, with pywebview
+        app = appkit.NSRunningApplication \
+            .runningApplicationWithProcessIdentifier_(int(pid))
+        if app is None:
+            return False
+        every = getattr(appkit, "NSApplicationActivateAllWindows", 1)
+        # macOS 14+: ask on behalf of the focused app (the launching
+        # Terminal), the form cooperative activation honours (as
+        # _activate_once does for the window itself)
+        try:
+            front = appkit.NSWorkspace.sharedWorkspace() \
+                .frontmostApplication()
+            if (front is not None and app.respondsToSelector_(
+                    "activateFromApplication:options:")
+                    and app.activateFromApplication_options_(front, every)):
+                return True
+        except Exception:
+            pass
+        return bool(app.activateWithOptions_(every | getattr(
+            appkit, "NSApplicationActivateIgnoringOtherApps", 2)))
+    except Exception:
+        return False
+
+
+#: the refusal's title (_show_refusal)
+REFUSAL_TITLE = "FluBNF is already open"
+
+
+def _show_refusal(text: str, platform=None, popen=None, user32=None) -> bool:
+    """Show a launch's refusal where a double-click can see it: its
+    Terminal or cmd window closes as soon as the launch exits.
+      - macOS: an alert from osascript, started on its own so this launch
+        still exits at once (a Ctrl-C in its Terminal must not reach the
+        console through FluBNF.command's trap); it gives up after two
+        minutes.
+      - Windows: a message box, for up to a minute.
+      - elsewhere: nothing more (the stderr line stands).
+    Never raises. `popen` and `user32` injectable for tests."""
+    import sys
+    platform = platform or sys.platform
+    try:
+        if platform == "darwin":
+            import subprocess
+            (popen or subprocess.Popen)(
+                ["/usr/bin/osascript", "-e", "on run argv", "-e", "activate",
+                 "-e", f'display alert "{REFUSAL_TITLE}" message '
+                 "(item 1 of argv) giving up after 120", "-e", "end run",
+                 text],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+            return True
+        if platform == "win32":
+            import threading
+            if user32 is None:
+                import ctypes
+                user32 = ctypes.WinDLL("user32", use_last_error=True)
+            # MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST
+            box = threading.Thread(
+                target=user32.MessageBoxW,
+                args=(None, text, REFUSAL_TITLE, 0x40 | 0x10000 | 0x40000),
+                daemon=True)
+            box.start()
+            box.join(60)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _stand_down(owner, runs) -> None:
+    """A launch that finds its console running something leaves it alone:
+    say so (stderr, and an alert: _show_refusal), release a Terminal
+    waiting on this launch (FLUBNF_BOOT_STATUS, as _boot_started does),
+    bring the console forward and exit with code 0, the code every
+    launcher treats as clean (FluBNF.command, its run_here, FluBNF.bat,
+    the app host's host_boot). Nothing is signalled, removed or swept.
+    Raises SystemExit(0)."""
+    import os
+    import sys
+
+    def _when(run):
+        try:
+            return float(run.get("started") or 0)
+        except Exception:
+            return 0.0
+    runs = sorted(runs, key=_when)
+    what = _run_words(runs[0])
+    if len(runs) > 1:
+        what += f", and {len(runs) - 1} more"
+    doing = "holding" if runs[0].get("paused") is True else "running"
+    text = (f"FluBNF is already open and {doing} {what}. This launch "
+            "leaves it as it is. To restart FluBNF, quit it first (close "
+            "its window, or press Ctrl-C in its Terminal), which stops the "
+            "run, then open FluBNF again.")
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except Exception:
+        pass
+    _trace(f"takeover refused: console {owner} is running {len(runs)} "
+           "run(s); standing down")
+    path = os.environ.get("FLUBNF_BOOT_STATUS")
+    if path:
+        try:
+            open(path, "w").close()
+        except OSError:
+            pass
+    _bring_forward(owner)
+    _show_refusal(text)
+    raise SystemExit(0)
 
 
 def _console_open(pidfile: Optional[Path] = None) -> bool:
@@ -711,15 +1122,9 @@ def _console_open(pidfile: Optional[Path] = None) -> bool:
     ancestor, whose command line is a console entry (APP_ENTRY_MARKERS):
     the takeover's test, with nothing signalled. A terminal's experiment
     start asks it (flubnf/cli_sandbox.py). Never raises."""
-    import os
     try:
         pidfile = pidfile if pidfile is not None else APP_PID_FILE
-        pid = int(pidfile.read_text().strip())
-        if pid <= 0 or pid == os.getpid() or not _pid_alive(pid):
-            return False
-        if not _cmdline_has_marker(_pid_cmdline(pid), APP_ENTRY_MARKERS):
-            return False
-        return pid not in _ancestor_pids()
+        return _live_console(int(pidfile.read_text().strip()))
     except Exception:
         return False
 
@@ -1241,6 +1646,7 @@ def app_serve(port: int = 8710):
     _terminate_predecessor()
     _write_pidfile()
     port = _pick_port(port)
+    _mark_runs_here(port)
     url = f"http://localhost:{port}"
 
     def _wait_ready(timeout=30.0):
@@ -1285,6 +1691,27 @@ def _boot_started() -> None:
     _trace("boot: console up, status file emptied")
 
 
+def _console_env(port) -> dict:
+    """What tells the console's flubnf.window_server child it belongs to
+    this launch, so it keeps the run marker (app/ui/run_marker.py): the pid
+    app.pid records (this process) and the port."""
+    import os
+    return {"FLUBNF_CONSOLE_PID": str(os.getpid()),
+            "FLUBNF_CONSOLE_PORT": str(int(port))}
+
+
+def _mark_runs_here(port) -> None:
+    """The same for a server in this process (the browser route, the
+    thread on Windows), told directly so nothing this process starts
+    inherits it. Never raises."""
+    import os
+    try:
+        from app.ui import run_marker
+        run_marker.enable(os.getpid(), port)
+    except Exception:
+        pass
+
+
 def _start_window_server(sock, port: int, popen=None, platform=None):
     """Start the console server for the window and return a callable that
     stops it.
@@ -1306,6 +1733,7 @@ def _start_window_server(sock, port: int, popen=None, platform=None):
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join(
             p for p in (repo, env.get("PYTHONPATH", "")) if p)
+        env.update(_console_env(port))
         fd = sock.fileno()
         proc = popen([sys.executable, "-m", "flubnf.window_server",
                       str(fd), str(os.getpid())],
@@ -1327,6 +1755,7 @@ def _start_window_server(sock, port: int, popen=None, platform=None):
         return _stop
 
     import uvicorn
+    _mark_runs_here(port)
 
     def _serve():
         config = uvicorn.Config("app.ui.server:app", port=port,
