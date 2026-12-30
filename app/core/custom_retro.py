@@ -435,7 +435,8 @@ def load(d: Path) -> tuple:
     except Exception:
         cells = pd.DataFrame()
     try:
-        cov = pd.read_csv(d / "coverage.csv.gz")
+        cov = pd.read_csv(d / "coverage.csv.gz",
+                          converters={"location": str})
     except Exception:
         cov = pd.DataFrame()
     return meta, fc, cells, cov
