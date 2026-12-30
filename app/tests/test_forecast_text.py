@@ -10,8 +10,8 @@
   * The Model settings panel lists only what a student can set, with hints
     free of engine names; Methods lists the fixed values.
   * The Settings "i" and the archive-gap refusal say the rule as it works:
-    a Saturday the archive skipped is refused, and holidays are named only
-    for a gap of a week or two.
+    a Saturday the archive skipped is refused with how wide the gap is, and
+    no guess at why.
   * The Real-time and Vintage pills are a group of pressed buttons.
   * The run page says how a modified run's files were named once, under
     one heading.
@@ -220,7 +220,7 @@ def test_the_date_rule_and_the_gap_refusal_say_what_happens(tmp_path,
     assert ui_forecast._gap_weeks("2026-01-10", "2026-01-17") == 0
     assert ui_forecast._gap_weeks("x", "2026-01-17") == 0
     started = _capture(monkeypatch, tmp_path)
-    # a holiday: one Saturday skipped
+    # one Saturday skipped (why, the archive does not say)
     _hub(tmp_path / "hub", [W1, W2, W3], [W1, W3], monkeypatch)
     # no unread notice from an earlier test may join this one
     ui_state._status.update(running=None, flash=None, flash_detail=None)
@@ -228,7 +228,7 @@ def test_the_date_rule_and_the_gap_refusal_say_what_happens(tmp_path,
                               "locations": ["Ohio"], "engine": "analogue"},
                 follow_redirects=False)
     assert ui_state._status["flash_detail"].startswith(
-        f"The archive skips 1 week after {W1} (usually a holiday week).")
+        f"The archive skips 1 week after {W1}. ")
     # an off-season gap: five weeks back to the nearest snapshot
     far = "2098-11-08"
     _hub(tmp_path / "hub2", [W1, far, "2098-11-15"], [W1, "2098-11-15"],

@@ -405,7 +405,8 @@ def _experiment(own: dict, *, oracle=False, locations=AT, replicates=1,
         "settings": {"experiment": "e" * 64, "model_fingerprint": "m" * 64,
                      "model": "beta2@3", "weeks": list(own),
                      "locations": list(locations), "replicates": replicates,
-                     "particles": 10_000, "engine_build": dict(BUILD)}})
+                     "particles": 10_000, "engine_build": dict(BUILD),
+                     "output_floor": "applied"}})
     for w, q in own.items():
         if q is not None:
             _store(folder, w, {"pf": q},
@@ -451,9 +452,11 @@ def test_score_writes_every_key_of_the_format(sandbox_root, tmp_path,
     assert set(obj["ran"]) == {"locations", "weeks", "replicates",
                                "particles", "failed_fits", "seconds",
                                "started_utc", "finished_utc", "disk_bytes",
-                               "engine_build", "flubnf_build"}
+                               "engine_build", "output_floor",
+                               "flubnf_build"}
     assert set(obj["shipped"]) == {"member", "root", "started_utc",
-                                   "replicates", "particles", "engine_build"}
+                                   "replicates", "particles", "engine_build",
+                                   "output_floor"}
     assert set(obj["scored"]) == {"utc", "truth", "truth_sha256", "scores_v"}
     assert obj["format_version"] == 1 and obj["id"] == folder.name
     assert (obj["complete"], obj["experiment"], obj["model_fingerprint"]) == (
@@ -471,7 +474,8 @@ def test_score_writes_every_key_of_the_format(sandbox_root, tmp_path,
     assert isinstance(shipped["root"], str)
     assert shipped == {"member": "pf_filter", "root": str(rr / "2024-25"),
                        "started_utc": X._utc(S1), "replicates": 3,
-                       "particles": 10_000, "engine_build": {}}
+                       "particles": 10_000, "engine_build": {},
+                       "output_floor": None}
     assert obj["scored"]["scores_v"] == retro.SCORES_V
     assert obj["scored"]["truth"] == "settled"
     assert obj["scored"]["truth_sha256"] == sha256_of(target)
@@ -826,6 +830,15 @@ def test_stale_names_each_reason(sandbox_root, tmp_path, monkeypatch):
     assert X.stale(folder) == "the shipped replay stored weeks since"
     _age(root)
     assert X.stale(folder) == ""
+    # 12: scored before a summary said where the floor was; the rescore
+    # moves no figure
+    obj = json.loads(summary.read_text(encoding="utf-8"))
+    L.write_json(summary, {**obj, "shipped": {
+        k: v for k, v in obj["shipped"].items() if k != "output_floor"}})
+    assert X.stale(folder) == "it does not say where the output floor was"
+    again()
+    now = json.loads(summary.read_text(encoding="utf-8"))
+    assert now["overall"] == obj["overall"] and now["shipped"] == obj["shipped"]
     # 9 again: no truth file here at all skips the truth test
     from app.core import data
     target.unlink()
@@ -893,3 +906,31 @@ def test_a_rescore_keeps_the_build_that_ran(sandbox_root, tmp_path,
     assert X.score(folder, retro_root=none)["ran"]["flubnf_build"] == "53f1acf"
     assert X.score(folder, retro_root=none,
                    flubnf_build="0e9e90b")["ran"]["flubnf_build"] == "0e9e90b"
+
+
+def test_a_replay_without_the_step_is_scored_with_its_us(sandbox_root,
+                                                         tmp_path,
+                                                         monkeypatch):
+    """With the step off both sides' US is the Liu-West filter's own fit,
+    so it is compared; the figures are the stored member's."""
+    _hub(tmp_path, monkeypatch)
+    rr = tmp_path / "retro"
+    locs = AT + ["US"]
+    _shipped_root(rr, null={w: _q(30.0, locs) for w in WEEKS})
+    _shipped_root(rr, pf={w: _q(12.0, locs) for w in WEEKS},
+                  name="2024-25__archived_20260101T000000Z",
+                  started=S1 + 1000, output_floor="applied",
+                  oracle=retro.ORACLE_STEP_WORDS["none"])
+    folder = _experiment({w: _q(10.0, locs) for w in WEEKS}, locations=locs)
+    got = X.score(folder, retro_root=rr)
+    assert (got["shipped"]["member"], got["shipped"]["output_floor"],
+            got["ran"]["output_floor"]) == ("pf", "applied", "applied")
+    assert X.floor_note(got) == ""
+    assert got["shipped"]["root"].endswith("20260101T000000Z")
+    assert got["us"] is not None and got["cells"]["shipped_only"] == 0
+    # the run's own floor is its record's, never assumed
+    meta = retro.read_meta(folder)
+    meta["settings"].pop("output_floor")
+    retro.write_meta(folder, meta)
+    got = X.score(folder, retro_root=rr)
+    assert got["ran"]["output_floor"] is None and X.floor_note(got) == ""

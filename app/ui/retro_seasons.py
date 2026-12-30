@@ -26,7 +26,7 @@ from pathlib import Path
 
 from app.core import ttlcache
 from app.core.runs import APP_STATE
-from app.ui.templating import _pf_name
+from app.ui.templating import _names_for_root
 
 
 # === Cached scan: completed retro weeks (the other scans: shared.py) ===
@@ -83,15 +83,24 @@ def _is_sealed_root(root: Path) -> bool:
         return False
 
 
+#: the `archive` that shows a season's sealed record beside a live replay
+SEALED_VIEW = "sealed"
+
+
 def _season_root(season: str, archive: str = "") -> tuple:
-    """(root, is_seal): whichever of the app's retro root and the sealed
-    records has the most completed weeks (ties: app, reseal, seal). With an
-    archive id, exactly that archived tree."""
-    if archive:
+    """(root, is_seal): the app's own replay whenever it has a completed
+    week, else the sealed record with the most (ties: reseal, seal). With
+    an archive id, exactly that archived tree; with SEALED_VIEW, the
+    sealed record."""
+    if archive and archive != SEALED_VIEW:
         from app.core import retro
         return retro.archive_dir(RETRO_ROOT, season, archive), False
-    best, is_seal = RETRO_ROOT / season, False
-    n = _weeks_done(best)
+    if archive:
+        best, is_seal, n = RETRO_SEAL / season, True, 0
+    else:
+        best, is_seal, n = _live_root(season), False, 0
+        if _weeks_done(best):
+            return best, is_seal
     for base, _label in _sealed_roots():
         m = _weeks_done(base / season)
         if m > n:
@@ -100,6 +109,8 @@ def _season_root(season: str, archive: str = "") -> tuple:
 _retro_status: dict = {}
 _retro_stop: set = set()
 _retro_claim_at: dict = {}   # season -> when its in-memory claim was made
+#: seconds a claim may stand before its worker's run record says so
+_CLAIM_GRACE_S = 120
 
 #: statuses that mean a season worker is alive and holding the engine
 _RETRO_ACTIVE = ("running", "stopping", "paused")
@@ -116,6 +127,12 @@ def _valid_archive(stamp: str) -> bool:
     return retro.valid_stamp(stamp or "")
 
 
+def _valid_view(archive: str) -> bool:
+    """An `archive` a page may show: an archived run's id or the sealed
+    record (never one to delete, which takes _valid_archive)."""
+    return archive == SEALED_VIEW or _valid_archive(archive)
+
+
 def _live_root(season: str) -> Path:
     """Where this app's season worker runs (control flags, run record): the
     only tree a Run can resume, archive or discard. Sealed trees are never
@@ -126,9 +143,9 @@ def _live_root(season: str) -> Path:
 def _card_root(season: str, status: str) -> tuple:
     """(root, is_seal) the season's card describes: the live tree while its
     replay is active or has weeks (its progress, its time, its Resume),
-    else _season_root's (a sealed record when it holds more)."""
+    else _season_root's (a sealed record)."""
     live = _live_root(season)
-    if status in _RETRO_ACTIVE or _weeks_done(live):
+    if status in _RETRO_ACTIVE:
         return live, False
     return _season_root(season)
 
@@ -170,7 +187,7 @@ def _scan_archive_entries(retro_root: Path, season: str) -> list:
                     "weeks": s["weeks"], "elapsed_s": s["elapsed_s"],
                     "rel": s["headline_rel"], "rels": s.get("headline_rels"),
                     # each archive is its own tree, named for what it holds
-                    "pf_name": _pf_name(p),
+                    "names": _names_for_root(p),
                     "scored": s["scored"],
                     "size": size, "size_h": retro.human_bytes(size)})
     return out
@@ -220,10 +237,27 @@ def _season_meta(season: str) -> dict:
     return retro.read_meta(root)
 
 
+def _claimed_lately(season: str) -> bool:
+    """Whether the season was claimed too recently for its worker to have
+    opened its record (a clock set back since then makes a claim old)."""
+    claimed_at = _retro_claim_at.get(season)
+    return (claimed_at is not None
+            and abs(time.time() - claimed_at) <= _CLAIM_GRACE_S)
+
+
+def _beat(meta: dict) -> float:
+    """A run record's last heartbeat; 0 when it has none that reads."""
+    try:
+        return float((meta or {}).get("heartbeat_utc") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _season_status(season: str) -> str:
     """One status per season: running, paused, stopping, stopped, done,
     interrupted, error: …, or "". Across restarts the record's heartbeat
-    decides, not the in-memory claim."""
+    decides, not the in-memory claim; a record that shows a live worker
+    outranks how this console last saw the season end."""
     from app.core import retro
     mem = _retro_status.get(season, "")
     meta = _season_meta(season)
@@ -231,11 +265,14 @@ def _season_status(season: str) -> str:
     if mem not in _RETRO_ACTIVE:
         _retro_claim_at.pop(season, None)   # stamp never outlives its claim
     if mem in _RETRO_ACTIVE:
-        if disk == "interrupted":
-            # the worker died without releasing the in-memory claim
+        claimed_at = _retro_claim_at.get(season)
+        if disk == "interrupted" and not (
+                _claimed_lately(season) and _beat(meta) < claimed_at):
+            # the worker died without releasing the in-memory claim (a
+            # record older than a fresh claim is the last worker's: this
+            # one has not opened its own yet)
             _retro_status[season] = "interrupted"
             return "interrupted"
-        claimed_at = _retro_claim_at.get(season)
         finished = float((meta or {}).get("finished_utc") or 0)
         if (disk and (disk in ("stopped", "done") or disk.startswith("error"))
                 and claimed_at and finished >= claimed_at):
@@ -246,7 +283,7 @@ def _season_status(season: str) -> str:
             _retro_stop.discard(season)
             _retro_claim_at.pop(season, None)
             return disk
-        if not meta and claimed_at and time.time() - claimed_at > 120:
+        if not meta and claimed_at and not _claimed_lately(season):
             # no record two minutes after the claim: the worker never started
             _retro_status[season] = ""
             _retro_stop.discard(season)
@@ -256,7 +293,18 @@ def _season_status(season: str) -> str:
             return "stopping"
         # the record refines running into paused as the worker holds
         return disk if disk in ("running", "paused") else mem
-    return mem or disk
+    return disk if disk in _RETRO_ACTIVE else (mem or disk)
+
+
+def _worker_live(season: str) -> bool:
+    """Whether a worker holds the season: its run record says so (a fresh
+    heartbeat of a process still running), or the season was claimed too
+    recently for the worker to have opened its record."""
+    from app.core import retro
+    if retro.effective_status(
+            retro.read_meta(_live_root(season))) in _RETRO_ACTIVE:
+        return True
+    return _claimed_lately(season)
 
 
 # === Retrospective: remaining-time estimate for a live replay ===
@@ -701,9 +749,10 @@ def _retro_progress(season: str) -> dict:
     replay is fitting; null otherwise."""
     from app.core import retro
     status = _season_status(season)
-    meta = _season_meta(season)
-    t = retro.timing(meta) if meta else {}
     root, _is_seal = _card_root(season, status)
+    # the record of the tree the figures come from, never another's
+    meta = retro.read_meta(root)
+    t = retro.timing(meta) if meta else {}
     done = _weeks_done(root)
     vints = retro.season_vintages(season)
     # the season's week list can grow after a replay finished (the hub

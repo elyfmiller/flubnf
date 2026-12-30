@@ -1,7 +1,7 @@
 {
  "digest": "sha256 of the file bytes; app.core.data.vintage_path verifies it on every read and raises on a mismatch",
  "layout_version": 1,
- "naming": "target-hospital-admissions_<as-of Saturday>.csv, the archive's naming; the archive file wins when both exist",
+ "naming": "target-hospital-admissions_<as-of Saturday>.csv, the archive's naming; the shipped file is read when the archive has one too",
  "no_data_weeks": [
   {
    "as_of": "2024-05-04",
@@ -120,6 +120,19 @@
    "rows": 11713,
    "season": "2025-26",
    "sha256": "2b94797a483025ad46aedaf9b9d6e9af7f1bfcd671ab3e6ae2cdcf0918f155f1",
+   "source_path": "target-data/target-hospital-admissions.csv"
+  },
+  {
+   "as_of": "2026-11-07",
+   "file": "target-hospital-admissions_2026-11-07.csv",
+   "hub_commit": "77d50c49",
+   "hub_commit_date": "2026-11-12T09:45:59-05:00",
+   "hub_commit_sha": "77d50c49b8fcef1b82ba418a7b657b03ee810590",
+   "location_count": 53,
+   "reference_date": "2026-11-14",
+   "rows": 13197,
+   "season": "2026-27",
+   "sha256": "0c4ebc1669f777f9d7d8cea94a54ba02060d3653ada806d092fc2522221ec90f",
    "source_path": "target-data/target-hospital-admissions.csv"
   }
  ],

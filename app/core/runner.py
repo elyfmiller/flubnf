@@ -1001,8 +1001,7 @@ def enqueue(source: Path | Mapping) -> dict:
                f"disk and keeps about {_h(est['keep_bytes'])}.")
     if ref is not None:
         detail += (f" Compared with the shipped replay of {p['season']} ("
-                   + ("the Oracle SIHRS" if ref["member"] == "pf"
-                      else "the Liu-West filter alone")
+                   + X.shipped_words(p["oracle"], ref["member"])
                    + ") on the cells both score.")
     elif not known:
         detail += " The reference is checked when the runner starts it."

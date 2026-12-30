@@ -114,8 +114,7 @@ def test_month_ticks_for_dates_marks_each_month_change():
 def test_cumulative_chart_draws_the_month_ticks():
     # the template loops the helper inside the chart svg, in the corner
     # dates' own muted style, between the plot band and the corner labels
-    assert ("month_ticks_for_dates(curve | map('first') | list)"
-            in RETRO_SEASON_T)
+    assert "month_ticks_for_dates(dates)" in RETRO_SEASON_T
     # (the plot band runs 12..252 in the 720x300 viewBox)
     for frag in ('y1="254"', 'y2="260"', 'y="272"'):
         assert RETRO_SEASON_T.count(frag) >= 1, frag

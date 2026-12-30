@@ -92,7 +92,7 @@
 
 {% if summary %}
 {% set sh = summary.shipped %}
-{% set member = ("Oracle SIHRS" if sh.member == "pf" else "Liu-West filter alone") if sh else "" %}
+{% set member = ("Oracle SIHRS" if summary.oracle else "Liu-West filter alone") if sh else "" %}
 {% if not sh %}{{ tips.alert("info", "No shipped replay of " ~ s.season ~ " here holds " ~ ("the Oracle SIHRS" if s.oracle else "the Liu-West filter alone") ~ " on the shipped settings, so these figures are this model's against the FluSight baseline only.", title="Nothing to compare with.", id="sbx-noref") }}{% endif %}
 {% set ran = summary.ran or {} %}
 {% set c = summary.cells or {} %}
@@ -106,6 +106,7 @@
  {% endif %}
  <p class="hint">{% if sh %}{{ c.compared }} cells compared{% if c.shipped_only or c.model_only %}; left out: {{ c.shipped_only }} only the shipped replay scored, {{ c.model_only }} only this model scored{% endif %}.{% if ran.replicates != sh.replicates %} This model ran {{ ran.replicates }} replicate{{ "" if ran.replicates == 1 else "s" }}, the shipped replay {{ sh.replicates }}.{% endif %}{% else %}{{ c.compared }} cells scored.{% endif %}</p>{% if sh %}{# a build recorded without an engine ran on the private one #}{% set e_ran, e_sh = ("public" if (ran.engine_build or {}).engine == "public" else "private"), ("public" if (sh.engine_build or {}).engine == "public" else "private") %}{% if e_ran != e_sh %}
  <p class="hint">Compared across engines: this experiment ran on the {{ e_ran }} engine, the shipped replay on the {{ e_sh }} one.</p>{% endif %}{% endif %}
+ {% if words.floors %}<p class="hint">{{ words.floors }}</p>{% endif %}
  {% if words.us_na %}<p class="hint">US national: not compared. The shipped replay's US forecast for these weeks is not of the same kind as this one's: it was stored before addendum A3 (2026-10-01).</p>{% endif %}
  {% call tips.fold("By location (" ~ figures.by_location | length ~ ")", id="sbx-loc") %}{{ groups("Location", figures.by_location, s.model, member) }}{% endcall %}
  {% call tips.fold("By week (" ~ figures.by_week | length ~ ")", id="sbx-week") %}{{ groups("As of", figures.by_week, s.model, member) }}{% endcall %}
@@ -128,7 +129,7 @@
   {{ tips.stat("Time", (ran.seconds | hms) ~ " active, " ~ ((utc(ran.started_utc) ~ " to " ~ utc(ran.finished_utc)) if ran.finished_utc else ("from " ~ utc(ran.started_utc))) ~ " UTC") }}
   {{ tips.stat("Disk", words.disk) }}
   {{ tips.stat("Builds", "engine " ~ (words.engine or "not recorded") ~ " · FluBNF " ~ (ran.flubnf_build or "not recorded")) }}
-  {{ tips.stat("Compared with", ("the shipped replay of " ~ s.season ~ " started " ~ utc(sh.started_utc) ~ " UTC (" ~ sh.root ~ "): " ~ ("the Oracle SIHRS" if sh.member == "pf" else "the Liu-West filter alone") ~ ", " ~ sh.replicates ~ " replicates of " ~ "{:,}".format(sh.particles or 0) ~ " particles") if sh else "nothing: no shipped replay here") }}
+  {{ tips.stat("Compared with", ("the shipped replay of " ~ s.season ~ " started " ~ utc(sh.started_utc) ~ " UTC (" ~ sh.root ~ "): " ~ words.shipped ~ ", " ~ sh.replicates ~ " replicates of " ~ "{:,}".format(sh.particles or 0) ~ " particles") if sh else "nothing: no shipped replay here") }}
   {{ tips.stat("Scored", utc(sc.utc) ~ " UTC against " ~ ("settled truth (" ~ (sc.truth_sha256 or "")[:8] ~ ")" if sc.truth == "settled" else "the newest archived vintage, " ~ (sc.truth or "")[8:] ~ ": its final weeks may be provisional (" ~ (sc.truth_sha256 or "")[:8] ~ ")") ~ ", cell rule version " ~ sc.scores_v) }}
  {% endcall %}
  {% endcall %}

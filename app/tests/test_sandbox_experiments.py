@@ -66,7 +66,9 @@ if __name__ == "__main__":
                    "captured at origin/dev 24ac926, before the runner's "
                    "branches; regenerated when the title mark was dropped "
                    "where the card or alert says the state, and when a "
-                   "stopped experiment's status became quiet words. "
+                   "stopped experiment's status became quiet words, and "
+                   "when the page began to say where the filter came from "
+                   "and that the floors differ. "
                    "Regenerate only for a deliberate change: python "
                    "app/tests/test_sandbox_experiments.py --write-golden"),
         "pages": _pages}, indent=1, sort_keys=True) + "\n",
@@ -1009,7 +1011,8 @@ def _hand_written(monkeypatch, target, *, overall=None, **over) -> Path:
                 "flubnf_build": "53f1acf"},
         "shipped": {"member": "pf_filter", "root": str(root),
                     "started_utc": X._utc(S1), "replicates": 3,
-                    "particles": 10_000, "engine_build": {}},
+                    "particles": 10_000, "engine_build": {},
+                    "output_floor": None},
         "scored": {"utc": "2026-11-04T16:02:05Z", "truth": "settled",
                    "truth_sha256": sha256_of(target),
                    "scores_v": retro.SCORES_V},
@@ -1072,12 +1075,30 @@ def test_the_compare_page_reads_summary_json_only(world, truth, monkeypatch):
                  f"the shipped replay of 2024-25 started "
                  f"{X._utc(S1).replace('T', ' ')[:-1]} UTC "
                  f"({world_root() / '2024-25'}): the Liu-West filter alone, "
-                 "3 replicates of 10,000 particles",
+                 "from a replay with the Oracle step, 3 replicates of 10,000 "
+                 "particles",
                  f"2026-11-04 16:02:05 UTC against settled truth "
                  f"({sha256_of(truth)[:8]}), cell rule version "
                  f"{retro.SCORES_V}"):
         assert said in ran, said
     assert 'id="sbx-fail"' not in html and "Nothing to compare" not in html
+    # with the step on it was the member compared with
+    shipped = json.loads((folder / X.SUMMARY).read_text(encoding="utf-8"))[
+        "shipped"]
+    _hand_written_again(folder, oracle=True, shipped={**shipped,
+                                                      "member": "pf"})
+    ran = client.get(f"/sandbox/experiments/{BETA}").text.split(
+        'id="sbx-ran"', 1)[1].split("</details>", 1)[0]
+    assert "): the Oracle SIHRS, 3 replicates" in ran
+    _hand_written_again(folder, oracle=False, shipped=shipped)
+    floors = "The two sides carry different output floors: the floor is on"
+    assert floors in html
+    _hand_written_again(folder, shipped={
+        **json.loads((folder / X.SUMMARY).read_text(encoding="utf-8"))[
+            "shipped"], "member": "pf"})
+    html = client.get(f"/sandbox/experiments/{BETA}").text
+    assert floors not in html and "Shipped: Liu-West filter alone" in html
+    assert "alone, replayed without the Oracle step, 3 replicates" in html
     # the file is what the page shows
     _hand_written_again(folder, overall=_sums(50.0, 18.0))
     assert X.stale(folder) == ""

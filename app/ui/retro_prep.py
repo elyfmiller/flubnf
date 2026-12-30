@@ -617,8 +617,9 @@ def _relwis_figures(root: Path, convention: str):
 def _scores_current_fast(root: Path) -> bool:
     """retro.scores_current's rule (exists, parses, this scores version,
     newer than every week and the hub's truth) from stats and the cached
-    parse. Sealed roots are current whenever their scores parse."""
-    from app.core import retro
+    parse. Sealed roots are current whenever their scores parse; a replay
+    imported from another computer while they also are this version's."""
+    from app.core import replay_bundle, retro
     root = Path(root)
     weeks = retro.season_sample_files(root)
     if not weeks:
@@ -628,6 +629,8 @@ def _scores_current_fast(root: Path) -> bool:
         return False
     if _is_sealed_root(root):
         return _scores_df(root) is not None
+    if replay_bundle.imported_info(root):
+        return retro.scores_frame_current(_scores_df(root))
     try:
         from app.core.data import truth_mtime
         if sf.stat().st_mtime < max([p.stat().st_mtime for p in weeks]
@@ -643,6 +646,25 @@ def _scores_current_fast(root: Path) -> bool:
     return (retro.scores_frame_current(df)
             and not (retro.filter_scores_missing(root, df)
                      and not _job_covered(root)))
+
+
+def scores_as_of(root: Path) -> str:
+    """The day (UTC) a season's scores were worked out, when its forecasts
+    or the truth have moved since; "" while they stand. From stats alone
+    (the season list asks for every card)."""
+    from app.core import retro
+    from app.core.data import truth_mtime
+    root = Path(root)
+    if _is_sealed_root(root):
+        return ""
+    try:
+        at = (root / "scores.json").stat().st_mtime
+        newest = max([p.stat().st_mtime
+                      for p in retro.season_sample_files(root)]
+                     + [truth_mtime()])
+    except OSError:
+        return ""
+    return time.strftime("%Y-%m-%d", time.gmtime(at)) if at < newest else ""
 
 
 def _scores_scoreable_fast(root: Path) -> bool:

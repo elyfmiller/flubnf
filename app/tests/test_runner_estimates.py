@@ -181,7 +181,8 @@ def test_estimate_words(students, tmp_path, monkeypatch):
     state(students, retro_root=str(rr))
     got = runner.enqueue({**PILOT, "oracle": False})
     assert ("Compared with the shipped replay of 2024-25 (the Liu-West "
-            "filter alone) on the cells both score.") in got["detail"]
+            "filter alone, from a replay with the Oracle step) on the cells "
+            "both score.") in got["detail"]
     assert "keeps about 878.9 KB" in got["detail"]
     assert retro.human_bytes(runner.FREE_FLOOR) == "20.0 GB"
 

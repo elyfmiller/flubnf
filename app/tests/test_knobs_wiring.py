@@ -847,6 +847,34 @@ def test_cli_retro_takes_knobs(monkeypatch, tmp_path):
     assert "drop_same_day" not in got[0][1]
 
 
+@pytest.mark.parametrize("step, key, said", [
+    ("", "pf.narrow=0.7", "Filter spread narrowing (only with --oracle none)"),
+    ("none", "oracle.narrow=0.7",
+     "Spread narrowing (only with the Oracle step on)")])
+def test_cli_retro_says_which_setting_it_does_not_use(monkeypatch, tmp_path,
+                                                      step, key, said):
+    from flubnf.cli import app
+    _cli_locations(monkeypatch, tmp_path)
+    monkeypatch.setattr(retro, "season_vintages", lambda s: [W1, W2])
+    got = []
+    monkeypatch.setattr(retro, "run_season",
+                        lambda *a, **k: got.append(k) or [])
+    run = ["retro", SEASON, "--locations", "Ohio", "--width", "1",
+           *(["--oracle", step] if step else [])]
+    r = CliRunner().invoke(app, [*run, "--root", str(tmp_path / "a"),
+                                 "--knob", key])
+    assert r.exit_code == 0, r.output
+    assert f"not used by this replay: {said}" in " ".join(r.output.split())
+    assert "knobs" not in got[0]["settings"]
+    # the other way round it is used, and nothing is said
+    other = ["--oracle", "none"] if not step else []
+    r = CliRunner().invoke(app, [*run[:6], *other, "--root",
+                                 str(tmp_path / "b"), "--knob", key])
+    assert r.exit_code == 0 and "not used" not in r.output, r.output
+    k, _, v = key.partition("=")
+    assert got[1]["settings"]["knobs"] == {k: float(v)}
+
+
 def test_the_season_page_wears_the_modified_badge():
     t = srv.templates.env.get_template("retro_season.html")
     ctx = {"active": "Retrospective", "season": SEASON,

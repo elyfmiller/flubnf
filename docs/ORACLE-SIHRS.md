@@ -210,7 +210,16 @@ wins). Its quantiles are the week's
 (`app/core/floor.py` `floor_quantiles`), stored in the week's quantile
 sidecar as `pf_filter` (`app/core/retro_store.py` `filter_quantiles`), so
 no second replay is needed and it scores on exactly the Oracle SIHRS's
-cells. A season scored before this is rescored once when its page next
+cells. The floor therefore acts on the filter's stored quantiles, and on
+the member's forecasting sample; the page's "i" says so. In a replay with
+spread narrowing (section 6b) the member was narrowed and `quantiles.null`
+was not, so the filter's tile also gives its relWIS "with the same
+narrowing": the null's quantiles narrowed by the week's `narrowing.k`, then
+floored (`narrowed_filter_quantiles`, model `pf_filter_narrowed` in
+scores.json). That is the figure to compare with the member's; it shows
+only when it covers every cell the filter has. Nothing is written to
+oracle.json for it, and no stored score of the filter moves.
+A season scored before this is rescored once when its page next
 opens. Before addendum A3 it has no US figure: the step left the fitted
 US row outside the member, so that row is already the filter alone. Since
 A3 (section 5c) `quantiles.null` carries US too, and the filter's US cell
@@ -569,6 +578,22 @@ the narrowed samples agree to interpolation precision. `K_PRODUCTION =
 1.0` is the registered form; a run at another value is a modified run
 (the override and its reason, as for every knob) until the default
 changes with the card.
+
+Without the step there is no member to narrow, and `oracle.narrow` does
+nothing. The filter's own forecast then has its own setting, `pf.narrow`
+("Filter spread narrowing", 1 by default): the same rule on each forecast
+horizon's samples, before the output floor (`app/core/oracle.py`
+`narrow_filter`). `flubnf retro --oracle none --knob pf.narrow=<k>` sets
+it; no form shows it, because it can only narrow and the screen below says
+the filter's spread is, if anything, too small already. Its default is its
+own constant (`flubnf/oracle.py` `FILTER_K`), so `K_PRODUCTION` can change
+without narrowing a run that has no member. The week's oracle.json records it (`narrowing`), beside `filed_as`,
+the name of the forecast the week does hold. Leave it at 1 unless your own
+replay says otherwise: the screen below was made on the member, and the
+filter alone goes the other way. On the stored 2024-25 replay (27 weeks,
+4,992 cells, US excluded) its relWIS is 0.798 at 1, 0.803 at 0.95, 0.810 at
+0.9, 0.819 at 0.85, 0.830 at 0.8 and 0.856 at 0.7. Its 50, 80 and 95%
+intervals cover 0.38, 0.66 and 0.85 at 1 and 0.28, 0.50 and 0.70 at 0.7.
 
 The screen that motivates it (the Submission lane, 2026-10-16, on the 44
 stored replay weeks of 2023-24 to 2025-26 under the stage rule at w =

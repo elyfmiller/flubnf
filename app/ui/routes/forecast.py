@@ -1782,7 +1782,7 @@ def run_models(request: Request,
                    detail=f"Update data on the Data tab, or forecast from "
                    f"{live_wk}.")
             return _back(request, "/forecast")
-        # archive gaps are real (holiday weeks): suggest the nearest EARLIER
+        # archive gaps are real: suggest the nearest EARLIER
         # vintage only; a later one would leak hindsight
         vs = state.data_mod.vintages()
         earlier = [v for v in vs if v <= forecast_date]
@@ -1794,15 +1794,12 @@ def run_models(request: Request,
                    detail="Pull the FluSight hub on the Data tab first.")
         elif earlier:
             # the gap as wide as it is, from the snapshot before to the one
-            # after: a week or two is usually a holiday, the off-season
-            # months are not
+            # after
             later = [v for v in vs if v > forecast_date]
             skipped = _gap_weeks(near, min(later)) if later else 0
             if skipped:
                 gap = (f"The archive skips {skipped} week"
-                       f"{'' if skipped == 1 else 's'} after {near}"
-                       + (" (usually a holiday week)" if skipped <= 2 else "")
-                       + ".")
+                       f"{'' if skipped == 1 else 's'} after {near}.")
             else:
                 gap = f"The archive has nothing after {near} yet."
             _flash(f"Not run: the hub archived no snapshot dated "

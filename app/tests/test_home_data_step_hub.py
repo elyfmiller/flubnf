@@ -147,16 +147,16 @@ def test_the_week_is_the_hubs_own_when_the_shipped_ones_are_newer(hub):
 
 
 def test_the_live_file_counts_as_the_hubs_own(hub):
-    late = "2026-10-31"
+    early, late = "2098-10-24", "2098-10-31"
     assert late > _shipped_newest()
-    hub({LIVE: _truth("2026-10-24", late), ARCHIVE: None, LOCS: LOC_TEXT})
+    hub({LIVE: _truth(early, late), ARCHIVE: None, LOCS: LOC_TEXT})
     assert H._start_data() == (late, "")
     assert _data_step() == ("done", None, f"through {late}")
 
 
 def test_a_shipped_week_the_hub_also_holds_is_its_own(hub):
     """A hub archive that holds the newest shipped week reads through
-    that week (the hub archive serves it first)."""
+    that week."""
     wk = _shipped_newest()
     hub(dict([_vintage(wk), (LOCS, LOC_TEXT)]))
     assert _data_step() == ("done", None, f"through {wk}")

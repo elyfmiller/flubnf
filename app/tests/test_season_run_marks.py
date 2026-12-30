@@ -218,11 +218,14 @@ def test_the_badges_and_lines_say_what_their_tips_did():
         assert "uk-badge" not in head
     # the banners say it in their line
     arch = _page(archive="20981201T090000", archive_when="2098-12-01 09:00")
-    assert "Set aside when a fresh replay started; read only." in arch
+    assert ("Set aside when a fresh replay started. Its forecasts stay as "
+            "they were; its scores follow the newest truth data on this "
+            "computer.") in arch
     imp = _page(archive="20981201T090000",
                 imported={"from": "lab-mac", "exported_at":
                           "2098-12-01T10:00:00", "source": "live"})
-    assert "Exported there on 2098-12-01 from the live season; read only." in imp
+    assert ("Exported there on 2098-12-01 from the live season. Its scores "
+            "are the ones it came with.") in imp
     # a scoring failure points at the Data tab in place of a "?", its raw
     # message in a fold
     err = _page(heads={}, figs=None, us=None, us_row=None, score_error="boom")

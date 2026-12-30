@@ -47,6 +47,7 @@ SOURCES = {
     "pf.seed_denominator": SP.SEED_DENOMINATOR,
     "pf.attack_rate": SF.ATTACK_RATE_DEFAULT,
     "pf.s0": SF.S0_SHIPPED,
+    "pf.narrow": OR.FILTER_K,
     "run.weeks_to_drop": RunSpec.weeks_to_drop,
     "run.drop_same_day": RunSpec.drop_same_day,
     "data.trailing_zero": MS.TRAILING_ZERO,
@@ -171,9 +172,15 @@ def test_shipped_defaults_parse_back_to_themselves():
             continue                     # no default to parse back
         d = k.default_for(FD)
         form[k.key] = ",".join(map(str, d)) if isinstance(d, tuple) else str(d)
-    got = K.parse(form, "all", forecast_date=FD)
-    assert got == K.defaults(FD)
-    assert K.non_default(got, FD) == {}
+    # with the Oracle step on and off, each its own settings and no other's
+    both = {}
+    for step, other in ((True, "plain"), (False, "step")):
+        got = K.parse(form, "all", forecast_date=FD, oracle_step=step)
+        assert got == {k: v for k, v in K.defaults(FD).items()
+                       if K.BY_KEY[k].stage != other}
+        assert K.non_default(got, FD) == {}
+        both.update(got)
+    assert both == K.defaults(FD)
 
 
 # --- model cards: the phrase is bound to the value --------------------------------
@@ -332,7 +339,8 @@ def test_effective_shipped_console_spec_is_unmodified():
     rows = K.effective(_shipped())
     assert {r["key"] for r in rows} == set(K.BY_KEY)
     assert not any(r["modified"] for r in rows)
-    assert all(r["applies"] for r in rows)
+    # everything but what only a run without the Oracle step has
+    assert {r["key"] for r in rows if not r["applies"]} == {"pf.narrow"}
     # the ledger's JSON form reads the same
     assert K.effective(json.loads(_shipped().to_json())) == rows
 

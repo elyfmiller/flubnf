@@ -114,15 +114,17 @@ def hub_missing(data: bool = True) -> str:
 
 
 def vintage_path(date: str) -> Path:
-    """The file holding the truth as of `date`: the hub archive's vintage
-    when it has one, else the shipped snapshot (sha256 verified against its
-    manifest), else a LOUD error naming both folders and nearby weeks
-    (never a silent skip)."""
+    """The file holding the truth as of `date`: the shipped snapshot of a
+    week that has one (sha256 verified against its manifest), else the hub
+    archive's vintage, else a LOUD error naming both folders and nearby
+    weeks (never a silent skip). The snapshot first: it is what the hub
+    published that week, and an archive file added later may hold values
+    revised since (archive_twin compares the two)."""
+    if str(date) in shipped_weeks():
+        return shipped_vintages.shipped_path(date, SHIPPED)
     p = ARCHIVE / f"target-hospital-admissions_{date}.csv"
     if p.is_file():
         return p
-    if str(date) in shipped_weeks():
-        return shipped_vintages.shipped_path(date, SHIPPED)
     vs = vintages()
     near = [v for v in vs
             if abs((pd.Timestamp(v) - pd.Timestamp(date)).days) <= 45]
@@ -134,17 +136,40 @@ def vintage_path(date: str) -> Path:
 def vintage_source(date: str) -> dict:
     """Where a week's truth comes from, for provenance: {"kind": "archive"
     | "shipped" | "none", "path", "label", "commit"}. label reads 'hub
-    archive' or 'hub snapshot, commit 1c8e1141 (2024-11-27)'."""
-    p = ARCHIVE / f"target-hospital-admissions_{date}.csv"
-    if p.is_file():
-        return {"kind": "archive", "path": str(p), "label": "hub archive",
-                "commit": ""}
+    archive' or 'hub snapshot, commit 1c8e1141 (2024-11-27)'. In
+    vintage_path's order."""
     e = shipped_vintages.entry(date, SHIPPED)
     if e is not None and str(date) in shipped_weeks():
         return {"kind": "shipped", "path": str(SHIPPED / e["file"]),
                 "label": shipped_vintages.provenance(date, SHIPPED),
                 "commit": str(e.get("hub_commit") or "")}
+    p = ARCHIVE / f"target-hospital-admissions_{date}.csv"
+    if p.is_file():
+        return {"kind": "archive", "path": str(p), "label": "hub archive",
+                "commit": ""}
     return {"kind": "none", "path": "", "label": "", "commit": ""}
+
+
+def archive_twin(date: str) -> dict | None:
+    """The hub archive's own file for a week FluBNF ships a snapshot of,
+    beside that snapshot: {"values", "differ"}, how many reported (date,
+    location) values the two hold between them and how many are not the same
+    in both, or are given twice with two values in one. By value: the archive
+    writes the same numbers in other bytes. None for a week with only one of
+    the two."""
+    p = ARCHIVE / f"target-hospital-admissions_{date}.csv"
+    if str(date) not in shipped_weeks() or not p.is_file():
+        return None
+    key, sides, twice = ["date", "location"], [], []
+    for f in (shipped_vintages.shipped_path(date, SHIPPED), p):
+        s = (load_vintage(date, f).drop_duplicates([*key, "value"])
+             .set_index(key)["value"])
+        twice += list(s.index[s.index.duplicated()])
+        sides.append(s[~s.index.duplicated()])
+    both = pd.concat(sides, axis=1)
+    same = both.iloc[:, 0] == both.iloc[:, 1]       # one side absent: not
+    same &= ~both.index.isin(twice)
+    return {"values": int(len(both)), "differ": int((~same).sum())}
 
 
 def no_data_weeks() -> dict:
