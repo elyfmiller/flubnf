@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.ui import source
 from app.ui.templating import templates
 from app.ui.versions import VERSIONS
 
@@ -60,6 +61,7 @@ def methods_page(request: Request):
     from app.core import knobs as K
     return templates.TemplateResponse(request, "methods.html", {
         "active": "Methods", "versions": VERSIONS,
+        "own_source": source.current() == source.OWN,
         "settings_ref": settings_reference(),
         # what the model definition fixes; the panel lists only what a
         # student can set

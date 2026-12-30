@@ -847,7 +847,7 @@ def run_page(request: Request, run_id: str):
                             tag=False, outcome=o),
         "name": shared._run_name(run_id, spec_json or res.get("spec", ""),
                                  o),
-        "research": is_research(spec_json),
+        "research": _runs.badged_research(spec_json),
         "modified": _runs.is_modified(spec_json),
         "override": _knobs.override_reason(spec_json),
         # the settings' digest, as knobs.json and results.json record it

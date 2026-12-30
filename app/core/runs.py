@@ -475,6 +475,15 @@ def is_research(spec) -> bool:
             or bool(extra.get("dataset")))
 
 
+def badged_research(spec) -> bool:
+    """Whether a page badges a run research: a research configuration on
+    FluSight's data. A run on your own data is no hub forecast either
+    (is_research), but that is what it is for, and its page, group and
+    settings already name the dataset."""
+    return is_research(spec) and not (
+        (_spec_dict(spec).get("extra") or {}).get("dataset"))
+
+
 def version_pairs(build: str = "", versions: dict | None = None) -> list:
     """The app build and engine versions behind an artifact; omitted when unknown."""
     v = versions or {}
