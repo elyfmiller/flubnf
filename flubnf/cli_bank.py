@@ -12,6 +12,21 @@ from rich.console import Console
 
 console = Console()
 
+
+def _fetch(stream: str):
+    """``(bank, source url)`` from replies fetched now (bank.build_fresh),
+    with what came back printed."""
+    from flubnf import bank as bankmod
+    console.print("  asking Delphi Epidata; nothing kept from an earlier "
+                  "build is used")
+    bank, url, got = bankmod.build_fresh(
+        stream, say=lambda s: console.print(f"  {s}"))
+    for g in got:
+        console.print(f"  received  {g['rows']:>9,} {g['source']} rows, "
+                      f"epiweeks {g['first']} to {g['last']}")
+    return bank, url
+
+
 bank_app = typer.Typer(
     add_completion=False, no_args_is_help=True,
     help="Build, inspect and verify the committed auxiliary donor banks.")
@@ -38,7 +53,7 @@ def bank_build_cmd(
         raise typer.Exit(2)
     console.print(f"[bold]building[/bold] the {stream} donor bank")
     try:
-        b, url = bankmod.build_from_source(stream)
+        b, url = _fetch(stream)
     except Exception as e:
         console.print(f"[red]build failed: {e}[/red]")
         raise typer.Exit(1)
@@ -64,6 +79,8 @@ def bank_build_cmd(
         else:
             console.print(f"  [yellow]changed: +{d['added']} cells, "
                           f"-{d['removed']}, {d['changed']} revised[/yellow]")
+            console.print("  A forecast that takes donors from this bank "
+                          "changes with it.")
     console.print("\n[bold]commit both files.[/bold] The bank is only "
                   "reproducible if the manifest travels with it.")
 
@@ -88,7 +105,7 @@ def bank_verify_cmd(
     console.print(f"[bold]committed[/bold] {man['cells']:,} cells, built "
                   f"{man['built_utc']}, digest {man['digest'][:16]}")
     try:
-        fresh, _ = bankmod.build_from_source(stream)
+        fresh, _ = _fetch(stream)
     except Exception as e:
         console.print(f"[red]could not rebuild from source: {e}[/red]")
         raise typer.Exit(1)

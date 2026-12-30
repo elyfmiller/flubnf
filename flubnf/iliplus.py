@@ -36,7 +36,8 @@ from pathlib import Path
 import pandas as pd
 
 from . import nrevss
-from .nrevss import _as_date, _ew, _ew_shift, mmwr_week, week_ending
+from .nrevss import (_as_date, _ew, _ew_shift, may_store, mmwr_week,
+                     reply_rows, week_ending)
 
 BASE_URL = "https://api.delphi.cmu.edu/epidata/fluview/"
 HTTP_TIMEOUT = nrevss.HTTP_TIMEOUT
@@ -108,8 +109,8 @@ def _snapshot(region: str, issue, ew_start: int, ew_end: int,
               cache_dir=None) -> list:
     """Rows of the (region, issue) snapshot covering [ew_start, ew_end].
 
-    Mirrors ``nrevss._snapshot``, caching the raw response BEFORE any
-    fallback so a replay is served entirely from disk.
+    Mirrors ``nrevss._snapshot``, caching a raw response that may be stored
+    BEFORE any fallback, so a replay is served entirely from disk.
     """
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
     tag = "latest" if issue is None else str(issue)
@@ -119,14 +120,17 @@ def _snapshot(region: str, issue, ew_start: int, ew_end: int,
         a, b = blob.get("epiweeks", (0, -1))
         # A "latest" snapshot is requested open-ended, so only the lower bound
         # is checked (else every build misses and refetches: 429). Delete the
-        # file to refresh it.
+        # file to refresh it; `flubnf bank` builds from an empty cache instead.
         covered = a <= ew_start and (issue is None or ew_end <= b)
         if covered:
             rows = (blob["response"].get("epidata") or [])
             return [r for r in rows if ew_start <= r["epiweek"] <= ew_end]
-    env = _http_json(build_url(region, ew_start, ew_end, issue))
+    url = build_url(region, ew_start, ew_end, issue)
+    env = _http_json(url)
+    rows_seen = reply_rows(env, url)
+    if not may_store(env, issue):
+        return rows_seen
     cache_dir.mkdir(parents=True, exist_ok=True)
-    rows_seen = env.get("epidata") or []
     upper = max((r["epiweek"] for r in rows_seen), default=ew_start)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps({
@@ -137,7 +141,7 @@ def _snapshot(region: str, issue, ew_start: int, ew_end: int,
         "response": env,
     }, indent=1), encoding="utf-8")
     tmp.replace(path)
-    return env.get("epidata") or []
+    return rows_seen
 
 
 def fetch_ili(region: str, season_start_iso, asof_iso=None,
@@ -186,9 +190,13 @@ def _warm(url: str, regions, issue, ew_start: int, ew_end: int,
     Writes the exact layout ``nrevss._snapshot`` and ``_snapshot`` read, so
     it only WARMS those caches; the per-region readers stay the authority on
     parsing and vintages. A region absent from the response gets an empty
-    file, or it would be refetched forever.
+    file, or it would be refetched forever. A reply that may not be stored
+    (cut short, an error, an issue not out yet) says nothing about any one
+    region, so it writes no file and the per-region readers ask again.
     """
     env = _http_json(url)
+    if not may_store(env, issue):
+        return
     rows = env.get("epidata") or []
     by_region: dict = {r: [] for r in regions}
     for row in rows:
@@ -207,18 +215,20 @@ def _warm(url: str, regions, issue, ew_start: int, ew_end: int,
                          ew_end if issue is not None
                          else max((r["epiweek"] for r in mine),
                                   default=ew_start)],
-            "response": {"result": 1, "message": "warmed", "epidata": mine},
+            "response": {**env, "epidata": mine},
         }, indent=1), encoding="utf-8")
         tmp.replace(path)
 
 
 def warm_caches(regions, season_start_iso, asof_iso=None, *,
                 cache_dir=None, nrevss_cache_dir=None,
-                batch: int = BATCH, pause_s: float = 0.4) -> None:
+                batch: int = BATCH, pause_s: float = 0.4,
+                say=None) -> None:
     """Populate both response caches for `regions` in batched requests.
 
     ``build_bank`` calls this. Cached regions are skipped, so a rerun after
-    a partial failure fetches only what is missing.
+    a partial failure fetches only what is missing. `say` is given a line
+    after each request.
     """
     ew_start = _ew(season_start_iso)
     icache = Path(cache_dir) if cache_dir is not None else CACHE_DIR
@@ -232,8 +242,8 @@ def warm_caches(regions, season_start_iso, asof_iso=None, *,
     todo_i = [r for r in regions if not (icache / f"{r}_{tag}.json").exists()]
     todo_n = [r for r in regions if not (ncache / f"{r}_{tag}.json").exists()]
     for src, todo, base, cdir in (
-            ("ilinet", todo_i, BASE_URL, icache),
-            ("clinical", todo_n, nrevss.BASE_URL, ncache)):
+            ("ILINet", todo_i, BASE_URL, icache),
+            ("clinical labs", todo_n, nrevss.BASE_URL, ncache)):
         for i in range(0, len(todo), batch):
             grp = todo[i:i + batch]
             params = {"regions": ",".join(grp),
@@ -242,6 +252,9 @@ def warm_caches(regions, season_start_iso, asof_iso=None, *,
                 params["issues"] = str(issue)
             url = base + "?" + urllib.parse.urlencode(params)
             _retry_429(_warm, url, grp, issue, ew_start, ew_end, cdir, tag)
+            if say is not None:
+                say(f"{src}: asked for {i + len(grp)} of {len(todo)} "
+                    "locations")
             if pause_s:
                 time.sleep(pause_s)
 
@@ -292,7 +305,7 @@ def _reported_pct(region: str, asof_iso, cache_dir=None) -> dict:
 def build_bank(season_start_iso, asof_iso=None, *, regions=None,
                locations_csv=None, cache_dir=None, nrevss_cache_dir=None,
                min_specimens: int = 1, pause_s: float = 0.4,
-               percent_positive: str = "derived") -> dict:
+               percent_positive: str = "derived", say=None) -> dict:
     """(region, date) -> ILI+, the auxiliary donor bank.
 
     Keys are (lowercase region code, epiweek-Saturday ``datetime.date``),
@@ -317,7 +330,7 @@ def build_bank(season_start_iso, asof_iso=None, *, regions=None,
     regions = state_regions(locations_csv) if regions is None else list(regions)
     # One batched pass fills both caches; every read below is then local.
     warm_caches(regions, season_start_iso, asof_iso, cache_dir=cache_dir,
-                nrevss_cache_dir=nrevss_cache_dir, pause_s=pause_s)
+                nrevss_cache_dir=nrevss_cache_dir, pause_s=pause_s, say=say)
     bank: dict = {}
     for region in regions:
         ili = _retry_429(fetch_ili, region, season_start_iso, asof_iso,
@@ -371,13 +384,15 @@ def _latest_typed(region: str, season_start_iso, cache_dir):
         url = (nrevss.BASE_URL + "?" + urllib.parse.urlencode(
             {"regions": region, "epiweeks": f"{ew_start}-999999"}))
         env = nrevss._http_json(url)
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps({"region": region, "issue": None,
-                                   "epiweeks": [ew_start, 999999],
-                                   "response": env}, indent=1), encoding="utf-8")
-        tmp.replace(path)
-        rows = env.get("epidata") or []
+        rows = reply_rows(env, url)
+        if may_store(env):
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps({"region": region, "issue": None,
+                                       "epiweeks": [ew_start, 999999],
+                                       "response": env}, indent=1),
+                           encoding="utf-8")
+            tmp.replace(path)
     best: dict = {}
     for r in rows:
         k = r["epiweek"]

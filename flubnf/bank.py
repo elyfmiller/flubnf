@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -72,12 +73,13 @@ def write(stream: str, bank, *, source_url: str, built_utc: str,
     if stream not in STREAMS:
         raise ValueError(f"unknown stream {stream!r}; known: {STREAMS}")
     from .iliplus import write_bank            # one writer for the format
+    facts = summarise(bank)       # refuses an empty bank before a file moves
     bp = bank_path(stream, banks_dir)
     bp.parent.mkdir(parents=True, exist_ok=True)
     write_bank(bank, bp)
     man = {"stream": stream, "layout_version": LAYOUT_VERSION,
            "source_url": source_url, "built_utc": built_utc,
-           "builder": builder, **summarise(bank)}
+           "builder": builder, **facts}
     mp = manifest_path(stream, banks_dir)
     tmp = mp.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n",
@@ -144,8 +146,53 @@ def compare(committed, fresh) -> dict:
                 for a, b in sorted(changed, key=lambda k: (str(k[0]), str(k[1])))[:5]]}
 
 
+#: What each stream's build asks Delphi for: a name to print, and the
+#: argument of its build_bank that says where the replies are kept.
+_SOURCES = {"flusurv": (("FluSurv-NET", "cache_dir"),),
+            "iliplus": (("ILINet", "cache_dir"),
+                        ("clinical labs", "nrevss_cache_dir"))}
+
+
+def _received(folder: Path) -> dict:
+    """The rows of the replies kept in `folder`: how many, and the first and
+    last epiweek (0 with no rows)."""
+    weeks = []
+    for f in sorted(folder.glob("*.json")):
+        blob = json.loads(f.read_text(encoding="utf-8"))
+        if isinstance(blob, dict):                # not flusurv's site list
+            weeks += [r["epiweek"] for r in blob["response"]["epidata"] or []]
+    return {"rows": len(weeks), "first": min(weeks, default=0),
+            "last": max(weeks, default=0)}
+
+
+def build_fresh(stream: str, say=None) -> tuple:
+    """``(bank, source url, what came back)``, from replies fetched now.
+
+    Each source's own cache is read whatever its age, so a bank built from it
+    would be compared with the replies the committed bank came from. This
+    build keeps its replies in a new folder and drops them afterwards. What
+    came back is a list, one ``{source, rows, first, last}`` per source.
+    Raises when a source sent no rows: there is then nothing to compare or
+    to write.
+    """
+    if stream not in _SOURCES:
+        raise ValueError(f"unknown stream {stream!r}; known: {STREAMS}")
+    with tempfile.TemporaryDirectory(prefix="flubnf-bank-") as tmp:
+        folders = {arg: Path(tmp) / arg for _name, arg in _SOURCES[stream]}
+        kw = {"say": say} if stream == "iliplus" else {}
+        bank, url = build_from_source(stream, **folders, **kw)
+        got = [{"source": name, **_received(folders[arg])}
+               for name, arg in _SOURCES[stream]]
+    none = [g["source"] for g in got if not g["rows"]]
+    if none or not bank:
+        raise ValueError(
+            f"Delphi Epidata sent no {' or '.join(none) or stream} rows")
+    return bank, url, got
+
+
 def build_from_source(stream: str, **kw):
-    """Build a bank from its upstream source. Network unless cached."""
+    """Build a bank from its upstream source. Network unless cached; the
+    commands use build_fresh."""
     if stream == "flusurv":
         from . import flusurv
         return flusurv.build_bank(**kw), flusurv.BASE_URL

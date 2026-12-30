@@ -27,7 +27,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-from .nrevss import week_ending
+from .nrevss import may_store, reply_rows, week_ending
 
 BASE_URL = "https://api.delphi.cmu.edu/epidata/flusurv/"
 LOCATIONS_URL = ("https://raw.githubusercontent.com/cmu-delphi/delphi-epidata/"
@@ -109,6 +109,7 @@ def _snapshot(locations, ew_start: int, ew_end: int, cache_dir=None) -> list:
     """Rows covering [ew_start, ew_end], cached in one file.
 
     One file: no vintage to key on, and the catchment is one small request.
+    Its age is not checked: `flubnf bank` builds from an empty cache instead.
     """
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
     path = cache_dir / "snapshot.json"
@@ -118,8 +119,11 @@ def _snapshot(locations, ew_start: int, ew_end: int, cache_dir=None) -> list:
         if a <= ew_start and set(blob.get("locations", [])) >= set(locations):
             rows = blob["response"].get("epidata") or []
             return [r for r in rows if ew_start <= r["epiweek"] <= ew_end]
-    env = _http_json(build_url(locations, ew_start, ew_end))
-    rows = env.get("epidata") or []
+    url = build_url(locations, ew_start, ew_end)
+    env = _http_json(url)
+    rows = reply_rows(env, url)
+    if not may_store(env):
+        return rows
     cache_dir.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps({

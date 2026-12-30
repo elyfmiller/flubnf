@@ -136,13 +136,43 @@ def _http_json(url: str, timeout: float = HTTP_TIMEOUT) -> dict:
         ) from e
 
 
+#: Delphi's `result`: 1 is data, -2 "no results". Everything else is an
+#: error (-1) or an answer cut short (2).
+DATA, NO_RESULTS = 1, -2
+
+#: Weeks after an issue's own week when "no results" for it is final. Delphi
+#: says the same of an issue it has not published yet.
+SETTLED_WEEKS = 3
+
+
+def reply_rows(env: dict, url: str) -> list:
+    """The rows of a Delphi reply, none for "no results". An error or an
+    answer cut short raises: neither may pass for the whole."""
+    if env.get("result") not in (DATA, NO_RESULTS):
+        raise RuntimeError(
+            f"Delphi Epidata did not answer in full (result "
+            f"{env.get('result')}: {env.get('message') or 'no message'}): "
+            f"{url}")
+    return env.get("epidata") or []
+
+
+def may_store(env: dict, issue=None) -> bool:
+    """Whether a cache may keep this reply for good: data, or "no results"
+    for an `issue` old enough that none will come. With no issue (the latest
+    of each week) "no results" is never kept."""
+    if env.get("result") == DATA:
+        return True
+    return (env.get("result") == NO_RESULTS and issue is not None
+            and int(issue) <= _ew_shift(_ew(date.today()), -SETTLED_WEEKS))
+
+
 def _snapshot(region: str, issue: int, ew_start: int, ew_end: int,
               cache_dir=None) -> list:
     """Rows of the (region, issue) snapshot covering [ew_start, ew_end].
 
-    The raw response (empty ones included) is cached at
-    ``<cache_dir>/<region>_<issue>.json`` BEFORE any fallback, so a replay
-    is served from disk. The file records its epiweek range; a request
+    A raw response that may_store (a settled holiday gap's empty one too) is
+    cached at ``<cache_dir>/<region>_<issue>.json`` BEFORE any fallback, so a
+    replay is served from disk. The file records its epiweek range; a request
     outside it misses and refetches, storing the new request's range.
     """
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
@@ -154,7 +184,11 @@ def _snapshot(region: str, issue: int, ew_start: int, ew_end: int,
             env = blob["response"]
             rows = env.get("epidata") or []
             return [r for r in rows if ew_start <= r["epiweek"] <= ew_end]
-    env = _http_json(build_url(region, ew_start, ew_end, issue))
+    url = build_url(region, ew_start, ew_end, issue)
+    env = _http_json(url)
+    rows = reply_rows(env, url)
+    if not may_store(env, issue):
+        return rows
     cache_dir.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps({
@@ -164,7 +198,7 @@ def _snapshot(region: str, issue: int, ew_start: int, ew_end: int,
         "response": env,
     }, indent=1), encoding="utf-8")
     tmp.replace(path)
-    return env.get("epidata") or []
+    return rows
 
 
 # ---------------------------------------------------------------------------

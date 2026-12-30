@@ -64,6 +64,12 @@ against the previously committed bank and reminds you to git-commit both
 rebuilt and committed bank changes the digest, and the digest is part of
 every run record that used it (section 6), which is the point.
 
+`build` and `verify` ask Delphi again every time. They use none of the
+replies kept under `app/state/`, whatever their age, and print how many rows
+came back and the epiweeks they cover. When Delphi sends no rows, or cuts an
+answer short, both stop with an error: `verify` says "identical" only of
+data it has just received, and `build` leaves the committed files alone.
+
 ## 2. What ILI+ is
 
 `flubnf/iliplus.py`. Per state and week,
