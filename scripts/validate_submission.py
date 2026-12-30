@@ -8,7 +8,11 @@ and a public clone of cdcepi/FluSight-forecast-hub; the private engine is
 not involved.
 
 Usage:
-    python scripts/validate_submission.py <submission.csv> <hub_clone_path> [--window]
+    python scripts/validate_submission.py <submission.csv> <hub_clone_path>
+                                          [--window] [--as-hub-name]
+
+--as-hub-name checks a <hub id>-modified file under its hub name; the R
+script's header says what each option does.
 """
 from __future__ import annotations
 
