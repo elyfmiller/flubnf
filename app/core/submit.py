@@ -29,6 +29,8 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
+from flubnf.tailcap import FLATTENED
+
 #: optional hub outputs, off by default (the knobs output.horizon_minus1
 #: and output.rate_change_pmf read their defaults here)
 HORIZON_MINUS1 = False
@@ -123,19 +125,17 @@ def _hub_values(vals) -> list:
     return [int(x) for x in v]
 
 
-#: the key the row builders add to the rows of a quantile block whose
-#: forecast has no width before its values are rounded (a point mass). The
-#: writer reads it and leaves it out of the file. A block of one value
-#: without it was flattened by the rounding to whole admissions, or by the
-#: upper-tail cap: the writer keeps it, with a flag (flat_note)
-POINT = "_point_mass"
+#: the least share of its highest quantile that a forecast's range may be and
+#: still count as width: 7 to 7.4 has it and 500 to 500.3 does not. A range
+#: that rounds to one whole number is under 1, so above 100 nothing passes
+WIDTH_SHARE = 0.01
 
 
-def _is_point(raw) -> bool:
-    """Whether quantiles, lowest level first, are one value (to within
-    floating point) before any rounding."""
+def _rounded_flat(raw, whole) -> bool:
+    """Whether quantiles, lowest level first, had width (WIDTH_SHARE) before
+    they were rounded to `whole` and are one value since."""
     lo, hi = float(raw[0]), float(raw[-1])
-    return hi - lo <= 1e-9 * max(1.0, abs(hi))
+    return whole[0] == whole[-1] and hi - lo >= WIDTH_SHARE * abs(hi) > 0
 
 
 def _key(h: int) -> str:
@@ -163,8 +163,9 @@ def quantile_rows(samples: dict, location_fips: str, asof: str,
             continue
         target_end = ref + pd.Timedelta(weeks=h)
         raw = np.quantile(s, QUANTILES)
-        mark = {POINT: True} if _is_point(raw) else {}
-        for q, v in zip(QUANTILES, _hub_values(raw)):
+        whole = _hub_values(raw)
+        mark = {FLATTENED: True} if _rounded_flat(raw, whole) else {}
+        for q, v in zip(QUANTILES, whole):
             rows.append({**_quantile_row(reference_date, h, target_end,
                                          location_fips, q, v), **mark})
     return rows
@@ -232,9 +233,9 @@ def _block_defects(df: pd.DataFrame, key_col: str = "location",
                    flat: dict | None = None) -> tuple:
     """(file-level defects, {(unit, horizon): [defects]}). A block of one
     value above 0 is a defect; with `flat` given (the hub writer's, whose
-    values are rounded) it is one only when its rows carry POINT, and
-    `flat` receives {(unit, horizon): value} for every other block of one
-    value, 0 included."""
+    values are rounded) one whose rows all carry FLATTENED is not, and
+    `flat` receives {(unit, horizon): value} for it and for every block of
+    zeros."""
     if df.empty:
         return ["submission is empty"], {}
     q = df[df.output_type == "quantile"].copy()
@@ -260,8 +261,9 @@ def _block_defects(df: pd.DataFrame, key_col: str = "location",
         if (v < 0).any():
             problems.append(f"{loc} h={h}: negative quantile value")
         if v[0] == v[-1]:
-            point = POINT in g.columns and g[POINT].eq(True).any()
-            if v[0] > 0 and (flat is None or point):
+            kept = (flat is not None and FLATTENED in g.columns
+                    and g[FLATTENED].eq(True).all())
+            if v[0] > 0 and not kept:
                 problems.append(f"{loc} h={h}: degenerate (zero-width) "
                                 "distribution")
             elif flat is not None:
@@ -341,10 +343,11 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
     location the written file holds without one of the 'wk inc flu hosp'
     horizons 0..3 (missing_horizons); the file is written as it is.
 
-    One value at every quantile: a block with no width before its values
-    were rounded (POINT) is a defect, as above. One that only the rounding
-    or the upper-tail cap flattened stays, and `flat`, when given, receives
-    location code -> flat_note for it and for a block of zeros.
+    One value at every quantile: a block above 0 is a defect, as above,
+    unless its rows say that only the rounding, the historical ceiling or
+    the upper-tail cap flattened it (tailcap.FLATTENED). That one stays, and
+    `flat`, when given, receives location code -> flat_note for it and for a
+    block of zeros.
 
     Optional rows (horizon -1, rate change): a defect in them drops them
     for that location and keeps its horizons 0..3; `cut`, when given,
@@ -353,7 +356,7 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
     flats: dict = {}
     less: dict = {}
     file_level, blocks = _block_defects(df, flat=flats)
-    df = df.drop(columns=POINT, errors="ignore")
+    df = df.drop(columns=FLATTENED, errors="ignore")
     by_loc: dict = {}
     for (loc, h), problems in blocks.items():
         if h == -1:
@@ -522,7 +525,10 @@ def _hub_gate(tmp: Path, name: str, dir_name: str, hub_named: bool,
         # the fewest optional rows whose leaving clears it, if any
         has = [k for k in OPTIONAL_KINDS if _optional_rows_of(g, k).any()]
         for kinds in [(k,) for k in has] + ([tuple(has)] if len(has) > 1 else []):
-            why = dict.fromkeys(kinds, _reason(lb))
+            # (each kind's own defects: with the others' rows left out)
+            why = {k: _reason(_bad(_without_optional(g, {str(loc): {
+                       o: "" for o in kinds if o != k}})) or lb)
+                   for k in kinds}
             rest = _without_optional(g, {str(loc): why})
             if len(rest) and not _bad(rest):
                 per_opt[str(loc)] = why
@@ -553,8 +559,10 @@ def rows_from_quantiles(qs: dict, location_fips: str, asof: str,
         target_end = ref + pd.Timedelta(weeks=h)
         levels = [l for l in QUANTILES if float(l) in q]
         raw = [q[float(l)] for l in levels]
-        mark = {POINT: True} if raw and _is_point(raw) else {}
-        for level, v in zip(levels, _hub_values(raw)):
+        whole = _hub_values(raw)
+        mark = ({FLATTENED: True} if raw and _rounded_flat(raw, whole)
+                else {})
+        for level, v in zip(levels, whole):
             rows.append({**_quantile_row(reference_date, h, target_end,
                                          location_fips, level, v), **mark})
     return rows

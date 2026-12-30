@@ -1138,19 +1138,23 @@ def _run_all(spec: RunSpec) -> None:
         _m1 = _knobs.optional_output(spec, "output.horizon_minus1")
         _pmf = _knobs.optional_output(spec, "output.rate_change_pmf")
         _opt_counts = None
+        # (a run set up before the pair was refused still holds it: the
+        # rate-change rows are left out, the horizon -1 rows are not)
+        _why = (_knobs.rate_change_conflict(_knobs.record_of(spec))
+                if _pmf else "")
+        if _why:
+            outcome["optional_rows_error"] = _why
+            _pmf = False
         if _m1 or _pmf:
             try:
-                # (a run set up before the pair was refused still holds it)
-                _why = _knobs.rate_change_conflict(_knobs.record_of(spec))
-                if _why:
-                    raise ValueError(_why)
                 pf_rows, an_rows, _opt_counts = _optional_rows(
                     spec, workroot, pf_samples, an_q, locs, n2f, _m1, _pmf,
                     _fkw, vintage=src_path)
             except pf_engine.RunStopped:
                 raise
             except Exception as e:
-                outcome["optional_rows_error"] = _step_reason(e)[:300]
+                outcome["optional_rows_error"] = "; ".join(
+                    filter(None, (_why, _step_reason(e)[:300])))
         if _opt_counts is None:
             pf_rows = [r for loc, s in pf_samples.items()
                        for r in quantile_rows(s, n2f[loc], spec.forecast_date)]
@@ -1321,10 +1325,11 @@ def _run_all(spec: RunSpec) -> None:
                 for _kind, _c, _col, _is in (
                         ("horizon -1", "m1", "horizon", "-1"),
                         ("rate change", "pmf", "output_type", "pmf")):
+                    _lost = {f for f, kinds in _cut.items() if _kind in kinds}
                     _opt_counts[model][_c] = len(
                         {r["location"] for r in rows if str(r[_col]) == _is}
-                        - set(_dropped)
-                        - {f for f, kinds in _cut.items() if _kind in kinds})
+                        - set(_dropped) - _lost)
+                    _opt_counts[model][_c + "_cut"] = len(_lost)
         outcome["submissions"] = subs
         if _opt_counts is not None:
             from app.core.optional_outputs import notes as _opt_notes

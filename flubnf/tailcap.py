@@ -115,6 +115,14 @@ FLAGS = ("thin_upper", "floor_bound", "median_over_limit",
 #: the hub target the cap applies to
 TARGET = "wk inc flu hosp"
 
+#: the key a hub row carries when its block's values had width before they
+#: were moved and hold one value since: added where the values are rounded to
+#: whole admissions (app.core.submit's row builders) and where the cap or the
+#: ceiling moves them (_flattened, below). submit's writer keeps such a block,
+#: with a flag, and leaves the key out of the file; a block of one value above
+#: 0 without the key is a defect there
+FLATTENED = "_flattened"
+
 
 def recent_level(values: Iterable[float], weeks: int = RECENT_WEEKS) -> float:
     """Mean of the last `weeks` finite values (the newest reported weeks,
@@ -436,6 +444,15 @@ def whole_block(capped: Mapping[float, float], block: Mapping[float, float]) -> 
     return out
 
 
+def _flattened(rows: list, idx: list, before: Mapping[float, float],
+               after: Mapping[float, float]) -> None:
+    """Mark (FLATTENED) the rows `idx` of a block that held more than one
+    value before it was moved and holds one after."""
+    if len(set(before.values())) > 1 and len(set(after.values())) == 1:
+        for i in idx:
+            rows[i][FLATTENED] = True
+
+
 def _epiweek(d: "date") -> int:
     return int(d.isocalendar()[1])
 
@@ -529,6 +546,7 @@ def clip_rows_by_horizon(rows: list, limits_by_fips: Mapping[str, Mapping[int, f
             if capped[level] != block[level]:
                 out[i]["value"] = capped[level]
                 changed = True
+        _flattened(out, idx, block, capped)
         cells += int(changed)
     return out, cells
 
@@ -565,5 +583,6 @@ def cap_rows(rows: list, limit_by_fips: Mapping[str, float],
             if capped[level] != block[level]:
                 out[i]["value"] = capped[level]
                 changed = True
+        _flattened(out, idx, block, capped)
         cells += int(changed)
     return out, cells

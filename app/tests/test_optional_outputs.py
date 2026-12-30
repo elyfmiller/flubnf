@@ -279,6 +279,38 @@ def test_a_run_holding_the_pair_writes_its_files_without_the_rows(
         assert SB.RATE_CHANGE_TARGET not in set(_frame(path).target)
 
 
+def test_the_pair_leaves_the_horizon_minus1_rows(pipeline_env):
+    """Only the rate-change rows disagree with a moved tail."""
+    from app.core import submit as SB
+    names = pipeline_env["names"]
+    knobs = {"output.tail_cap": 10.0, "output.horizon_minus1": 1}
+    _, plain = _default_run(names, knobs=knobs)
+    _, out = _default_run(names, knobs={**knobs, "output.rate_change_pmf": 1})
+    assert "Rate-change rows cannot go with" in out["optional_rows_error"]
+    assert "optional_rows_error" not in plain
+    assert out["optional_rows"] == plain["optional_rows"]
+    pf = SB.hub_model_id("pf")
+    assert any(k.startswith(pf) and v["horizon -1"]
+               for k, v in out["optional_rows"].items())
+    for mid, path in out["submissions"].items():
+        assert _frame(path).equals(_frame(plain["submissions"][mid]))
+
+
+def test_rows_the_checks_refused_everywhere_are_not_called_missing():
+    """Every location's rows were written and refused: the note says that,
+    not that no location had a baseline week or an anchor."""
+    from app.core.optional_outputs import notes
+    said = notes({"a": {"m1": 0, "pmf": 0, "m1_cut": 3, "pmf_cut": 3,
+                        "groundhog": True},
+                  "b": {"m1": 0, "pmf": 0, "groundhog": True}}, True, True)
+    assert said["a"]["why"] == (
+        "no horizon -1 rows: the file's checks refused them for every "
+        "location that had them; no rate-change rows: the file's checks "
+        "refused them for every location that had them")
+    assert "no location had a baseline week" in said["b"]["why"]
+    assert "starts from that week's reported count" in said["b"]["why"]
+
+
 def test_optional_rows_that_fail_cost_no_file(pipeline_env, monkeypatch):
     """A raise while the optional rows are built leaves the files as they
     are without them; the run page names the step and the reason."""
