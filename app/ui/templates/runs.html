@@ -192,8 +192,9 @@
 {% else %}
 {{ tips.heading("Run ledger", "st-ledger") }}
 {# a cleared ledger beside workroots still on disk says so, not "no runs" #}
-{% if storage and storage.workroots %}{{ tips.empty("No runs in the ledger", "clock", action='<a class="btn quiet" href="/forecast">Run a forecast</a>' | safe, id="st-ledger-empty") }}
-{% else %}{{ tips.empty("No runs yet", "clock", action='<a class="btn quiet" href="/forecast">Run a forecast</a>' | safe, id="st-ledger-empty") }}{% endif %}
+{% set run_link %}<a class="btn quiet" href="{{ tab_href('/forecast') }}">Run a forecast</a>{% endset %}
+{% if storage and storage.workroots %}{{ tips.empty("No runs in the ledger", "clock", action=run_link, id="st-ledger-empty") }}
+{% else %}{{ tips.empty("No runs yet", "clock", action=run_link, id="st-ledger-empty") }}{% endif %}
 {% endif %}
 </div>
 

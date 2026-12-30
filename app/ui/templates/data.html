@@ -242,7 +242,7 @@
  {% endif %}
 </div>
 {% endif %}
-{% if series_json and series_json != 'null' %}
+{% if (ds or page_source != "own") and series_json and series_json != 'null' %}
 <script>
  // vintage chart: the forecast data panel's conventions (tokens per draw,
  // type scale, explicit surface, redraw on themechange/fontsizechange)

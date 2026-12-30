@@ -104,7 +104,7 @@ def get_dataset(ds_id):
         return None
     try:
         return D.get(ds_id)
-    except D.DatasetError:
+    except (D.DatasetError, ValueError, OSError):      # or a damaged one
         return None
 
 
@@ -606,7 +606,7 @@ async def upload(request: Request):
         snaps = f"{len(vs)} snapshots, as_of {vs[0]} to {vs[-1]}."
         done += " " + snaps
     if nxt == "replay":
-        # said in the Your data tab's settings card, not at the page top;
+        # said in the replay form's settings card, not at the page top;
         # #main replaces the form's #datasets, which a redirect keeps
         _STORED.clear()
         _STORED[ds.id] = {"text": done, "warnings": list(warn)}
@@ -1632,7 +1632,7 @@ def replay_start(background: BackgroundTasks, dataset: str = Form(...),
     the shipped value, and none that does not apply."""
     from app.core import custom_retro as CX
     ds = get_dataset(dataset)
-    # back to the Your data tab, on this dataset while it exists
+    # back to the replay form, on this dataset while it exists
     back = RedirectResponse(f"/retro?dataset={ds.id}" if ds is not None
                             else "/retro?tab=own", status_code=303)
     if ds is None:

@@ -246,7 +246,7 @@ def _form_costs(seasons: list, form: dict, state_names: list,
 
 @router.get("/retro", response_class=HTMLResponse)
 def retro_index(request: Request, dataset: str = "", tab: str = ""):
-    """Two tabs (retro.html): the FluSight hub's seasons, or "Your data"
+    """Two views (retro.html): the FluSight hub's seasons, or your data's
     (tab=own, or dataset=<id>): the replay of a stored dataset. tab=own
     opens the dataset last opened, or with none the way to the upload
     box."""

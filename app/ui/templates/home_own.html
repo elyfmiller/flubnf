@@ -17,8 +17,8 @@
  </ul>
 </div>
 {% if pf_state != "ready" %}
-{% set go %}<a href="/?tab=hub#h-hm-setup">Setup</a>{% endset %}
-{% call tips.alert("warn", "The " ~ groundhog ~ " works without it.", title="The Liu-West filter needs the particle-filter engine.", action=go, id="hm-own-engine", live="") %}To install it, {{ engine_setup_hint() }}.{% endcall %}
+{% set go %}<a href="#h-hm-setup">Setup</a>{% endset %}
+{{ tips.alert("warn", "The " ~ groundhog ~ " works without it.", title="The Liu-West filter needs the particle-filter engine.", action=go, id="hm-own-engine", live="") }}
 {% endif %}
 <div class="cols">
  <div class="card hm-start">
@@ -27,10 +27,10 @@
                    "state": "done" if dataset else "current",
                    "meta": (dataset.name ~ ", through " ~ dataset.last) if dataset else "Upload a file, or try the template"},
                   {"label": "Forecast", "href": "/forecast?tab=own",
-                   "state": "done" if latest else ("current" if dataset else "todo"),
+                   "state": "done" if forecast else ("current" if dataset else "todo"),
                    "meta": groundhog ~ " only on this computer" if pf_state != "ready" else ""},
                   {"label": "Output", "href": "/output?tab=own",
-                   "state": "current" if latest else "todo"}] %}
+                   "state": "current" if forecast else "todo"}] %}
   {{ tips.stepper(steps, vertical=True, label="Start here", id="hm-start") }}
   <div class="hm-start-more">
    {% if not dataset %}<a class="btn gold" href="/data?tab=own">{{ tips.icon("upload") }} Upload a dataset</a>{% endif %}
@@ -61,4 +61,5 @@
   {% endif %}
  </div>
 </div>
+{% include "_setup.html" %}
 {% endblock %}

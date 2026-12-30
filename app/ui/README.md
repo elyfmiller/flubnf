@@ -66,7 +66,7 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | POST | `/data/pull` | `routes/data.py` | `data_pull` | redirect | `data.html` form |
 | POST | `/freshness` | `routes/data.py` | `freshness` | `data.html` | `data.html` form |
 | **Forecast** | | | | | |
-| GET | `/forecast` | `routes/forecast.py` | `forecast_page` (`?source=<dataset>`: `datasets_ui.forecast_page`) | `forecast.html` | nav |
+| GET | `/forecast` | `routes/forecast.py` | `forecast_page` (`?tab=own`, `?source=<dataset>`: `datasets_ui.forecast_page`) | `forecast.html` | nav |
 | POST | `/run/dataset` | `datasets_ui.py` | `run_dataset` | redirect | `forecast.html` `#fcform` with a dataset |
 | POST | `/run` | `routes/forecast.py` | `run_models` (only the Forecast form's own post writes the remembered form; the others post `origin`, one of `RUN_ORIGINS`; any other origin is refused) | redirect | `forecast.html` `#fcform`, `model.html` form, `research_run.html` |
 | POST | `/run/stop` | `routes/forecast.py` | `run_stop` | redirect | `forecast.html` form, `base.html` guard modal |

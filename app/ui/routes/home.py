@@ -451,6 +451,27 @@ def _setup_gaps(missing: list, versions: dict,
     return names
 
 
+def _setup(hub: bool = True) -> dict:
+    """The Setup card's context (_setup.html). ``hub`` False leaves the
+    FluSight data out of what is missing."""
+    from flubnf.settings import check
+    missing = [m for m in check(verbose=False) if hub or m[0] != "FLUBNF_HUB"]
+    return {"versions": VERSIONS, "missing": missing,
+            "setup_rows": _setup_rows(missing),
+            "setup_gaps": _setup_gaps(missing, VERSIONS, _engine_known()),
+            "setup_checked": _setup_gaps(missing, {}),
+            # the badge waits while any version is still resolving (a cold
+            # launch): the page recounts when the probe lands
+            "setup_pending": any(v == VERSION_PENDING
+                                 for v in VERSIONS.values()),
+            "engine_name": ENGINE_NAME,
+            # the engine this copy runs, in words, and the switch to the
+            # private engine when the default is missing and that one is
+            # installed here
+            "engine_words": _engine_words(),
+            "engine_fallback": _engine_fallback()}
+
+
 def _template_head(rows: int = 3) -> list:
     """The hubverse template's header and first ``rows`` rows, without its
     location_name column (Home shows what a hub's file looks like, and most
@@ -468,24 +489,26 @@ def _template_head(rows: int = 3) -> list:
 
 
 def _own_home(request: Request):
-    """Home for your own data (home_own.html): the dataset last opened, the
-    newest forecast on any of them and whether the filter's engine is
-    here."""
+    """Home for your own data (home_own.html): the dataset last opened, its
+    newest forecast (else the newest on any) and whether the filter's
+    engine is here."""
     from app.core import knobs as _knobs
     from app.core.report_v2 import MODEL_SHORT
     from app.ui import datasets_ui as _dsu, source as _source
     from app.ui.routes.output import own_forecasts
     ds = _dsu.get_dataset(_source.pick(i for i, _ in _dsu.choices()))
     own = own_forecasts()
+    mine = [r for r in own if ds is not None and r["dataset"] == ds.name]
     return templates.TemplateResponse(request, "home_own.html", {
         **_source.page(_source.OWN), "active": "Home",
         "dataset": ({"id": ds.id, "name": ds.name,
                      "last": ds.meta["date_range"][-1]}
                     if ds is not None else None),
-        "latest": own[0] if own else None,
+        "latest": (mine or own or [None])[0], "forecast": bool(mine),
         "example": _template_head() if ds is None and not own else [],
         "filter_name": _dsu.FILTER,
-        "groundhog": MODEL_SHORT[_knobs.MEMBERS[1]], "pf_state": _start_pf_state()})
+        "groundhog": MODEL_SHORT[_knobs.MEMBERS[1]], **_setup(hub=False),
+        "pf_state": _start_pf_state()})
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -495,8 +518,7 @@ def home(request: Request, tab: str = ""):
     from app.ui import source as _source
     if tab == "own" or (tab != "hub" and _source.current() == _source.OWN):
         return _own_home(request)
-    if tab == "hub":
-        _source.remember(_source.HUB)
+    _source.remember(_source.HUB)
     _t0 = time.perf_counter()
     state._trace("home: request begin")
     try:
@@ -519,9 +541,7 @@ def home(request: Request, tab: str = ""):
               "label": "", "approx": False, "toggle": ""}
     else:
         ob = _outlook_block(rid)
-    from flubnf.settings import check as _check
     from app.ui.routes.output import _reference_date
-    missing = _check(verbose=False)
     # Start here comes first, before the map, when the map has no forecast.
     # The cold paint cannot read the outlook (the import it exists to
     # avoid), but with no stored run the map it reloads into has none: the
@@ -558,20 +578,7 @@ def home(request: Request, tab: str = ""):
         "outlook_toggle": ob["toggle"],
         "outlook_pending": pending,
         "outlook_report": bool(ob["outlook_date"]) and _has_report(rid),
-        "versions": VERSIONS, "diagram": _diagram_data(res),
-        "missing": missing, "setup_rows": _setup_rows(missing),
-        "setup_gaps": _setup_gaps(missing, VERSIONS, _engine_known()),
-        "setup_checked": _setup_gaps(missing, {}),
-        # the badge waits while any version is still resolving (a cold
-        # launch): the page recounts when the probe lands
-        "setup_pending": any(v == VERSION_PENDING
-                             for v in VERSIONS.values()),
-        "engine_name": ENGINE_NAME,
-        # the engine this copy runs, in words, and the switch to the
-        # private engine when the default is missing and that one is
-        # installed here
-        "engine_words": _engine_words(),
-        "engine_fallback": _engine_fallback(),
+        "diagram": _diagram_data(res), **_setup(),
         # Start here: its place (before the map on a first run) and, off
         # the cold paint, its steps' states: the Data step's caption and
         # the Forecast step's (home.html start_here)

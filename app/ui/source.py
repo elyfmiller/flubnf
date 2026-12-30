@@ -82,8 +82,8 @@ def remember(source: str, ds_id: str = "") -> None:
     only on a change; never raises (a read-only disk only loses the
     memory)."""
     had = _load()
-    if "source" not in had and not ds_id and source == default():
-        return              # what this console opens on anyway: no choice yet
+    if "source" not in had and not ds_id and source == OWN == default():
+        return              # a new console's own opening: no choice yet
     kept = {**had, "source": source, **({"dataset": ds_id} if ds_id else {})}
     if kept == had:
         return
@@ -102,6 +102,12 @@ def page(source: str, ds_id: str = "") -> dict:
     for the pages that follow it."""
     remember(source, ds_id)
     return {"page_source": source}
+
+
+def tab_href(href: str) -> str:
+    """A tab's address for the source last shown, for a link on a page with
+    one view for both."""
+    return f"{href}?tab=own" if current() == OWN else href
 
 
 def header(active: str = "", shown: str = "") -> dict:

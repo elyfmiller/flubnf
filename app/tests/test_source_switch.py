@@ -16,8 +16,11 @@ ONE = ("/storage", "/models", "/methods", "/sandbox")
 
 
 def _header(html: str) -> dict:
-    nav = html.split('aria-label="Data source">', 1)[1].split("</nav>", 1)[0]
-    return {"now": re.search(r'aria-current="true">([^<]+)<', nav).group(1),
+    said, nav = re.search(r'aria-label="Data source, now ([^"]+)">(.*?)</nav>',
+                          html, re.S).groups()
+    now = re.search(r'aria-current="true">([^<]+)<', nav).group(1)
+    assert said == now              # read out with the switch's name
+    return {"now": now,
             "to": re.search(r'<a href="([^"]+)">([^<]+)</a>', nav).groups(),
             "tabs": re.findall(r'<a class="tab[^"]*" href="([^"]+)"', html)}
 
@@ -90,9 +93,6 @@ def test_every_tab_opens_the_dataset_last_opened():
 
 
 def test_only_a_change_is_written(monkeypatch):
-    client.get("/forecast")
-    client.get("/data")
-    assert _memory() == {}                # what this console shows anyway
     client.get("/data?tab=own")
     assert _memory() == {"source": "own"}
     before = source._path().stat().st_mtime_ns
@@ -155,3 +155,96 @@ def test_a_runs_page_shows_the_runs_source(tmp_path, monkeypatch):
         "Your data"
     assert _header(client.get(f"/runs/{ids['hub']}").text)["now"] == \
         "FluSight"
+
+
+def test_a_flusight_console_stays_on_flusight_when_its_ledger_is_cleared(
+        tmp_path, monkeypatch):
+    """What a console opens on is read from its ledger until a page has
+    been shown; a new console's own opening is no choice."""
+    monkeypatch.setattr(source, "default", lambda: "own")
+    client.get("/")
+    assert _memory() == {}
+    monkeypatch.setattr(source, "default", lambda: "hub")
+    client.get("/")
+    assert _memory() == {"source": "hub"}
+    monkeypatch.setattr(source, "default", lambda: "own")      # cleared
+    assert source.current() == "hub"
+
+
+def test_stop_returns_to_the_page_of_what_was_running(monkeypatch):
+    from app.ui import state
+
+    def lands():
+        return client.post("/run/stop",
+                           follow_redirects=False).headers["location"]
+    ds = stored()
+    monkeypatch.setitem(state._status, "workroot", None)
+    monkeypatch.setitem(state._status, "stop_requested", False)
+    monkeypatch.setitem(state._status, "running", "starting")
+    monkeypatch.setitem(state._status, "dataset_id", ds.id)
+    client.get("/forecast")
+    assert lands() == f"/forecast?source={ds.id}#results"
+    monkeypatch.setitem(state._status, "dataset_id", "")
+    client.get("/data?tab=own")
+    assert lands() == "/forecast#results"
+    # nothing running any more: the source last shown
+    monkeypatch.setitem(state._status, "running", "")
+    assert lands() == "/forecast?tab=own#results"
+    client.get("/data")
+    assert lands() == "/forecast#results"
+
+
+def test_a_shared_pages_way_to_forecast_keeps_the_source():
+    client.get("/data?tab=own")
+    assert 'href="/forecast?tab=own">Run a forecast' in \
+        client.get("/runs").text
+    client.get("/data")
+    assert 'href="/forecast">Run a forecast' in client.get("/runs").text
+
+
+def test_setup_is_on_both_homes_and_your_datas_asks_for_no_hub(monkeypatch):
+    import flubnf.settings as st
+    monkeypatch.setattr(st, "check", lambda verbose=True: [
+        ("FLUBNF_HUB", "/x/hub", "hub"), ("perl", "perl", "Perl")])
+    hub, own = client.get("/?tab=hub").text, client.get("/?tab=own").text
+    for page in (hub, own):
+        assert page.count('id="h-hm-setup"') == 1
+        assert 'aria-label="Not installed on this machine"' in page
+    assert "FluSight data</span>" in hub
+    assert "FluSight data</span>" not in own and "Perl</span>" in own
+
+
+def test_your_data_page_with_no_dataset_carries_no_hub_series(monkeypatch):
+    from app.ui.routes import data
+    real = data.templates.TemplateResponse
+    monkeypatch.setattr(
+        data.templates, "TemplateResponse",
+        lambda req, name, ctx, **k: real(req, name, {
+            **ctx, "series_json": '{"dates": []}', "sel_loc": "Arizona"}, **k))
+    assert "const VSERIES" not in client.get("/data?tab=own").text
+
+
+def test_a_damaged_dataset_is_not_stored_rather_than_an_error():
+    ds = stored()
+    (D.ROOT / ds.id / "meta.json").write_text("{")
+    for url in (f"/data?source={ds.id}", f"/forecast?source={ds.id}",
+                f"/retro?dataset={ds.id}", "/?tab=own"):
+        assert client.get(url).status_code == 200, url
+
+
+def test_the_newest_forecast_is_of_the_dataset_the_steps_name(monkeypatch):
+    from app.ui.routes import output
+    stored(name="Alpha")
+    row = {"run_id": "20240706T000000-aaaaaa", "asof": "2024-07-06",
+           "name": {"text": "x"}, "files": []}
+    monkeypatch.setattr(output, "own_forecasts", lambda today=None: [
+        {**row, "dataset": "Beta"}, {**row, "dataset": "Alpha",
+                                     "run_id": "20240705T000000-bbbbbb"}])
+    page = client.get("/?tab=own").text
+    assert page.count("uk-step--done") == 2
+    assert 'href="/runs/20240705T000000-bbbbbb">Open' in page
+    monkeypatch.setattr(output, "own_forecasts", lambda today=None: [
+        {**row, "dataset": "Beta"}])
+    page = client.get("/?tab=own").text
+    assert "<b>Beta</b>" in page                    # the newest there is
+    assert page.count("uk-step--done") == 1         # Alpha has none

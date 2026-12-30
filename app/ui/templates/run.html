@@ -166,7 +166,7 @@
 {# a run still going: one card with what it is doing and the way to its
    progress, in place of results and files it has not written yet #}
 <div class="card out-rp-prog" id="run-progress">
- {% set fc_link %}<a class="btn gold" href="/forecast">{{ tips.icon("clock") }} Follow it on Forecast</a>{% endset %}
+ {% set fc_link %}<a class="btn gold" href="{{ tab_href('/forecast') }}">{{ tips.icon("clock") }} Follow it on Forecast</a>{% endset %}
  {{ tips.heading("In progress", "run-prog", aside=fc_link) }}
  {% set phase = console_phase() %}
  {{ tips.progress("Phase", none, text=phase or "starting", id="run-phase") }}

@@ -100,7 +100,7 @@ def test_no_console_page_names_a_mac_only_script_by_itself_on_windows(
 def test_home_and_retro_defer_to_the_platform_hint(monkeypatch):
     """The Setup card and retro warning are conditional (absent on a fully
     installed machine), so check the template sources directly."""
-    for name in ("home.html", "retro.html"):
+    for name in ("_setup.html", "retro.html"):
         src = (TEMPLATES / name).read_text(encoding="utf-8")
         assert MAC_ONLY not in src, (
             f"{name} hardcodes {MAC_ONLY}; use engine_setup_hint() instead")
@@ -178,7 +178,7 @@ def test_the_engine_venv_and_its_pin_are_credited_to_the_real_installers():
     # Home's note names the pin from versions.BNGSIM_PIN
     from app.ui import versions
     assert versions.BNGSIM_PIN == "0.15.1"
-    home = (TEMPLATES / "home.html").read_text(encoding="utf-8")
+    home = (TEMPLATES / "_setup.html").read_text(encoding="utf-8")
     assert "bngsim {{ bngsim_pin }} (pinned by every engine installer)" in home
     assert "(setup_engine.sh)" not in home
     # each installer really pins it

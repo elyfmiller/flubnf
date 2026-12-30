@@ -689,10 +689,18 @@ templates.env.globals["fan_zero_rules"] = _fan_zero_rules
 # === Console controls: /run/stop (the rest: routes/shell.py, data.py) ===
 @router.post("/run/stop")
 def run_stop():
+    from app.ui import source as _source
     _invalidate_scans()
+    # back to the Forecast page of what was running, or with nothing
+    # running to the source last shown
+    back = _source.tab_href("/forecast")
     with _engine_lock:
         w = _status.get("workroot")
         running = _status.get("running") or ""
+        if running:
+            ds_id = str(_status.get("dataset_id") or "")
+            back = f"/forecast?source={ds_id}" if ds_id else "/forecast"
+        back += "#results"
         if running.startswith("dataset-replay:"):
             # a dataset replay holds the claim: its own Stop (its STOP file),
             # which the replay reads between groups; the guard's Stop too
@@ -700,7 +708,7 @@ def run_stop():
             if _dsu.stop_replay(str(_status.get("dataset_id") or ""),
                                 running.split(":", 1)[1]):
                 _status["phase"] = "stopping…"
-            return RedirectResponse("/forecast#results", status_code=303)
+            return RedirectResponse(back, status_code=303)
         if running and not w:
             # still starting (no workroot yet): the worker reads this once
             # it has one and ends the run as stopped before any fit; the
@@ -712,7 +720,7 @@ def run_stop():
         if (Path(w) / "pf2s").is_dir():        # the two-strain pass polls its
             (Path(w) / "pf2s" / "STOP").touch()  # own subdir for the flag
         _status["phase"] = "stopping…"
-    return RedirectResponse("/forecast#results", status_code=303)
+    return RedirectResponse(back, status_code=303)
 
 
 # === Run pages (/runs/{id}, report, download, rerun) -> run.html ===

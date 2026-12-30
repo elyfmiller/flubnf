@@ -52,7 +52,6 @@
 .dt-field > select{width:auto;min-width:9rem;max-width:100%}
 /* the dataset's pages at the right of its heading */
 a.dt-act{padding:.3rem .8rem;font-size:var(--fs-label)}
-a.dt-back{font-size:var(--fs-label);white-space:nowrap}
 /* the chart's view toggle beside the series' numbers */
 .dt-chartbar{display:flex;flex-wrap:wrap;align-items:center;
   justify-content:space-between;gap:.5rem 1.2rem;margin:.6rem 0 .3rem}

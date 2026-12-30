@@ -82,7 +82,7 @@
      view for both. Plain links, so Back, bookmarks and no-script work;
      every tab link carries the choice (app/ui/source.py) #}
   {% set hd = source_header(active | default(""), page_source | default("")) %}
-  <nav class="uk-seg srcswitch" aria-label="Data source">
+  <nav class="uk-seg srcswitch" aria-label="Data source, now {{ 'Your data' if hd.source == 'own' else 'FluSight' }}">
    {% for src, name in (("own", "Your data"), ("hub", "FluSight")) %}{% if hd.source == src %}<span aria-current="true">{{ name }}</span>{% else %}<a href="{{ hd[src] }}">{{ name }}</a>{% endif %}{% endfor %}
   </nav>
   {# one row that scrolls sideways in a narrow window; on a phone (under
@@ -324,10 +324,12 @@
    if(a.host===location.host||a.hostname==='localhost'||a.hostname==='127.0.0.1')return;
    a.target='_blank';a.rel='noopener';
  },true);
- // preserve scroll across form posts/reloads -- keyed by page so it never
- // carries to a different tab, and never stomps a deliberate #anchor redirect
+ // preserve scroll across form posts/reloads -- keyed by page and source so
+ // it never carries to a different tab or to the other source's view, and
+ // never stomps a deliberate #anchor redirect
+ const SCY='scy:'+location.pathname+':'+{{ hd.source | tojson }};
  addEventListener('beforeunload',()=>{
-   try{sessionStorage.setItem('scy:'+location.pathname,scrollY);}catch(e){}});
+   try{sessionStorage.setItem(SCY,scrollY);}catch(e){}});
  // a page brought back from the back/forward cache names what was true
  // when it was rendered (an earlier run's files): fetch it afresh
  addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
@@ -335,7 +337,7 @@
  addEventListener('click',e=>{const y=scrollY;
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
      if(Math.abs(scrollY-y)>50 && !e.target.closest('a')) scrollTo(0,y);}));},true);
- addEventListener('load',()=>{const k='scy:'+location.pathname;let y=null;
+ addEventListener('load',()=>{const k=SCY;let y=null;
    try{y=sessionStorage.getItem(k);sessionStorage.removeItem(k);}catch(e){}
    // a notice at the top (the action's outcome) stays in view instead
    if(y && !location.hash && !document.getElementById('flash')) scrollTo(0,parseInt(y));});

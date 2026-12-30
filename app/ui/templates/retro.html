@@ -13,10 +13,10 @@
 {% macro rel_item(name, v) -%}
 <span class="rt-rel">{{ (name ~ ' ') if name }}relWIS <span class="{{ 'ok' if v < 1 else 'bad' }}">{{ "%.3f"|format(v) }}</span>{{ verdict(v) }}</span>
 {%- endmacro %}
-{# the page's title; on the FluSight hub tab its "i" is the one explainer
+{# the page's title; on FluSight's view its "i" is the one explainer
    (as Output's and a season page's), for the season rows and the import
    too (their badges, figures and fields carry no tips of their own); the
-   Your data tab's is its replays' heading #}
+   own-data view's is its replays' heading #}
 {% if own_tab %}{{ tips.heading("Retrospective", level=1, cls="rt-h1") }}{% else %}{% call tips.heading("Retrospective", "rt-page", level=1, cls="rt-h1", rich=True, tip_label="the retrospective", gloss="relwis") %}
  <span class="uk-tt-line">Replays a past season week by week on each
  Saturday's data, then scores against settled truth.

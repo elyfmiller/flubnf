@@ -42,7 +42,7 @@ under
 [Install and run](#install-and-run); lab members start from
 [docs/INSTALL-STUDENTS.md](docs/INSTALL-STUDENTS.md).
 
-The console opens on **Your data**: on the Data tab, upload a hub's
+A new install opens on **Your data**: on the Data tab, upload a hub's
 target data (hubverse format) or any CSV of date, group and value; the
 upload box's **Template CSV** and
 **hubverse template** are files that work. The Groundhog forecasts any weekly

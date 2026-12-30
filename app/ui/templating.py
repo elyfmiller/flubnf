@@ -148,6 +148,7 @@ templates.env.globals["downloads_example"] = _downloads_example
 
 # build SHA and restart banner (app/ui/versions.py)
 templates.env.globals["source_header"] = source.header
+templates.env.globals["tab_href"] = source.tab_href
 templates.env.globals["running_sha"] = lambda: versions.RUNNING_SHA
 templates.env.globals["restart_needed"] = versions._restart_needed
 # the engine checkout's branch and commit, and the non-production warning
