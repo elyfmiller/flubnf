@@ -265,9 +265,9 @@ def test_official_comparators_are_scored_on_our_cells(built):
         if ens and off:
             assert off["cells"] == ens["cells"], (s["season"], ens, off)
     if any("FluSight-ensemble" in s["models"] for s in payload["seasons"]):
-        # the note says one cell set carries both columns...
-        assert "on the same cells" in html
-        # ...and names the comparator. The same-cells sentence is
+        # the note says whose cells the ensemble's column is on...
+        assert "scored on the cells of the model beside it" in html
+        # ...and names the comparator. The first sentence is
         # unconditional, so only this line proves the has_official branch ran.
         assert "the hub's own combination of every team's forecasts" in html
 

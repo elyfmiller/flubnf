@@ -279,6 +279,7 @@ def _site_payload(monkeypatch, tmp_path, oracle: dict, rel: dict) -> dict:
     monkeypatch.setattr(scoring, "load_truth", lambda *a, **k: (None, {}))
     monkeypatch.setattr(site_build, "score_season", lambda s, *a, **k: {
         "season": s, "weekly": [], "_totals": {"pf": [rel[s], 1.0, 9]},
+        "_weeks": {"pf": 1},
         "models": {"pf": {"rel": rel[s], "cells": 9}}})
     monkeypatch.setattr(site_build, "build_outlook",
                         lambda *a, **k: {"fans": {}, "hover": {}})
@@ -319,12 +320,19 @@ def test_the_build_command_names_the_member_and_says_what_was_compared(
     monkeypatch.setattr(site_build, "build", lambda **k: {
         "out": "x", "page_bytes": 1, "payload_bytes": 1, "plotly_bytes": 1,
         "outlook": {"label": "week"}, "locations": 53, "seasons": ["2024-25"],
-        "pooled": 0.81, "pf_label": PF_LABEL_FILTER, "elapsed_s": 0.1,
-        "mismatches": bad, "compared": compared, "engines_missing": []})
+        "pooled": [(PF_LABEL_FILTER, 0.81, "2024-25"),
+                   ("Groundhog", 0.7, "2023-24 and 2024-25")],
+        "pf_label": PF_LABEL_FILTER, "elapsed_s": 0.1,
+        "mismatches": bad, "compared": compared, "engines_missing": [],
+        "unchecked": [{"season": "2026-27", "why": "no published figure"}]})
     got = CliRunner().invoke(cli, ["site", "build", "--check"],
                              env={"COLUMNS": "200"})
     said = " ".join(got.output.split())
-    assert f"pooled {PF_LABEL_FILTER} relWIS 0.8100" in said
+    assert f"pooled {PF_LABEL_FILTER} relWIS 0.8100 (2024-25)" in said
+    assert "pooled Groundhog relWIS 0.7000 (2023-24 and 2024-25)" in said
+    assert (f"compared {compared} of {compared + 1} "
+            f"season{'s' if compared else ''} of "
+            f"{PF_LABEL_FILTER}; not 2026-27 (no published figure)") in said
     assert says in said and got.exit_code == code, said
     if not compared:
         assert "match" not in said

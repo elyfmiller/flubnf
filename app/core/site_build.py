@@ -267,8 +267,10 @@ def _score_payload(payload: dict, truth, n2f, bases_cache: dict) -> dict:
     ours and theirs alike (us_national.POOLED_INCLUDES_US).
 
     One asymmetry, on purpose: our models are scored on their own cells (as
-    the published record was), and the officials only on the cells our first
-    model (MODEL_ORDER) scored, so a row compares like with like.
+    the published record was), and an official once per model of ours, on
+    the cells that model scored (_beside), so each comparison is like with
+    like. Under its own name an official holds the first of them
+    (MODEL_ORDER).
     """
     import pandas as pd
     from app.core import scoring
@@ -339,19 +341,43 @@ def _score_payload(payload: dict, truth, n2f, bases_cache: dict) -> dict:
         return ([ws, bs, n] if n else None), seen
 
     out: dict = {}
-    ref_cells: set | None = None
+    on: dict = {}                # model of ours -> the cells it scored
     for model in MODEL_ORDER:
         if model not in ours:
             continue
         acc, seen = _score(ours[model], None)
         if acc:
             out[model] = acc
-            if ref_cells is None:
-                ref_cells = seen
+            on[model] = seen
     for om, qbl in officials.items():
-        acc, _seen = _score(qbl, ref_cells)
-        if acc:
-            out[om] = acc
+        if not on:
+            acc, _seen = _score(qbl, None)
+            if acc:
+                out[om] = acc
+        done: dict = {}          # the same cells are scored once
+        for model, cells in on.items():
+            k = frozenset(cells)
+            if k not in done:
+                done[k] = _score(qbl, cells)[0]
+            if done[k]:
+                out[_beside(om, model)] = done[k]
+                out.setdefault(om, done[k])
+    return out
+
+
+def _beside(official: str, model: str) -> str:
+    """The key of an official's score on the cells `model` scored."""
+    return f"{official}@{model}"
+
+
+def _as_published(totals: dict) -> dict:
+    """Totals under the names the page prints: an official's are on the
+    cells of the season's first model of ours, for the whole season."""
+    out = {m: a for m, a in totals.items() if "@" not in m}
+    first = next((m for m in MODEL_ORDER if m in totals), None)
+    for m in list(out):
+        if first and _beside(m, first) in totals:
+            out[m] = totals[_beside(m, first)]
     return out
 
 
@@ -368,45 +394,74 @@ def _accumulate(totals: dict, scored: dict) -> None:
         t[2] += acc[2]
 
 
+def replay_length(info: dict) -> tuple:
+    """(weeks in the season, whether its replay is short of them). The run
+    record's count, where it has one; short when a replay has not finished,
+    or finished without some of its weeks (retro.replay_season goes on past
+    a week that fails)."""
+    from app.core import retro
+    meta = retro.read_meta(Path(info["root"]))
+    stored = len(info["weeks"])
+    try:
+        total = max(int(meta.get("total_weeks") or 0), stored)
+    except (TypeError, ValueError):
+        total = stored
+    return total, (meta.get("status") or "done") != "done" or stored < total
+
+
 def score_season(season: str, info: dict, truth, n2f,
                  bases_cache: dict | None = None) -> dict:
     """One season, week by week, from its stored playback payloads.
 
     Returns per-model totals and the per-week cumulative relWIS series.
     Payloads come through playback.build_week (cached or rebuilt), so no
-    separate warming step is needed.
+    separate warming step is needed. A week that cannot be read stops the
+    build, as a missing baseline does: a season never publishes a score
+    that silently leaves a week out.
     """
     from app.core import playback
 
     bases_cache = {} if bases_cache is None else bases_cache
     totals: dict = {}
     weekly = []
+    weeks: dict = {}             # model -> the weeks it has a score for
     for asof in info["weeks"]:
         try:
             payload = playback.build_week(info["root"], season, asof)
-        except Exception:
-            continue
+        except Exception as e:
+            raise BuildError(
+                f"{season}: week {asof} could not be read: {e}. The site "
+                "build stops rather than publish a season that silently "
+                "omits this week from its scores.") from e
         wk = _score_payload(payload, truth, n2f, bases_cache)
         _accumulate(totals, wk)
+        for m in wk:
+            weeks[m] = weeks.get(m, 0) + 1
         weekly.append({
             "asof": asof,
-            "week": {m: round(_rel(a), 4) for m, a in wk.items()
-                     if _rel(a) is not None},
-            "cum": {m: round(_rel(t), 4) for m, t in totals.items()
-                    if _rel(t) is not None},
+            "week": {m: round(_rel(a), 4) for m, a in _as_published(
+                wk).items() if _rel(a) is not None},
+            "cum": {m: round(_rel(t), 4) for m, t in _as_published(
+                totals).items() if _rel(t) is not None},
         })
+    total, short = replay_length(info)
     return {
         "season": season,
         "origin": info["origin"],
         "root": _public_root(info["root"]),
         "weeks": len(info["weeks"]),
+        "season_weeks": total,
+        "short": short,
         "first_week": info["weeks"][0] if info["weeks"] else None,
         "last_week": info["weeks"][-1] if info["weeks"] else None,
-        "scored_weeks": len(weekly),
+        "scored_weeks": max((weeks.get(m, 0) for m in MODEL_ORDER),
+                            default=0),
         "models": {m: {"rel": round(_rel(a), 4), "cells": a[2]}
-                   for m, a in totals.items() if _rel(a) is not None},
+                   for m, a in _as_published(totals).items()
+                   if _rel(a) is not None},
         "weekly": weekly,
         "_totals": totals,
+        "_weeks": weeks,
     }
 
 
@@ -1182,6 +1237,18 @@ def harvest_bngl() -> dict:
 CROSS_CHECK_TOLERANCE = 0.0016
 
 
+def span(seasons: list) -> str:
+    """Seasons in words: "2023-24 to 2025-26" when none between is left
+    out, else each named."""
+    s = sorted(seasons)
+    if len(s) < 2:
+        return "".join(s)
+    first, last = int(s[0][:4]), int(s[-1][:4])
+    if last - first == len(s) - 1:
+        return f"{s[0]} to {s[-1]}" if len(s) > 2 else f"{s[0]} and {s[1]}"
+    return ", ".join(s[:-1]) + f" and {s[-1]}"
+
+
 def reference_for(placement: dict, label: str) -> dict:
     """What cross_check compares a build's pf scores to: the console's
     table (the Oracle SIHRS) when the trees store the member, otherwise
@@ -1190,6 +1257,46 @@ def reference_for(placement: dict, label: str) -> dict:
     if label == PF_LABEL_ORACLE:
         return placement
     return {s: {"app_rel": v} for s, v in FILTER_RESEAL_REL.items()}
+
+
+def pool(scored: list) -> dict:
+    """{model of ours: its score pooled over the seasons that scored it},
+    with those seasons, the weeks and cells, and the ensemble's score on the
+    same cells (`beside`). A season whose replay is short is in no pooled
+    figure."""
+    out: dict = {}
+    for m in MODEL_ORDER:
+        had = [s for s in scored if _rel(s["_totals"].get(m)) is not None
+               and not s.get("short")]
+        if not had:
+            continue
+        t: dict = {}
+        for s in had:
+            _accumulate(t, s["_totals"])
+        out[m] = {"rel": round(_rel(t[m]), 4), "cells": t[m][2],
+                  "seasons": [s["season"] for s in had],
+                  "weeks": sum(s["_weeks"].get(m, 0) for s in had)}
+        ens = t.get(_beside(OFFICIAL_ORDER[-1], m))
+        if _rel(ens) is not None:
+            out[m]["beside"] = {"rel": round(_rel(ens), 4), "cells": ens[2]}
+    return out
+
+
+def unchecked(scored: list, placement_of) -> list:
+    """[{season, why}]: the mechanistic seasons cross_check compares with
+    nothing. `placement_of(season)`: reference_for's figures for it."""
+    out = []
+    for s in scored:
+        if "pf" not in s["models"]:
+            continue
+        if s.get("short"):
+            why = f"{s['weeks']} of {s['season_weeks']} weeks replayed"
+        elif (placement_of(s).get(s["season"]) or {}).get("app_rel") is None:
+            why = "no published figure"
+        else:
+            continue
+        out.append({"season": s["season"], "why": why})
+    return out
 
 
 def cross_check(scored: list, placement: dict,
@@ -1210,7 +1317,8 @@ def cross_check(scored: list, placement: dict,
         # app_rel: reference_for's figure for what the trees store
         rel = (s["models"].get("pf") or {}).get("rel")
         app = (placement.get(s["season"]) or {}).get("app_rel")
-        if rel is None or app is None:
+        # part of a season is not the figure published for all of it
+        if rel is None or app is None or s.get("short"):
             continue
         out.append({"what": f"{s['season']} {label} relWIS",
                     "computed": rel, "app": app,
@@ -1239,9 +1347,10 @@ def build_payload(seasons: dict | None = None,
 
     scored = [score_season(s, info, truth, n2f, bases_cache)
               for s, info in seasons.items()]
-    pooled: dict = {}
+    pooled = pool(scored)
     for s in scored:
-        _accumulate(pooled, s.pop("_totals"))
+        s.pop("_totals")
+        s.pop("_weeks")
         # what the season's tree stores as pf, where it scored one: a season
         # the Groundhog alone replayed names no filter
         if "pf" in s["models"]:
@@ -1250,6 +1359,10 @@ def build_payload(seasons: dict | None = None,
                if "pf_label" in s}
 
     placement = harvest_placement()
+
+    def published(s):
+        return reference_for(placement, s["pf_label"])
+
     for s in scored:
         stand = {k: v for k, v in placement.get(s["season"], {}).items()
                  if k != "app_rel"}
@@ -1273,18 +1386,19 @@ def build_payload(seasons: dict | None = None,
         "fans": fans,
         "fips_to_name": dict(sorted(f2n.items())),
         "seasons": scored,
-        "pooled": {m: {"rel": round(_rel(a), 4), "cells": a[2]}
-                   for m, a in sorted(pooled.items()) if _rel(a) is not None},
+        "pooled": pooled,
         "model_order": list(MODEL_ORDER),
         "official_order": list(OFFICIAL_ORDER),
         # each season against the published figure for what its tree stores
         "consistency": [
             c for s in scored if "pf_label" in s for c in cross_check(
-                [s], reference_for(placement, s["pf_label"]), s["pf_label"])],
+                [s], published(s), s["pf_label"])],
+        "unchecked": unchecked(scored, published),
         # the season tables' name for the mechanistic column (pf_label)
         "pf_label": pf_label(with_pf),
         # and for the Groundhog's, the form its trees replayed (gh_label)
-        "gh_label": gh_label(seasons),
+        "gh_label": gh_label({s["season"]: seasons[s["season"]]
+                              for s in scored if "analogue" in s["models"]}),
         "elapsed_s": round(time.time() - t0, 2),
     }
 
@@ -1344,10 +1458,16 @@ def build(out_dir: Path | None = None, seasons: dict | None = None,
         "seasons": [s["season"] for s in payload["seasons"]],
         "locations": len(payload["fans"]),
         "outlook": payload["outlook"]["source"],
-        "pooled": payload["pooled"].get("pf", {}).get("rel"),
+        # [(name, pooled score, its seasons)], a line each
+        "pooled": [(name, payload["pooled"][m]["rel"],
+                    span(payload["pooled"][m]["seasons"]))
+                   for m, name in (("pf", payload["pf_label"]),
+                                   ("analogue", payload["gh_label"]))
+                   if m in payload["pooled"]],
         "pf_label": payload["pf_label"],
-        # the season scores compared with a published figure
+        # the season scores compared with a published figure, and not
         "compared": len(payload["consistency"]),
+        "unchecked": payload["unchecked"],
         "mismatches": bad,
         "elapsed_s": round(time.time() - t0, 2),
     }

@@ -41,9 +41,10 @@ is what would move the published page.
    ```
 
    Takes about twenty seconds against the three sealed seasons, most of
-   it scoring. It prints what it wrote, the outlook week it chose, the pooled
-   relWIS, and whether the computed scores still match the figures the
-   console publishes.
+   it scoring. It prints what it wrote, the outlook week it chose, each
+   model's pooled relWIS with its seasons, how many of the mechanistic
+   model's seasons were compared with the figures the console publishes, and
+   whether they match.
 
    Useful flags:
 
@@ -96,6 +97,16 @@ Lab members do not push; the site would change only when you push.
 | Bibliography | the DOIs in `flubnf/sihrs_priors.py` |
 
 Three of those deserve a note.
+
+**Each pooled figure is one model's, over the seasons it was scored in.**
+The Groundhog may have three seasons and the mechanistic model one, so each
+has a row of its own at the foot of the season table, naming its seasons,
+with the ensemble scored on the same cells beside it. The home page's record
+names them too. A row prints the weeks scored of the weeks in the season. A
+replay that has not run every week is marked "part of the season" and is in
+no pooled figure; a week that cannot be read stops the build. A replayed week
+with no FluSight baseline, or whose target weeks are not in yet, has no
+score, and its season still counts.
 
 **The scores are each model's own.** The build does not read a stored
 `scores.json` at all. A `scores.json` records nothing about how it was
@@ -157,6 +168,8 @@ computes it. After every build the payload carries a `consistency` block
 comparing the two, season by season, and the page prints the result. If
 they ever disagree, the build says so, `--check` fails, the workflow
 refuses to deploy, and the page shows the computed figure with a warning.
+A season with no published figure, or part of a season, is compared with
+nothing: the build and the page name it, and `--check` does not fail on it.
 Nothing silently reshapes itself: a mismatch means either the console's
 text or the retrospective on disk has moved, and a human decides which.
 
