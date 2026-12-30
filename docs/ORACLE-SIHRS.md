@@ -618,11 +618,12 @@ With `output.tail_cap` at 0 the form, the level and the floor change
 nothing: a run does not record them, and they do not name its files
 `-modified`.
 Once the weeks a run forecast are known, it is scored twice: the forecast
-each model made (`pf_relwis`, `analogue_relwis`) and the forecast as its
-file holds it, after the ceiling, the cap and the rounding
-(`pf_relwis_written`, `analogue_relwis_written`). Where the ceiling or the
-cap moved the figure, the pages give the first as "before the upper-tail
-cap" with the second beside it.
+each model made (`pf_relwis`, `analogue_relwis`) and the values for its
+file, after the ceiling, the cap and the rounding to whole admissions
+(`pf_relwis_written`, `analogue_relwis_written`), whether or not that file
+was withheld. Where the two differ at the three decimals shown, the pages
+print the second beside the first: "before the upper-tail cap and rounding,
+0.912 after". A figure's color is its own, never the second's.
 `output.tail_level` chooses the level the limit multiplies: `mean` (the
 registered default, `flubnf.tailcap.LEVEL_PRODUCTION`) the mean of the
 last three reported weeks as above; `last` the last reported week;

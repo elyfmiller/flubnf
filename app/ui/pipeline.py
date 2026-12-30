@@ -1564,8 +1564,11 @@ def _run_all(spec: RunSpec) -> None:
         _status["log"].append(
             f"{run_id}: pf {len(pf_samples)} loc, groundhog {len(an_q)}"
             + (f", pf2s {len(pf2s_samples)}" if pf2s_samples else "")
-            + "".join(f", {m} relWIS {outcome[k]}" for m, k in
-                      (("pf", "pf_relwis"), ("groundhog", "analogue_relwis"))
+            + "".join(f", {m} relWIS {outcome[k]}"
+                      + (f" ({note})" if (note := score_note(
+                          outcome, k.partition("_")[0])) else "")
+                      for m, k in (("pf", "pf_relwis"),
+                                   ("groundhog", "analogue_relwis"))
                       if k in outcome))
     except Exception as e:
         if run_id is None:

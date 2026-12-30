@@ -598,19 +598,25 @@ _RESULT_ROWS = (("Oracle SIHRS", "pf_relwis", "pf_relwis_cells"),
 
 
 def score_note(o: dict, member: str) -> str:
-    """What to say after `member`'s run-time relWIS where a ceiling or a cap
-    moved its file at the three decimals shown: "before the upper-tail cap,
-    0.912 as written" (a run from before 2026-12-30 has no second score).
-    "" where the run had neither, or neither moved it."""
+    """What to say after `member`'s run-time relWIS, the model's own
+    forecast's, where the values for its file score otherwise at the three
+    decimals shown: "before the upper-tail cap and rounding, 0.912 after";
+    without a ceiling or a cap, "before rounding, ...". True of a member
+    whose file was withheld too. "" where the two read the same. A capped
+    run without the second score (from before 2026-12-30, or it failed)
+    says what the first is before."""
     from app.core.written import tail_words
     tail = tail_words(o)
     had, now = (o.get(f"{member}_relwis{x}") for x in ("", "_written"))
-    if not tail or had is None:
+    if had is None:
         return ""
     if now is None:
-        return f"before {tail}"
+        failed = o.get(f"{member}_written_score_error")
+        return (f"before {tail}" + (", not scored after" if failed else "")
+                if tail else "")
     a, b = f"{float(had):.3f}", f"{float(now):.3f}"
-    return "" if a == b else f"before {tail}, {b} as written"
+    return "" if a == b else (
+        f"before {f'{tail} and ' if tail else ''}rounding, {b} after")
 
 
 #: the relWIS convention, shown in a "?" tip beside the results heading
