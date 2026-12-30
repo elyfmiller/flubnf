@@ -214,12 +214,35 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    holds another run than the one the hub's file matches) is marked
    "only copy of week X" in Storage; Delete all leaves it out, and its
    own Delete says so.
-   For the authoritative
-   check: `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
-   (or `python scripts/validate_submission.py ...`).
-6. Upload: FluBNF only writes files. Copy each into
-   `model-output/NAU_PyBNF-<model>/` in a fork of the hub and open a PR before
-   11 PM Eastern Wednesday; fix anything the validation comment flags.
+6. The final files. FluBNF only writes files; what the hub receives is a
+   copy, often renamed and trimmed by hand, so check the copy:
+   - Take the files of the run meant for the round, by its run id. Work on
+     copies outside `app/state`.
+   - Rename: a run with changed model settings writes
+     `<reference_date>-<model id>-modified.csv`, which the hub refuses. Take
+     `-modified` out of the copy's name.
+   - Trim: to leave a location or a horizon out, delete all of its rows and
+     change nothing else. Write down the run id and what was left out of each
+     file; once the hub holds the file, Output says the same from the hub.
+   - Check each final file, after the last edit:
+     `python scripts/sense_check.py <hub_clone>/target-data/target-hospital-admissions.csv <file.csv>`
+     for the upper tail, then the hub's own checks, the authoritative ones:
+     `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
+     (or `python scripts/validate_submission.py ...`). GREEN means every
+     check passed. `--window` reads the hub's window rule, which the hub
+     moves and which can close later than the deadline, so GREEN does not
+     say that the file is on time.
+   - To check a `-modified` file before renaming it, add `--as-hub-name`:
+     the script checks its contents under the hub name. The file still has
+     to be renamed.
+
+   The hub clone can be the sparse one that setup makes: the script reads the
+   hub's rules from the clone's own commit and leaves the clone as it was. So
+   bring the clone up to date first (the Data tab's Update data): an old clone
+   checks against old rules.
+7. Upload: put each final file in `model-output/NAU_PyBNF-<model>/` in a fork
+   of the hub and open a PR before 11 PM Eastern Wednesday; fix anything the
+   validation comment flags.
 
 ### Useful commands
 
