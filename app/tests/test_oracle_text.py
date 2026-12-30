@@ -222,7 +222,7 @@ def test_the_filter_without_the_step_has_one_name():
     assert {n: m.group(0) for n, t in pages.items()
             if (m := old.search(t))} == {}
     assert f'>{SIHRS_FILTER}</th>' in pages["methods.html"]
-    assert f"off: {SIHRS_FILTER}</option>" in pages["forecast.html"]
+    # (the Forecast form's rows take it from the code: test_member_rows)
     assert f"{SIHRS_FILTER}: median" in pages["sandbox.html"]
     assert 'filter_name ~ " needs' in pages["home_own.html"]
     assert SIHRS_FILTER in pages["models"]
