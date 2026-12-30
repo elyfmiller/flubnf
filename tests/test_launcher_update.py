@@ -31,7 +31,10 @@ def _update_block() -> str:
         "the self-update block moved or was renamed in FluBNF.command; this "
         "test slices it out by those two comments")
     body = text.split(START, 1)[1].split(END, 1)[0]
-    return "set -u\n" + START + body
+    # with the check for a run going, which the block asks (its own tests:
+    # test_launcher_busy.py)
+    check = text[text.index('BUSY=""\n'):text.index(START)]
+    return "set -u\n" + check + START + body
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
@@ -54,6 +57,7 @@ def _origin_and_clone(tmp_path: Path,
     _git(work, "-c", "init.defaultBranch=main", "init", "-q", ".")
     (work / "app.py").write_text("v1\n")
     for name, text in (also or {}).items():
+        (work / name).parent.mkdir(parents=True, exist_ok=True)
         (work / name).write_text(text)
     _git(work, "add", ".")
     _git(work, "commit", "-qm", "v1")

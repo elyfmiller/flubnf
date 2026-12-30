@@ -1,6 +1,8 @@
 """SHIPPED (used by the FluBNF console, app/).
 
-Machine-specific paths, resolved once, overridable by environment.
+Machine-specific paths, resolved once: from the environment, else from the
+install's record (.flubnf.env, or .flubnf.env.cmd on Windows, as the setup
+scripts write it), else a conventional place.
 
 Everything external that flubnf needs to run lives here so a new machine
 configures the system by exporting a handful of variables (or editing a
@@ -11,8 +13,7 @@ configures the system by exporting a handful of variables (or editing a
     FLUBNF_ENGINE     which engine runs the fits: public (lanl/PyBNF's
                       job_type = lwf) is the default; private (the lab's
                       PyBNF fork, fit_type = pf) is the fallback, named
-                      explicitly. Unset, the install's record decides
-                      (.flubnf.env, or .flubnf.env.cmd on Windows)
+                      explicitly
     FLUBNF_PY_ENGINE_PUBLIC  python of the public engine's venv, kept apart
                       from the private one (engine-requirements.txt)
     FLUBNF_PY_ENGINE  python of the private engine's venv (pybnf + bngsim)
@@ -50,8 +51,233 @@ def _home() -> Path:
     return Path("~").expanduser()
 
 
+# --- the install's record -----------------------------------------------------
+# setup.sh and setup_engine.sh write `export FLUBNF_HUB="..."`, the engines'
+# paths and `export FLUBNF_ENGINE=<engine>` to .flubnf.env (FluBNF.command
+# sources it on every open); setup.ps1 and FluBNF.bat write `set "NAME=..."`
+# to .flubnf.env.cmd (FluBNF.bat calls it). Read here so a Terminal start
+# (flubnf app, retro, doctor, experiment, runner) uses the engine and the
+# folders the install records, as an open from the launcher does. A variable
+# this process was started with comes first.
+
+#: the record's file in the install's folder: sh's, then cmd's
+ENV_FILE, ENV_FILE_WIN = ".flubnf.env", ".flubnf.env.cmd"
+#: the paths a record may name (its engine is FLUBNF_ENGINE)
+PATH_VARIABLES = ("FLUBNF_HUB", "FLUBNF_BNG", "FLUBNF_PY_ENGINE",
+                  "FLUBNF_PY_ENGINE_PUBLIC", "FLUBNF_PYBNF")
+_LINE = re.compile(r"\s*(?:export\s+)?(FLUBNF_[A-Z_]+)=(.*)")
+#: cmd's line: `set "NAME=value"` as setup.ps1 writes it, `set NAME=value`
+#: by hand, and either after a @ (cmd sets it all the same); group 1 is
+#: the opening quote of the quoted form, group 3 the rest (_cmd_value)
+_LINE_WIN = re.compile(r'\s*@?\s*set\s+("?)(FLUBNF_[A-Z_]+)=(.*)',
+                       re.IGNORECASE)
+#: A path's line, read more strictly than the engine's: one whole quoted
+#: string or one bare word, from the line's start, with nothing after it but
+#: a comment. Groups 2 to 4: in single quotes, in double quotes, bare.
+_PATH_LINE = re.compile(
+    r"""(?:export\s+)?(FLUBNF_[A-Z_]+)=
+        (?: '([^']*)' | "([^"`\\]*)"
+          | ((?:\$\{\w+\} | [^\s'"`\\;&|<>(){}*?\[\]])*) )
+        (?:\s*;)?\s*(?:(?<=\s)\#.*)?""", re.VERBOSE)
+#: the same for cmd: from the line's start (inside an `if (` it is indented)
+_PATH_LINE_WIN = re.compile(r'@?set\s+("?)(FLUBNF_[A-Z_]+)=(.*)',
+                            re.IGNORECASE)
+#: a name a line may set or unset; $NAME, ${NAME} and %NAME% only read one
+_NAME = re.compile(r"(?<![\w${%])FLUBNF_[A-Z_]+\b", re.IGNORECASE)
+_COMMENT, _COMMENT_WIN = re.compile(r"\s*#"), re.compile(
+    r"\s*@?\s*(?:rem\b|::)", re.IGNORECASE)
+#: the install this module belongs to, whose record is read
+INSTALL_ROOT = Path(__file__).resolve().parents[1]
+#: (root, windows) -> (_record_lines, _record_paths), read once per process
+_RECORD: dict = {}
+
+
+def _sh_value(value: str) -> str:
+    """What sh assigns from the text after `NAME=`: a quoted value whole,
+    else up to a blank or a ; (a comment after it dropped)."""
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        if end > 0:
+            return value[1:end]
+    return re.split(r"[\s;]", value, maxsplit=1)[0].strip("\"'")
+
+
+def _cmd_value(quoted: bool, rest: str) -> str:
+    """What cmd's set assigns from the text after `NAME=`: the line ends at
+    an &, |, < or > outside double quotes (another command, or a
+    redirection); in the quoted form the value runs to the last quote
+    before that. The whole value, spaces inside it too: `private now` is
+    no engine to FluBNF.bat, nor to setup.ps1, so none here either."""
+    inq, cut = quoted, len(rest)
+    for i, ch in enumerate(rest):
+        if ch == '"':
+            inq = not inq
+        elif ch in "&|<>" and not inq:
+            cut = i
+            break
+    seg = rest[:cut]
+    if quoted:
+        end = seg.rfind('"')
+        if end >= 0:
+            seg = seg[:end]
+    return seg
+
+
+def record_file(root) -> Path:
+    """The record's file in `root`: .flubnf.env, or .flubnf.env.cmd on
+    Windows."""
+    return Path(root) / (ENV_FILE_WIN if _windows() else ENV_FILE)
+
+
+def _record_text(f: Path, win: bool) -> str | None:
+    """The record's text; None when it is not a regular file
+    (FluBNF.command's `[ -f ]` skips one) or cannot be read. cmd's is in the
+    OEM code page (setup.ps1's Get-OemEncoding), the other in UTF-8."""
+    if not os.path.isfile(f):             # never a pipe's endless wait
+        return None
+    try:
+        data = f.read_bytes()
+    except OSError:
+        return None
+    if win:
+        try:
+            return data.decode("oem", errors="replace")
+        except LookupError:               # no such codec off Windows (tests)
+            pass
+    return data.decode("utf-8", errors="replace")
+
+
+def _record_lines(root) -> dict:
+    """{name: the text its last line assigns}, the quotes still on it for
+    sh. For cmd its value, double quotes dropped and the spaces around it
+    trimmed, as FluBNF.bat compares it. Read from disk on every call."""
+    win, out = _windows(), {}
+    for ln in (_record_text(record_file(root), win) or "").splitlines():
+        m = (_LINE_WIN if win else _LINE).fullmatch(ln)
+        if m and win:
+            out[m.group(2).upper()] = (_cmd_value(bool(m.group(1)), m.group(3))
+                                       .replace('"', "").strip())
+        elif m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+def _sh_path(m) -> str | None:
+    """The path sh assigns in a _PATH_LINE match; None when it holds a
+    variable that is not set here, or a $ of any other kind."""
+    if m.group(2) is not None:                    # '...': as it stands
+        return m.group(2)
+    value = os.path.expandvars(m.group(3) or m.group(4) or "")
+    return None if "$" in value else value
+
+
+def _cmd_path(m) -> str | None:
+    """The path cmd assigns in a _PATH_LINE_WIN match; None when it holds a
+    %NAME% that is not set here, a %~dp0 or an escape. %% is one %."""
+    text = _cmd_value(bool(m.group(1)), m.group(3)).replace('"', "").strip()
+    if "^" in text or not re.fullmatch(r"(?:[^%]|%%|%[^%~]+%)*", text):
+        return None
+    names = [n for n in re.findall(r"%([^%]*)%", text) if n]
+    if any(n not in os.environ for n in names):
+        return None
+    return re.sub(r"%([^%]*)%", lambda v: os.environ[v.group(1)]
+                  if v.group(1) else "%", text)
+
+
+def _record_paths(root) -> dict:
+    """{path variable: the path its last line assigns}, None in place of one
+    this process cannot be sure of: the line is not a _PATH_LINE (another
+    command on it, a value in pieces, an `unset`), or its value needs a
+    shell, or bytes of it did not decode."""
+    win, out = _windows(), {}
+    comment = _COMMENT_WIN if win else _COMMENT
+    for ln in (_record_text(record_file(root), win) or "").splitlines():
+        if comment.match(ln):
+            continue
+        m = (_PATH_LINE_WIN if win else _PATH_LINE).fullmatch(ln)
+        if m is None:
+            out.update((n.upper(), None) for n in _NAME.findall(ln))
+            continue
+        if win:                           # a second command may set another
+            out.update((n.upper(), None) for n in _NAME.findall(m.group(3)))
+        name = m.group(2 if win else 1).upper()
+        value = _cmd_path(m) if win else _sh_path(m)
+        out[name] = None if "\ufffd" in (value or "") else value
+    return {k: v for k, v in out.items() if k in PATH_VARIABLES}
+
+
+def recorded_engine_raw(root) -> str | None:
+    """The value the last FLUBNF_ENGINE line of `root`'s record assigns,
+    as sh (or cmd on Windows) assigns it; None when the record sets none or
+    cannot be read."""
+    value = _record_lines(root).get("FLUBNF_ENGINE")
+    return value if value is None or _windows() else _sh_value(value)
+
+
+def recorded_engine(root) -> str | None:
+    """The engine `root`'s record selects (engine_name), or None when it
+    records none. Read from disk on every call."""
+    raw = recorded_engine_raw(root)
+    return None if raw is None else engine_name(raw)
+
+
+def _install_record() -> tuple:
+    """INSTALL_ROOT's record (_record_lines, _record_paths), read once per
+    process: a running console or retro never changes engine or folder
+    because someone edited the record."""
+    key = (str(INSTALL_ROOT), _windows())
+    if key not in _RECORD:
+        _RECORD[key] = _record_lines(INSTALL_ROOT), _record_paths(INSTALL_ROOT)
+    return _RECORD[key]
+
+
+def _install_record_raw() -> str | None:
+    """The engine line's value in the install's record
+    (recorded_engine_raw), read once per process."""
+    value = _install_record()[0].get("FLUBNF_ENGINE")
+    return value if value is None or _windows() else _sh_value(value)
+
+
+def forget_record() -> None:
+    """Drop the cached record, so the next read takes it from disk again
+    (a seam for tests)."""
+    _RECORD.clear()
+
+
+def recorded_path(name: str) -> str:
+    """The path the install's record gives `name`, as an open from the
+    launcher would hold it; "" when it gives none, or none this process can
+    be sure of (record_unread). $HOME, ${HOME} and %USERPROFILE% are filled
+    in; a relative path is from the install's folder, where the launcher
+    reads the record."""
+    value = _install_record()[1].get(name)
+    return str(INSTALL_ROOT / os.path.expanduser(value)) if value else ""
+
+
+def record_unread() -> list:
+    """The path variables the install's record sets in a way only its own
+    shell can follow (_record_paths): the launcher uses them, this process
+    does not. For doctor."""
+    paths = _install_record()[1]
+    return [k for k in PATH_VARIABLES if k in paths and paths[k] is None]
+
+
+def named_path(env: str) -> str:
+    """The path `env` names: this process's variable, else the install's
+    record, else "" (the default place)."""
+    return os.environ.get(env) or recorded_path(env)
+
+
+def path_source(env: str) -> str:
+    """Where named_path takes `env` from: "environment", the record's file
+    name or "default"."""
+    if os.environ.get(env):
+        return "environment"
+    return record_file(INSTALL_ROOT).name if recorded_path(env) else "default"
+
+
 def _path(env: str, *fallbacks: str) -> Path:
-    v = os.environ.get(env)
+    v = named_path(env)
     if v:
         return Path(v).expanduser()
     for f in fallbacks:
@@ -62,16 +288,17 @@ def _path(env: str, *fallbacks: str) -> Path:
 
 
 def _checkout(env: str, name: str) -> Path:
-    """`env` when it is set, else where the checkout lives by default
-    (_default_checkout)."""
-    v = os.environ.get(env)
+    """The folder `env` names (named_path), else where the checkout lives
+    by default (_default_checkout)."""
+    v = named_path(env)
     if v:
         return Path(v).expanduser()
     return _default_checkout(name)
 
 
 def _default_checkout(name: str) -> Path:
-    """Where a git checkout lives when no variable names it.
+    """Where a git checkout lives when neither a variable nor the install's
+    record names it.
 
     POSIX: ~/GitHub/<name>, because macOS keeps FluBNF.app out of
     Documents (FluBNF.command moves an older checkout there). Windows:
@@ -147,8 +374,8 @@ BNG = _path(
 
 def _engine_python_candidates(windows: bool | None = None) -> tuple:
     """Where the private engine venv's Python is looked for when
-    FLUBNF_PY_ENGINE is unset; the first that exists wins, and with none
-    the first is the path messages name.
+    FLUBNF_PY_ENGINE names none (named_path); the first that exists wins,
+    and with none the first is the path messages name.
 
     macOS and Linux, as always: ~/.venvs/flubnf (the development host,
     where sealed results were made), then setup_engine.sh --private's
@@ -203,115 +430,6 @@ def engine_value_unknown(raw) -> bool:
     return bool(v) and v not in ENGINES
 
 
-# --- the install's record of its engine ---------------------------------------
-# setup_engine.sh --public and --private write `export FLUBNF_ENGINE=<engine>`
-# to .flubnf.env (FluBNF.command sources it on every open); setup.ps1
-# -Engine public and -Engine private write `set "FLUBNF_ENGINE=<engine>"` to
-# .flubnf.env.cmd (FluBNF.bat calls it). Read here so a Terminal start
-# (flubnf app, retro, doctor, experiment, runner) runs the engine the
-# install records, as an open from the launcher does.
-
-#: the record's file in the install's folder: sh's, then cmd's
-ENV_FILE, ENV_FILE_WIN = ".flubnf.env", ".flubnf.env.cmd"
-_ENGINE_LINE = re.compile(r"\s*(?:export\s+)?FLUBNF_ENGINE=(.*)")
-#: cmd's line: `set "NAME=value"` as setup.ps1 writes it, `set NAME=value`
-#: by hand, and either after a @ (cmd sets it all the same); group 1 is
-#: the opening quote of the quoted form, group 2 the rest (_cmd_value)
-_ENGINE_LINE_WIN = re.compile(r'\s*@?\s*set\s+("?)FLUBNF_ENGINE=(.*)',
-                              re.IGNORECASE)
-#: the install this module belongs to, whose record engine_choice reads
-INSTALL_ROOT = Path(__file__).resolve().parents[1]
-#: (root, windows) -> the record's raw value or None, read once per process
-_RECORD: dict = {}
-
-
-def _sh_value(value: str) -> str:
-    """What sh assigns from the text after `FLUBNF_ENGINE=`: a quoted
-    value whole, else up to a blank or a ; (a comment after it dropped)."""
-    if value[:1] in ("'", '"'):
-        end = value.find(value[0], 1)
-        if end > 0:
-            return value[1:end]
-    return re.split(r"[\s;]", value, maxsplit=1)[0].strip("\"'")
-
-
-def _cmd_value(quoted: bool, rest: str) -> str:
-    """What cmd's set assigns from the text after `FLUBNF_ENGINE=`: the
-    line ends at an &, |, < or > outside double quotes (another command, or
-    a redirection); in the quoted form the value runs to the last quote
-    before that. The whole value, spaces inside it too: `private now` is
-    no engine to FluBNF.bat, nor to setup.ps1, so none here either."""
-    inq, cut = quoted, len(rest)
-    for i, ch in enumerate(rest):
-        if ch == '"':
-            inq = not inq
-        elif ch in "&|<>" and not inq:
-            cut = i
-            break
-    seg = rest[:cut]
-    if quoted:
-        end = seg.rfind('"')
-        if end >= 0:
-            seg = seg[:end]
-    return seg
-
-
-def record_file(root) -> Path:
-    """The record's file in `root`: .flubnf.env, or .flubnf.env.cmd on
-    Windows."""
-    return Path(root) / (ENV_FILE_WIN if _windows() else ENV_FILE)
-
-
-def recorded_engine_raw(root) -> str | None:
-    """The value the last FLUBNF_ENGINE line of `root`'s record assigns,
-    as sh (or cmd on Windows) assigns it; None when the record sets none,
-    or the file is not a regular file (FluBNF.command's `[ -f ]` skips
-    one) or cannot be read."""
-    win = _windows()
-    line = _ENGINE_LINE_WIN if win else _ENGINE_LINE
-    f = record_file(root)
-    if not os.path.isfile(f):             # never a pipe's endless wait
-        return None
-    try:
-        text = f.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    value = None
-    for ln in text.splitlines():
-        m = line.fullmatch(ln)
-        if m:
-            # cmd's value, its double quotes dropped and the spaces around
-            # it trimmed, as FluBNF.bat compares it
-            value = (_cmd_value(bool(m.group(1)), m.group(2))
-                     .replace('"', "").strip() if win else m.group(1))
-    if value is None:
-        return None
-    return value if win else _sh_value(value)
-
-
-def recorded_engine(root) -> str | None:
-    """The engine `root`'s record selects (engine_name), or None when it
-    records none. Read from disk on every call."""
-    raw = recorded_engine_raw(root)
-    return None if raw is None else engine_name(raw)
-
-
-def _install_record_raw() -> str | None:
-    """INSTALL_ROOT's record (recorded_engine_raw), read once per process:
-    a running console or retro never changes engine because someone
-    edited the record."""
-    key = (str(INSTALL_ROOT), _windows())
-    if key not in _RECORD:
-        _RECORD[key] = recorded_engine_raw(INSTALL_ROOT)
-    return _RECORD[key]
-
-
-def forget_record() -> None:
-    """Drop the cached record, so the next engine_choice reads it again (a
-    seam for tests)."""
-    _RECORD.clear()
-
-
 def engine_choice() -> str:
     """Which engine runs the fits: "public" (lanl/PyBNF's job_type = lwf,
     from the venv engine-requirements.txt pins), the default, or "private"
@@ -362,8 +480,9 @@ def private_engine_installed() -> bool:
 
 def _public_python_candidates(windows: bool | None = None) -> tuple:
     """Where the public engine's Python (the default engine's) is looked
-    for when FLUBNF_PY_ENGINE_PUBLIC is unset: setup_engine.sh's
-    ~/.venvs/flubnf-public (its default route, or --public), FluBNF.bat's
+    for when FLUBNF_PY_ENGINE_PUBLIC names none (named_path):
+    setup_engine.sh's ~/.venvs/flubnf-public (its default route, or
+    --public), FluBNF.bat's
     %LOCALAPPDATA%\\FluBNF\\venv-public. Never the private engine's venv,
     the fallback's: the two need different numpy, dask and Python.
     `windows` is injectable for tests."""
@@ -375,8 +494,8 @@ def _public_python_candidates(windows: bool | None = None) -> tuple:
 
 
 def py_engine_public() -> Path:
-    """The public engine venv's Python, FLUBNF_PY_ENGINE_PUBLIC first; read
-    on every call, as engine_choice is."""
+    """The public engine venv's Python, FLUBNF_PY_ENGINE_PUBLIC first, then
+    the install's record; read on every call, as engine_choice is."""
     return _path("FLUBNF_PY_ENGINE_PUBLIC", *_public_python_candidates())
 
 
@@ -407,17 +526,18 @@ def _engine_search(names) -> list:
 
 
 def _first_checkout(env: str, *names: str) -> Path:
-    """The engine folder: `env` when it holds an engine, else the first of
-    several checkout names that holds one (roots as in _checkout), else
-    `env` or the first name's default. The PyBNF fork is PyBNF-pf on the
-    development host and PyBNF-Private (its repo name) elsewhere.
+    """The engine folder: the one `env` names (named_path) when it holds an
+    engine, else the first of several checkout names that holds one (roots
+    as in _checkout), else `env`'s or the first name's default. The PyBNF
+    fork is PyBNF-pf on the development host and PyBNF-Private (its repo
+    name) elsewhere.
 
     A pin to a folder with no engine is passed over as the launchers pass
     it over: an older Windows setup recorded its default before anything
     was installed, and FluBNF.bat unpacks the lab's archive elsewhere, so
     `flubnf doctor` in a new window looked in an empty folder while fits
     ran from the real one."""
-    pinned = _checkout(env, names[0]) if os.environ.get(env) else None
+    pinned = _checkout(env, names[0]) if named_path(env) else None
     if pinned is not None and _holds_engine(pinned):
         return pinned
     for c in _engine_search(names):

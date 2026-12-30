@@ -121,6 +121,8 @@ def test_a_file_gone_for_a_moment_is_waited_for(live, monkeypatch, name):
     kept, waits = f.read_bytes(), []
 
     def back(s):
+        if s != 0.3:            # another thread's, waiting for a process
+            return
         waits.append(s)
         if len(waits) == 2:
             f.write_bytes(kept)
