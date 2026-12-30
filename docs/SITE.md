@@ -104,11 +104,10 @@ has a row of its own at the foot of the season table, naming its seasons,
 with the ensemble scored on the same cells beside it. The home page's record
 names them too. Where the ensemble's files leave out some of a row's cells,
 its score is not printed. A row prints the weeks scored of the weeks in the
-season. A
-replay that is not finished, or lacks weeks of its season, is marked "replay
-not complete" and is in no pooled figure; a week that cannot be read stops the build. A replayed week
-with no FluSight baseline, or whose target weeks are not in yet, has no
-score, and its season still counts.
+season. A replay that is not finished, or lacks weeks of its season, is
+marked "replay not complete" and is in no pooled figure; a week that cannot
+be read stops the build. A replayed week with no FluSight baseline, or whose
+target weeks are not in yet, has no score, and its season still counts.
 
 **The scores are each model's own.** The build does not read a stored
 `scores.json` at all. A `scores.json` records nothing about how it was
