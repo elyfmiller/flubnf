@@ -177,3 +177,14 @@ p.out-set-run{margin:.1rem 0 .4rem;font-size:var(--fs-label)}
 .out-rp-wrap{max-width:100%;overflow-x:auto}
 /* the running run: its phase and the way to its progress */
 .out-rp-prog p{margin:.2rem 0 .6rem}
+
+/* own data: the files a hub takes (a run's page) and their link on Output */
+.out-hubform{align-items:flex-end}
+.out-hubform input{width:11rem}
+.out-hubtarget{flex:1 1 14rem;max-width:26rem}
+.out-hubtarget input{width:100%}
+.out-hubfiles{list-style:none;margin:.2rem 0 .7rem;padding:0;
+  overflow-wrap:anywhere}
+p.out-forhub{margin:.55rem 0 0}
+p.out-forhub a{display:inline-flex;align-items:center;gap:.35em;
+  font-weight:600}

@@ -1166,7 +1166,7 @@ def own_forecasts(today=None) -> list:
 
 def _own_rows(own_runs: list, today=None) -> list:
     """The own-data runs that wrote export files, as Output lists them."""
-    from app.core import custom_run
+    from app.core import custom_run, hub_export
     own = []
     for r in own_runs:
         res = r["res"]
@@ -1184,6 +1184,10 @@ def _own_rows(own_runs: list, today=None) -> list:
                                       asof=str(res.get("forecast_date")
                                                or ""), today=today,
                                       hub=False),
+                    # the zip a hub takes, once its names are typed
+                    "hub_ready": not hub_export.check(
+                        **hub_export.names(str(ds.get("name") or ""),
+                                           r["wr"])),
                     "files": exports})
     return own
 
@@ -1433,6 +1437,66 @@ def output_download(request: Request, path: str = ""):
     downloadlog.write("/output/download", p)
     return FileResponse(p, filename=p.name, media_type="text/csv",
                         content_disposition_type="attachment")
+
+
+def _own_run(run_id: str):
+    """(the run's folder, its dataset's name) for a run on your own data
+    with export files; None for any other id."""
+    import json as _json
+    from app.core import custom_run
+    if not re.fullmatch(r"[\w-]+", run_id or ""):
+        return None
+    w = _run_folder(run_id)
+    try:
+        res = _json.loads((w / "results.json").read_text(encoding="utf-8"))
+        ds_name = str(res["dataset"]["name"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return (w, ds_name) if custom_run.export_files(w) else None
+
+
+@router.post("/runs/{run_id}/hub-names")
+def run_hub_names(run_id: str, team: str = Form(""), target: str = Form("")):
+    """Keep the team and target a hub knows your forecasts by
+    (app/core/hub_export.py), then the run's page, whose Files for a hub
+    offers the zip under them."""
+    from fastapi.responses import RedirectResponse
+    from app.core import hub_export
+    run = _own_run(run_id)
+    if run is None:
+        return RedirectResponse("/output?tab=own", status_code=303)
+    try:
+        hub_export.remember(team, target, run[1])
+    except hub_export.HubNameError as e:
+        shared._flash(str(e), "warn")
+    except OSError as e:
+        shared._flash("The names could not be saved.", "error",
+                      detail=f"{type(e).__name__}: {e}")
+    return RedirectResponse(f"/runs/{run_id}#ds-hub", status_code=303)
+
+
+@router.get("/runs/{run_id}/hub-files")
+def run_hub_files(request: Request, run_id: str):
+    """A run on your own data as a hub's files: one zip, under the team and
+    target kept for its dataset."""
+    from fastapi.responses import Response
+    from app.core import hub_export
+    run = _own_run(run_id)
+    if run is None:
+        return _not_found(request)
+    w, ds_name = run
+    try:
+        name, data = hub_export.bundle(w, **hub_export.names(ds_name, w))
+    except hub_export.HubNameError as e:
+        return _notice(request, 409, "info", str(e),
+                       action=(f"/runs/{run_id}#ds-hub", "Open the run"))
+    except (OSError, ValueError, KeyError, StopIteration):
+        return _notice(request, 409, "error",
+                       "This run's export files could not be read.",
+                       action=(f"/runs/{run_id}", "Open the run"))
+    downloadlog.write_bytes(f"/runs/{run_id}/hub-files", name, data, run_id)
+    return Response(data, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="{name}"'})
 
 
 def _reveal_command(p: Path, platform: str | None = None):

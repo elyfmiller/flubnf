@@ -1286,9 +1286,12 @@ def run_worker(spec) -> None:
 
 def run_page_extra(workroot: Path, res: dict) -> dict:
     """run.html's dataset block: exports, fans and member names."""
-    from app.core import custom_run
+    from app.core import custom_run, hub_export
     from app.core.horizons import models_to_canonical
     fd = str(res.get("forecast_date", ""))
+    hub = hub_export.names(
+        str((res.get("dataset") or {}).get("name") or ""), workroot)
+    ready = not hub_export.check(**hub)
     after = {}
     ds = get_dataset((res.get("dataset") or {}).get("id"))
     if ds is not None and fd:
@@ -1306,6 +1309,11 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
     return {"dataset": res.get("dataset"),
             "dataset_members": MEMBER_NAMES,
             "exports": custom_run.export_files(workroot),
+            # the names a hub knows the files by, and the files the zip
+            # holds once both are typed
+            "hub_names": {**hub, "ready": ready, "files": [
+                n for n, _ in hub_export.files(workroot, hub["team"])]
+                if ready else []},
             "fans_json": templating._script_json({
                 "models": models_to_canonical(
                     res.get("models") or {}, res.get("horizon_convention")),
