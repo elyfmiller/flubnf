@@ -501,9 +501,9 @@ def test_the_season_page_offers_rescore_beside_its_scores(tmp_path, _stubbed,
     rescore route, with one "?" saying what it does; it carries no run
     guard (the server refuses what would clash, and the guard's modal
     would offer to stop runs a rescore does not need stopped). Opening the
-    page never rescores. An archived run's copy is read only: its button
-    is off with the reason, and the POST refuses it. The exported report
-    has no button."""
+    page never rescores. An archived run follows the truth by itself: its
+    button is off with the reason, and the POST refuses it. The exported
+    report has no button."""
     from app.core import retro_archive
     _mk_tree(_routed)
     forces = []
@@ -542,23 +542,23 @@ def test_the_season_page_offers_rescore_beside_its_scores(tmp_path, _stubbed,
     rep = rep.read_text(encoding="utf-8")
     assert "Season scores" in rep and 'class="rt-rescore"' not in rep
     assert f'action="/retro/{SEASON}/rescore"' not in rep
-    # an archived run: read only, so off with the reason, and refused
+    # an archived run: off with the reason, and refused
     from app.ui.state import _status as status
     retro_archive.archive_run(_routed, SEASON, stamp="20980101T000000Z")
     ui_shared._invalidate_scans()
     html = client.get(f"/retro/{SEASON}?archive=20980101T000000Z").text
     form = _rescore_form(html)
     assert "disabled" in form
-    assert ("This copy is read only; rescore the live season.</span>"
-            in form)
+    assert ("An archived run is scored again when its page is opened after "
+            "the truth data moved.</span>") in form
     status["flash"] = ""
     r = client.post(f"/retro/{SEASON}/rescore",
                     data={"archive": "20980101T000000Z"},
                     follow_redirects=False)
     assert r.headers["location"] == \
         f"/retro/{SEASON}?archive=20980101T000000Z"
-    assert ("Not rescored: this copy is read only; rescore the live "
-            "season.") in status["flash"]
+    assert ("Not rescored: an archived run is scored again when its page "
+            "is opened after the truth data moved.") in status["flash"]
     status["flash"] = ""
     assert forces == [False, True]                 # nothing started
 
@@ -606,9 +606,10 @@ def test_rescore_is_off_with_the_reason_the_server_would_give(
     empty.mkdir(parents=True)
     assert ui_retro._rescore_refusal(empty, SEASON) == (
         f"{SEASON} has no completed weeks", True)
-    # an archived or imported copy, by its archive id
+    # an archived run, by its archive id
     assert ui_retro._rescore_refusal(root, SEASON, "20980101T000000Z") == (
-        "this copy is read only; rescore the live season", False)
+        "an archived run is scored again when its page is opened after the "
+        "truth data moved", False)
     monkeypatch.setattr(ui_retro_prep, "_being_removed", lambda r: True)
     assert ui_retro._rescore_refusal(root, SEASON) == (
         "the run is being deleted or moved", True)

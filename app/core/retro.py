@@ -1819,7 +1819,8 @@ def scores_current(root: Path) -> bool:
     scored under the earlier cell rule is not), carries the Liu-West filter
     alone where its weeks do (filter_scores_missing), and is newer than
     every stored week and the truth (see scores_scoreable for whether it
-    has rows)."""
+    has rows). A replay imported from another computer keeps the scores it
+    came with: they are current while they parse and are this SCORES_V's."""
     root = Path(root)
     sf = root / "scores.json"
     weeks = season_sample_files(root)
@@ -1828,6 +1829,9 @@ def scores_current(root: Path) -> bool:
     if not sf.is_file():
         return False
     try:
+        from app.core import replay_bundle
+        if replay_bundle.imported_info(root):
+            return scores_frame_current(pd.read_json(sf))
         from app.core.data import truth_mtime
         if sf.stat().st_mtime < max([p.stat().st_mtime for p in weeks]
                                     + [truth_mtime()]):
@@ -1907,7 +1911,7 @@ def finalize_season(root: Path, season: str,
 
     Scoring must land first: the other caches are keyed on scores.json's
     mtime. Warming failures are not fatal (the week builds on first view)."""
-    from app.core import playback
+    from app.core import playback, replay_bundle
     root = Path(root)
     seconds: dict = {}
 
@@ -1921,7 +1925,9 @@ def finalize_season(root: Path, season: str,
         # atomic: a viewer never sees a half-written scores.json
         tmp = root / "scores.json.tmp"
         df.to_json(tmp)
+        replay_bundle.keep_exported_scores(root)
         os.replace(tmp, root / "scores.json")
+        replay_bundle.note_scored_here(root)
         seconds["scoring"] = round(time.monotonic() - t, 1)
 
     t = _phase("building national aggregate")
@@ -1969,9 +1975,10 @@ def record_finalize(root: Path, seconds: dict) -> None:
 HEADLINE_MODELS = ("pf", "pf_filter", "analogue")
 
 
-def _headline_metrics(scores_path: Path) -> dict:
-    """{model: scoring.pooled_metrics} for every HEADLINE_MODELS entry a
-    stored scores.json scores; {} when the file is absent or empty.
+def _headline_metrics(scores_path: Path) -> tuple:
+    """({model: scoring.pooled_metrics} for every HEADLINE_MODELS entry a
+    stored scores.json scores, how many as-of weeks it scores); ({}, 0) when
+    the file is absent or empty.
 
     Pooled, through us_national.pooled_frame (US rows never count)."""
     from app.core import us_national as usn
@@ -1979,16 +1986,16 @@ def _headline_metrics(scores_path: Path) -> dict:
     try:
         df = pd.read_json(scores_path)
     except Exception:
-        return {}
+        return {}, 0
     if df.empty or "model" not in df.columns:
-        return {}
+        return {}, 0
     df = usn.pooled_frame(df)
     out = {}
     for m in HEADLINE_MODELS:
         pm = pooled_metrics(df[df.model == m])
         if pm["rel"] is not None:
             out[m] = pm
-    return out
+    return out, int(df["asof"].nunique()) if "asof" in df.columns else 0
 
 
 def narrowed_filter_metrics(df) -> dict | None:
@@ -2035,6 +2042,7 @@ def run_summary(root: Path) -> dict:
       headline_covs      {model: {"50", "80", "95"} coverage fractions, or
                          None}
       headline_ns        {model: scored cells}
+      scored_weeks       the as-of weeks with a scored cell
 
     A scores.json from before the log-scale and coverage columns (a sealed
     root) gives None for those. Every field degrades to None or 0 rather
@@ -2048,11 +2056,11 @@ def run_summary(root: Path) -> dict:
     key = ((sf.stat().st_mtime if scored else None), weeks)
     hit = _SUMMARY_CACHE.get(str(root))
     if hit is not None and hit[0] == key:
-        heads = hit[1]
+        heads, scored_weeks = hit[1]
         _SUMMARY_CACHE.move_to_end(str(root))     # least-recently-used
     else:
-        heads = _headline_metrics(sf) if scored else {}
-        _SUMMARY_CACHE[str(root)] = (key, heads)
+        heads, scored_weeks = _headline_metrics(sf) if scored else ({}, 0)
+        _SUMMARY_CACHE[str(root)] = (key, (heads, scored_weeks))
         _SUMMARY_CACHE.move_to_end(str(root))
         while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
             _SUMMARY_CACHE.popitem(last=False)
@@ -2062,7 +2070,7 @@ def run_summary(root: Path) -> dict:
             "started_utc": t.get("started_utc"),
             "finished_utc": t.get("finished_utc"),
             "status": effective_status(meta) if meta else "",
-            "scored": scored,
+            "scored": scored, "scored_weeks": scored_weeks,
             # first in HEADLINE_MODELS order that the file covers
             "headline_rel": next(iter(rels.values()), None),
             "headline_rels": rels,

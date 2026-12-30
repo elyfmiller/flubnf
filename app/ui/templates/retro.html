@@ -24,8 +24,8 @@
  <span class="uk-tt-line">Resume, or Run, continues a stopped or interrupted
  replay from its last completed week with the recorded settings.</span>
  <span class="uk-tt-line">Import a replay takes the .flubnf-replay.zip from
- Export replay on a season page; it is read only, and Delete removes
- it.</span>
+ Export replay on a season page; its forecasts never change here, and
+ Delete removes it.</span>
 {% endcall %}{% endif %}
 {# the FluSight hub's seasons, or your own datasets
    (_dataset_replay.html), as the header's switch says #}
@@ -217,12 +217,15 @@
    {% call tips.stats("uk-stats--row rt-facts", label=s.name ~ " facts") %}
     {% if s_complete %}{{ tips.stat("Weeks", "%d/%d"|format(s.done, s.total)) }}
     {% for m, v in s_rels.items() %}
-    {% set mname = (s.pf_name if (m == 'pf' and s.pf_name) else model_name(m)) if m else '' %}
+    {% set mname = ((s.names or {}).get(m) or model_name(m)) if m else '' %}
     {% set rel_label = (mname ~ ' ') ~ 'relWIS' if mname else 'relWIS' %}
     {{ tips.stat(rel_label, "%.3f"|format(v), tip_label=rel_label,
                  id="rt-rel-" ~ sid ~ "-" ~ (m or "x"), state=("ok" if v < 1 else "error"),
                  after=verdict(v)) }}
-    {% endfor %}{% endif %}
+    {% endfor %}
+    {# how many weeks the figures cover, and their day once the forecasts
+       or the truth moved past them (the season page scores them again) #}
+    {% if s_rels and s.scored_weeks %}{{ tips.stat("Weeks scored", s.scored_weeks, ("as of " ~ s.scores_as_of) if s.scores_as_of else "") }}{% endif %}{% endif %}
     {# finished replays only (live ones tick above); a sub-second record
        predates timing and would read as a fabricated zero, so say nothing #}
     {% if s_timed %}{{ tips.stat("Wall time", s.elapsed_s | hms, id="rt-wall-" ~ sid) }}{% endif %}
@@ -279,7 +282,7 @@
      {% set fx = namespace(items=[("", a.weeks ~ " week" ~ ("" if a.weeks == 1 else "s"))]) %}
      {% if a.elapsed_s and a.elapsed_s >= 1 %}{% set fx.items = fx.items + [("clock", a.elapsed_s | hms, "Wall time")] %}{% endif %}
      {% if a.rel is not none %}{% set a_rels = a.rels if (a.rels is defined and a.rels) else {'': a.rel} %}
-     {% for m, v in a_rels.items() %}{% set fx.items = fx.items + [("", rel_item(((a.pf_name if (m == 'pf' and a.pf_name) else model_name(m)) if m else ''), v))] %}{% endfor %}{% endif %}
+     {% for m, v in a_rels.items() %}{% set fx.items = fx.items + [("", rel_item((((a.names or {}).get(m) or model_name(m)) if m else ''), v))] %}{% endfor %}{% endif %}
      {% set fx.items = fx.items + [("folder", a.size_h, "Size")] %}
      {{ tips.meta(fx.items, label="Archived run facts") }}</div>
     <a class="btn quiet" href="/retro/{{ s.name }}?archive={{ a.id }}">Results →</a>

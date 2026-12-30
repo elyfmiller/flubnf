@@ -42,12 +42,12 @@ from app.ui.retro_seasons import (_RETRO_ACTIVE, _archive_progress,
                                   _is_sealed_root, _live_root,
                                   _retro_claim_at, _retro_status, _retro_stop,
                                   _sealed_label, _season_status,
-                                  _valid_archive, _valid_season)
+                                  _valid_archive, _valid_season, _valid_view)
 from app.ui.shared import (_back, _flash, _invalidate_scans,
                            _refuse_if_restart_pending, _sandbox_live_reason)
 from app.ui.state import REPO, _engine_lock, _status
 from app.ui.templating import (_member_colors, _name_fn, _names_for_root,
-                               _pf_name, templates)
+                               templates)
 from app.ui.versions import RUNNING_SHA, VERSIONS
 
 router = APIRouter()
@@ -307,8 +307,12 @@ def retro_index(request: Request, dataset: str = "", tab: str = ""):
                         "seal": is_seal,
                         "seal_label": _sealed_label(root) if is_seal else "",
                         "rel": rel, "rels": rels,
-                        # sealed records store the bare filter under pf
-                        "pf_name": _pf_name(root),
+                        # this tree's: a sealed record stores the bare
+                        # filter under pf, a modified replay says so
+                        "names": _names_for_root(root),
+                        "scored_weeks": _summ.get("scored_weeks") or 0,
+                        "scores_as_of": (retro_prep.scores_as_of(root)
+                                         if rels else ""),
                         "resume_fields": resume_fields,
                         # why a season stopped on its own (an engine build
                         # changed mid-replay); "" for a user's Stop
@@ -522,7 +526,7 @@ def api_retro_results_status(season: str, archive: str = ""):
     which phase, and its step as the page says it ("step": the phase in
     plain words with the week it is on). Never starts work (the results
     page does)."""
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return {"pending": False, "error": "unrecognized archive"}
     if not _valid_season(season):
         return {"pending": False, "error": "unrecognized season"}
@@ -1334,7 +1338,7 @@ def retro_results(request: Request, season: str, week: str = "",
     from app.core import playback as _playback
     from app.core import relwis
     from app.core import retro
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return _refused(
             "Unrecognized archived run identifier.")
     root, _is_seal = retro_seasons._season_root(season, archive)
@@ -1344,7 +1348,7 @@ def retro_results(request: Request, season: str, week: str = "",
     # an archived entry imported from another machine says so in place of
     # the archived-run banner (app/core/replay_bundle)
     from app.core import replay_bundle
-    imported = replay_bundle.imported_info(root) if archive else {}
+    imported = replay_bundle.imported_facts(root) if archive else {}
     # this tree's names, passed as model_name (shadows the global)
     names = _names_for_root(root)
     # a replay with modified model settings wears a badge on the page (its
@@ -1357,6 +1361,8 @@ def retro_results(request: Request, season: str, week: str = "",
         return _refused(
             f"{season}: no completed weeks yet. Start the replay and "
             "check back shortly." if not archive else
+            f"{season}: no sealed record of it is stored here."
+            if archive == retro_seasons.SEALED_VIEW else
             f"{season}: that archived run has no completed weeks, or it "
             "has been deleted.")
     score_error = ""
@@ -1387,8 +1393,8 @@ def retro_results(request: Request, season: str, week: str = "",
                               "step": retro_prep.job_step(job),
                               "elapsed_s": round(time.time() - job["t0"], 1)},
                 "archive": archive,
-                "archive_when": retro.stamp_human(archive) if archive else "",
-                "imported": imported,
+                "archive_when": _archive_when(archive),
+                "imported": imported, **_sealed_facts(root, season, archive),
                 "heads": {}, "curve": [], "curves": {}, "states": [],
                 "season_models": [], "member_colors": _member_colors(),
                 "us_row": None,
@@ -1425,18 +1431,17 @@ def _rescore_refusal(root: Path, season: str, archive: str = "") -> tuple:
     rule for POST /retro/{season}/rescore and the season page's Rescore
     button, which shows the reason with the button off. `why` reads after
     "Not rescored: " and, capitalized, as the button's reason."""
-    from app.core import retro
+    from app.core import replay_bundle, retro
     if retro_prep._being_removed(root):
         # "the run is being deleted or moved"
         return retro_prep._REMOVING_WHY.split(";")[0], True
-    if archive:
-        # an archived or imported run: its page says read only, and a
-        # rescore would rewrite its scores (an imported one's with this
-        # machine's truth)
-        return "this copy is read only; rescore the live season", False
     if _is_sealed_root(root):
         return ("the sealed validation record is read only; its scores "
                 "stand"), False
+    if archive and not replay_bundle.imported_info(root):
+        # an imported run keeps the scores it came with until it is asked
+        return ("an archived run is scored again when its page is opened "
+                "after the truth data moved"), False
     if _replaying(root, season, archive):
         return (f"{season} is replaying; it is scored when the replay "
                 "ends"), False
@@ -1456,11 +1461,12 @@ def retro_rescore(request: Request, season: str, archive: str = Form("")):
     plants, never starts the work (the same-host guard checks a POST's
     Origin). Refused, with the reason on the page (_rescore_refusal, the
     season page's Rescore button's rule): a malformed id, a tree being
-    deleted or moved, an archived or imported run (`archive`: read only),
-    the sealed validation record (read only), a season still replaying
+    deleted or moved, a run archived here (its page follows the truth by
+    itself), the sealed validation record (read only), a season still
+    replaying
     (the worker scores it at its end), a tree with no completed week, and a
     tree already being scored (its page shows that job's progress)."""
-    if not _valid_season(season) or (archive and not _valid_archive(archive)):
+    if not _valid_season(season) or (archive and not _valid_view(archive)):
         _flash("Not rescored: unrecognized season or archive.", "warn")
         return RedirectResponse("/retro", status_code=303)
     page = f"/retro/{season}" + (f"?archive={archive}" if archive else "")
@@ -1476,6 +1482,40 @@ def retro_rescore(request: Request, season: str, archive: str = Form("")):
         _flash(f"Not rescored: {job['error'].split(';')[0]}.", "warn")
         return RedirectResponse("/retro", status_code=303)
     return RedirectResponse(page, status_code=303)
+
+
+def _archive_when(archive: str) -> str:
+    """When an archived run was set aside, for people; "" for the season's
+    own page and the sealed record's."""
+    from app.core import retro
+    return (retro.stamp_human(archive)
+            if archive and archive != retro_seasons.SEALED_VIEW else "")
+
+
+def _sealed_facts(root: Path, season: str, archive: str) -> dict:
+    """What the season page says of a sealed record: "sealed_label" names
+    the one it shows, "sealed_beside" the one kept beside the replay it
+    shows, "live_weeks" how many weeks this app's own replay has."""
+    beside = ""
+    if not archive:
+        other, is_seal = retro_seasons._season_root(
+            season, retro_seasons.SEALED_VIEW)
+        if is_seal and other != root and retro_seasons._weeks_done(other):
+            beside = _sealed_label(other)
+    return {"sealed_label": _sealed_label(root), "sealed_beside": beside,
+            "live_weeks": retro_seasons._weeks_done(_live_root(season))}
+
+
+def _page_progress(root: Path, season: str, archive: str) -> dict:
+    """The season page's progress block, of the tree its figures come from:
+    the live replay's card only while that replay goes on."""
+    if archive:
+        return _archive_progress(root, season)
+    prog = retro_seasons._retro_progress(season)
+    if not prog["active"] and _is_sealed_root(root):
+        return {**_archive_progress(root, season), "sealed": True,
+                "added": prog["added"], "added_n": prog["added_n"]}
+    return prog
 
 
 def season_page_context(root: Path, season: str, archive: str = "", *,
@@ -1500,7 +1540,7 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
     if knobs_modified is None:
         knobs_modified = bool(_sb.tree_knobs(root))
     if imported is None:
-        imported = replay_bundle.imported_info(root) if archive else {}
+        imported = replay_bundle.imported_facts(root) if archive else {}
     if weeks is None:
         weeks = [p.parent.name for p in retro.season_sample_files(root)]
     from app.core import us_national as usn
@@ -1749,11 +1789,13 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         "no_data_note": _playback.NO_DATA_NOTE,
         "official_catalog": official_catalog,
         "season_locations": season_locations,
-        "prog": (_archive_progress(root, season) if archive
-                 else retro_seasons._retro_progress(season)),
+        "prog": _page_progress(root, season, archive),
+        # the settings of the tree the figures come from (a replay going on
+        # over a sealed record has its own, in its card)
+        "tree_settings": retro.settings_summary(retro.read_meta(root)),
         "archive": archive,
-        "archive_when": retro.stamp_human(archive) if archive else "",
-        "imported": imported,
+        "archive_when": _archive_when(archive),
+        "imported": imported, **_sealed_facts(root, season, archive),
         # the map's click opens a state's forecast detail (abbr -> name)
         "state_names": by_abbr,
         # the title's weeks scored: the as-of weeks with a scored cell, none
@@ -1823,7 +1865,7 @@ def api_retro_playback(season: str, asof: str, archive: str = ""):
     <season_root>/playback_cache/. `archive` reads an archived run. A run
     a delete or a move holds answers 503 (_removal_busy)."""
     from app.core import playback
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
     root, _is_seal = retro_seasons._season_root(season, archive)
@@ -1845,7 +1887,7 @@ def api_retro_mapswap(season: str, asof: str, archive: str = ""):
     hover) from the cached cards: the player renders the SVG once and
     swaps fills per frame. A run a delete or a move holds answers 503
     (_removal_busy): its cards would be written into the tree going."""
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
     # the week is a path segment: date-shaped only
@@ -1873,7 +1915,7 @@ def _season_report(season: str, archive: str):
     writes nothing (retro_store.TreeBusy)."""
     from app.core import playback, report_season
     from app.core.retro_store import TreeBusy
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
     root, _is_seal = retro_seasons._season_root(season, archive)
@@ -1920,7 +1962,7 @@ def _report_root(season: str, archive: str):
     """The tree whose report a job builds; the 404 response for an unknown
     archived run or a season with no completed weeks."""
     from app.core import playback
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
     root, _is_seal = retro_seasons._season_root(season, archive)
@@ -1977,8 +2019,9 @@ def _export_bundle(season: str, archive: str):
     from app.core import replay_bundle
     root, _is_seal = retro_seasons._season_root(season, archive)
     try:
-        return replay_bundle.export_season(root, season, _exports_dir(),
-                                          stamp=archive, build=RUNNING_SHA)
+        return replay_bundle.export_season(
+            root, season, _exports_dir(), build=RUNNING_SHA,
+            stamp="" if archive == retro_seasons.SEALED_VIEW else archive)
     except replay_bundle.BundleError as e:
         return str(e), 404
     except OSError as e:
@@ -1990,7 +2033,7 @@ def retro_season_export(season: str, archive: str = ""):
     """Build and download the season's replay bundle (one zip: run record,
     scores and every stored week); `archive` = that run's. Import it on
     another machine from the Retrospective tab."""
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
     p = _export_bundle(season, archive)
@@ -2005,7 +2048,7 @@ def api_retro_export_path(season: str, archive: str = ""):
     """Build the replay bundle if absent and return its path, name and
     size (the season page's Export button shows the size and reveals it)."""
     from app.core import retro
-    if archive and not (_valid_season(season) and _valid_archive(archive)):
+    if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
     p = _export_bundle(season, archive)

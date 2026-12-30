@@ -262,10 +262,10 @@ def test_the_page_of_a_running_replay_shows_its_live_card(tmp_path,
 
 def test_a_replay_over_a_sealed_season_leaves_the_seals_page_whole(
         tmp_path, monkeypatch):
-    """The page shows the seal while the fresh replay holds fewer weeks:
-    it reads the seal as it always has, the replay running or not. A seal
-    is never recomputed, so its finished job covers it: once its caches
-    are fresh the page renders, never a 500 over the job's empty stamp."""
+    """The page shows the seal until the fresh replay stores a week, then
+    the replay; the seal keeps an address of its own. A seal is never
+    recomputed, so its finished job covers it: once its caches are fresh
+    the page renders, never a 500 over the job's empty stamp."""
     _stub_scoring(monkeypatch, tmp_path)
     seal = ui_retro_seasons.RETRO_SEAL / SEASON
     _weeks(seal, [W1, W2, W3])
@@ -284,14 +284,23 @@ def test_a_replay_over_a_sealed_season_leaves_the_seals_page_whole(
     assert ui_retro_prep._results_pending(seal) == ""
     assert client.get(f"/retro/{SEASON}").status_code == 200
     live = ui_retro_seasons.RETRO_ROOT / SEASON
-    _weeks(live, [W1])
     _record(live, "running", pid=os.getpid(),
             segment_start_utc=time.time())
     ui_retro_seasons._retro_status[SEASON] = "running"
     ttlcache.clear_all()
+    # no week yet: the seal's figures under the replay's own card
     r = client.get(f"/retro/{SEASON}")
     assert r.status_code == 200
-    assert "Replay in progress" in r.text
+    assert "Replay in progress" in r.text and f'"{W3}"' in r.text
+    _weeks(live, [W1])
+    ttlcache.clear_all()
+    r = client.get(f"/retro/{SEASON}")
+    assert r.status_code == 200
+    assert "Replay in progress" in r.text and f'"{W3}"' not in r.text
+    assert f'href="/retro/{SEASON}?archive=sealed"' in r.text
+    r = client.get(f"/retro/{SEASON}?archive=sealed")
+    assert r.status_code == 200 and f'"{W3}"' in r.text
+    assert "Replay in progress" not in r.text
 
 
 # ----------------------------- RE-07: the title counts weeks that scored

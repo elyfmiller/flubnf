@@ -26,7 +26,7 @@ from pathlib import Path
 
 from app.core import ttlcache
 from app.core.runs import APP_STATE
-from app.ui.templating import _pf_name
+from app.ui.templating import _names_for_root
 
 
 # === Cached scan: completed retro weeks (the other scans: shared.py) ===
@@ -83,15 +83,24 @@ def _is_sealed_root(root: Path) -> bool:
         return False
 
 
+#: the `archive` that shows a season's sealed record beside a live replay
+SEALED_VIEW = "sealed"
+
+
 def _season_root(season: str, archive: str = "") -> tuple:
-    """(root, is_seal): whichever of the app's retro root and the sealed
-    records has the most completed weeks (ties: app, reseal, seal). With an
-    archive id, exactly that archived tree."""
-    if archive:
+    """(root, is_seal): the app's own replay whenever it has a completed
+    week, else the sealed record with the most (ties: reseal, seal). With
+    an archive id, exactly that archived tree; with SEALED_VIEW, the
+    sealed record."""
+    if archive and archive != SEALED_VIEW:
         from app.core import retro
         return retro.archive_dir(RETRO_ROOT, season, archive), False
-    best, is_seal = RETRO_ROOT / season, False
-    n = _weeks_done(best)
+    if archive:
+        best, is_seal, n = RETRO_SEAL / season, True, 0
+    else:
+        best, is_seal, n = _live_root(season), False, 0
+        if _weeks_done(best):
+            return best, is_seal
     for base, _label in _sealed_roots():
         m = _weeks_done(base / season)
         if m > n:
@@ -118,6 +127,12 @@ def _valid_archive(stamp: str) -> bool:
     return retro.valid_stamp(stamp or "")
 
 
+def _valid_view(archive: str) -> bool:
+    """An `archive` a page may show: an archived run's id or the sealed
+    record (never one to delete, which takes _valid_archive)."""
+    return archive == SEALED_VIEW or _valid_archive(archive)
+
+
 def _live_root(season: str) -> Path:
     """Where this app's season worker runs (control flags, run record): the
     only tree a Run can resume, archive or discard. Sealed trees are never
@@ -128,9 +143,9 @@ def _live_root(season: str) -> Path:
 def _card_root(season: str, status: str) -> tuple:
     """(root, is_seal) the season's card describes: the live tree while its
     replay is active or has weeks (its progress, its time, its Resume),
-    else _season_root's (a sealed record when it holds more)."""
+    else _season_root's (a sealed record)."""
     live = _live_root(season)
-    if status in _RETRO_ACTIVE or _weeks_done(live):
+    if status in _RETRO_ACTIVE:
         return live, False
     return _season_root(season)
 
@@ -172,7 +187,7 @@ def _scan_archive_entries(retro_root: Path, season: str) -> list:
                     "weeks": s["weeks"], "elapsed_s": s["elapsed_s"],
                     "rel": s["headline_rel"], "rels": s.get("headline_rels"),
                     # each archive is its own tree, named for what it holds
-                    "pf_name": _pf_name(p),
+                    "names": _names_for_root(p),
                     "scored": s["scored"],
                     "size": size, "size_h": retro.human_bytes(size)})
     return out
@@ -727,9 +742,10 @@ def _retro_progress(season: str) -> dict:
     replay is fitting; null otherwise."""
     from app.core import retro
     status = _season_status(season)
-    meta = _season_meta(season)
-    t = retro.timing(meta) if meta else {}
     root, _is_seal = _card_root(season, status)
+    # the record of the tree the figures come from, never another's
+    meta = retro.read_meta(root)
+    t = retro.timing(meta) if meta else {}
     done = _weeks_done(root)
     vints = retro.season_vintages(season)
     # the season's week list can grow after a replay finished (the hub

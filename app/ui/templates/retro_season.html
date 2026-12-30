@@ -63,9 +63,11 @@
 {%- set ns = namespace(items=[]) -%}
 {%- for k, v in pairs -%}
  {#- the preset is named for this tree's pf (a sealed record's is the
-     Liu-West filter alone, never the Oracle SIHRS) #}
- {%- set v0 = (v ~ '').replace('Oracle SIHRS', model_name('pf')) -%}
+     Liu-West filter alone, never the Oracle SIHRS); cut before that, since
+     a modified replay's name ends in a parenthesis of its own #}
+ {%- set v0 = v ~ '' -%}
  {%- if k not in ('model settings', 'PyBNF build', 'zero-anchor rule', 'zero-anchor weeks') %}{% set v0 = v0.split(' (')[0] %}{% endif -%}
+ {%- set v0 = v0.replace('Oracle SIHRS', model_name('pf')) -%}
  {%- if k == 'season' %}{% set t = v0 %}
  {%- elif k == 'locations' %}{% set t = v0.replace('all ', '').replace(' jurisdictions plus US national', ' jurisdictions + US').replace(' plus US national', ' + US') %}
  {%- elif k == 'particles' %}{% set t = v0 ~ ' particles' %}
@@ -197,16 +199,25 @@
 {%- endcall %}{{ knobs_badge() }}
 {%- if figs and figs.convention == 'pairwise' and figs.available %}{{ tips.badge("neutral", "pairwise relWIS") }}{% endif %}</div>
 {% set imported = imported if imported is defined else {} %}
+{% set sealed_label = sealed_label if sealed_label is defined else "" %}
+{% set sealed_beside = sealed_beside if sealed_beside is defined else "" %}
 {% set live_link %}{% if not export %}<a href="/retro/{{ season }}">Open the live {{ season }} season</a>{% endif %}{% endset %}
 {% if archive and imported %}
-{# a replay imported from another machine (app/core/replay_bundle): read
-   only, kept beside this machine's own runs of the season #}
+{# a replay imported from another machine (app/core/replay_bundle), kept
+   beside this machine's own runs of the season: its forecasts are never
+   changed, and its scores are the ones it came with until Rescore #}
 {% set imp_title %}Imported from {{ imported.from or "another machine" }}{% if imported.imported_at %} on {{ imported.imported_at[:10] }}{% endif %}.{% endset %}
-{% set imp_text %}Exported there {% if imported.exported_at %}on {{ imported.exported_at[:10] }} {% endif %}from {% if imported.source and imported.source != 'live' %}an archived run{% else %}the live season{% endif %}; read only.{% endset %}
+{% set imp_text %}Exported there {% if imported.exported_at %}on {{ imported.exported_at[:10] }} {% endif %}from {% if imported.source and imported.source != 'live' %}an archived run{% else %}the live season{% endif %}. {% if imported.scored_here %}Its scores were worked out on this computer on {{ imported.scored_here }}{% if imported.kept_scores %}; the ones it came with are kept beside them, in scores.exported.json{% endif %}.{% else %}Its scores are the ones it came with.{% endif %}{% endset %}
 {{ tips.alert("info", imp_text, title=imp_title, id="imported-banner", action=live_link, live="") }}
+{% elif archive == 'sealed' %}
+{{ tips.alert("info", "Kept as it was validated: neither its forecasts nor its scores change.", title="Sealed record (" ~ (sealed_label or "none stored") ~ ").", id="sealed-banner", action=live_link if live_weeks else "", live="") }}
 {% elif archive %}
 {% set arch_title %}Archived run{% if archive_when %} from {{ archive_when }}{% endif %}.{% endset %}
-{{ tips.alert("info", "Set aside when a fresh replay started; read only.", title=arch_title, id="archived-banner", action=live_link, live="") }}
+{{ tips.alert("info", "Set aside when a fresh replay started. Its forecasts stay as they were; its scores follow the newest truth data on this computer.", title=arch_title, id="archived-banner", action=live_link, live="") }}
+{% elif sealed_beside and not export %}
+{# this app's own replay is the season's page; the sealed record has its own #}
+{% set seal_link %}<a href="/retro/{{ season }}?archive=sealed">Open the sealed record</a>{% endset %}
+{{ tips.alert("info", "This page shows the replay run here.", title="A sealed record of this season is kept too.", id="sealed-beside", action=seal_link, live="") }}
 {% endif %}
 {% if unavailable and figs.reason %}
 {# deliberately no fallback to the other convention's numbers; the
@@ -330,8 +341,9 @@
  </div>
  {% endif %}
 </div>
-{% if prog and prog.settings %}
-<div class="rs-settings rt-settings">{{ settings_line(prog.settings) }}</div>
+{% set line_settings = tree_settings if tree_settings is defined else (prog.settings if prog else []) %}
+{% if prog and line_settings %}
+<div class="rs-settings rt-settings">{{ settings_line(line_settings) }}</div>
 {% endif %}
 {% endif %}
 {% if not export %}
@@ -455,7 +467,7 @@
     stop a run it does not need stopped), never hidden; not in the
     exported report #}
  {% set rescore %}{% if not export and rescore_off is defined %}
- {% set rs_what = "Scores every week of this season again from its stored forecasts, against the newest truth data on this computer (Update data on the Data tab fetches it). No forecast is run again." %}
+ {% set rs_what = "Scores every week of this season again from its stored forecasts, against the newest truth data on this computer (Update data on the Data tab fetches it). No forecast is run again." ~ (" The scores it came with are kept beside the new ones." if archive and imported else "") %}
  <form method="post" action="/retro/{{ season }}/rescore" class="rt-rescore">
   {% if archive %}<input type="hidden" name="archive" value="{{ archive }}">{% endif %}
   {% if rescore_off %}{{ tips.reason_button("Rescore", "rs-rescore-why", (rescore_off[:1] | upper) ~ rescore_off[1:] ~ ".", cls="quiet", type="submit", label="why rescoring is unavailable") }}
@@ -654,7 +666,12 @@
 {% set ns = namespace(vals=[]) %}
 {% for m, c in curves.items() %}{% set ns.vals = ns.vals + (c | map('last') | list) %}{% endfor %}
 {% set vals = ns.vals %}
-{% set n = curve | length %}
+{# every line on one list of weeks, so a model whose first scored week came
+   later starts at its own date #}
+{% set dl = namespace(all=[]) %}
+{% for c in curves.values() %}{% set dl.all = dl.all + (c | map('first') | list) %}{% endfor %}
+{% set dates = dl.all | unique | sort %}
+{% set n = dates | length %}
 {% set hi = [vals | max, 1.05] | max %}
 {% set lo = [vals | min, 0.45] | min %}
 {% set yspan = hi - lo %}
@@ -673,14 +690,12 @@
  {% set el = namespace(items=[]) %}
  {% for m, c in curves.items() %}
  {% set col = 'var(--gold)' if m in ('ensemble', '') else (member_colors.get(m) or 'var(--mut)') %}
- {% set cn = c | length %}
- {% set cxs = 610 / (cn - 1 if cn > 1 else 1) %}
  {% set cvals = c | map('last') | list %}
  {% set ly = 12 + (hi - cvals[-1]) * 240 / yspan %}
  <polyline fill="none" stroke="{{ col }}" stroke-width="2.5" data-model="{{ m }}" points="
-  {% for d, v in c %}{{ (20 + loop.index0 * cxs) | round(1) }},{{ (12 + (hi - v) * 240 / yspan) | round(1) }} {% endfor %}"/>
+  {% for d, v in c %}{{ (20 + dates.index(d) * xs) | round(1) }},{{ (12 + (hi - v) * 240 / yspan) | round(1) }} {% endfor %}"/>
  {% for d, v in c %}
-  <circle data-week="{{ d }}" cx="{{ (20 + loop.index0 * cxs) | round(1) }}" cy="{{ (12 + (hi - v) * 240 / yspan) | round(1) }}" r="3"
+  <circle data-week="{{ d }}" cx="{{ (20 + dates.index(d) * xs) | round(1) }}" cy="{{ (12 + (hi - v) * 240 / yspan) | round(1) }}" r="3"
           fill="{{ col }}"><title>{{ model_name(m) ~ ' ' if m }}{{ d }}: {{ "%.3f"|format(v) }}</title></circle>
  {% endfor %}
  {% set el.items = el.items + [{"y": ly, "v": cvals[-1], "m": m}] %}
@@ -700,13 +715,13 @@
  {% endfor %}
  {# month ticks on the first scored week of each month
     (month_ticks_for_dates) #}
- {% for i, lab in month_ticks_for_dates(curve | map('first') | list) %}
+ {% for i, lab in month_ticks_for_dates(dates) %}
  <line x1="{{ (20 + i * xs) | round(1) }}" y1="254" x2="{{ (20 + i * xs) | round(1) }}" y2="260" stroke="var(--mut)"/>
  <text x="{{ (20 + i * xs) | round(1) }}" y="272" text-anchor="middle" fill="var(--mut)" class="svgt-sm">{{ lab }}</text>
  {% endfor %}
- <text x="20" y="294" fill="var(--mut)" class="svgt-sm corner">{{ curve[0][0] }}</text>
+ <text x="20" y="294" fill="var(--mut)" class="svgt-sm corner">{{ dates[0] }}</text>
  {% if n > 1 %}
- <text x="630" y="294" text-anchor="end" fill="var(--mut)" class="svgt-sm corner">{{ (curve|last)[0] }}</text>
+ <text x="630" y="294" text-anchor="end" fill="var(--mut)" class="svgt-sm corner">{{ dates[-1] }}</text>
  {% endif %}
 </svg>
 {% if curves | length > 1 or '' not in curves %}{% set lg = namespace(items=[]) %}{% for m in curves %}{% set lg.items = lg.items + [('var(--gold)' if m in ('ensemble', '') else (member_colors.get(m) or 'var(--mut)'), model_name(m), 'line')] %}{% endfor %}{{ tips.legend(lg.items, label="Cumulative relWIS lines", id="rs-cum-lg") }}{% endif %}

@@ -23,7 +23,15 @@ current tree: it is moved aside to `<season>__archived_<UTC stamp>/`, a
 frozen sibling. Archived runs are listed under their season on the
 Retrospective tab and on the Storage tab, open as
 `/retro/<season>?archive=<stamp>` with the player and the report, and are
-deleted from either tab. They are never resumed.
+deleted from either tab. They are never resumed. Their forecasts stay as
+they were; their scores follow the newest truth data on this computer.
+
+A sealed record (a season's validated replay, in `app/state/retro_seal/` or
+`app/state/retro_reseal/`, on the computers that hold one) is the season's
+page only until a replay run here has completed a week. From then on the
+page, its card and its settings are that replay's, and the sealed record
+opens at `/retro/<season>?archive=sealed`, linked from the page. Neither its
+forecasts nor its scores change.
 
 ## What a resume keeps
 
@@ -97,7 +105,7 @@ size per file. A 26-week season of all 52 jurisdictions is about 10 MB.
 
 **Import a replay** on the Retrospective tab (its own card under
 Settings) takes the file, or its path when it is already on this
-machine. The import lands as a read-only archived entry of its season,
+machine. The import lands as an archived entry of its season,
 `<season>__archived_<export stamp>/`, with an `imported.json` marker, and is
 labelled "imported from <host> on <date>" wherever archived runs are listed.
 It never touches the live season tree, so a replay running here is
@@ -107,10 +115,14 @@ or altered bundle, a path outside it, a foreign format or an oversized
 member is refused with one sentence and nothing lands.
 
 The importing machine needs the hub clone for the player's truth and
-baseline. The exported scores show as they are; when this app's scoring
-rule is newer than the bundle's, or the hub's truth is newer, the season
-page rescores the imported tree in the background as it does for any
-archived run.
+baseline. The scores it came with stay as they are when the hub's truth
+moves here; the season page's banner says whose scores it shows. Rescore on
+that page works them out again with this computer's truth, and the season
+page does so by itself only when this app's scoring rule is newer than the
+bundle's. Either way the scores it came with are kept beside the new ones,
+in `scores.exported.json`, and `imported.json` records the day
+(`scored_here_utc`). A run archived on this computer still follows its truth,
+as the live season does.
 
 From the command line:
 

@@ -370,6 +370,69 @@ def imported_info(root: Path) -> dict:
         return {}
 
 
+#: the scores that came with an imported replay, kept beside the ones this
+#: computer worked out in their place
+EXPORTED_SCORES = "scores.exported.json"
+#: an import's scores.json is written as the import ends; one this much
+#: newer was scored here, before the marker recorded it
+_IMPORT_SLACK_S = 60
+
+
+def scored_here(root: Path) -> str:
+    """The day (UTC) this computer scored an imported replay; "" while its
+    scores are the ones that came with it, and for any other tree."""
+    root = Path(root)
+    info = imported_info(root)
+    if not info:
+        return ""
+    try:
+        if info.get("scored_here_utc"):
+            return str(info["scored_here_utc"])[:10]
+        at = datetime.fromisoformat(
+            str(info["imported_at"]).replace("Z", "+00:00")).timestamp()
+        ran = (root / "scores.json").stat().st_mtime
+    except (KeyError, ValueError, OSError):
+        return ""
+    if ran <= at + _IMPORT_SLACK_S:
+        return ""
+    return datetime.fromtimestamp(ran, timezone.utc).strftime("%Y-%m-%d")
+
+
+def keep_exported_scores(root: Path) -> None:
+    """Before this computer's scores replace the ones an imported replay
+    came with: those are kept beside them, once (EXPORTED_SCORES)."""
+    root = Path(root)
+    kept, sf = root / EXPORTED_SCORES, root / "scores.json"
+    if (not imported_info(root) or kept.exists() or not sf.is_file()
+            or scored_here(root)):
+        return
+    tmp = kept.with_name(kept.name + ".tmp")
+    shutil.copy2(sf, tmp)
+    os.replace(tmp, kept)
+
+
+def note_scored_here(root: Path) -> None:
+    """Record in an imported replay's marker that its scores are now this
+    computer's."""
+    info = imported_info(root)
+    if not info:
+        return
+    mark = Path(root) / IMPORTED_MARK
+    tmp = mark.with_name(mark.name + ".tmp")
+    tmp.write_text(json.dumps({**info, "scored_here_utc": _utc_iso()},
+                              indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, mark)
+
+
+def imported_facts(root: Path) -> dict:
+    """imported_info with whose scores the tree holds: "scored_here"
+    (scored_here's day or "") and "kept_scores" (the ones that came with
+    it are kept beside them); {} for a run this machine replayed."""
+    info = imported_info(root)
+    return info and {**info, "scored_here": scored_here(root),
+                     "kept_scores": (Path(root) / EXPORTED_SCORES).is_file()}
+
+
 def imported_label(root: Path) -> str:
     """'imported from <host> on <date>' for an imported root, else ''."""
     info = imported_info(root)
