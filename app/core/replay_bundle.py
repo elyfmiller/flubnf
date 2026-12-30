@@ -185,8 +185,8 @@ def export_season(root: Path, season: str, out_dir: Path,
                   stamp: str = "", build: str = "") -> Path:
     """Write <out_dir>/<season>-FluBNF-replay-<export stamp>.flubnf-replay.zip
     from a season root and return its path. `stamp` is the archive stamp of
-    an archived root ("" for the live root); it is recorded as the bundle's
-    source. `build` names the exporting app's build when known."""
+    an archived root ("" for the live root, "sealed" for the sealed
+    record); it is recorded as the bundle's source. `build` names the exporting app's build when known."""
     from app.core import retro
     root, out_dir = Path(root), Path(out_dir)
     if not _SEASON_RE.fullmatch(season or ""):
@@ -373,27 +373,35 @@ def imported_info(root: Path) -> dict:
 #: the scores that came with an imported replay, kept beside the ones this
 #: computer worked out in their place
 EXPORTED_SCORES = "scores.exported.json"
-#: an import's scores.json is written as the import ends; one this much
-#: newer was scored here, before the marker recorded it
+#: for a marker from before it kept the scores' digest: an import's
+#: scores.json is written as the import ends; one this much newer was
+#: scored here
 _IMPORT_SLACK_S = 60
 
 
 def scored_here(root: Path) -> str:
     """The day (UTC) this computer scored an imported replay; "" while its
-    scores are the ones that came with it, and for any other tree."""
+    scores are the ones that came with it, and for any other tree. The
+    marker's own word first, then the digest it keeps of the scores that
+    came ("" where none did), which a copy of the folder leaves true; the
+    file's time only for a marker without one."""
     root = Path(root)
     info = imported_info(root)
     if not info:
         return ""
+    if info.get("scored_here_utc"):
+        return str(info["scored_here_utc"])[:10]
+    sf = root / "scores.json"
     try:
-        if info.get("scored_here_utc"):
-            return str(info["scored_here_utc"])[:10]
-        at = datetime.fromisoformat(
-            str(info["imported_at"]).replace("Z", "+00:00")).timestamp()
-        ran = (root / "scores.json").stat().st_mtime
+        ran = sf.stat().st_mtime
+        if "scores_sha256" in info:
+            if _sha256_file(sf) == info["scores_sha256"]:
+                return ""
+        elif ran <= datetime.fromisoformat(
+                str(info["imported_at"]).replace("Z", "+00:00")
+                ).timestamp() + _IMPORT_SLACK_S:
+            return ""
     except (KeyError, ValueError, OSError):
-        return ""
-    if ran <= at + _IMPORT_SLACK_S:
         return ""
     return datetime.fromtimestamp(ran, timezone.utc).strftime("%Y-%m-%d")
 
@@ -1071,6 +1079,8 @@ def _import_into(path: Path, m: dict, dst: Path, replace: bool, build: str,
                       "imported_at": _utc_iso(), "imported_by": hostname(),
                       "bundle_sha256": m["bundle_sha256"],
                       "bundle_name": name, "source": m.get("source"),
+                      "scores_sha256": files.get("scores.json",
+                                                 {}).get("sha256", ""),
                       "exported_build": str(m.get("flubnf_build") or ""),
                       "imported_build": build or ""}
             (tmp / IMPORTED_MARK).write_text(json.dumps(marker, indent=1,

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import time
 
 import pytest
@@ -108,6 +109,60 @@ def test_an_imported_replay_without_usable_scores_is_scored_here(world,
     assert "worked out on this computer" in _page(SEASON, f"?archive={STAMP}")
 
 
+def _bundled(world, tmp_path, scores=True):
+    """A replay brought in from a bundle, two days ago by its marker."""
+    src = _tree(tmp_path / "src" / SEASON)
+    if not scores:
+        (src / "scores.json").unlink()
+    root = rb.import_bundle(rb.export_season(src, SEASON, tmp_path / "out"),
+                            world["live"]).root
+    info = rb.imported_info(root)
+    info["imported_at"] = rb._utc_iso(time.time() - 2 * 86400)
+    (root / rb.IMPORTED_MARK).write_text(json.dumps(info))
+    ui_shared._invalidate_scans()
+    return root
+
+
+def test_a_copy_that_drops_file_times_keeps_whose_scores_they_are(
+        world, tmp_path, monkeypatch):
+    """The import's marker keeps the digest of the scores that came: a
+    folder copied without its file times still says they are the ones it
+    came with, and a rescore still keeps them."""
+    first = _bundled(world, tmp_path)
+    came = (first / "scores.json").read_bytes()
+    root = first.with_name(first.name + "x")
+    shutil.copytree(first, root, copy_function=shutil.copy)
+    shutil.rmtree(first)
+    root = root.rename(first)
+    assert rb.scored_here(root) == ""
+    # the marker cannot be written once the new scores are in: the pages
+    # say whose they are all the same
+    real = retro.score_season
+    monkeypatch.setattr(retro, "score_season", lambda *a, **k: real(
+        *a, **k).assign(wis=1.5))
+
+    def full(_root):
+        raise OSError("no space left")
+    monkeypatch.setattr(rb, "note_scored_here", full)
+    with pytest.raises(OSError):
+        retro.finalize_season(root, SEASON, force=True)
+    assert (root / rb.EXPORTED_SCORES).read_bytes() == came
+    assert "scored_here_utc" not in rb.imported_info(root)
+    assert rb.scored_here(root) == time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def test_an_import_that_came_without_scores_has_only_this_computers(
+        world, tmp_path):
+    root = _bundled(world, tmp_path, scores=False)
+    assert rb.imported_info(root)["scores_sha256"] == ""
+    assert rb.scored_here(root) == ""
+    shutil.copy(_tree(tmp_path / "other" / SEASON) / "scores.json",
+                root / "scores.json")
+    assert rb.scored_here(root)
+    rb.keep_exported_scores(root)
+    assert not (root / rb.EXPORTED_SCORES).exists()
+
+
 def test_scores_worked_out_here_before_the_marker_said_so(world):
     """An import from before the marker recorded it: its scores file's own
     time says it, and they are not kept as the ones it came with."""
@@ -199,6 +254,50 @@ def test_a_sealed_page_never_wears_the_live_replays_facts(world):
     assert prog["elapsed_s"] != 60.0
     card = client.get("/retro").text
     assert 'class="resume-run"' in card
+
+
+def test_a_file_made_of_the_sealed_record_is_never_the_replays(world):
+    """Both trees of a season hold the same weeks and file names: each
+    page exports and reports its own, under a name that says which."""
+    _tree(world["reseal"] / SEASON)
+    live = _tree(world["live"] / SEASON)
+    retro.finalize_season(live, SEASON, force=True)
+    ui_shared._invalidate_scans()
+    mine = R._export_bundle(SEASON, "")
+    theirs = R._export_bundle(SEASON, "sealed")
+    assert mine != theirs
+    assert [rb.inspect_bundle(p)["source"] for p in (mine, theirs)] == [
+        "live", "sealed"]
+    # each is offered again, not made twice
+    assert R._export_bundle(SEASON, "") == mine
+    assert R._export_bundle(SEASON, "sealed") == theirs
+    # with no replay here, the season's own address shows the record: its
+    # files are the record's there too
+    retro.delete_tree(live)
+    ui_shared._invalidate_scans()
+    assert R._export_bundle(SEASON, "") == theirs
+    name = f"{SEASON}-FluBNF-season-report-sealed.html"
+    for q in ("", "?archive=sealed"):
+        got = client.get(f"/retro/{SEASON}/report{q}")
+        assert name in got.headers["content-disposition"], q
+        assert 'id="sealed-banner"' in got.text
+        # and the page's own build names the file it will save
+        job = client.post(f"/api/retro/{SEASON}/report_job{q}").json()
+        until = time.time() + 20
+        while job["state"] == "running" and time.time() < until:
+            time.sleep(0.05)
+            job = client.get(f"/api/retro/{SEASON}/report_status{q}").json()
+        assert (job["state"], job["name"]) == ("done", name), q
+
+
+@pytest.mark.parametrize("source, words", [
+    ("live", "the live season"), ("sealed", "the sealed record"),
+    ("20981101T120000Z", "an archived run")])
+def test_an_imports_banner_names_the_tree_it_was_exported_from(
+        world, source, words):
+    _imported(world, source=source)
+    assert (f"Exported there on 2098-11-30 from {words}."
+            in _page(SEASON, f"?archive={STAMP}"))
 
 
 def test_with_no_sealed_record_its_address_says_so(world):

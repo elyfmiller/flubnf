@@ -1906,6 +1906,14 @@ def api_retro_mapswap(season: str, asof: str, archive: str = ""):
     return season_map_swap(root, asof)
 
 
+def _tree_as(season: str, archive: str) -> tuple:
+    """(root, view): the tree a report or an export reads and the view it
+    is made as. The sealed record's is its own whichever address asked, so
+    a file made of it never passes for the replay kept beside it."""
+    root, is_seal = retro_seasons._season_root(season, archive)
+    return root, retro_seasons.SEALED_VIEW if is_seal else archive
+
+
 def _season_report(season: str, archive: str):
     """Build (cached by mtime) the self-contained season report (player
     plus every week's data, one HTML file); `archive` = that run's. The
@@ -1918,7 +1926,7 @@ def _season_report(season: str, archive: str):
     if archive and not (_valid_season(season) and _valid_view(archive)):
         return PlainTextResponse("unrecognized archived run identifier",
                                  status_code=404)
-    root, _is_seal = retro_seasons._season_root(season, archive)
+    root, archive = _tree_as(season, archive)
     busy = _removal_busy(root, season,
                          "its season report is not built")
     if busy is not None:
@@ -1952,8 +1960,8 @@ def retro_season_report(request: Request, season: str, archive: str = ""):
             action=((f"/retro/{season}" if _valid_season(season) else "/retro"),
                     "Open the season"),
             active="Retrospective", heading="Season report")
-    return FileResponse(p, filename=report_season.download_name(season,
-                                                                archive),
+    return FileResponse(p, filename=report_season.download_name(
+                            season, _tree_as(season, archive)[1]),
                         media_type="text/html",
                         content_disposition_type="attachment")
 
@@ -1987,7 +1995,8 @@ def api_retro_report_job_start(season: str, archive: str = ""):
                          "its season report is not built")
     if busy is not None:
         return busy
-    return season_export.report_job(root, season, archive=archive,
+    return season_export.report_job(root, season,
+                                    archive=_tree_as(season, archive)[1],
                                     build=RUNNING_SHA, versions=VERSIONS)
 
 
@@ -2017,11 +2026,10 @@ def _export_bundle(season: str, archive: str):
     """Build (or reuse, when fresh) the season's replay bundle under
     app/state/exports; the path, or a (message, status) refusal."""
     from app.core import replay_bundle
-    root, _is_seal = retro_seasons._season_root(season, archive)
+    root, view = _tree_as(season, archive)
     try:
         return replay_bundle.export_season(
-            root, season, _exports_dir(), build=RUNNING_SHA,
-            stamp="" if archive == retro_seasons.SEALED_VIEW else archive)
+            root, season, _exports_dir(), build=RUNNING_SHA, stamp=view)
     except replay_bundle.BundleError as e:
         return str(e), 404
     except OSError as e:

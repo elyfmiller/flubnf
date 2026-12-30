@@ -207,7 +207,7 @@
    beside this machine's own runs of the season: its forecasts are never
    changed, and its scores are the ones it came with until Rescore #}
 {% set imp_title %}Imported from {{ imported.from or "another machine" }}{% if imported.imported_at %} on {{ imported.imported_at[:10] }}{% endif %}.{% endset %}
-{% set imp_text %}Exported there {% if imported.exported_at %}on {{ imported.exported_at[:10] }} {% endif %}from {% if imported.source and imported.source != 'live' %}an archived run{% else %}the live season{% endif %}. {% if imported.scored_here %}Its scores were worked out on this computer on {{ imported.scored_here }}{% if imported.kept_scores %}; the ones it came with are kept beside them, in scores.exported.json{% endif %}.{% else %}Its scores are the ones it came with.{% endif %}{% endset %}
+{% set imp_text %}Exported there {% if imported.exported_at %}on {{ imported.exported_at[:10] }} {% endif %}from {% if imported.source == 'sealed' %}the sealed record{% elif imported.source and imported.source != 'live' %}an archived run{% else %}the live season{% endif %}. {% if imported.scored_here %}Its scores were worked out on this computer on {{ imported.scored_here }}{% if imported.kept_scores %}; the ones it came with are kept beside them, in scores.exported.json{% endif %}.{% else %}Its scores are the ones it came with.{% endif %}{% endset %}
 {{ tips.alert("info", imp_text, title=imp_title, id="imported-banner", action=live_link, live="") }}
 {% elif archive == 'sealed' %}
 {{ tips.alert("info", "Kept as it was validated: neither its forecasts nor its scores change.", title="Sealed record (" ~ (sealed_label or "none stored") ~ ").", id="sealed-banner", action=live_link if live_weeks else "", live="") }}
