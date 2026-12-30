@@ -624,7 +624,10 @@ def test_part_of_a_season_is_in_no_pooled_figure(uneven, tmp_path,
     of = change.get("total", WEEKS)
     assert s["short"] and (s["scored_weeks"], s["season_weeks"]) == (WEEKS, of)
     assert "pf" in s["models"] and "pf" not in p["pooled"]
-    assert p["pooled"]["analogue"]["seasons"] == ["2022-23", "2024-25"]
+    whole = p["pooled"]["analogue"]
+    assert whole["seasons"] == ["2022-23", "2024-25"]
+    assert whole["cells"] == whole["beside"]["cells"] == sum(
+        p["seasons"][k]["models"]["analogue"]["cells"] for k in (0, 2))
     # nor is it held to the figure published for the whole season
     assert p["consistency"] == []
     assert p["unchecked"] == [{"season": "2023-24",
@@ -648,6 +651,19 @@ def test_a_week_that_cannot_be_read_stops_the_build(uneven, monkeypatch):
     monkeypatch.setattr(playback, "build_week", torn)
     with pytest.raises(sb.BuildError, match="2022-23: week .* torn file"):
         sb.build_payload(seasons)
+
+
+def test_a_seasons_ensemble_is_on_one_models_cells():
+    """The filter's for the whole season, though it missed a week in which
+    the ensemble stood on the Groundhog's."""
+    a, b, c = [1., 2., 3], [4., 8., 9], [5., 10., 12]
+    assert sb._as_published({
+        "pf": a, "analogue": b, "FluSight-ensemble": c,
+        "FluSight-ensemble@pf": a, "FluSight-ensemble@analogue": b}) == {
+            "pf": a, "analogue": b, "FluSight-ensemble": a}
+    assert sb._as_published({"analogue": b, "FluSight-ensemble": b,
+                             "FluSight-ensemble@analogue": b}) == {
+        "analogue": b, "FluSight-ensemble": b}
 
 
 def test_seasons_in_words():
