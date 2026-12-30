@@ -143,6 +143,11 @@ def test_weeks_that_cannot_be_read_are_recorded_and_the_run_incomplete(
     assert out["tail_hist"]["unapplied"] == both
     assert set(out["tail_hist"]["ratios"].values()) == {None}
     assert not _complete(out)
+    # either of the two alone, and neither
+    for k in ("tail_cap", "tail_hist"):
+        assert not _complete({x: v for x, v in out.items() if x != k})
+    assert _complete({x: v for x, v in out.items()
+                      if x not in ("tail_cap", "tail_hist")})
     r = out["tail_cap"]["by_location"]["pf"]["Ohio"]
     assert r["level"] is None and r["flags"] == {"no_level": []}
     from fastapi.testclient import TestClient
