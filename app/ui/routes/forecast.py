@@ -901,6 +901,8 @@ def run_page(request: Request, run_id: str):
     except (ValueError, TypeError):
         _sd = {}
     _sd = _sd if isinstance(_sd, dict) else {}
+    results = results_html(o, spec_json, heading=False,
+                           deleted=not w.is_dir(), run_id=run_id)
     # what the run recorded about its own limits (a live run: nothing yet;
     # a damaged record: no list, as for a run that kept none)
     from app.core.coverage import to_check
@@ -909,9 +911,10 @@ def run_page(request: Request, run_id: str):
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         checks = None
     if checks:
-        # a run that ended early, or lost its rescale's record, may have
-        # had more to say
-        checks["partial"] = status != "ok" or bool(o.get("rescale_error"))
+        # a run that ended early, or lost its rescale's record (or whose
+        # results rows cannot read one), may have had more to say
+        checks["partial"] = (status != "ok" or bool(o.get("rescale_error"))
+                             or _runs.UNREADABLE in results)
     hub_live = bool(spec_json) and not dsx and not is_research(spec_json) \
         and _spec_mode(_sd) == "realtime"
     # the header shows the run's own source: its dataset's, or the hub; a
@@ -934,8 +937,7 @@ def run_page(request: Request, run_id: str):
         # Storage deleted its files: the ledger row is all that is left
         "files_deleted": not w.is_dir(),
         "results_unreadable": unreadable,
-        "results": results_html(o, spec_json, heading=False,
-                                deleted=not w.is_dir(), run_id=run_id),
+        "results": results,
         # the mechanistic member as the results table and Storage name it
         # (its failed fits' heading)
         "pf_name": _runs.pf_member_name(o, run_id),
