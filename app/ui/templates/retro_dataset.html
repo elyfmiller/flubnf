@@ -129,8 +129,8 @@
     const x = pts.map(p=>p[0]);
     const fs = rootPx(), surf = css('--card');
     const traces = [
-      {x:d.series.dates, y:d.series.values, mode:'lines', name:'the dataset',
-       line:{color:css('--ink'), width:1.6}},
+      FluCharts.broken({x:d.series.dates, y:d.series.values, mode:'lines',
+       name:'the dataset', line:{color:css('--ink'), width:1.6}}),
       {x:x, y:pts.map(p=>p[5]), mode:'lines', line:{width:0}, showlegend:false, hoverinfo:'skip'},
       {x:x, y:pts.map(p=>p[4]), mode:'lines', fill:'tonexty', fillcolor:rgba(mc,.12),
        line:{width:0}, name:'95% interval'},

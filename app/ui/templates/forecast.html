@@ -1039,6 +1039,8 @@
  const FANRUN = {{ ((aids.fan_run or {}).label if (aids is defined and aids) else "") | default("", true) | tojson }};
  // the data source for /api/series: '' = the FluSight hub
  const SRCQ = {{ ("&source=" ~ dataset.id if dataset else "") | tojson }};
+ // your data's own weeks: no line across those not reported
+ const brk=t=>SRCQ?FluCharts.broken(t):t;
  // shared maps from player.js's marked JSON, injected by the server
  const MNAMES = {{ model_names_json | safe }};
  // [month label, week offset from August 1] (server-side list)
@@ -1137,8 +1139,8 @@
    if(!div||!div.classList.contains('js-plotly-plot')){
      el.innerHTML=''; div=document.createElement('div'); el.appendChild(div);}
    if(mode==='raw'){
-     FluCharts.react(div,[{x:s.dates,y:s.values,mode:lm,
-       line:{color:css('--gold'),width:2},marker:{size:5},name:loc}],lay(loc,380),
+     FluCharts.react(div,[brk({x:s.dates,y:s.values,mode:lm,
+       line:{color:css('--gold'),width:2},marker:{size:5},name:loc})],lay(loc,380),
        pconf('data_'+loc));
    }else{
      const by={};
@@ -1149,7 +1151,7 @@
      // each hover carries its own season's Saturday date. Newest season:
      // gold and thick; earlier ones take --season-N newest-first, so every
      // adjacent pair is one the palette audit measured
-     const traces=seasons.map((k,i)=>({x:by[k].x,y:by[k].y,mode:lm,marker:{size:4},name:k,
+     const traces=seasons.map((k,i)=>brk({x:by[k].x,y:by[k].y,mode:lm,marker:{size:4},name:k,
        customdata:by[k].d,
        hovertemplate:k+' · %{customdata} · %{y:,.0f}<extra></extra>',
        line:{width:i===seasons.length-1?3:1.5,
@@ -1391,10 +1393,10 @@
    // (what the cut note asks about: the FluSight band never counts)
    const tops=[];
    const traces=[
-     {x:obsX,y:obsY,mode:'lines+markers',name:'observed (as of '+FCDATE+')',
+     brk({x:obsX,y:obsY,mode:'lines+markers',name:'observed (as of '+FCDATE+')',
       line:{color:css('--ink')},legendrank:1,
       customdata:obsX.map((d,i)=>'observed · '+WEEKW+fmtDate(d)+'<br>'+fmtV(obsY[i])),
-      hovertemplate:'%{customdata}<extra></extra>'}];
+      hovertemplate:'%{customdata}<extra></extra>'})];
    ms.forEach(m=>{
      const qs=FANQ[m][loc], mh=Object.keys(qs).sort();
      const si=startOf(m);
@@ -1441,13 +1443,13 @@
        hovertemplate:'%{customdata}<extra></extra>'});
    }
    if(off) traces.push(...offTraces(loc, xs, ox, oy));
-   if(aftX.length) traces.push({x:aftX,y:aftY,mode:'lines+markers',
+   if(aftX.length) traces.push(brk({x:aftX,y:aftY,mode:'lines+markers',
      // dotted ink, as on every surface; hollow markers tell it from the
      // dotted grey FluSight baseline
      name:'settled outcome',line:{color:css('--ink'),dash:'dot',width:1.4},
      marker:{size:6,symbol:'circle-open'},legendrank:50,
      customdata:aftX.map((d,i)=>'settled outcome · '+WEEKW+fmtDate(d)+'<br>'+fmtV(aftY[i])),
-     hovertemplate:'%{customdata}<extra></extra>'});
+     hovertemplate:'%{customdata}<extra></extra>'}));
    if(one||!ms.length)
      return {traces:traces, note:'', yrange:null, cut:false, tops:tops};
    // together, the y axis is scaled to what the reader compares: its top

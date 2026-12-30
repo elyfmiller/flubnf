@@ -83,7 +83,7 @@ function matchMedia(q){
   var m = /\(max-width:\s*(\d+)px\)/.exec(q);
   return {matches: !!m && WIDTH <= +m[1]};
 }
-var FluCharts = {react: function(id, traces, layout, config){
+var FluCharts = {broken: function(t){ return t; }, react: function(id, traces, layout, config){
   calls.push({id: id, traces: traces, config: config}); }};
 var listeners = {};
 function addEventListener(t, f){ listeners[t] = f; }

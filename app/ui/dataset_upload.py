@@ -174,19 +174,29 @@ def _form_columns(form) -> dict:
             if str(form.get(f"col_{r}") or "").strip()}
 
 
-def _sparkline(points, first: _date, last: _date, top: float) -> str:
-    """SVG polyline points for one group's weeks on the shared date axis."""
+def _sparkline(points, first: _date, last: _date, top: float) -> list:
+    """SVG polyline points for one group's weeks on the shared date axis,
+    one line per run of weeks reported: a gap is not drawn across."""
     span = max((last - first).days, 1)
     pad = 2.0
-    if len(points) > 400:                       # a long series, thinned
-        step = len(points) / 400.0
-        points = [points[int(i * step)] for i in range(400)] + [points[-1]]
-    out = []
+    step = max(1, -(-len(points) // 400))       # a long series, thinned
+    runs = []
     for d, v in points:
-        x = pad + (SPARK_W - 2 * pad) * (d - first).days / span
-        y = SPARK_H - pad - ((SPARK_H - 2 * pad) * v / top if top > 0 else 0)
-        out.append(f"{x:.1f},{y:.1f}")
-    return " ".join(out)
+        if not runs or (d - runs[-1][-1][0]).days > _datasets().MAX_GAP_DAYS:
+            runs.append([])
+        runs[-1].append((d, v))
+    out = []
+    for run in runs:
+        xy = []
+        for d, v in run[:-1:step] + run[-1:]:
+            x = pad + (SPARK_W - 2 * pad) * (d - first).days / span
+            y = SPARK_H - pad - ((SPARK_H - 2 * pad) * v / top if top > 0
+                                 else 0)
+            xy.append((x, y))
+        if len(xy) == 1:                        # a week alone: a short dash
+            xy = [(xy[0][0] - .5, xy[0][1]), (xy[0][0] + .5, xy[0][1])]
+        out.append(" ".join(f"{x:.1f},{y:.1f}" for x, y in xy))
+    return out
 
 
 def _preview(rep, kind: str) -> dict:
@@ -212,8 +222,8 @@ def _preview(rep, kind: str) -> dict:
             continue
         top = max(v for _, v in pts)
         peak = max(pts, key=lambda p: p[1])
-        sparks.append({"name": name, "points": _sparkline(pts, first, last,
-                                                          top),
+        sparks.append({"name": name, "lines": _sparkline(pts, first, last,
+                                                         top),
                        "label": f"{name}: {len(pts)} week"
                                 f"{'' if len(pts) == 1 else 's'}, peak "
                                 f"{peak[1]:,.6g} ({peak[0].isoformat()})"})

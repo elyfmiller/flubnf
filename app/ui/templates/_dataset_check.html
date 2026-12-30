@@ -104,7 +104,7 @@
   {% for name, state, word in chk.models %}{{ tips.stat(name, tips.badge(state, word)) }}{% endfor %}
  {% endcall %}{% endif %}
  <div class="dssparks">{% for sp in pv.sparks %}
-  <figure class="dsspark"><svg viewBox="0 0 {{ pv.w }} {{ pv.h }}" preserveAspectRatio="none" role="img" aria-label="{{ sp.label }}"><title>{{ sp.label }}</title><polyline points="{{ sp.points }}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+  <figure class="dsspark"><svg viewBox="0 0 {{ pv.w }} {{ pv.h }}" preserveAspectRatio="none" role="img" aria-label="{{ sp.label }}"><title>{{ sp.label }}</title>{% for line in sp.lines %}<polyline points="{{ line }}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>{% endfor %}</svg>
    <figcaption>{{ sp.name }}{% if sp.name == pv.national %} {{ tips.badge("neutral", "national") }}{% endif %}</figcaption></figure>{% endfor %}
   {% if pv.more %}<div class="dt-more"><span class="dt-more-n">+{{ pv.more }}</span> more group{{ "" if pv.more == 1 else "s" }}</div>{% endif %}
  </div>

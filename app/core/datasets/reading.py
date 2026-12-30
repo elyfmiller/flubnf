@@ -666,7 +666,8 @@ def _map_columns(header, rep: Report, columns=None, series: str = "",
             cands = [i for i in cands if norm[i] != "locationname"]
         pre = PRECEDENCE.get(role)
         if pre and len(cands) > 1 and all(norm[i] in pre for i in cands):
-            first = [i for i in cands if norm[i] == pre[0]]
+            best = min(pre.index(norm[i]) for i in cands)
+            first = [i for i in cands if norm[i] == pre[best]]
             if len(first) == 1:
                 cands = first
         if not cands and role in SECONDARY_ALIASES:
