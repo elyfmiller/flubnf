@@ -241,15 +241,12 @@ details[data-scope] > summary{scroll-margin-top:.75rem}
 
 /* ---- 6. the form's aids ---- */
 /* what the date gives, under it: the run's name (the data it reads, the
-   weeks it forecasts) and, for the hub, the round's quieter line with the
-   window badge. The badge wraps inside the card rather than running past
-   it */
+   weeks it forecasts) and, for the hub, the round's quieter line with its
+   window */
 .fc-datestats{margin:.2rem 0 .35rem;font-size:var(--fs-label)}
 p.fc-gives{margin:0;overflow-wrap:anywhere}
-p.fc-round{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .5rem;
-  margin:.1rem 0 0}
-.fc-datestats .uk-badge{white-space:normal}
-#fc-datestats[hidden],.fc-anchor-kv[hidden],#fc-win-slot[hidden]{display:none}
+p.fc-round{margin:.1rem 0 0}
+#fc-datestats[hidden],.fc-anchor-kv[hidden]{display:none}
 .fc-anchor-kv{display:inline-flex;align-items:center;gap:.2rem .4rem}
 /* the location presets: one select over the list (the filter and the
    list's count are nau.css's, shared with the Retrospective's groups) */

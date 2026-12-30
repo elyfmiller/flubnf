@@ -47,8 +47,7 @@
  {% if upload and upload.part_before %}<input type="hidden" name="part_before" value="{{ upload.part_before }}">{% endif %}
  <div class="dsboxes">
   <div class="dsbox dt-zone">
-   <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>
-    {{ tips.badge("neutral", "hubverse or plain") }}
+   <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV, hubverse or plain</span>
     {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">A hub's target data as CSV (target_end_date, location, observation), or rows of date, group and value (no group: one series); population optional. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
 {% endcall %}</div>
    <label class="dsdrop" for="{{ fid }}-file" data-drop="one">
@@ -66,8 +65,7 @@
     <button type="button" class="quiet" data-try-template data-src="/static/dataset-template.csv" hidden>Try the template</button></div>
   </div>
   <div class="dsbox dt-zone">
-   <div class="dt-zonehead"><span class="dt-zonetitle">Snapshots</span>
-    {{ tips.badge("neutral", "optional") }}</div>
+   <div class="dt-zonehead"><span class="dt-zonetitle">Snapshots (optional)</span></div>
    <label class="dsdrop" for="{{ fid }}-snap" data-drop="snap">
     <input type="file" name="snapshots" id="{{ fid }}-snap" data-snap multiple accept="{{ accept }}">
     {{ tips.icon("upload", cls="dt-dropicon") }}
