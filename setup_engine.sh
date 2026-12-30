@@ -419,15 +419,33 @@ fi
 # only where FLUBNF_ENGINE=private is set or recorded.
 
 # The import every generated runner does (checkout first on sys.path). It
-# gates the record at the end, and the switch below. $1 and $2: a venv's
-# Python and a checkout, by default this run's.
+# gates the record at the end, and the switch below: a venv with another
+# bngsim is not ready. $1 and $2: a venv's Python and a checkout, by default
+# this run's.
+# bngsim 0.15.1: measured bit-identical (ODE, filter, WIS) to the unreleased
+# build behind every published number; 0.13.0, the version that build
+# reported, is not.
+PRIVATE_BNGSIM="0.15.1"
 verify_private() {
-  "${1:-$ENGINE_VENV/bin/python}" - "${2:-$PYBNF}" <<'PYEOF'
+  "${1:-$ENGINE_VENV/bin/python}" - "${2:-$PYBNF}" "$PRIVATE_BNGSIM" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import bngsim, pybnf
 from pybnf.pf import ParticleFilter  # the point of the whole exercise
+if bngsim.__version__ != sys.argv[2]:
+    sys.exit(f"  ! bngsim here is {bngsim.__version__}; the private engine "
+             f"runs on {sys.argv[2]}")
 print(f"  + pybnf with fit_type=pf, bngsim {bngsim.__version__} -- engine ready")
+# the rest is installed by name, so what came is said (a run records it too)
+from importlib.metadata import version
+held = []
+for p in ("numpy", "scipy", "pandas", "dask", "distributed", "msgpack",
+          "pyparsing", "tornado", "libroadrunner", "python-libsbml"):
+    try:
+        held.append(f"{p} {version(p)}")
+    except Exception:
+        held.append(f"{p} not found")
+print("  + with " + ", ".join(held))
 PYEOF
 }
 
@@ -826,16 +844,16 @@ say "private engine venv (the fallback)"
   || { warn "dependency install failed (see pip's output above)"; exit 1; }
 
 say "bngsim"
-if "$ENGINE_VENV/bin/python" -c "import bngsim" 2>/dev/null; then
-  ok "bngsim already importable"
+_have="$("$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)' 2>/dev/null)"
+if [ "$_have" = "$PRIVATE_BNGSIM" ]; then
+  ok "bngsim $_have already installed"
 else
-  # Pinned to 0.15.1: measured bit-identical (ODE, filter, WIS) to the
-  # unreleased build behind every published number; 0.13.0, the version that
-  # build reported, is not. From PyPI or not at all: the source build from the
-  # head of elyfmiller/bngsim that used to follow here was unpinned, so it
-  # could install a bngsim no published number was made with.
-  if ! "$ENGINE_VENV/bin/pip" install -q "bngsim==0.15.1"; then
-    warn "pip could not install bngsim 0.15.1 into $ENGINE_VENV (its error is"
+  [ -n "$_have" ] && ok "bngsim here is $_have: installing $PRIVATE_BNGSIM, the one the private engine runs on"
+  # The pin, from PyPI or not at all: the source build from the head of
+  # elyfmiller/bngsim that used to follow here was unpinned, so it could
+  # install a bngsim no published number was made with.
+  if ! "$ENGINE_VENV/bin/pip" install -q "bngsim==$PRIVATE_BNGSIM"; then
+    warn "pip could not install bngsim $PRIVATE_BNGSIM into $ENGINE_VENV (its error is"
     warn "above), so the engine is NOT ready. No other bngsim is tried: with"
     warn "the network up, run this again; if it fails the same way, send Ely"
     warn "this window. The console still runs, analogue forecasts only."

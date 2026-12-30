@@ -13,8 +13,9 @@ venv's included.
     python scripts/engine_lock.py wheel [LOCK]  the wheel's URL, then its sha256
     python scripts/engine_lock.py deps [LOCK]   the lock without the wheel (CI)
     python scripts/engine_lock.py check [LOCK]  under the public venv's Python:
-                                                does the venv hold what the
-                                                lock names?
+                                                does the venv hold every
+                                                package the lock names, at
+                                                the version it pins?
 
 LOCK defaults to FLUBNF_ENGINE_LOCK, else engine-requirements.txt at the
 repository root. Exit 0 when all is well; 2 when the lock is missing or has
@@ -119,6 +120,77 @@ def pinned(lines: list[str], name: str) -> str | None:
     return None
 
 
+def pins(lines: list[str]) -> list[tuple[str, str, str]]:
+    """(name, version, marker) of each `name==version` line; the marker is
+    "" for a pin that holds everywhere."""
+    out = []
+    for ln in lines:
+        m = re.match(r"\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\])?\s*"
+                     r"==\s*([^\s;]+)\s*(?:;\s*(.*))?$",
+                     re.split(r"\s+--hash[= ]", ln)[0])
+        if m:
+            out.append((_name(ln), m.group(1), (m.group(2) or "").strip()))
+    return out
+
+
+def _packaging(module: str):
+    """packaging.<module>, from the venv (the lock pins it) or from pip's
+    own copy; None with neither."""
+    import importlib
+    for root in ("packaging", "pip._vendor.packaging"):
+        try:
+            return importlib.import_module(f"{root}.{module}")
+        except Exception:  # noqa: BLE001  (a damaged package is no answer)
+            continue
+    return None
+
+
+def _applies(marker: str) -> bool | None:
+    """Whether a pin's marker holds on this machine (cryptography has one
+    pin for an Intel Mac and one for the rest); None when nothing here can
+    say, and then any of the package's pins will do."""
+    if not marker:
+        return True
+    try:
+        return bool(_packaging("markers").Marker(marker).evaluate())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _same_version(a: str, b: str) -> bool:
+    """1.0 and 1.0.0 are one version, as pip reads them."""
+    if a == b:
+        return True
+    try:
+        v = _packaging("version").Version
+        return v(a) == v(b)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def moved(lines: list[str]) -> list[str]:
+    """What this venv holds that the lock pins at another version, or does
+    not hold, in the lock's order and in words. A package the lock does not
+    name (pip itself) is not looked at."""
+    import importlib.metadata as md
+    want: dict[str, list[str]] = {}
+    for name, version, marker in pins(lines):
+        if _applies(marker) is not False:
+            want.setdefault(name, []).append(version)
+    out = []
+    for name, versions in want.items():
+        try:
+            have = md.version(name)
+        except md.PackageNotFoundError:
+            have = None
+        if have is None:
+            out.append(f"{name} is not installed here; the lock pins "
+                       f"{versions[0]}")
+        elif not any(_same_version(have, v) for v in versions):
+            out.append(f"{name} here is {have}; the lock pins {versions[0]}")
+    return out
+
+
 def deps(lines: list[str]) -> list[str]:
     """Every line but the wheel's, hashes kept: what CI fetches as Windows
     wheels (the PyBNF wheel is pure Python and lives on a release page)."""
@@ -127,9 +199,9 @@ def deps(lines: list[str]) -> list[str]:
 
 def check(lines: list[str], path: Path) -> str:
     """Run by the public venv's Python after pip: the Liu-West filter
-    imports, bngsim is the version the lock pins, and the installed pybnf
-    came from the lock's wheel (pip records where, PEP 610). Returns the
-    line to print; raises Mismatch with the reason."""
+    imports, the installed pybnf came from the lock's wheel (pip records
+    where, PEP 610), and every other package is at the version the lock
+    pins. Returns the line to print; raises Mismatch with the reason."""
     import importlib.metadata as md
 
     url, sha = wheel(lines, path)
@@ -158,12 +230,12 @@ def check(lines: list[str], path: Path) -> str:
     if got_sha and got_sha.lower() != sha:
         raise Mismatch(f"pybnf's wheel here has sha256 {got_sha}; the lock "
                        f"names {sha}")
-    want = pinned(lines, "bngsim")
-    have = md.version("bngsim")
-    if want and have != want:
-        raise Mismatch(f"bngsim here is {have}; the lock pins {want}")
+    off = moved(lines)
+    if off:
+        raise Mismatch(off[0] + (f" (and {len(off) - 1} more)"
+                                 if len(off) > 1 else ""))
     return (f"  + public engine ready: pybnf {dist.version} from "
-            f"{url.rsplit('/', 1)[-1]}, bngsim {have}")
+            f"{url.rsplit('/', 1)[-1]}, bngsim {md.version('bngsim')}")
 
 
 def main(argv: list[str]) -> int:

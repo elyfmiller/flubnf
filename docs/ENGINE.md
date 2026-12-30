@@ -76,7 +76,8 @@ Which one is installed: the lock is the reference. From the FluBNF folder,
 (on Windows, `"%LOCALAPPDATA%\FluBNF\venv-public\Scripts\python.exe"
 scripts\engine_lock.py check`) prints `public engine ready: pybnf 1.8.1 from
 pybnf-1.8.1-py3-none-any.whl, bngsim 0.15.1`, or what differs from the
-lock. `pybnf.__version__` cannot tell: it reads 1.8.1 on the merge commit
+lock: every package it pins is compared, so a lock that moves numpy alone
+is installed on the next open too. `pybnf.__version__` cannot tell: it reads 1.8.1 on the merge commit
 and on the August release, which has no Liu-West filter.
 
 Given the same random inputs, the two engines give the same forecast
@@ -343,10 +344,13 @@ A run on either engine's pinned build carries no warning.
   `PyBNF 2fdadee0, private engine` on the fallback. Any other build, or
   local edits, adds one warning line there and under the Forecast tab's
   Engine row; its "?" says how to switch. Every run records the engine and
-  its build: the run page's "Produced by" list and the weekly report's
+  its build: the run page's "Software versions" and the weekly report's
   settings show it ("8410f794 (lanl/PyBNF, bngsim 0.15.1)", or
   "2fdadee0 (feature/particle-filter)"), and a retrospective season
-  records it for each week.
+  records it for each week. A run also records the lock's sha256 (on the
+  public engine), the versions of the packages under the filter, and the
+  app's own Python, numpy and pandas, which make every row of a hub file;
+  the run page lists them under "Software versions".
 * `flubnf doctor` names the engine on its "engine" row, then prints the
   build as "PyBNF engine build", with a warning and the fix when it is not
   that engine's pinned build. It stays a warning: research runs may use
@@ -398,7 +402,7 @@ opening `FluBNF.bat` again replaces the copy it unpacked into
 the old copy is renamed, never deleted.
 
 A retrospective season resumes only on the engine and the build its weeks
-were fitted by. A season begun on the private engine is refused on the
+were fitted by, bngsim's version included. A season begun on the private engine is refused on the
 public one, and the other way round. The refusal names the step that
 switches back (for a private season, `./setup_engine.sh --private`, or
 `setup.ps1 -Engine private`). Switch back to finish it there, or archive or discard it to

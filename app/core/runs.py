@@ -35,7 +35,8 @@ APP_STATE = Path(os.environ.get("FLUBNF_STATE_DIR")
 # Sections, in file order:
 #   phrasing and settings rows   fmt_hms, locations_phrase, spec_settings,
 #                                dataset_settings, model_settings_label,
-#                                is_modified, is_research, version_pairs
+#                                is_modified, is_research, version_pairs,
+#                                _named
 #   the Results table            MODE_LABELS, _tip, anchor_notes_row,
 #                                zero_anchor_row, data_issues_row,
 #                                results_html, dataset_results_html,
@@ -545,7 +546,25 @@ def version_pairs(build: str = "", versions: dict | None = None) -> list:
     lab = _eb.recorded_label(v.get("pybnf_build"))
     if lab:
         pairs.append(("PyBNF build", lab))
+    # what else a number here depends on (recorded since late 2026): the
+    # packages under the filter, by the lock that pins them or by name, and
+    # the console's own
+    lock, under, here = (v.get(k) for k in ("engine_lock", "engine_runtime",
+                                            "console"))
+    if lock:
+        pairs.append(("engine lock", str(lock)[:12]))
+    elif isinstance(under, dict) and under:
+        pairs.append(("engine packages", _named(under)))
+    if isinstance(here, dict) and here:
+        pairs.append(("console", _named(here)))
     return pairs
+
+
+def _named(versions: dict) -> str:
+    """{"python": "3.12.1", "numpy": "2.5.4"} as "Python 3.12.1, numpy
+    2.5.4"."""
+    return ", ".join(f"{'Python' if k == 'python' else k} {x}"
+                     for k, x in versions.items())
 
 
 # --- the Results table (run.html, runs.html) -----------------------------------

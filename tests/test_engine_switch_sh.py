@@ -241,7 +241,7 @@ def test_private_keeps_the_venv_and_checkout_the_copy_recorded(tmp_path):
     assert "export FLUBNF_ENGINE=private" in text
     assert 'export FLUBNF_PY_ENGINE_PUBLIC="/p/bin/python"' in text
     assert calls.read_text().splitlines() == [
-        f"{rec['FLUBNF_PY_ENGINE']} - {rec['FLUBNF_PYBNF']}"]
+        f"{rec['FLUBNF_PY_ENGINE']} - {rec['FLUBNF_PYBNF']} 0.15.1"]
     assert not (home / ".venvs").exists(), "a second private venv was made"
 
     # a checkout named in this shell is a choice: it is used and recorded

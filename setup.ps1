@@ -1448,8 +1448,8 @@ if ($EngineRoute -eq "public") {
         }
     }
     if ($LockOk -and (Test-Path -LiteralPath $PublicPy)) {
-        # Ready means the Liu-West filter imports, bngsim is the version the
-        # lock pins, and pybnf came from the lock's wheel.
+        # Ready means the Liu-West filter imports, pybnf came from the lock's
+        # wheel, and every other package is at the version the lock pins.
         $chk = Invoke-Captured $PublicPy @($LockTool, "check", $EngineLock)
         if ($chk.Code -eq 0) {
             $PublicReady = $true
