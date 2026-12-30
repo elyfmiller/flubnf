@@ -12,7 +12,7 @@
  <input type="hidden" name="engine" id="model-pick" value="{{ mr.engine }}" autocomplete="off">
  {% for r in mr.rows %}
  <div class="fc-member" data-key="{{ r.key }}" data-alone="{{ r.alone }}">
-  <label class="ck"><input type="checkbox" class="fc-member-on" id="fc-on-{{ loop.index }}"{% if r.on %} checked{% endif %}{% if not r.fits %} disabled aria-describedby="fc-pf-off"{% endif %}> <b>{{ r.name }}</b></label>
+  <label class="ck"><input type="checkbox" class="fc-member-on" id="fc-on-{{ loop.index }}"{% if r.on %} checked{% endif %}{% if not r.fits %} disabled{% endif %}{% if not r.fits or (loop.first and pf_off and not dataset) %} aria-describedby="fc-pf-off"{% endif %}> <b>{{ r.name }}</b></label>
   <div class="fc-member-more">
   {% if loop.first %}
    {% if not dataset and not pf_off %}

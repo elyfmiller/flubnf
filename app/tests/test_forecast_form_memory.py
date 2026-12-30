@@ -119,7 +119,7 @@ def _assert_kept(before, kept_bytes):
     page = " ".join(_client().get("/forecast").text.split())
     assert ('id="ms-state" aria-live="polite">6 changed · non-hub names'
             '</span>') in page
-    assert '<option value="all" selected>' in page
+    assert 'name="engine" id="model-pick" value="all"' in page
     return page
 
 

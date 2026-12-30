@@ -1400,7 +1400,7 @@ def _start_run(request, background, ds_id, forecast_date, locations, engine,
     if engine in ("all", "pf") and not view["pf_ok"]:
         shared._flash(f"Not run: {FILTER} cannot run on "
                       f"{ds.name}.", "warn",
-                      detail=f"{view['pf_why']}. Tick {GROUNDHOG} alone.")
+                      detail=f"{view['pf_why']}. {GROUNDHOG} runs without it.")
         return RedirectResponse(here, status_code=303)
     groups = [x.strip() for l in locations for x in str(l).split("|")
               if x.strip()]

@@ -84,7 +84,8 @@ def test_both_says_before_the_run_that_the_groundhog_runs_alone(started):
     page = " ".join(client.get("/forecast").text.split())
     assert ("Groundhog only: the particle-filter engine is not installed "
             "on this machine") in page
-    assert '<option value="pf" disabled>Oracle SIHRS only</option>' in page
+    assert ('id="fc-on-1" disabled aria-describedby="fc-pf-off"> '
+            '<b>SIHRS (Liu-West filter)</b>') in page
     assert 'id="fc-engine"' not in page          # no "Engine: Particle filter"
     # Both still runs (the Groundhog's file), its progress with no fits
     _post({"engine": "all"})
@@ -106,14 +107,18 @@ def test_a_half_installed_engine_is_named_not_promised_as_groundhog_only(
     assert '<path d="M8 1.9 14.6 13.5H1.4Z"/>' in icon
     assert "<rect" not in icon
     assert "Groundhog only: the particle-filter engine" not in page
-    assert '<option value="pf" disabled>Oracle SIHRS only</option>' in page
+    # its tick stays, with the reason: a run with it says what is broken
+    assert 'id="fc-on-1" checked aria-describedby="fc-pf-off">' in page
+    for engine in ("pf", "all"):
+        _post({"engine": engine})
+    assert [s.engine for s in started] == ["all"]
     assert 'id="fc-engine"' not in page
 
 
 def test_with_the_engine_the_form_is_as_before(started, pf_engine_ready):
     page = " ".join(client.get("/forecast").text.split())
     assert "Groundhog only: the particle-filter engine" not in page
-    assert '<option value="pf" >Oracle SIHRS only</option>' in page
+    assert 'id="fc-on-1" checked> <b>SIHRS (Liu-West filter)</b>' in page
     assert 'id="fc-engine"' in page
     _post({"engine": "all"})
     assert ui_state._status["expected_total"] == 3   # 1 location x 3
