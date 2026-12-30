@@ -984,7 +984,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
 
     # the fan's mechanistic median, named for what the source stored
     # (site_build: the member when the run or week carries the Oracle step)
-    fan_name = "Oracle SIHRS" if fan_mech["oracle"] else "particle filter"
+    fan_name = "Oracle SIHRS" if fan_mech["oracle"] else SIHRS_FILTER
 
     tally = ol.get("modal_tally") or {}
     if tally:

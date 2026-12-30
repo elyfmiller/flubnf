@@ -226,7 +226,12 @@ def test_the_filter_without_the_step_has_one_name():
     assert f"{SIHRS_FILTER}: median" in pages["sandbox.html"]
     assert 'filter_name ~ " needs' in pages["home_own.html"]
     assert SIHRS_FILTER in pages["models"]
-    assert f"'{SIHRS_FILTER}'" in pages["site_page.py"]     # the fan's legend
+    # the site's fan: its legend (script) and the sentence under it
+    assert f": '{SIHRS_FILTER}';" in pages["site_page.py"]
+    assert not re.search(r"""["']particle filter["']""", pages["site_page.py"])
+    from app.core.site_page import _mech
+    mech = _mech(site_build.PF_LABEL_FILTER)
+    assert {mech["name"], mech["the"], mech["plain"]} == {SIHRS_FILTER}
 
 
 #: what may still say SIHRS without "Oracle " on a page a person reads: the
