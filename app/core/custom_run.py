@@ -152,12 +152,26 @@ def reference_date(ds, as_of: str) -> pd.Timestamp:
         days=week_end_offset(ds))
 
 
+def part_cells(ds) -> dict:
+    """The extra column(s) one value of which the dataset holds, {column:
+    value} (datasets.parts): a hub that has them wants them back."""
+    part = (ds.meta.get("options") or {}).get("part")
+    if not isinstance(part, dict):
+        return {}
+    return dict(zip(part.get("columns") or (), part.get("values") or ()))
+
+
 def export_rows(q_by_name: dict, ds, as_of: str, *, integer: bool) -> list:
     """Hubverse model-output rows keyed by the dataset's own unit column,
-    dated from reference_date; counts are whole numbers, rates keep 6
+    dated from reference_date, with the column the dataset is one value of
+    beside it (part_cells); counts are whole numbers, rates keep 6
     decimals."""
     ref = reference_date(ds, as_of)
     col, tgt, keys = key_col(ds), target_name(ds), source_keys(ds)
+    # a column named as one of the file's own is left out (said at upload)
+    from app.core.datasets.parts import HUB_COLUMNS
+    part = {c: v for c, v in part_cells(ds).items()
+            if c.strip().casefold() not in {*HUB_COLUMNS, col}}
     rows = []
     for name, qs in q_by_name.items():
         for h in hz.HORIZONS:
@@ -175,7 +189,8 @@ def export_rows(q_by_name: dict, ds, as_of: str, *, integer: bool) -> list:
                     "horizon": int(h),
                     "target_end_date": str((ref + pd.Timedelta(
                         weeks=int(h))).date()),
-                    col: keys.get(name, name), "output_type": "quantile",
+                    col: keys.get(name, name), **part,
+                    "output_type": "quantile",
                     "output_type_id": L, "value": v})
     return rows
 

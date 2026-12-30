@@ -502,6 +502,7 @@ def data_page(request: Request, loc: str = "", vintage: str = "",
         how = nxt.meta.get("options") or {}
         ctx["upload"] = {"name": nxt.name, "then": upload_then, "chk": None,
                          "target_before": nxt.meta.get("target") or "",
+                         "part_before": _dsu.part_of(nxt),
                          "kind": nxt.kind if how.get("kind_from")
                          == "declared" else ""}
         ctx["upload_next"] = nxt.name

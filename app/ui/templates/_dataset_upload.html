@@ -44,6 +44,7 @@
  {% if then %}<input type="hidden" name="then" value="{{ then }}">{% endif %}
  {# the target of the file before: a next file that holds several opens on it #}
  {% if upload and upload.target_before %}<input type="hidden" name="target_before" value="{{ upload.target_before }}">{% endif %}
+ {% if upload and upload.part_before %}<input type="hidden" name="part_before" value="{{ upload.part_before }}">{% endif %}
  <div class="dsboxes">
   <div class="dsbox dt-zone">
    <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>

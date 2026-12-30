@@ -39,6 +39,7 @@ from .parsing import (
     parse_date,
     week_ending,
 )
+from .parts import choose_part
 from .report import MAX_EXAMPLES, Report, _examples, _rows, _Tally, _vis
 
 #: the value kinds: counts (PF-eligible, Poisson floor, integer export) or
@@ -94,7 +95,7 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
 
 
 def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
-                target) -> None:
+                target, part=None) -> None:
     fmt = cols["format"]
     delim = cols.get("_delim", ",")
     if kind is not None and kind not in KINDS:
@@ -138,6 +139,9 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
         return
     if not raw_rows:
         rep.add("empty", "The file has a header but no data rows.")
+        return
+    raw_rows = choose_part(rep, raw_rows, cols, part)
+    if raw_rows is None:
         return
 
     has_pop, has_asof = "population" in cols, "as_of" in cols
@@ -620,6 +624,7 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
             "inferred_kind": (None if either else
                               "count" if integral else "rate"),
             "target": tgt_used,
+            "part": rep.part.get("label"),
             "has_population": has_pop and not (bad_pop or miss_pop
                                                or frac_pop),
             "has_as_of": has_asof,
@@ -906,6 +911,7 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
     def snap(a):
         return f", as_of {a.isoformat()}" if a else ""
     if dups:
+        apart = cols.get("_apart") or []
         lines = [ln for x in dups for ln in x[:2]]
         unit = ("as_of/date/group" if "as_of" in cols else "date/group")
         rep.add("duplicate", f"Duplicate rows found for {len(dups)} {unit} "
@@ -915,7 +921,12 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
                             + f"values {value.get(l0, '?')} and "
                             f"{value.get(l1, '?')})"
                             for l0, l1, a, name, d in dups)
-                + "). Each combination must appear exactly once.", lines)
+                + "). Each combination must appear exactly once."
+                + (f" {' and '.join(apart)} "
+                   f"{'differs' if len(apart) == 1 else 'differ'} between "
+                   "them: if each value is a series of its own, keep the rows "
+                   "of one and remove the others from the file."
+                   if apart else ""), lines)
     if gaps:
         lines = [ln for x in gaps for ln in x[:2]]
         eg = []

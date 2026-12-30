@@ -63,13 +63,14 @@ PROBLEM_KINDS = (
               "hub_oracle_output", "hub_model_output",
               "separator_mixed", "limit_bytes", "limit_rows", "limit_groups",
               "kind_invalid", "target_required", "target_unknown",
-              "target_blank")),
+              "target_blank", "part_required", "part_unknown")),
     # several snapshot files read as one dataset (validate_snapshots)
     ("Snapshots", ("limit_files", "snapshot_undated", "snapshot_two_dates",
                    "snapshot_as_of_twice", "snapshot_as_of_name",
                    "snapshot_columns", "snapshot_groups", "snapshot_more")),
     ("Columns", ("missing_columns", "ambiguous_columns", "column_unknown",
-                 "duplicate_columns", "ragged", "extra_fields", "split")),
+                 "duplicate_columns", "as_of_unnamed", "ragged",
+                 "extra_fields", "split")),
     ("Dates", ("date_parse", "date_day_first", "date_ambiguous", "weekday",
                "weekday_start", "as_of_parse", "as_of_ambiguous",
                "as_of_before_date")),
@@ -103,7 +104,8 @@ class Report:
     """What validate() found. ``ok`` is True only with no problems; warnings
     (notices) never block. ``summary`` describes the parsed data (empty when
     the file could not be read far enough). ``headers`` and ``guess`` feed a
-    column mapping; ``targets`` the target picker."""
+    column mapping; ``targets`` the target picker, ``parts`` that of a
+    column such as age_group (``part_column``)."""
     problems: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     summary: dict = field(default_factory=dict)
@@ -124,6 +126,12 @@ class Report:
     # the locations table the names or populations came from
     # (places.add_places): {"filename", "gave", "digest"}, {} for none
     places: dict = field(default_factory=dict)
+    # the choices of a column that tells rows of a week and group apart
+    # (parts.choose_part), its name, and the one read: {"columns",
+    # "values", "label"}, {} for a file with nothing to choose
+    parts: list = field(default_factory=list)
+    part_column: str = ""
+    part: dict = field(default_factory=dict)
     targets: list = field(default_factory=list)
     encoding: str = ""
     delimiter: str = ""
@@ -213,6 +221,8 @@ def summary_lines(rep: Report) -> list:
                      "files, one per as_of")
     if s["target"]:
         lines.append(f"target      {s['target']}")
+    if rep.part:
+        lines.append(f"{rep.part_column:<11} {rep.part['label']}")
     if s.get("national_group"):
         lines.append(f"national    {s['national_group']} (reported beside "
                      "the pooled scores, never inside)")
