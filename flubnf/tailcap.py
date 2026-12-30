@@ -28,7 +28,7 @@ records what it did to each (cap_record).
 It runs on the hub rows at the output stage, after
 the Oracle step, the narrowing and the output floor, so the run record and
 the files agree. Each member's level reads the weeks that member fitted
-(app/ui/pipeline.py _fitted_obs): a week set aside in the Data issues box,
+(app/core/fitted.py): a week set aside in the Data issues box,
 treated as unreported by a missing-data rule, or trimmed by weeks_to_drop
 is left out of it. The rows arrive in whole admissions (app.core.submit), so
 the levels the cap moves are rounded back to whole admissions and the block
@@ -522,6 +522,24 @@ def history_ratios(series_by_fips: Mapping[str, Iterable], asof: "date | str",
             lo = int(math.floor(pos)); hi = min(lo + 1, len(r) - 1)
             out[h] = float(r[lo] + (r[hi] - r[lo]) * (pos - lo))
     return out
+
+
+def ratios_behind(series_by_fips: Mapping[str, Iterable], asof,
+                  behind: int = 0, level: float = 1.0,
+                  horizons: Iterable[int] = HORIZONS) -> dict:
+    """{horizon: ratio} for a recent level that ends `behind` weeks before
+    `asof` (a member that left its newest weeks out): history's growth from
+    that earlier week to the same target week, so horizon h reads
+    history_ratios at horizon h + behind from it. 0 is history_ratios."""
+    from datetime import date as _date, timedelta
+    k = int(behind)
+    if not k:
+        return history_ratios(series_by_fips, asof, level=level)
+    asof_d = asof if isinstance(asof, _date) else _date.fromisoformat(str(asof)[:10])
+    hs = [int(h) for h in horizons]
+    got = history_ratios(series_by_fips, asof_d - timedelta(days=7 * k),
+                         level=level, horizons=[h + k for h in hs])
+    return {h: got[h + k] for h in hs}
 
 
 def history_limits(ratios: Mapping[int, float], recent: float) -> dict:

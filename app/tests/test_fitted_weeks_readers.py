@@ -8,6 +8,7 @@ the run drops its newest week: the models forecast from the week before, so
 a category measured from 5 would call a level forecast a large increase. A
 run with nothing left out writes what it wrote before."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from app.core import missing as MS                           # noqa: E402
 from app.core import report_grid, retro                      # noqa: E402
 from app.core.runs import RunSpec                            # noqa: E402
 from app.ui import pipeline as ui_pipeline                   # noqa: E402
+from app.ui.routes import forecast as ui_forecast            # noqa: E402
 from app.ui.routes import home                               # noqa: E402
 
 from test_cap_level_fitted_weeks import (                    # noqa: E402,F401
@@ -37,14 +39,49 @@ WRITE_REPORT = ui_pipeline._write_weekly_report
 
 # ------------------------------------------------------------------ helpers
 
-def test_the_newest_week_used_is_named_when_a_newer_one_was_left_out():
-    assert fitted.latest(ROWS) == (5.0, "")
-    assert fitted.latest(ROWS, [ASOF]) == (
-        80.0, "(Dec 28, the newest week used)")
-    # an older week left out changes neither the value nor the words
-    assert fitted.latest(ROWS, ["2097-12-21"]) == (5.0, "")
-    assert fitted.latest(ROWS, [w for w, _ in ROWS]) == (None, "")
-    assert fitted.latest([], [ASOF]) == (None, "")
+def test_a_change_is_measured_from_the_newest_week_used():
+    now = fitted.basis(ROWS, (), ASOF)
+    assert (now.value, now.weeks, now.horizon) == (5.0, 1, 0)
+    assert now.words == "latest: 5"
+    one = fitted.basis(ROWS, [ASOF], ASOF)
+    assert (one.value, one.weeks, one.horizon) == (80.0, 2, 1)
+    assert one.words == ("newest week used: 80 (Dec 28)<br>"
+                         "change over 2 weeks")
+    # an older week left out changes nothing
+    assert fitted.basis(ROWS, ["2097-12-21"], ASOF) == now
+    # a week never reported lengthens the change as one left out does
+    assert fitted.basis(ROWS[:2], (), ASOF) == one
+    # past the hub's longest change, that one's cuts
+    far = fitted.basis([["2097-11-23", 40.0]], (), ASOF)
+    assert (far.weeks, far.horizon) == (7, 3)
+    for rows in ([], ROWS):
+        assert fitted.basis(rows, [w for w, _ in ROWS], ASOF).value is None
+    assert fitted.basis(ROWS, (), None).behind == 0
+
+
+def test_the_line_under_a_map_names_the_longer_changes():
+    short = {"pf": "Oracle SIHRS", "analogue": "Groundhog"}
+    P = {"stable": 1.0}
+    ohio, utah = {"name": "Ohio", "probs": P}, {"name": "Utah", "probs": P}
+    two = {"weeks": 2, "since": BEFORE}
+    note = fitted.span_note
+    assert note({"pf": {"OH": ohio, "UT": utah}}, short) == ""
+    assert note({}, short) == note({"pf": None}, short) == ""
+    # a card with no category measures nothing
+    assert note({"pf": {"OH": {"name": "Ohio", **two}, "UT": utah}},
+                short) == ""
+    some = note({"pf": {"OH": {**ohio, **two}, "UT": utah},
+                 "analogue": {"OH": {**ohio, **two}, "UT": utah}}, short)
+    assert some.endswith("not reported: Ohio (2 weeks).")
+    one = note({"pf": {"OH": ohio, "UT": utah},
+                "analogue": {"OH": {**ohio, **two}, "UT": utah}}, short)
+    assert one.endswith(": Ohio (2 weeks, Groundhog).")
+    every = {"OH": {**ohio, **two}, "UT": {**utah, **two}}
+    assert note({"pf": every, "analogue": every}, short).startswith(
+        "Changes here are over 2 weeks: ")
+    # every state of one model only: each is named
+    assert "Utah (2 weeks, Groundhog)" in note(
+        {"pf": {"OH": ohio, "UT": utah}, "analogue": every}, short)
 
 
 def test_a_run_stored_before_the_key_left_no_week_out():
@@ -96,12 +133,23 @@ def seen(engines, monkeypatch):
     monkeypatch.setattr(floor_mod, "floor_samples", floor_spy)
     monkeypatch.setattr(tc, "clip_rows_by_horizon", clip_spy)
     monkeypatch.setattr(ui_pipeline, "_write_weekly_report", WRITE_REPORT)
-    monkeypatch.setattr(tc, "history_ratios", lambda series, asof, level:
-                        {h: 3.0 for h in range(4)})
+    monkeypatch.setattr(tc, "history_ratios", RATIOS)
     return {**engines, **got}
 
 
 HIST = {"output.tail_hist": 0.95}
+
+
+def RATIOS(series, asof, level, horizons=range(4)):
+    """3 at horizon 0 from the as-of week, one more a horizon; 10 times
+    that from any other week."""
+    far = 1.0 if str(asof) == ASOF else 10.0
+    return {h: far * (3.0 + h) for h in horizons}
+
+
+def _outcome() -> dict:
+    from app.core.runs import Ledger
+    return json.loads(Ledger().rows(1)[0]["outcome"])
 
 
 def _workroot() -> Path:
@@ -115,12 +163,40 @@ def test_the_ceiling_and_the_floor_read_the_weeks_fitted(seen):
     ohio, utah = _reported(vf, "Ohio"), _reported(vf, "Utah")
     assert ohio[-1] == 5.0
     assert seen["floor"] == {"Ohio": ohio[:-1], "Utah": utah}
+    # Ohio's level ends a week early, so each of its horizons reads the
+    # growth from that week to its own target: one horizon further
     for limits in seen["hist"]:
-        assert limits[FIPS["Ohio"]][0] == 3.0 * tc.recent_level(ohio[:-1])
-        assert limits[FIPS["Utah"]][0] == 3.0 * tc.recent_level(utah)
+        assert limits[FIPS["Ohio"]] == {
+            h: 10.0 * (4.0 + h) * tc.recent_level(ohio[:-1])
+            for h in range(4)}
+        assert limits[FIPS["Utah"]] == {
+            h: (3.0 + h) * tc.recent_level(utah) for h in range(4)}
     assert len(seen["hist"]) == 2
-    assert out["tail_hist"]["level_left_out"] == {
+    rec = out["tail_hist"]
+    assert rec["level_left_out"] == {
         "pf": {"Ohio": [ASOF]}, "analogue": {"Ohio": [ASOF]}}
+    assert rec["ratios"] == {str(h): 3.0 + h for h in range(4)}
+    assert rec["weeks_behind"] == {"pf": {"Ohio": 1}, "analogue": {"Ohio": 1}}
+    assert rec["ratios_behind"] == {
+        "1": {str(h): 10.0 * (4.0 + h) for h in range(4)}}
+
+
+def test_a_level_that_ends_early_meets_historys_growth_from_that_week():
+    """Two states that doubled every week of the season before."""
+    from datetime import date, timedelta
+    first = date(2096, 12, 1)
+    series = {f: [((first + timedelta(days=7 * i)).isoformat(), base * 2.0 ** i)
+                  for i in range(14)] for f, base in (("39", 20.0), ("49", 30.0))}
+    asof = "2097-12-28"
+    now = tc.ratios_behind(series, asof)
+    assert now == tc.history_ratios(series, asof)
+    late = tc.ratios_behind(series, asof, 2)
+    # the mean of three doubling weeks, then h + 1 doublings; two more from
+    # a level that ends two weeks early
+    recent = (1 + 0.5 + 0.25) / 3
+    for h in range(4):
+        assert now[h] == pytest.approx(2.0 ** (h + 1) / recent)
+        assert late[h] == pytest.approx(2.0 ** (h + 3) / recent)
 
 
 def test_each_members_ceiling_reads_its_own_weeks(seen):
@@ -131,6 +207,7 @@ def test_each_members_ceiling_reads_its_own_weeks(seen):
     # a zero-anchor rule leaves no week out of either
     for limits in seen["hist"]:
         assert limits[FIPS["Ohio"]][0] == 3.0 * tc.recent_level(ohio)
+    assert "weeks_behind" not in _outcome()["tail_hist"]
 
 
 def test_results_and_report_name_the_weeks_left_out(seen):
@@ -152,14 +229,86 @@ def test_results_and_report_name_the_weeks_left_out(seen):
     assert "left_out" not in panels["Utah"]
     for cards in bundle["cards_by_model"].values():
         hover = cards["OH"]["hover_html"]
-        assert f"latest: {was:,.0f} (Dec 28, the newest week used)<br>" \
-            in hover, hover
+        assert _words(was) in hover, hover
+        assert (cards["OH"]["weeks"], cards["OH"]["since"]) == (2, BEFORE)
         assert "newest week used" not in cards["UT"]["hover_html"]
+        assert "weeks" not in cards["UT"]
+    page = (w / "report.html").read_text()
+    assert ('id="map-span">Changes over more than one week, because the '
+            "newest week was left out of the fit or not reported: Ohio "
+            "(2 weeks).</p>") in page
+    assert page.count("Change over 2 weeks, from Dec 28, the newest week "
+                      "used.</p>") == 1
     # Home, from the same results file without the report's cards
     cards, _ = home._outlook_cards(res)
-    hover = cards[FIPS["Ohio"]]["hover_html"]
-    assert f"latest: {was:.0f} (Dec 28, the newest week used)<br>" in hover
+    assert _words(was) in cards[FIPS["Ohio"]]["hover_html"]
+    assert cards[FIPS["Ohio"]]["weeks"] == 2
     assert "newest week used" not in cards[FIPS["Utah"]]["hover_html"]
+    # and its map's own line
+    block = home._outlook_block_cached.__wrapped__(w.name, 0.0, True)
+    assert block["span"].endswith("not reported: Ohio (2 weeks).")
+
+
+def _words(n: float) -> str:
+    return (f"<br>newest week used: {n:,.0f} (Dec 28)<br>"
+            "change over 2 weeks<br>")
+
+
+def _most(probs) -> str:
+    return max(probs, key=probs.get)
+
+
+def test_a_two_week_change_meets_the_two_week_cuts(tmp_path, monkeypatch):
+    """1,000 on Dec 28, the as-of week left out, 1,322 forecast for Ohio's
+    11.8 million: past the one-week cut for a large increase (201), under
+    the two-week one (354). The states' cards, the nation's, the category
+    bars and Home."""
+    import flubnf.settings as fs
+    import pandas as pd
+    from app.core import categorical as cat
+    from app.core import horizons as hz
+    monkeypatch.setattr(ui_pipeline.state.data_mod, "vintages", lambda: [])
+    pop = 11_800_000
+    locs = pd.DataFrame({"location": ["39", "49", "US"],
+                         "abbreviation": ["OH", "UT", "US"],
+                         "location_name": ["Ohio", "Utah", "US"],
+                         "population": [pop, pop, pop]})
+    monkeypatch.setattr(fs, "load_locations", lambda: locs)
+    q1 = {0.1: 1310.0, 0.25: 1315.0, 0.5: 1322.0, 0.75: 1330.0, 0.9: 1340.0}
+    an_q = {n: {h: dict(q1) for h in hz.HORIZONS} for n in ("Ohio", "US")}
+    draws = {h: [1318.0, 1322.0, 1326.0] * 20 for h in
+             (hz.ORIGIN, *hz.HORIZONS)}
+    obs = {n: [["2097-12-21", 900.0], [BEFORE, 1000.0], [ASOF, 5.0]]
+           for n in ("Ohio", "Utah", "US")}
+    assert _most(cat.probs_from_quantiles(q1, 1000.0, pop, 0)) == \
+        "large_increase"
+    spec = RunSpec(engine="all", forecast_date=ASOF,
+                   locations=["Ohio", "Utah", "US"])
+    out: dict = {}
+    (tmp_path / "cells.json").write_text("[]")
+    WRITE_REPORT(spec, tmp_path, {"Utah": draws}, obs, pd.DataFrame(), locs,
+                 {"Ohio": "39", "Utah": "49", "US": "US"}, 1.0, out,
+                 an_q=an_q, left_out={m: {n: [ASOF] for n in obs}
+                                      for m in ("pf", "analogue")})
+    assert not out.get("report_error"), out
+    b = json.loads((tmp_path / "report_inputs.json").read_text())
+    ohio = b["cards_by_model"]["analogue"]["OH"]
+    assert ohio["probs"]["increase"] == pytest.approx(1.0)
+    assert _most(b["cards_by_model"]["pf"]["UT"]["probs"]) == "increase"
+    us = b["national_map_cards"]["analogue"]
+    assert _most(us["probs"]) == "increase" and us["weeks"] == 2
+    assert _words(1000) in us["hover_html"]
+    for key in ("OH", "UT", "US"):
+        d = b["details"][key]
+        assert _most(d["cat_probs"]) == "increase", key
+        assert (d["weeks"], d["since"]) == (2, BEFORE)
+    # Home, without the report's cards
+    cards, _ = home._outlook_cards({
+        "forecast_date": ASOF, "observed": obs, hz.CONVENTION_KEY: "canonical",
+        "models": {"analogue": {"Ohio": {h: {str(k): v for k, v in q1.items()}
+                                         for h in hz.HORIZONS}}},
+        fitted.KEY: {"analogue": {"Ohio": [ASOF]}}})
+    assert _most(cards["39"]["probs"]) == "increase"
 
 
 def test_a_dropped_week_moves_every_states_category(seen):
@@ -170,12 +319,44 @@ def test_a_dropped_week_moves_every_states_category(seen):
     res = json.loads((_workroot() / "results.json").read_text())
     assert res[fitted.KEY]["pf"] == {"Ohio": [ASOF], "Utah": [ASOF]}
     cards, _ = home._outlook_cards(res)
-    # measured from 5 the forecast is a large increase for certain
+    # measured from 5 the same forecast is a large increase
     from5, _ = home._outlook_cards({k: v for k, v in res.items()
                                     if k != fitted.KEY})
-    assert from5[FIPS["Ohio"]]["probs"] != cards[FIPS["Ohio"]]["probs"]
-    assert all("newest week used" in cards[FIPS[n]]["hover_html"]
-               for n in ("Ohio", "Utah"))
+    ohio = FIPS["Ohio"]
+    assert _most(from5[ohio]["probs"]) == "large_increase"
+    assert _most(cards[ohio]["probs"]) == "decrease"
+    assert all(cards[FIPS[n]]["weeks"] == 2 for n in ("Ohio", "Utah"))
+    # every state alike: the map says it once
+    assert home._outlook_block_cached.__wrapped__(
+        _workroot().name, 0.0, True)["span"].startswith(
+            "Changes here are over 2 weeks: ")
+
+
+def test_the_two_strain_member_reads_its_own_fits(seen, monkeypatch):
+    """The research member's floor and its record of the weeks left out come
+    from its own cells."""
+    import flubnf.settings as fs
+    from app.core.runs import Ledger
+    vf = seen["set_ohio"](5.0)
+    monkeypatch.setattr(fs, "engine_public", lambda: False)
+    extra = ui_forecast._run_extra(2, "vintage")
+    extra["members"] = 3
+    extra[MS.CHOICES_KEY] = {"states": {"Ohio": SET_ASIDE}}
+    floors = []
+    real = floor_mod.floor_samples
+    monkeypatch.setattr(floor_mod, "floor_samples", lambda s, loc, d,
+                        recent=None, **kw: floors.append((loc, list(recent)))
+                        or real(s, loc, d, recent=recent, **kw))
+    ui_pipeline._run_all(RunSpec(engine="all", forecast_date=ASOF,
+                                 locations=["Ohio", "Utah"], extra=extra))
+    out = json.loads(Ledger().rows(1)[0]["outcome"])
+    assert "pf2s_error" not in out, out
+    res = json.loads((_workroot() / "results.json").read_text())
+    assert "pf2s" in res["models"], out
+    assert res[fitted.KEY]["pf2s"] == {"Ohio": [ASOF]}
+    ohio = _reported(vf, "Ohio")
+    # the filter's floor, then the two-strain member's
+    assert [r for loc, r in floors if loc == "Ohio"] == [ohio[:-1]] * 2
 
 
 def test_a_run_with_nothing_left_out_writes_no_key(seen):
@@ -195,12 +376,36 @@ def test_the_panel_says_the_latest_week_was_not_used():
     assert ">latest 5</span>" in report_grid._latest(p)
     both = report_grid._latest({**p, "left_out": {"pf": [ASOF],
                                                   "analogue": [ASOF]}})
-    assert ">latest 5, not used</span>" in both
+    assert ">latest 5, left out</span>" in both
     one = report_grid._latest({**p, "left_out": {"analogue": [ASOF]}})
-    assert ">latest 5, not used by Groundhog</span>" in one
+    assert ">latest 5, left out by Groundhog</span>" in one
     # an older week left out says nothing of the latest
     assert ">latest 5</span>" in report_grid._latest(
         {**p, "left_out": {"pf": [BEFORE]}})
+
+
+def test_a_panel_measures_from_the_weeks_each_model_used():
+    q = [[40.0, 50.0, 60.0, 70.0, 900.0]] * 4
+    times = ["2098-01-11", "2098-01-18", "2098-01-25", "2098-02-01"]
+    fan = {"times": times, "q": q}
+    p = {"key": "OH", "name": "Ohio", "observed": ROWS, "last_season": [],
+         "models": {"pf": fan, "analogue": fan},
+         "left_out": {"analogue": [ASOF]}}
+    # 60 is over the 5 one model used and under the 80 the other did
+    assert report_grid.flags(p) == [
+        ("falls", "4-week-ahead median below the latest count (Groundhog)")]
+    # the level each tail figure is a multiple of: (60 + 80) / 2 without 5
+    got = report_grid.tail_ratios(p)
+    assert got["pf"][0] == pytest.approx(900 / (145 / 3))
+    assert got["analogue"][0] == pytest.approx(900 / 70)
+    svg, _ = report_grid.panel_svg(p, 0, {})
+    starts = dict(re.findall(
+        r'class="g-med" data-s="(\w+)" points="([\d.]+),', svg))
+    dots = re.findall(r'class="g-dot" data-s="obs" cx="([\d.]+)"', svg)
+    assert (starts["pf"], starts["analogue"]) == (dots[-1], dots[-2])
+    # the spoken summary
+    assert ("latest 5 admissions in the week ending Jan 4, left out by "
+            "Groundhog.") in report_grid.panel_label(p)
 
 
 # ----------------------------------------------------------------- the replays

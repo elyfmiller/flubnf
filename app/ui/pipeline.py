@@ -189,17 +189,16 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
             for loc, s in pf_samples.items()}
 
     def _last_obs(loc, model=None):
-        """(value, words): the newest reported count or, with `model`, the
-        newest one it used, whose week the words name when a newer one was
-        reported (fitted.latest); (None, "") without one."""
-        o = obs.get(loc) or []
-        lo, note = _fitted.latest(
-            o, ((left_out or {}).get(model) or {}).get(loc))
-        if lo is None:
+        """The count a change is measured from (fitted.Basis): the newest
+        reported or, with `model`, the newest it used."""
+        b = _fitted.basis(obs.get(loc),
+                          ((left_out or {}).get(model) or {}).get(loc),
+                          spec.forecast_date)
+        if b.value is None:
             for c in cells:               # degraded runs: cells.json still
                 if c.get("location") == loc:  # knows the anchor value
-                    return float(c.get("last_observed", 0.0)), ""
-        return lo, note and f" {note}"
+                    return _fitted.Basis(float(c.get("last_observed", 0.0)))
+        return b
 
     # the week the maps are about: one after the as-of (hub horizon 0)
     _week1 = (_dd.fromisoformat(spec.forecast_date)
@@ -214,19 +213,19 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
         out = {}
         for loc, qd in (q_by_loc or {}).items():
             q1 = _q1_of(qd)
-            lo, lo_note = _last_obs(loc, model)
-            if q1 is None or lo is None or loc not in n2a:
+            lo = _last_obs(loc, model)
+            if q1 is None or lo.value is None or loc not in n2a:
                 continue
             probs = categorical_probs_from_quantiles(
-                q1, lo, int(n2p.get(loc, 0)), 0)
+                q1, lo.value, int(n2p.get(loc, 0)), lo.horizon)
             if not probs:
                 continue
             med1 = float(min(q1.items(),
                              key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-            hover = _written.hover(loc, lo, lo_note, med1, _week1, probs)
+            hover = _written.hover(loc, lo, med1, _week1, probs)
             out[n2a[loc]] = {"probs": probs, "name": loc,
                              "abbr": n2a[loc], "fips": n2f.get(loc, ""),
-                             "hover_html": hover}
+                             "hover_html": hover, **lo.span}
         return out
 
     def _q_nat_card(q_by_loc, model):
@@ -237,19 +236,19 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                     if "US" in n or "national" in n.lower()]
         un = us_names[0] if us_names else None
         q1 = _q1_of((q_by_loc or {}).get(un)) if un else None
-        lo_us, us_note = _last_obs(un, model) if un else (None, "")
-        if q1 is None or lo_us is None:
+        lo_us = _last_obs(un, model) if un else _fitted.Basis(None)
+        if q1 is None or lo_us.value is None:
             return None
         probs_us = categorical_probs_from_quantiles(
-            q1, lo_us, us_pop, 0)
+            q1, lo_us.value, us_pop, lo_us.horizon)
         if not probs_us:
             return None
         med_us = float(min(q1.items(),
                            key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-        hover_us = _written.hover("United States", lo_us, us_note, med_us,
-                                  _week1)
+        hover_us = _written.hover("United States", lo_us, med_us, _week1)
         return {"probs": probs_us, "name": "United States",
-                "abbr": "US", "fips": "US", "hover_html": hover_us}
+                "abbr": "US", "fips": "US", "hover_html": hover_us,
+                **lo_us.span}
 
     cards_by_model = {}
     nat_cards = {}
@@ -273,7 +272,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     from app.core.coverage import missing_reason
     _in_scope = [l for l in spec.locations
                  if n2f.get(l) and n2f.get(l) != "US"]
-    gap_fips = sorted({n2f[l] for l in _in_scope if _last_obs(l)[0] is None})
+    gap_fips = sorted({n2f[l] for l in _in_scope if _last_obs(l).value is None})
     no_forecast = {}
     for model in ("pf", "analogue"):
         if model != cards_model and model not in cards_by_model:
@@ -343,21 +342,22 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
         o_t = [d for d, _ in obs_pairs]
         o_v = [v for _, v in obs_pairs]
         try:
-            lo_l = _last_obs(loc, model)[0] or 0.0
+            b_l = _last_obs(loc, model)
+            lo_l = b_l.value or 0.0
             pop_l = us_pop if fips_l == "US" else int(n2p.get(loc, 1e6))
             if model == "pf":
                 q_by_t = report_v2.fan_quantiles(
                     f_t, {f_t[h]: src[str(h)] for h in (0, 1, 2, 3)})
                 # one week ahead = canonical "0", matching the fan above
                 probs_l = categorical_probs(
-                    _np.asarray(src["0"], float), lo_l, pop_l, 0)
+                    _np.asarray(src["0"], float), lo_l, pop_l, b_l.horizon)
             else:
                 grid = {h: (src.get(str(h)) or src.get(h))
                         for h in (0, 1, 2, 3)}
                 q_by_t = report_v2.fan_quantiles_from_grid(
                     f_t, {f_t[h]: grid[h] for h in (0, 1, 2, 3)})
                 probs_l = categorical_probs_from_quantiles(
-                    grid[0], lo_l, pop_l, 0)
+                    grid[0], lo_l, pop_l, b_l.horizon)
             key = "US" if fips_l == "US" else n2a.get(loc, loc)
             meds = [q_by_t[t]["0.5"] for t in f_t]
             # the off-season reading is the mechanistic model's
@@ -377,7 +377,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                         "forecast_times": f_t, "quantiles": q_by_t,
                         "title": title,
                         "settled": settled_by_loc.get(loc)},
-                "cat_probs": probs_l or {},
+                "cat_probs": probs_l or {}, **b_l.span,
                 "table_rows": [(d, v) for d, v in obs_pairs[-6:]]}
         except Exception:
             continue
@@ -917,7 +917,7 @@ def _run_all(spec: RunSpec) -> None:
         # control), in a pf2s subdir of the same workroot (one row, one archive).
         # The public engine has no two-strain counterpart: the member is
         # skipped there with its reason, as pf_skipped records the filter's
-        pf2s_samples = {}
+        pf2s_samples, _left2s = {}, {}
         members3 = ((spec.extra or {}).get("members") == 3
                     and pf_wanted and pf_state == "ready")
         from flubnf.settings import engine_public as _engine_public
@@ -969,8 +969,12 @@ def _run_all(spec: RunSpec) -> None:
             except Exception:
                 pass
             from app.core.floor import floor_samples as _floor2s
+            _cells2s = _fitted.read_cells(w2 / "cells.json")
             _recent2s = _fitted.filter_values(obs, spec.weeks_to_drop,
-                                              w2 / "cells.json")
+                                              _cells2s)
+            _left2s = _fitted.one_member(
+                obs, spec.weeks_to_drop, _fitted.filter_weeks(_cells2s),
+                pf2s_samples)[1]
             pf2s_samples = {loc: _floor2s(
                                 s, loc, spec.forecast_date,
                                 recent=_recent2s.get(loc, []),
@@ -1163,13 +1167,22 @@ def _run_all(spec: RunSpec) -> None:
             outcome["data_through"] = _newest
         if _hist_q:
             from flubnf import tailcap as _tc
-            _ratios = _tc.history_ratios(hist_series, spec.forecast_date,
-                                         level=float(_hist_q))
+            # history's growth from the week each level ends at: a level
+            # that ends k weeks early is k more weeks from the target
+            _ends = {m: {loc: _fitted.basis(_fit[m].get(loc), (),
+                                            spec.forecast_date).behind
+                         for loc in set().union(*_forecast.values())}
+                     for m in _knobs.MEMBERS}
+            _by_lag = {k: _tc.ratios_behind(hist_series, spec.forecast_date,
+                                            k, level=float(_hist_q))
+                       for k in {0}.union(*(e.values()
+                                            for e in _ends.values()))}
+            _ratios = _by_lag[0]
             _now = {m: {loc: _tc.recent_level(
                             [v for _, v in _fit[m].get(loc, [])])
-                        for loc in set().union(*_forecast.values())}
-                    for m in _knobs.MEMBERS}
-            _hl = {m: {n2f[loc]: _tc.history_limits(_ratios, r)
+                        for loc in ends} for m, ends in _ends.items()}
+            _hl = {m: {n2f[loc]: _tc.history_limits(
+                           _by_lag[_ends[m][loc]], r)
                        for loc, r in now.items()} for m, now in _now.items()}
             pf_rows, _hist_pf = _tc.clip_rows_by_horizon(
                 pf_rows, _hl[_knobs.MEMBERS[0]])
@@ -1187,6 +1200,17 @@ def _run_all(spec: RunSpec) -> None:
                 or _now[m][loc] == 0)
             if _level_left:
                 outcome["tail_hist"]["level_left_out"] = _level_left
+            # the levels that end before the as-of week, by how many weeks,
+            # and the ratios they were multiplied by (none: no key)
+            if len(_by_lag) > 1:
+                outcome["tail_hist"]["weeks_behind"] = {
+                    m: {loc: k for loc, k in sorted(ends.items())
+                        if k and loc in _forecast[m]}
+                    for m, ends in _ends.items()}
+                outcome["tail_hist"]["ratios_behind"] = {
+                    str(k): {str(h): (r if _math.isfinite(r) else None)
+                             for h, r in rs.items()}
+                    for k, rs in sorted(_by_lag.items()) if k}
         _cap_n = _knobs.value_of(spec.extra, "output.tail_cap")
         if _cap_n:
             from flubnf import tailcap as _tc
@@ -1369,6 +1393,9 @@ def _run_all(spec: RunSpec) -> None:
         except Exception as e:
             outcome["report_error"] = str(e)[:200]
         # 6. results index for the run page
+        # the weeks each model left out of its fit, the two-strain one's
+        # its own
+        _left = {**_level_left, **({"pf2s": _left2s} if _left2s else {})}
         _phase_mark("writing the results")
         import json as _json
         import numpy as _np
@@ -1398,7 +1425,7 @@ def _run_all(spec: RunSpec) -> None:
             "observed": obs,
             # the weeks of it each member left out of its fit (no key when
             # none was)
-            **({_fitted.KEY: _level_left} if _level_left else {}),
+            **({_fitted.KEY: _left} if _left else {}),
             "params": params,
             # STORED horizon convention (old workroots use it too), recorded
             # so readers (horizons.models_to_canonical) never guess it

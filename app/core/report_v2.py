@@ -1183,6 +1183,16 @@ def _forecast_numbers(key: str, members: dict, times: list) -> str:
             + "".join(rows) + "</tbody></table></div>")
 
 
+def _span_line(d: dict) -> str:
+    """The line over a location's category bar when its change is over more
+    than one week (the pipeline's "weeks" and "since"); "" otherwise."""
+    from app.core.fitted import named
+    if not d.get("weeks"):
+        return ""
+    return (f'<p class="hint">Change over {int(d["weeks"])} weeks, from '
+            f'{_esc(named(d.get("since")))}, the newest week used.</p>')
+
+
 def build_report(asof: str, state_cards: dict, state_details: dict,
                  national: dict, out_path: Path,
                  national_map_html: str = "", elapsed_s=None,
@@ -1325,8 +1335,13 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                              f'{model_toggle_html}</span>')
 
     # each location's grid panel, for its detail's "cap applied" link
-    from app.core import report_grid
+    from app.core import fitted, report_grid
     grid_panels = {p.get("key"): p for p in (grid or {}).get("panels") or []}
+    # the states whose change is over more than one week, under the map
+    span = fitted.span_note({m: cbm[m] for m in order}
+                            or {default: state_cards}, MODEL_SHORT)
+    span_html = f'<p class="hint rp-span" id="map-span">{_esc(span)}</p>' \
+        if span else ""
     sections = []
     back_btn = ('<button type="button" class="backbtn" '
                 'onclick="backToMap()">&larr; back to map</button>')
@@ -1353,7 +1368,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                                    level=3, aside=Markup(cap_link))) + cap_line
         who = MODEL_SHORT.get(d.get("model") or "pf", "Oracle SIHRS")
         cat_head = str(kit.heading(f"Next week ({who})", id=f"cat-{a}",
-                                   level=3))
+                                   level=3)) + _span_line(d)
         numbers = _ba_pair(
             a, _forecast_numbers(a, d.get("numbers") or {},
                                  d.get("times") or []),
@@ -1547,6 +1562,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
   {legend_html}
   <span class="rp-conf"><span class="rp-lbl" aria-hidden="true">Confidence</span>{conf_html}</span>
  </div>
+ {span_html}
  </div>
  {us_feature}
 </div>
@@ -1798,6 +1814,7 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
             row = {
                 "name": d.get("name", key), "note": d.get("note", ""),
                 "fan": fan, "cat": cat_bar(d.get("cat_probs") or {}),
+                "weeks": d.get("weeks"), "since": d.get("since"),
                 "model": model,
                 "table_rows": [tuple(r) for r in (d.get("table_rows") or [])],
                 "numbers": numbers, "times": list(ft)}

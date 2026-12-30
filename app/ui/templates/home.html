@@ -172,6 +172,7 @@
   </div></div>
   {% endif %}
  </div>
+ {% if outlook_span is defined and outlook_span %}<p class="hint hm-span" id="hm-span">{{ outlook_span }}</p>{% endif %}
  {% if outlook_report and outlook_n %}<span id="hm-map-end" tabindex="-1"></span>{% endif %}
  {% if outlook_pending %}
  {# poll /api/outlook-ready and reload ONCE (lands on the ready branch).

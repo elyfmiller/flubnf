@@ -44,10 +44,10 @@ def has_files(folder) -> bool:
 def week_words(iso) -> str:
     """"Jan 2" for an ISO date; "" for anything else."""
     try:
-        d = date.fromisoformat(str(iso)[:10])
+        date.fromisoformat(str(iso)[:10])
     except ValueError:
         return ""
-    return f"{d.strftime('%b')} {d.day}"
+    return fitted.named(iso)
 
 
 def _keys() -> dict:
@@ -93,15 +93,15 @@ def fans(fanq: dict, filed: dict, asof: str) -> tuple:
 
 
 # --------------------------------------------------------------- the maps
-def hover(name: str, latest: float, note: str, median: float, week: str,
+def hover(name: str, basis: fitted.Basis, median: float, week: str,
           probs: dict | None = None) -> str:
     """A map card's words (HTML; the name is escaped here, as they reach
-    innerHTML): the latest count, the median for the week forecast and the
-    likely categories."""
+    innerHTML): the count the change is measured from, the median for the
+    week forecast and the likely categories."""
     from app.core.report_v2 import CATS
     ends = week_words(week)
     lines = [f"<b>{_html.escape(name)}</b>",
-             f"latest: {latest:,.0f}" + (f" {note.strip()}" if note else ""),
+             basis.words,
              (f"median, week ending {ends}" if ends else "median")
              + f": {median:,.0f}"]
     lines += [f"{c.replace('_', ' ')}: {probs[c]:.0%}" for c in CATS
@@ -131,17 +131,18 @@ def cards(bundle: dict, filed: dict) -> dict:
     week = str(times[0])[:10]
 
     def read(model, key):
-        """(probabilities, latest count, its words, median) or None."""
+        """(probabilities, the fitted.Basis, median) or None."""
         q = ((filed.get(model) or {}).get(key) or {}).get(week)
         p, n = panels.get(key), people.get(key)
         if not q or not p or not n:
             return None
-        latest, note = fitted.latest(p.get("observed") or [],
-                                     (p.get("left_out") or {}).get(model))
-        if latest is None or "0.5" not in q:
+        b = fitted.basis(p.get("observed"),
+                         (p.get("left_out") or {}).get(model),
+                         grid.get("asof"))
+        if b.value is None or "0.5" not in q:
             return None
-        probs = probs_from_quantiles(q, latest, int(n), 0)
-        return (probs, latest, note, q["0.5"]) if probs else None
+        probs = probs_from_quantiles(q, b.value, int(n), b.horizon)
+        return (probs, b, q["0.5"]) if probs else None
 
     def card(c, model):
         if not isinstance(c, dict) or not c.get("probs"):
@@ -150,10 +151,10 @@ def cards(bundle: dict, filed: dict) -> dict:
         got = read(model, key)
         if not got:
             return c
-        probs, latest, note, median = got
+        probs, b, median = got
         return dict(c, probs=probs, hover_html=hover(
-            str(c.get("name") or key), latest, note, median, week,
-            None if key == "US" else probs))
+            str(c.get("name") or key), b, median, week,
+            None if key == "US" else probs), **b.span)
 
     main = bundle.get("cards_model") or knobs.MEMBERS[0]
     out = dict(bundle)
@@ -173,6 +174,7 @@ def cards(bundle: dict, filed: dict) -> dict:
         for key, d in bundle["details"].items():
             got = (read(d.get("model") or main, key)
                    if isinstance(d, dict) and d.get("cat_probs") else None)
-            details[key] = dict(d, cat_probs=got[0]) if got else d
+            details[key] = (dict(d, cat_probs=got[0], **got[1].span)
+                            if got else d)
         out["details"] = details
     return out
