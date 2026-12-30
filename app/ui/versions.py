@@ -48,14 +48,14 @@ def _same(a: str, b: str) -> bool:
     return same_commit(a, b)
 
 
-def _restart_needed(fresh: bool = False) -> bool:
+def _restart_needed(fresh: bool = False, running: str = RUNNING_SHA) -> bool:
     """True when a pull landed but this process still runs the old build
     (templates and static files reload; server logic does not, except what
     it first loads later). `fresh` reads the disk now, not the cached
     answer: what a start asks (shared._refuse_if_restart_pending)."""
     if fresh:
         getattr(_repo_sha_on_disk, "cache_clear", lambda: None)()
-    return not _same(_repo_sha_on_disk(), RUNNING_SHA)
+    return not _same(_repo_sha_on_disk(), running)
 
 
 # === Component versions ===
@@ -189,7 +189,7 @@ def _engine_now() -> str | None:
         return None
 
 
-def _updated_from() -> str:
+def _updated_from(running: str = RUNNING_SHA) -> str:
     """The build the last launch ran, when this process runs another: the
     app was updated (or its clone moved) since. "" for the same build, a
     first launch, or a build that is not known."""
@@ -199,7 +199,7 @@ def _updated_from() -> str:
             _VERSIONS_SNAPSHOT.read_text(encoding="utf-8"))["app_build"]
     except Exception:
         return ""
-    return "" if _same(was, RUNNING_SHA) else str(was)
+    return "" if _same(was, running) else str(was)
 
 
 #: read once, before the warm thread writes this launch's own

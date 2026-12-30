@@ -92,9 +92,14 @@ def _run_block(clone: Path, **env_extra) -> subprocess.CompletedProcess:
 @posix_only
 def test_a_clean_clone_fast_forwards(tmp_path):
     _, clone = _origin_and_clone(tmp_path)
+    was = _git(clone, "rev-parse", "--short", "HEAD").stdout.strip()
     out = _run_block(clone)
-    assert "up to date with origin" in out.stdout, out.stdout + out.stderr
+    now = _git(clone, "rev-parse", "--short", "HEAD").stdout.strip()
+    # what arrived is said, never "up to date" for a copy that just moved
+    assert out.stdout == f"· updated: 1 new commit(s), build {was} to {now}\n", (
+        out.stdout + out.stderr)
     assert (clone / "app.py").read_text() == "v2\n"
+    assert _run_block(clone).stdout == "· up to date with origin\n"
 
 
 @posix_only
@@ -275,5 +280,5 @@ def test_a_headless_run_still_fast_forwards_a_clean_clone(tmp_path):
     _, clone = _origin_and_clone(tmp_path)
     out = _run_block(clone, FLUBNF_PREPARE_ONLY="1")
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "up to date with origin" in out.stdout
+    assert "updated: 1 new commit(s), build " in out.stdout
     assert (clone / "app.py").read_text() == "v2\n"

@@ -29,6 +29,7 @@ from app.ui import shared, state, versions                   # noqa: E402
 from app.ui.routes import sandbox as sandbox_routes          # noqa: E402
 
 from test_datasets_ui import isolated, stored                # noqa: E402,F401
+from test_ui_layout import route_contexts                    # noqa: E402
 
 client = TestClient(srv.app)
 
@@ -130,10 +131,10 @@ def _starting(source=None) -> dict:
 
 
 def test_every_route_that_starts_work_asks_about_a_restart_first():
-    routes = {r.path for r in srv.app.routes
-              if "POST" in (getattr(r, "methods", None) or ())}
     _, posts = _calls()
-    assert set(posts) == routes, "a POST route the walk does not see"
+    assert set(posts) == {r.path for r in route_contexts(srv.app)
+                          if "POST" in (getattr(r, "methods", None) or ())}, (
+        "a POST route the walk does not see")
     got = _starting()
     assert set(got) >= KNOWN, "the walk no longer finds these starting work"
     assert [p for p, asks in got.items() if not asks] == [], (
@@ -175,8 +176,7 @@ def pending(monkeypatch):
     """An update landed under the running app; whatever would start is
     recorded instead."""
     monkeypatch.delenv("FLUBNF_STALE_RUNS", raising=False)
-    monkeypatch.setattr(versions, "RUNNING_SHA", "aaaaaaa")
-    monkeypatch.setattr(versions, "_repo_sha_on_disk", lambda: "bbbbbbb")
+    monkeypatch.setattr(versions, "_restart_needed", lambda fresh=False: fresh)
     before = dict(state._status)
     for k in ("flash", "flash_kind", "flash_detail"):
         state._status.pop(k, None)
@@ -236,6 +236,7 @@ def test_a_replay_is_not_started_or_let_go(pending, monkeypatch):
 
 def test_own_data_is_not_started(pending, isolated):         # noqa: F811
     ds = stored()
+    state._status.pop("flash")
     _refused(pending, "Not run", "/run/dataset", dataset=ds.id,
              forecast_date=ds.forecast_dates()[-1], locations="all",
              engine="analogue")
@@ -284,30 +285,35 @@ def test_an_experiment_is_not_started(pending, monkeypatch):
     assert len(queued) == 1
 
 
-def test_nothing_stands_in_the_way_without_an_update(pending, monkeypatch):
-    for disk in ("aaaaaaa", "aaaaaaaa1", "aaaa", ""):    # git's short ids grow
-        monkeypatch.setattr(versions, "_repo_sha_on_disk", lambda d=disk: d)
-        assert shared._refuse_if_restart_pending() == ""
-        assert not versions._restart_needed()
-    monkeypatch.setattr(versions, "_repo_sha_on_disk", lambda: "bbbbbbb")
-    assert versions._restart_needed()
-    monkeypatch.setenv("FLUBNF_STALE_RUNS", "1")         # work on the app
+def test_work_on_the_app_itself_may_start_anyway(pending, monkeypatch):
+    assert shared._refuse_if_restart_pending(flash=False) == WHY
+    monkeypatch.setenv("FLUBNF_STALE_RUNS", "1")
     assert shared._refuse_if_restart_pending() == ""
     assert "flash" not in state._status
 
 
+@pytest.mark.parametrize("disk, running, needed", [
+    ("aaaaaaa", "aaaaaaa", False),
+    ("bbbbbbb", "aaaaaaa", True),
+    ("aaaaaaaa1", "aaaaaaa", False),     # git's short ids grow with a clone
+    ("aaaaaaa", "aaaaaaaa1", False),
+    ("", "aaaaaaa", False),              # no git to ask
+    ("bbbbbbb", "", False)])
+def test_an_update_is_another_commit(disk, running, needed, monkeypatch):
+    monkeypatch.setattr(versions, "_repo_sha_on_disk", lambda: disk)
+    assert versions._restart_needed(running=running) is needed
+
+
 def test_a_start_reads_the_commit_now(monkeypatch):
     """Not the page's answer of up to 10 seconds ago."""
-    monkeypatch.delenv("FLUBNF_STALE_RUNS", raising=False)
-    monkeypatch.setattr(versions, "RUNNING_SHA", "aaaaaaa")
     disk = ["aaaaaaa"]
     monkeypatch.setattr(versions, "_repo_sha", lambda: disk[0])
     versions._repo_sha_on_disk.cache_clear()
     try:
-        assert not versions._restart_needed()
+        assert not versions._restart_needed(running="aaaaaaa")
         disk[0] = "bbbbbbb"
-        assert not versions._restart_needed()            # the page's
-        assert shared._refuse_if_restart_pending(flash=False) == WHY
+        assert not versions._restart_needed(running="aaaaaaa")    # the page's
+        assert versions._restart_needed(fresh=True, running="aaaaaaa")
     finally:
         versions._repo_sha_on_disk.cache_clear()
 
@@ -415,7 +421,7 @@ def test_a_runs_versions_are_read_as_it_starts(monkeypatch):
     updated since, and one that cannot be read now is not recorded."""
     kept = dict(versions.VERSIONS)
     monkeypatch.setattr(versions, "refresh_engine_build", lambda: {})
-    monkeypatch.setattr(versions, "RUNNING_SHA", "abc1234")
+    monkeypatch.setattr(runs, "app_build", lambda running: {"running": running})
     try:
         versions.VERSIONS.update(pybnf="1.0", bngsim="0.1", bionetgen="2.0")
         monkeypatch.setattr(versions, "_engine_component_versions",
@@ -423,7 +429,7 @@ def test_a_runs_versions_are_read_as_it_starts(monkeypatch):
         got = versions._engine_versions_for_ledger("pf,analogue")
         assert got["pybnf"] == versions.VERSIONS["pybnf"] == "1.1"
         assert "bngsim" not in got and "bionetgen" not in got
-        assert got["app_build"]["running"] == "abc1234"
+        assert got["app_build"] == {"running": versions.RUNNING_SHA}
     finally:
         versions.VERSIONS.clear()
         versions.VERSIONS.update(kept)
@@ -434,18 +440,18 @@ def test_a_runs_versions_are_read_as_it_starts(monkeypatch):
 def test_the_build_of_the_last_launch(tmp_path, monkeypatch):
     f = tmp_path / "component_versions.json"
     monkeypatch.setattr(versions, "_VERSIONS_SNAPSHOT", f)
-    monkeypatch.setattr(versions, "RUNNING_SHA", "abc1234")
-    assert versions._updated_from() == ""                # a first launch
+    assert versions._updated_from("abc1234") == ""       # a first launch
     for was, said in (("abc1234", ""), ("abc12345", ""), ("ddd1111", "ddd1111")):
         f.write_text(json.dumps({"app_build": was}))
-        assert versions._updated_from() == said
+        assert versions._updated_from("abc1234") == said
     f.write_text("[")
-    assert versions._updated_from() == ""
+    assert versions._updated_from("abc1234") == ""
     # this launch's is kept for the next one
     monkeypatch.setattr(versions, "_component_versions", lambda: {})
     monkeypatch.setattr(versions, "refresh_engine_build", lambda: {})
     versions._warm_versions()
-    assert json.loads(f.read_text())["app_build"] == "abc1234"
+    assert json.loads(f.read_text()).get("app_build", "") \
+        == versions.RUNNING_SHA
     assert versions._updated_from() == ""
 
 

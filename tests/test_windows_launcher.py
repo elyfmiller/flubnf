@@ -1254,10 +1254,25 @@ def _stashes(clone: Path) -> list[str]:
 @windows_only
 def test_windows_a_clean_clone_fast_forwards(tmp_path):
     _, _, clone = _origin_and_clone(tmp_path)
+    was = _git(clone, "rev-parse", "--short", "HEAD").stdout.strip()
     r = _run_update(tmp_path, clone)
-    assert "up to date with origin" in r.stdout, _said(r)
+    now = _git(clone, "rev-parse", "--short", "HEAD").stdout.strip()
+    # what arrived is said, never "up to date" for a copy that just moved
+    assert f"updated: 1 new commit(s), build {was} to {now}" in r.stdout, \
+        _said(r)
+    assert "up to date" not in r.stdout, _said(r)
     assert "REACHED-DEPS" in r.stdout, _said(r)
     assert (clone / "app.py").read_bytes() == b"v2\n", _said(r)
+
+
+@windows_only
+def test_windows_a_clone_with_nothing_new_is_up_to_date(tmp_path):
+    work, origin, _ = _origin_and_clone(tmp_path)
+    clone = tmp_path / "level"
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    r = _run_update(tmp_path, clone)
+    assert "up to date with origin" in r.stdout, _said(r)
+    assert "updated:" not in r.stdout, _said(r)
 
 
 @windows_only
