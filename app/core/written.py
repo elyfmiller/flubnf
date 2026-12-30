@@ -124,10 +124,12 @@ def of_bundle(bundle: dict, folder) -> tuple:
     Home both read a stored bundle."""
     from app.core import report_grid
     filed = report_grid.submitted_fans(folder)
-    # a bundle from before the cap was recorded in it: the run's knobs.json
+    # a bundle from before they were recorded in it: the run's knobs.json
     cap = (bundle.get("tail_cap") if "tail_cap" in bundle
            else report_grid.cap_settings(folder))
-    tail = tail_words({"tail_cap": cap, "tail_hist": bundle.get("tail_hist")})
+    hist = bundle.get("tail_hist") or {
+        "level": knobs.read_record(folder).get("output.tail_hist")}
+    tail = tail_words({"tail_cap": cap, "tail_hist": hist})
     return cards(bundle, filed, tail), filed, tail
 
 

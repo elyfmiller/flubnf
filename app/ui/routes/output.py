@@ -1653,13 +1653,23 @@ def _left_out_changed(dirpath: Path, text: str) -> bool:
     return said not in text if said else "data-left-out" in text
 
 
-def _files_changed(dirpath: Path) -> bool:
+#: {report path: the files' time it was last rebuilt for}, so files dated
+#: ahead of the clock cost one rebuild and not one per view
+_REPORT_FILES_AT: dict = {}
+
+
+def _files_changed(dirpath: Path, text: str) -> bool:
     """Whether a file the report draws (written.files_mtime) changed after
-    the report was stored; False without the bundle to rebuild it from."""
+    the report was stored, or all of them are gone while it says it reads
+    them; False without the bundle to rebuild it from."""
     from app.core import report_v2, written
-    return ((dirpath / report_v2.BUNDLE_NAME).is_file()
-            and written.files_mtime(dirpath)
-            > (dirpath / "report.html").stat().st_mtime)
+    f = dirpath / "report.html"
+    if not (dirpath / report_v2.BUNDLE_NAME).is_file():
+        return False
+    at = written.files_mtime(dirpath)
+    if not at:
+        return 'id="map-from">Categories from' in text
+    return (at > f.stat().st_mtime and _REPORT_FILES_AT.get(str(f)) != at)
 
 
 def _report_for_serving(dirpath: Path) -> str:
@@ -1675,7 +1685,7 @@ def _report_for_serving(dirpath: Path) -> str:
     try:
         src_m = report_v2.builder_sources_mtime()
         if f.stat().st_mtime >= src_m \
-                and not _files_changed(Path(dirpath)) \
+                and not _files_changed(Path(dirpath), text) \
                 and not _left_out_changed(Path(dirpath), text):
             return text                                    # fresh: verbatim
         b = Path(dirpath) / report_v2.BUNDLE_NAME
@@ -1690,7 +1700,10 @@ def _report_for_serving(dirpath: Path) -> str:
                     report_v2.SUPPORTED_BUNDLE_VERSIONS:
                 raise ValueError("unknown report bundle version "
                                  f"{bundle.get('version')!r}")
+            from app.core.written import files_mtime
+            at = files_mtime(dirpath)
             report_v2.render_bundle(bundle, f)
+            _REPORT_FILES_AT[str(f)] = at
             return f.read_text(encoding="utf-8")
         except Exception:
             _REPORT_REBUILD_FAILED[str(f)] = src_m
