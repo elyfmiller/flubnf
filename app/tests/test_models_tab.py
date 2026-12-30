@@ -67,7 +67,7 @@ def test_the_record_sentences_ride_the_record_toggletip():
         "/models": (
             ("relWIS vs the FluSight baseline (below 1 beats it), under "
              "the earlier cell rule: "
-             f"{ot.fmt(both['oracle'])} against the plain filter's "
+             f"{ot.fmt(both['oracle'])} against SIHRS (Liu-West filter)'s "
              f"{ot.fmt(both['filter'])} on the same "
              f"{ot.cells(both['cells'])} cells of 2024-25 and 2025-26."),
             ("a frozen-specification replication whose prospective "

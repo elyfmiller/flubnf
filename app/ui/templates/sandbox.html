@@ -492,10 +492,10 @@
     {{ tips.stat("Location", oracle.location) }}
     {{ tips.stat("As of", oracle.forecast_date) }}
     {# the donor streams the week drew from (oracle_mix.mixture_state) #}
-    {% set ostate = {"both": "both donor banks", "flusurv_only": "FluSurv-NET donors only", "admissions_only": "admissions donors only", "identity": "no donors: the plain filter"} %}
+    {% set ostate = {"both": "both donor banks", "flusurv_only": "FluSurv-NET donors only", "admissions_only": "admissions donors only", "identity": "none"} %}
     {% if oracle.state %}{{ tips.stat("Donors", ostate.get(oracle.state, oracle.state), tiptext=oracle.reason, id="sb-ostate") }}{% endif %}
    {% endcall %}
-   <div class="sbscroll"><table class="kv sboracle-t"><thead><tr><th>week ending</th><th>plain filter: median (50%, 95%)</th><th>Oracle SIHRS: median (50%, 95%)</th></tr></thead><tbody>
+   <div class="sbscroll"><table class="kv sboracle-t"><thead><tr><th>week ending</th><th>SIHRS (Liu-West filter): median (50%, 95%)</th><th>Oracle SIHRS: median (50%, 95%)</th></tr></thead><tbody>
     {% macro qcell(q) %}{% if q %}{{ "%.1f" | format(q[2]) }} ({{ "%.1f" | format(q[1]) }} to {{ "%.1f" | format(q[3]) }}; {{ "%.1f" | format(q[0]) }} to {{ "%.1f" | format(q[4]) }}){% else %}no finite sample{% endif %}{% endmacro %}
     {% for r in oracle.rows %}<tr><td>{{ r.target_end_date }}</td><td>{{ qcell(r.filter) }}</td><td>{{ qcell(r.oracle) }}</td></tr>{% endfor %}
    </tbody></table></div>

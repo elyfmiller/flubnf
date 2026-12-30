@@ -2229,8 +2229,10 @@ def replay_page(request: Request, ds_id: str, stamp: str, h: str = "0"):
     from app.core import missing as _missing
     summ = meta.get("summary") or {}
     abst = meta.get("abstained") or {}
-    pf = meta.get("pf") or ("not run: " + meta["pf_skipped"]
-                            if meta.get("pf_skipped") else "not run")
+    # a replay stored before the filter had one name holds an older one
+    pf = FILTER if meta.get("pf") else ("not run: " + meta["pf_skipped"]
+                                        if meta.get("pf_skipped")
+                                        else "not run")
     settings = [
         ("data", f"{ds.name} ({meta.get('replay_kind', '')})"),
         ("weeks", f"{meta.get('total_weeks', 0)} ({meta.get('first')} to "

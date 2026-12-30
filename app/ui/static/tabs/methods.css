@@ -150,6 +150,7 @@ a.btn.mt-go{min-height:24px;padding:.15rem .7rem;font-size:var(--fs-label)}
    so nothing scrolls off-screen */
 @media (max-width:640px){
   .mt-rec td,.mt-rec th{padding:.28rem .3rem}
+  .mt-rec th.mt-wrap{white-space:normal}
   .mt-settings{min-width:0}
   .mt-settings thead{display:none}
   .mt-settings,.mt-settings tbody,.mt-settings tr{display:block}
