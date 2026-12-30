@@ -18,6 +18,7 @@
     archives while a run is on.
 """
 import datetime as dt
+import html as _html
 import json
 import sys
 from pathlib import Path
@@ -296,6 +297,29 @@ def test_the_run_page_lists_files_as_output_does(root):
     assert subs.count("Show in folder") == 2
     assert "hub check" in subs                         # its checks badge
     assert 'href="/static/tabs/output.css"' in page
+
+
+@pytest.mark.parametrize("extra", [{"oracle": "none"}, {"members": 3}])
+def test_a_research_runs_page_says_output_leaves_its_files_out(root, extra):
+    def research(asof, dirs):
+        rid = _run(root, asof, dirs, extra=extra)
+        f = root / "workroots" / rid / "results.json"
+        # as a run stores it, by which Output reads it
+        f.write_text(json.dumps(dict(json.loads(f.read_text()), spec=json.dumps(
+            {"engine": "all", "forecast_date": asof, "extra": extra}))))
+        ui_shared._invalidate_scans()
+        return rid
+    rid = research("2098-01-03", [GH])
+    page = client.get(f"/runs/{rid}").text
+    assert ("A research run's files stay on this page: Output and the "
+            "archive leave them out.") in _html.unescape(page)
+    assert "Not on Output." in page
+    assert GH in page and GH + ".csv" not in client.get("/output").text
+    # nothing to leave out, nothing to say; and a week's own run is shown
+    bare = research("2098-01-10", [])
+    own = _run(root, "2098-01-17", [GH])
+    for r in (bare, own):
+        assert "A research run" not in client.get(f"/runs/{r}").text
 
 
 def test_a_modified_run_is_marked_once_on_its_page_and_quietly_in_storage(

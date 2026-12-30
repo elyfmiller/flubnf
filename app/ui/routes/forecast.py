@@ -57,8 +57,8 @@ router = APIRouter()
 RERUN_STATUSES = ("stopped", "error", "failed", "interrupted", "partial")
 
 #: the Run row's time line names the models the form runs (run_words)
-RUN_MODELS = {"all": "Oracle SIHRS and Groundhog", "pf": "Oracle SIHRS",
-              "analogue": "Groundhog"}
+RUN_MODELS = {"all": " and ".join(_runs.HUB_MEMBER_NAMES.values()),
+              **_runs.HUB_MEMBER_NAMES}
 #: the Groundhog alone on the hub, said without a figure: the cost model
 #: (app/core/estimates.py) prices fits only. Its donor search is a few
 #: seconds or less for the 53 locations (UX review F1, F55), but a whole
@@ -177,6 +177,7 @@ def _run_estimate(form: dict, all_locs: list, panel, anchor: str,
             "text": run_words(engine, n, knob("pf.replicates"),
                               knob("pf.particles"), anchor, season, ratio,
                               pf_state),
+            "models": RUN_MODELS,
             "ratio": ratio, "all": n_all, "pf": pf_state,
             "gh": GROUNDHOG_RUN_WORDS}
 
@@ -390,7 +391,8 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         "fan_chart_json": _script_json(_fa.fan_chart(
             fanq, label=_fa.HUB_VALUE_LABEL, first_label=US_CHOICE,
             written=fan_facts)),
-        "model_names_json": _script_json(templating._model_names()),
+        # the fans' names, as the run that drew them ran its members
+        "model_names_json": _script_json(shared._run_model_names(rid, res)),
         "member_colors_json": _script_json(_member_colors()),
         "season_colors_json": _script_json(_season_colors()),
         "run_obs_json": _script_json((res or {}).get("observed", {})),
@@ -941,6 +943,10 @@ def run_page(request: Request, run_id: str):
         # the mechanistic member as the results table and Storage name it
         # (its failed fits' heading)
         "pf_name": _runs.pf_member_name(o, run_id),
+        # the medians' models, named the same way (a dataset run's are its
+        # own page's, dataset_members)
+        "run_members": {**templating._model_names(),
+                        "pf": _runs.pf_member_name(o, run_id)},
         # the relWIS convention only beside a relWIS
         "results_tip": results_tip(spec_json, o),
         # the page shows a research badge, so the label stays untagged;
@@ -950,6 +956,7 @@ def run_page(request: Request, run_id: str):
         "name": shared._run_name(run_id, spec_json or res.get("spec", ""),
                                  o),
         "research": _runs.badged_research(spec_json),
+        "off_output": bool(spec_json) and is_research(spec_json),
         "modified": _runs.is_modified(spec_json),
         "override": _knobs.override_reason(spec_json),
         # the settings' digest, as knobs.json and results.json record it

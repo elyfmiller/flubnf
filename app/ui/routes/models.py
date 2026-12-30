@@ -244,12 +244,20 @@ def model_page(request: Request, name: str):
         except OSError:
             bngl_src, bngl_file = "", ""
     header = HEADERS[name]
+    has_fans = bool(fanq)
+    # the models as that run ran them
+    run_names = shared._run_model_names(rid, res)
     return templates.TemplateResponse(request, "model.html", {
         "active": "Models", "name": name,
         # title from the shared model-name map
         "title": templating._model_names().get(name, name),
         "header": header, "record": _record(name),
-        "model_names_json": _script_json(templating._model_names()),
+        "model_names_json": _script_json(run_names),
+        # the run drawn did not apply the Oracle step this page describes
+        # (it failed, or the run is from before it): its forecasts are the
+        # filter's alone, and the card names them so
+        "ran_as": (run_names[name] if has_fans and run_names[name]
+                   != templating._model_names()[name] else ""),
         "member_colors_json": _script_json(_member_colors()),
         "manchor": manchor[name],
         # the research run control (research_run.html) lives ONLY on the
@@ -270,7 +278,7 @@ def model_page(request: Request, name: str):
         "run_realtime": realtime_of((res or {}).get("spec", "")),
         "newer_run": bool(newest_rid and newest_rid != rid),
         "date": (res or {}).get("forecast_date", ""),
-        "fanq_json": _script_json(fanq), "has_fans": bool(fanq),
+        "fanq_json": _script_json(fanq), "has_fans": has_fans,
         "fan_facts_json": _script_json(fan_facts),
         "overlay_json": _script_json(overlay),
         "run_obs_json": _script_json((res or {}).get("observed", {})),

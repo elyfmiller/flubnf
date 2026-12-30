@@ -712,6 +712,20 @@ def pf_member_name(outcome: dict, run_id: str = "") -> str:
             else PF_LABEL_ORACLE)
 
 
+def results_pf_name(results, run_id: str = "") -> str:
+    """pf_member_name for a page that holds a run's results.json (or a
+    report's bundle, which records "oracle" too) and not its ledger row.
+    The file keeps what the run recorded of the step ("oracle": the bank,
+    "none", ORACLE_FAILED, or null from before the step) and the models it
+    stored, which say whether the filter ran."""
+    r = results if isinstance(results, dict) else {}
+    o = {k: r[k] for k in ("dataset", "oracle") if r.get(k)}
+    ran = (r.get("models") or {}).get("pf")
+    if ran:
+        o["pf_cells"] = len(ran)
+    return pf_member_name(o, run_id)
+
+
 def _before_the_step(o: dict, run_id: str = "") -> bool:
     """Whether an outcome is a run's from before the Oracle step existed.
     Its filter ran, and it records neither the step's bank (oracle) nor

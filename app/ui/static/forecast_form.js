@@ -33,10 +33,6 @@
 (function (root) {
   "use strict";
 
-  // the models, as the line names them (routes/forecast.RUN_MODELS)
-  var MODELS = {all: "Oracle SIHRS and Groundhog", pf: "Oracle SIHRS",
-                analogue: "Groundhog"};
-
   // a field as the line reads it: digits are their number, anything else
   // (blank included) is dflt (routes/forecast._whole_field)
   function whole(v, dflt) {
@@ -45,10 +41,17 @@
     return /^[0-9]+$/.test(t) ? parseInt(t, 10) : dflt;
   }
 
+  // whether o (what readRun returns) names the models its engine runs:
+  // o.models, the server's words for each choice (routes/forecast
+  // RUN_MODELS, in the line's data-models)
+  function named(o) {
+    return !!(o && o.models && o.models.hasOwnProperty(o.engine));
+  }
+
   // the line for one state of the form (o: what readRun returns; E:
   // FluBNFEstimate); "" for nothing to say (routes/forecast.run_words)
   function runWords(E, o) {
-    if (!o || !MODELS.hasOwnProperty(o.engine) || !(o.locations > 0))
+    if (!named(o) || !(o.locations > 0))
       return "";
     var ready = o.pf === "ready";
     if (o.engine === "pf" && !ready) return "";
@@ -60,7 +63,7 @@
     if (!sp) return "";
     var w = E.human(sp[0], sp[1]);
     if (!w) return "";
-    return MODELS[o.engine] + ", " + where + ": " + w + (o.ratio ? " here" : "");
+    return o.models[o.engine] + ", " + where + ": " + w + (o.ratio ? " here" : "");
   }
 
   // whether a run of o (what readRun returns) runs the particle filter:
@@ -73,7 +76,7 @@
   // high] seconds; null for any other (no particle filter, no engine, a
   // figure the form cannot give)
   function runSpan(E, o) {
-    if (!o || !MODELS.hasOwnProperty(o.engine) || !(o.locations > 0) ||
+    if (!named(o) || !(o.locations > 0) ||
         !pfRuns(o))
       return null;
     if (!E || !o.p || o.replicates === null || o.particles === null)
@@ -180,13 +183,16 @@
     var date = form.querySelector("input[name=forecast_date]");
     var season = form.querySelector('[data-knob="run.season_start"]');
     var ratio = parseFloat(line.getAttribute("data-ratio"));
+    var models = null;
+    try { models = JSON.parse(line.getAttribute("data-models") || "null"); }
+    catch (e) { models = null; }
     return {p: p, engine: model ? model.value : "", locations: n,
             replicates: knob(form, "pf.replicates"),
             particles: knob(form, "pf.particles"),
             anchor: date ? (date.getAttribute("data-anchor") || "") : "",
             seasonStart: season ? season.value : "",
             ratio: ratio > 0 ? ratio : null,
-            pf: line.getAttribute("data-pf") || "",
+            models: models, pf: line.getAttribute("data-pf") || "",
             gh: line.getAttribute("data-gh") || ""};
   }
 
@@ -376,7 +382,7 @@
                             digestText: digestText,
                             donorText: donorText, readDonor: readDonor,
                             runWhy: runWhy,
-                            whole: whole, bind: bind, MODELS: MODELS};
+                            whole: whole, bind: bind};
   root.FluBNFForecastForm = FluBNFForecastForm;
   if (typeof module !== "undefined" && module.exports)
     module.exports = FluBNFForecastForm;

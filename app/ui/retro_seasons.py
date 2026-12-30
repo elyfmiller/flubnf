@@ -200,6 +200,19 @@ def _archive_entries(season: str) -> list:
     return _scan_archive_entries(RETRO_ROOT, season)
 
 
+def _tree_settings(root: Path, meta: dict) -> list:
+    """One season tree's settings list (retro.settings_summary), its
+    preset naming the filter's member as the tree holds it: the filter
+    alone without the Oracle step. A replay that has stored no week and
+    recorded no step yet keeps the preset's words."""
+    from app.core import retro, site_build
+    said = ((meta or {}).get("settings") or {}).get("oracle")
+    plain = ((said or _weeks_done(root))
+             and not site_build.tree_carries_oracle(root))
+    return retro.settings_summary(
+        meta, site_build.PF_LABEL_FILTER if plain else "")
+
+
 def _archive_progress(root: Path, season: str) -> dict:
     """An archived run's timing block, shaped like _retro_progress; never
     active."""
@@ -209,7 +222,7 @@ def _archive_progress(root: Path, season: str) -> dict:
     done = _weeks_done(root)
     return {"season": season, "status": "archived", "done": done,
             # the archive's own settings, not the live season's
-            "settings": retro.settings_summary(meta),
+            "settings": _tree_settings(root, meta),
             "total": int(t.get("total_weeks") or done),
             # frozen: the season's week list growing later adds nothing here
             "added": [], "added_n": 0, "sealed": False,
@@ -775,7 +788,7 @@ def _retro_progress(season: str) -> dict:
     return {"season": season, "status": status, "done": done,
             "total": int(total or 0),
             "added": added, "added_n": len(added), "sealed": _is_seal,
-            "settings": retro.settings_summary(meta),
+            "settings": _tree_settings(root, meta),
             "elapsed_s": t.get("elapsed_s"),
             "weeks_measured": t.get("weeks_measured") or 0,
             "mean_s": mean_s, "eta_s": eta_s,

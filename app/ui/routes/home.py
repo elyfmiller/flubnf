@@ -59,6 +59,9 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
     from app.core import report_v2
     from app.core.report import categorical_probs_from_quantiles
     from app.core.runs import APP_STATE
+    # the members as this run ran them (the filter alone without the step)
+    names = report_v2.run_names(dict(res or {}, run_id=rid))
+    labels = report_v2.map_labels(names)
     bundle_cards = bundle_meta = None
     if rid:
         try:
@@ -77,8 +80,9 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
                         bundle_cards = cards
                         bundle_meta = {"model": model, "approx": False,
                                        "tail": tail,
-                                       "label": report_v2.MODEL_LABEL.get(
-                                           model, report_v2.MODEL_LABEL["pf"]),
+                                       "names": names,
+                                       "label": labels.get(
+                                           model, labels["pf"]),
                                        # bundle v4 coverage; None -> 'no data'
                                        "fitted_fips": bundle.get(
                                            "fitted_fips"),
@@ -147,9 +151,8 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
         if len(fips) == 2:
             cards.setdefault(fips, {"name": name, "abbr": n2a.get(name, ""),
                                     "fips": fips})
-    from app.core.report_v2 import MODEL_LABEL
-    return cards, {"model": model, "approx": True,
-                   "label": MODEL_LABEL.get(model, MODEL_LABEL["pf"]),
+    return cards, {"model": model, "approx": True, "names": names,
+                   "label": labels.get(model, labels["pf"]),
                    "by_model": by_model}
 
 
@@ -361,10 +364,11 @@ def _outlook_block_cached(rid: str | None, mtime: float,
             if not by_model and outlook_src.get("approx"):
                 by_model = outlook_src.get("by_model") or {}
             order = report_v2.toggle_models(by_model)
+            names = outlook_src.get("names") or report_v2.MODEL_SHORT
             # the changes over more than one week, of the models shown
             shown = ({m: by_model[m] for m in order}
                      or {outlook_src.get("model"): cards})
-            span = fitted.span_note(shown, report_v2.MODEL_SHORT)
+            span = fitted.span_note(shown, names)
             # whether they read the run's files, for the map's tip (what
             # narrowed them: as the report says it, else the ledger's)
             read = written.source(
@@ -384,10 +388,10 @@ def _outlook_block_cached(rid: str | None, mtime: float,
                            for m in order}
                 # a segmented pair in the map's bar (the kit's uk-seg)
                 outlook_toggle = usmap.model_toggle(
-                    order, report_v2.MODEL_LABEL, default, payload,
+                    order, report_v2.map_labels(names), default, payload,
                     group_id="outlook-model", btn_class="quiet",
                     active_class="gold", wrap_class="uk-seg",
-                    short_labels=report_v2.MODEL_SHORT)
+                    short_labels=names)
                 gray_sets += [by_model[m] for m in order]
         except Exception:
             outlook_toggle = ""

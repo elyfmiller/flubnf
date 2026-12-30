@@ -328,6 +328,10 @@ def test_the_form_carries_the_estimate_and_the_line(hub, monkeypatch):
     assert want.startswith("Oracle SIHRS and Groundhog, 53 locations: about ")
     line = re.search(r'<div id="fc-est"[^>]*>.*?</div>', html).group(0)
     # data-closes: the anchor week's round window, closed for W3
+    import html as _html
+    assert json.loads(_html.unescape(re.search(
+        r'data-models="([^"]*)"', line).group(1))) == FC.RUN_MODELS
+    line = re.sub(r' data-models="[^"]*"', "", line)
     assert ('<div id="fc-est" class="fc-est" data-all="53" data-pf="ready" '
             'data-gh="about a minute" data-closes="" data-closes-et="">'
             ) in line
@@ -481,7 +485,8 @@ def test_the_script_says_what_the_server_says(tmp_path, monkeypatch, today,
               " return a.hasOwnProperty(n) ? a[n] : null; }};"
               " var p = E.params(el), cs = " + json.dumps(CASES)
               + ", out = []; for (var i = 0; i < cs.length; i++) {"
-              " var o = cs[i]; o.p = p; o.gh = "
+              " var o = cs[i]; o.p = p; o.models = "
+              + json.dumps(FC.RUN_MODELS) + "; o.gh = "
               + json.dumps(FC.GROUNDHOG_RUN_WORDS)
               + "; out.push(F.runWords(E, o)); } return out;")
     want = [FC.run_words(c["engine"], c["locations"], c["replicates"],

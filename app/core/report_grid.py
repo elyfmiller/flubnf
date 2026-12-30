@@ -229,18 +229,18 @@ def attach_cap(grid: dict | None, rec: dict | None,
                       if n in (by.get(m) or {})), None)
             for f, words in (tailcap.flag_notes(r, mode) if r else {}).items():
                 marks.setdefault(CAP_WORDS[f][0], []).append(
-                    f"{_SHORT[m]}: {words}")
+                    f"{short(p, m)}: {words}")
                 seen.add(f)
             e = next(((far.get(m) or {})[n] for n in names
                       if n in (far.get(m) or {})), None)
             if e:
                 marks.setdefault(RESCALED[0], []).append(
-                    f"{_SHORT[m]}: {rescale.words(e)}")
+                    f"{short(p, m)}: {rescale.words(e)}")
             if m in (p.get("no_rows") or ()):
                 why = next((d[n] for k, d in (dropped or {}).items()
                             if _is_model(k, m) for n in names if n in d), "")
                 marks.setdefault(NO_ROWS[0], []).append(
-                    f"{_SHORT[m]}: left out of this run's file"
+                    f"{short(p, m)}: left out of this run's file"
                     + (f" ({why})" if why else ""))
         panels.append(dict(p, marks=[(w, "; ".join(t))
                                      for w, t in marks.items()])
@@ -359,6 +359,23 @@ def grid_data(asof: str, locations: list, keys: dict, names: dict,
 _SHORT = {"pf": "Oracle SIHRS", "analogue": "Groundhog"}
 
 
+def named(grid: dict | None, names: dict) -> dict | None:
+    """The grid with the run's own name for each member it draws (`names`:
+    report_v2.run_names): on the grid, and on each panel for what is drawn
+    from a panel alone. Unchanged where the run's names are the usual
+    ones (_SHORT)."""
+    own = {m: names.get(m, _SHORT[m]) for m in MODELS}
+    if not grid or own == _SHORT:
+        return grid
+    return dict(grid, names=own, panels=[
+        dict(p, names=own) for p in grid.get("panels") or []])
+
+
+def short(p: dict | None, m: str) -> str:
+    """Member `m`'s name on a grid or one of its panels (named)."""
+    return ((p or {}).get("names") or _SHORT).get(m, m)
+
+
 def _md(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{d.strftime('%b')} {d.day}"
@@ -396,7 +413,8 @@ def flags(panel: dict) -> list:
            if m in fans and 0 < last[m] and fans[m]["q"][3][2] < last[m]]
     if low:
         out.append(("falls", "4-week-ahead median below the latest "
-                    "count (" + ", ".join(_SHORT[m] for m in low) + ")"))
+                    "count (" + ", ".join(short(panel, m) for m in low)
+                    + ")"))
     if all(m in fans for m in MODELS):
         a, p = fans["analogue"]["q"][3], fans["pf"]["q"][3]
         if not (a[0] <= p[2] <= a[4]) or not (p[0] <= a[2] <= p[4]):
@@ -573,15 +591,16 @@ def flag_key(when: str = "the last target week") -> str:
 
 def tail_key(when: str = "the last target week",
              capped: bool = False, cap: dict | None = None,
-             models=MODELS) -> str:
+             models=MODELS, grid: dict | None = None) -> str:
     """The one legend line for the figures beside each location's name
     (_tail), in plain words under the legend: what "h3 97.5%" and each
     model's figure are, what it is a multiple of, when one turns red, and
     (`capped`: the cap changed some location's file) what the arrow is.
     `when`: the last target week ("Dec 19"). `cap`: the run's own cap
     (cap_settings): the figures are over the level it multiplies, each
-    drawn member's (`models`) named where they differ, red above its n;
-    None: over the last three weeks' average, red above TAIL_X."""
+    drawn member's (`models`) named (as on `grid`) where they differ, red
+    above its n; None: over the last three weeks' average, red above
+    TAIL_X."""
     arrow = (' <b class="g-tail-f">\u2192</b> marks the same figure in '
              "this run's file, after the cap." if capped else "")
     head = ('<p class="g-tailkey"><b>h3 97.5%</b> is the top of each '
@@ -598,7 +617,7 @@ def tail_key(when: str = "the last target week",
         of = f"{LEVEL_WORDS[lv[0][1]]}, the level the run's cap multiplies"
     else:
         of = ("the level the run's cap multiplies ("
-              + "; ".join(f"{_html.escape(_SHORT.get(m, m))}: "
+              + "; ".join(f"{_html.escape(short(grid, m))}: "
                           f"{LEVEL_WORDS[v]}" for m, v in lv) + ")")
     return (f"{head}, before the cap, as a multiple of {of}; "
             f"{red}{_x(_line(cap))}, the run's cap.{arrow}</p>")
@@ -670,14 +689,14 @@ def panel_label(panel: dict, cap: dict | None = None) -> str:
         f = fans.get(m)
         if f:
             r = f["q"][3]
-            bits.append(f"{_SHORT.get(m, m)} median for {when} {_fmt(r[2])}, "
+            bits.append(f"{short(panel, m)} median for {when} {_fmt(r[2])}, "
                         f"95% interval {_fmt(r[0])} to {_fmt(r[4])}")
     if o and not fans:
         bits.append("no forecast")
     of = "the cap's level" if cap else "the recent level"
     for m, (x, over, filed) in sorted(tail_ratios(panel, cap).items(),
                                       key=lambda kv: kv[0] != "pf"):
-        bits.append(f"{_SHORT[m]} 4-week-ahead 97.5% quantile "
+        bits.append(f"{short(panel, m)} 4-week-ahead 97.5% quantile "
                     f"{x:.1f} times {of}"
                     + (f", above {_line(cap):g}" if over else "")
                     + (f", {filed:.1f} in this run's file"
@@ -817,16 +836,18 @@ def panel_svg(panel: dict, idx: int, colors: dict, w: int = W, h: int = H,
     return "".join(parts), clipped
 
 
-def _legend(colors: dict, label: str, models=MODELS) -> str:
+def _legend(colors: dict, label: str, models=MODELS,
+            grid: dict | None = None) -> str:
     """The panels' key: each model `models` drew (a Groundhog-only run
-    lists no Oracle SIHRS), observed and last season."""
+    lists no Oracle SIHRS) under its name on `grid`, observed and last
+    season."""
     def key(s, inner, title=""):
         t = f' title="{_html.escape(title)}"' if title else ""
         return (f'<span class="g-key" data-s="{s}" role="button" '
                 f'tabindex="0" aria-pressed="true"{t}>{inner}</span>')
     sw = "".join(
         key(m, f'<i class="g-k-{m}" style="background:'
-               f'{model_color(m, colors)}"></i>{_SHORT[m]}')
+               f'{model_color(m, colors)}"></i>{short(grid, m)}')
         for m in reversed(MODELS) if m in models)
     return (sw + key("obs", '<i class="g-k-obs"></i>observed')
             + key("last", '<i class="g-k-last"></i>last season',
@@ -848,7 +869,7 @@ def _left_words(p: dict) -> str:
         return ""
     return ", left out" + (
         "" if len(by) == len(p.get("models") or {})
-        else " by " + " and ".join(_SHORT.get(m, m) for m in by))
+        else " by " + " and ".join(short(p, m) for m in by))
 
 
 def _latest(p: dict) -> str:
@@ -860,14 +881,14 @@ def _latest(p: dict) -> str:
     v = o[-1][1]
     by = _left_by(p)
     title = "latest week" + ("" if not by else ", left out of the fit by "
-                             + " and ".join(_SHORT.get(m, m) for m in by))
+                             + " and ".join(short(p, m) for m in by))
     return (f'<span class="g-cur" title="{title}">latest {v:,.0f}'
             f'{_left_words(p)}'
             '</span>')
 
 
 def tail_words(m: str, x: float, over: bool, filed,
-               cap: dict | None = None) -> str:
+               cap: dict | None = None, panel: dict | None = None) -> str:
     """One model's figure spelled out (M-E12's form): "97.5% at h3 = 24x
     the last three weeks' average (name), above 15x, this run's file
     11x", the
@@ -875,10 +896,10 @@ def tail_words(m: str, x: float, over: bool, filed,
     (_tail_times: 15.2x above 15x, 14.6x below). `cap`: the run's own cap
     (cap_settings): the figure is over the level that member's cap
     multiplies and the line is its n ("... 12x the last week's count
-    (name), above 10x")."""
+    (name), above 10x"). `panel`: whose names to use (short)."""
     line = _line(cap)
     return (f"97.5% at h3 = {_tail_times(x, over, line)} "
-            f"{_LEVEL_SHORT[_level_of(cap, m)]} ({_SHORT.get(m, m)})"
+            f"{_LEVEL_SHORT[_level_of(cap, m)]} ({short(panel, m)})"
             + (f", above {_x(line)}" if over else "")
             + (f", this run's file {_times(filed)}" if filed is not None
                else ""))
@@ -901,7 +922,7 @@ def _tail(p: dict, colors: dict, cap: dict | None = None) -> str:
         if m not in rs:
             continue
         x, over, filed = rs[m]
-        words = tail_words(m, x, over, filed, cap)
+        words = tail_words(m, x, over, filed, cap, p)
         then = (f'<span class="g-tail-f" aria-hidden="true">'
                 f'\u2192{_times(filed)}</span>'
                 if filed is not None else "")
@@ -918,7 +939,7 @@ def _tail(p: dict, colors: dict, cap: dict | None = None) -> str:
             f'{"".join(vals)}</span>')
 
 
-def cap_switch(no_file=(), why: str = "") -> str:
+def cap_switch(no_file=(), why: str = "", grid: dict | None = None) -> str:
     """The report-wide switch (the kit's segmented switch): every chart
     shows this run's file (as it opens) or each model's own forecast
     before the upper-tail cap (Ely, 2026-10-28: to review how much the
@@ -928,10 +949,11 @@ def cap_switch(no_file=(), why: str = "") -> str:
     hub took (app/core/submitted records that, on Output). `no_file`: the
     drawn models this run wrote no file for (attach_submitted), named
     beside the switch, since their charts are never a file's; `why`: the
-    run's own words for it (submission_withheld), on the hover."""
+    run's own words for it (submission_withheld), on the hover; `grid`:
+    whose names to use (short)."""
     none = ""
     if no_file:
-        names = " or ".join(_SHORT[m] for m in no_file)
+        names = " or ".join(short(grid, m) for m in no_file)
         none = (f' <span class="rp-lbl" title="{_html.escape(why)}">'
                 f'no {names} file</span>')
     return ('<span class="uk-seg" id="capswitch" role="group" '
@@ -974,7 +996,7 @@ def cap_parts(panel: dict, uid: str, cap: dict | None = None) -> tuple:
     rs = tail_ratios(panel, cap)
     bits = []
     for m, b, a in moves:
-        name = _SHORT.get(m, m)
+        name = short(panel, m)
         if b == a:
             bits.append(f"{name} {_fmt(b)}, unchanged")
             continue
@@ -1069,7 +1091,7 @@ def us_feature_html(grid: dict | None, colors: dict,
         return ""
     head = ('<div class="g-head">'
             + _legend(colors, (grid or {}).get("last_season_label", ""),
-                      _drawn([us]))
+                      _drawn([us]), grid)
             + "</div>")
     return ('<aside class="rp-usfeature" id="us-feature" '
             'aria-label="United States forecast">'
@@ -1095,7 +1117,7 @@ def grid_html(grid: dict | None, colors: dict, details=(),
     pages = [panels[i:i + PER_PAGE] for i in range(0, len(panels), PER_PAGE)]
     drawn = _drawn(panels)
     # the tail figures' legend line, once, on the first page
-    key_line = (tail_key(when, any_capped(grid), cap, drawn)
+    key_line = (tail_key(when, any_capped(grid), cap, drawn, grid)
                 if any(tail_ratios(shown(p), cap) for p in panels) else "")
     keyed = " \u00b7 ".join(x for x in (flag_key(when), marks_key(grid)) if x)
     out = ['<section class="card rp-grid" id="all-locations" '
@@ -1104,7 +1126,7 @@ def grid_html(grid: dict | None, colors: dict, details=(),
     for k, page in enumerate(pages, 1):
         out.append('<div class="gpage">'
                    f'<div class="g-head" title="{_html.escape(keyed)}">'
-                   f'{_legend(colors, label, drawn)}'
+                   f'{_legend(colors, label, drawn, grid)}'
                    f'{key_line if k == 1 else ""}'
                    f'{left_out_html(grid.get("left_out")) if k == 1 else ""}'
                    '</div>'
@@ -1275,7 +1297,7 @@ def grid_js(grid: dict | None, colors: dict) -> str:
     import json as _json
     payload = _json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     hexes = _json.dumps({m: colors.get(m, "#888888") for m in MODELS})
-    names = _json.dumps(_SHORT)
+    names = _json.dumps({m: short(grid, m) for m in MODELS})
     return ('<script type="application/json" id="grid-data">' + payload
             + "</script><script>(function(){\n"
             "var HEX=" + hexes + ",NAME=" + names + ";\n" + _GRID_JS
