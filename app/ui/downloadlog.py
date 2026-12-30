@@ -42,6 +42,18 @@ def run_of(path) -> str:
     return ""
 
 
+def write_bytes(route: str, name: str, data: bytes, run_id: str) -> None:
+    """Log one download built in memory (a run's zip for a hub): ``name``
+    stands where a file's path would. Never raises."""
+    try:
+        perflog.append(log_file(), (
+            f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {route}  run "
+            f"{run_id or '-'}  {len(data)} B  sha256 "
+            f"{hashlib.sha256(data).hexdigest()[:12]}  {name}\n"))
+    except Exception:
+        pass
+
+
 def write(route: str, path, run_id: str = "") -> None:
     """Log one download of the file at `path` by `route`; `run_id` is
     looked up from the path when not given. Never raises."""

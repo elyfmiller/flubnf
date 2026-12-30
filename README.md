@@ -13,8 +13,9 @@ FluBNF is a console for weekly epidemic forecasts, on two sources of data:
 
 - **Your data**: any weekly count or rate, from a hub's target data in the
   hubverse format or a CSV of your own. Upload it, forecast the next four
-  weeks, score the forecasts against a persistence baseline, and replay
-  past weeks. Nothing leaves this computer.
+  weeks, score the forecasts against a persistence baseline, replay past
+  weeks, and download the forecasts under your own team's name in a hub's
+  layout. FluBNF sends nothing: submitting to a hub is yours to do.
 - **FluSight**: weekly influenza hospital admissions for the 50 US states,
   the District of Columbia, Puerto Rico and the nation, in the CDC
   FluSight submission format. Pull the data, run the models, write and

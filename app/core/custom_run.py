@@ -81,8 +81,12 @@ def key_col(ds) -> str:
     return "target_group" if ds.meta.get("format") == "grouped" else "location"
 
 
+#: the target an export names when the upload had no target column
+NO_TARGET = "custom"
+
+
 def target_name(ds) -> str:
-    return str(ds.meta.get("target") or "custom")
+    return str(ds.meta.get("target") or NO_TARGET)
 
 
 def source_keys(ds) -> dict:

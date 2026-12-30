@@ -82,6 +82,8 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | GET | `/output` | `routes/output.py` | `output_page` (the FluSight files; `?tab=own` your data's) | `output.html` | nav |
 | GET | `/api/output/stamp` | `routes/output.py` | `api_output_stamp` (`output_stamp`: the newest run with a `results.json`, and whether a run is on) | | `output.html` reload check |
 | GET | `/output/download` | `routes/output.py` | `output_download` | file | `output.html`, `run.html`, `_dataset_run.html` |
+| POST | `/runs/{run_id}/hub-names` | `routes/output.py` | `run_hub_names` (the team, models and target a hub knows an own-data run's files by: `app/core/hub_export.py`) | redirect | `_dataset_run.html` Files for a hub |
+| GET | `/runs/{run_id}/hub-files` | `routes/output.py` | `run_hub_files` (the run's exports under those names, one zip) | file | `_dataset_run.html`, `output.html` (your data) |
 | POST | `/output/reveal` | `routes/output.py` | `output_reveal` | redirect | `output.html` form, `retro_season.html` fetch |
 | GET | `/output/report` | `routes/output.py` | `output_report` (no date: the newest run's) | weekly report | `output.html` date picker; Home's Weekly report button (`home.html`) and map link (`home.py` MAP_LINK) |
 | GET | `/output/report/download` | `routes/output.py` | `output_report_download` (no date: as `output_report`) | | `output.html` date picker |
