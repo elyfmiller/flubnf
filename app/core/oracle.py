@@ -46,6 +46,7 @@ import numpy as np
 
 from app.core import horizons as hz
 from app.core.data import observed_source, vintage_path
+from flubnf import analogue as AN
 from flubnf import oracle as OR
 from flubnf import oracle_bank as OB
 from flubnf import oracle_mix as MX
@@ -136,6 +137,93 @@ def horizon_table(asof: str) -> dict:
                       for hi, h in enumerate(hz.HORIZONS)]}
 
 
+def _stage_inputs(vb, pool: dict, auxp: dict, aux, pops: dict, T: date) -> dict:
+    """RESEARCH (the level screen, knob oracle.stage_sd): what the
+    stage-matched draw reads for one week, from the week's own vintage and
+    the FluSurv-NET bank the half was built from.
+
+    adm / aux: each donor path's stage, ln(its count (rate) at W over its
+    location-season's total in that bank), NaN where it cannot be read; the
+    totals are flubnf.analogue.season_totals over seasons spanning at least
+    STAGE_SPAN_WEEKS (admissions) or STAGE_SPAN_WEEKS_AUX (FluSurv-NET)
+    weeks, as groundhog.stage_sd reads them. None for a half that is not
+    admissible. target: location -> ln(y_T / the expected season total),
+    the total being the stage rule's (flubnf.sihrs_priors.
+    expected_total_per_capita on this vintage, season start August 1 of
+    T's season) times the population; None where either cannot be read."""
+    import math
+    import pandas as pd
+    from flubnf import sihrs_priors as SP
+
+    def donor_stage(half, bank, span):
+        if half is None or half.get("rule") != 1 or not half.get("n"):
+            return None
+        totals = AN.season_totals(bank, span)
+        out = np.full(int(half["n"]), np.nan)
+        for i, (loc, wk, s) in enumerate(zip(half["loc"], half["week"], half["season"])):
+            v = bank.get((str(loc), date.fromisoformat(str(wk))))
+            tot = totals.get((str(loc), int(s)))
+            if v is not None and tot and np.isfinite(v) and v > 0:
+                out[i] = math.log(float(v) / float(tot))
+        return out
+
+    aux_bank = None
+    if auxp is not None and auxp.get("rule") == 1 and auxp.get("n"):
+        aux_bank = (aux if aux is not None else MX.read_bank())[0]
+    truth = pd.DataFrame([(loc, pd.Timestamp(d), v) for (loc, d), v in vb.raw.items()],
+                         columns=["location", "date", "value"])
+    start = f"{AN.season_of(T)}-08-01"
+    target = {}
+    for loc, y in vb.y_T().items():
+        pop = pops.get(loc)
+        t = None
+        if pop and y is not None and np.isfinite(y) and y > 0:
+            pc, _rec = SP.expected_total_per_capita(truth, loc, int(pop), start,
+                                                    T.isoformat())
+            if pc is not None and math.isfinite(pc) and pc > 0:
+                t = math.log(float(y) / (float(pc) * float(pop)))
+        target[loc] = t
+    return {"adm": donor_stage(pool, vb.count_bank, AN.STAGE_SPAN_WEEKS),
+            "aux": (donor_stage(auxp, aux_bank, AN.STAGE_SPAN_WEEKS_AUX)
+                    if aux_bank is not None else None),
+            "target": target}
+
+
+def _stage_draw(stage: dict, fips, sd: float, side: str) -> tuple:
+    """RESEARCH (the level screen): ({"p_adm": ..., "p_aux": ...} for
+    member_for_cell, the record) for one location. Each admissible half is
+    weighted exp(-z^2 / 2), z = (donor stage - target stage) / sd (side
+    "below": only donors below the target's stage), donors whose stage
+    cannot be read dropped when at least MIN_DONORS remain
+    (flubnf.analogue.stage_trend_factor, groundhog.stage_sd's rule). When
+    the weights' effective count 1 / sum(p^2) (p normalised) is under
+    SHIPPED_ESS_FLOOR, that half draws as registered (the record says
+    "fallback"), as it does with no target stage or too few readable
+    donors: every such half is the shipped draw exactly."""
+    from types import SimpleNamespace
+    t = stage["target"].get(fips)
+    rec = {"t_stage": t, "sd": sd, "side": side}
+    kw = {}
+    lp = SimpleNamespace(stage_sd=sd, trend_sd=0.0, stage_side=side)
+    for half in ("adm", "aux"):
+        x = stage[half]
+        if x is None or t is None:
+            rec[half] = "registered draw" if x is not None else None
+            continue
+        keep, f = AN.stage_trend_factor(lp, x, np.full(len(x), np.nan), t, None)
+        if keep is None:
+            rec[half] = "registered draw (fewer than MIN_DONORS readable)"
+            continue
+        p = np.where(keep, f, 0.0)
+        ess = float(p.sum() ** 2 / (p ** 2).sum()) if p.sum() > 0 else 0.0
+        fallback = ess < AN.SHIPPED_ESS_FLOOR
+        if not fallback:
+            kw[f"p_{half}"] = p
+        rec[half] = {"n": int(len(x)), "kept": int(keep.sum()),
+                     "ess": round(ess, 2), "fallback": bool(fallback)}
+    return kw, rec
+
+
 def apply_week(pf_samples: dict, asof: str, out_dir, *, extra=None,
                weeks_to_drop: int = 0, drop_same_day: bool = False,
                populations: dict | None = None, vintage=None,
@@ -199,6 +287,16 @@ def apply_week(pf_samples: dict, asof: str, out_dir, *, extra=None,
         primary_kw["w_aux"] = w_aux
     bank_label = MX.label(man["digest"], mix["bank_digest"])
     yT = vb.y_T()
+    # RESEARCH (the level screen): the stage-matched draw, off unless
+    # oracle.stage_sd is set; off, none of it runs or is recorded
+    stage_sd = float(kn.get("oracle.stage_sd", OR.SHIPPED_STAGE_SD) or 0.0)
+    stage_side = str(kn.get("oracle.stage_side", AN.SHIPPED_STAGE_SIDE))
+    if not (np.isfinite(stage_sd) and stage_sd >= 0):
+        raise ValueError(f"oracle.stage_sd must be finite and >= 0, got {stage_sd}")
+    if stage_side not in AN.STAGE_SIDES:
+        raise ValueError(f"oracle.stage_side must be one of {AN.STAGE_SIDES}, "
+                         f"got {stage_side!r}")
+    stage = (_stage_inputs(vb, pool, auxp, aux, pops, T) if stage_sd > 0 else None)
     k_cells = weeks_dropped(out_dir)
     k_source = ("cells.json (weeks_dropped per cell, the same-day trim included)"
                 if k_cells else
@@ -241,13 +339,18 @@ def apply_week(pf_samples: dict, asof: str, out_dir, *, extra=None,
             key = fips
         entry["rng_key"] = key
         xh = [blocks.get(h, []) for h in hz.HORIZONS]      # physical 1..4, in order
+        skw = {}
+        if stage is not None:
+            skw, entry["stage_draw"] = _stage_draw(stage, fips, stage_sd, stage_side)
         r = OR.member_for_cell(origin, xh, pool, T, key, w=w, seeds=seeds,
                                submitted_seed=submitted_seed, aux_pool=auxp,
-                               **primary_kw)
+                               **primary_kw, **skw)
         r2 = OR.member_for_cell(origin, xh, pool, T, key, w=OR.W_SECONDARY,
-                                seeds=seeds, submitted_seed=submitted_seed, aux_pool=auxp)
+                                seeds=seeds, submitted_seed=submitted_seed, aux_pool=auxp,
+                                **skw)
         r0 = OR.member_for_cell(origin, xh, pool, T, key, w=w, seeds=seeds,
-                                submitted_seed=submitted_seed)
+                                submitted_seed=submitted_seed,
+                                **({"p_adm": skw["p_adm"]} if "p_adm" in skw else {}))
         # the narrowing acts on the submitted samples after the step (the
         # origin block is the data and stays); k = 1 touches nothing
         xs = [np.asarray(r.samples[hi], float) for hi in range(len(hz.HORIZONS))]
