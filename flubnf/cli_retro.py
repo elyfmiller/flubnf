@@ -39,12 +39,9 @@ retro_app = typer.Typer(
 def _oracle_none(inner):
     """`inner` (a week_extra) with the plain filter asked for: the week's
     oracle key set to 'none', the name saying so."""
-    def week_extra(asof, i, vintages, _inner=inner):
-        d = dict(_inner(asof, i, vintages))
-        d["oracle"] = "none"
-        return d
-    week_extra.__name__ = inner.__name__ + "+oracle:none"
-    return week_extra
+    from app.core.knobs import wrap_week_extra
+    return wrap_week_extra(inner, inner.__name__ + "+oracle:none",
+                           lambda d: {**d, "oracle": "none"}, oracle="none")
 
 
 @retro_app.command("run")
@@ -52,7 +49,11 @@ def retro_cmd(
     season: Annotated[str, typer.Argument(
         help="Season to replay, e.g. 2024-25.")],
     locations: Annotated[str, typer.Option(
-        help="Comma-separated location names, or 'all' (52 jurisdictions).")] = "all",
+        help="Comma-separated location names, or 'all' (52 jurisdictions; a "
+             "season begun with US keeps it).")] = "all",
+    national: Annotated[bool, typer.Option(
+        "--national", help="Also replay the US row, as the console's form "
+                           "does unless told not to.")] = False,
     width: int = 0,
     replicates: Annotated[int, typer.Option(
         help="Particle-filter replicates (seeds) per location-week.")] = 3,
@@ -132,15 +133,28 @@ def retro_cmd(
     particles = int(nd.get("pf.particles", 10_000))
     width = _pf.resolve_width(width)
     locs = pd.read_csv(LOCATIONS, dtype=str)
-    names = (list(locs.location_name[locs.location.str.len() == 2]
+    states = list(locs.location_name[locs.location.str.len() == 2]
                   [locs.abbreviation != "US"])
-             if locations == "all" else
+    names = (list(states) if locations == "all" else
              [x.strip() for x in locations.split(",")])
     # ABSOLUTE: runner subprocesses resolve conf/shard paths against their
     # own cwd, so a relative --root fails every fit.
     # the default is the console's own retro root (app/state/retro, beside
     # this package), never one under the shell's current directory
     r = (Path(root) if root else _APP_STATE / "retro" / season).resolve()
+    # "all" on a season begun over every jurisdiction is that season's own
+    # list, its US row included or not
+    begun = ((retro.read_meta(r).get("settings") or {}).get("locations")
+             if locations == "all" else None)
+    if begun and retro.location_scope(begun) - {"US"} == set(states):
+        names = [str(x) for x in begun]
+    if national and "US" not in retro.location_scope(names):
+        names.append("US")
+    # what the console's form records too: an experiment looks for them on
+    # the replay it compares with
+    scope = retro.location_scope(names)
+    asked = {"scope": "all" if scope - {"US"} == set(states) else "custom",
+             "national": "US" in scope}
     try:
         retro.check_season_start(nd, season, r)
     except _K.KnobError as e:
@@ -162,7 +176,7 @@ def retro_cmd(
     else:
         print("  Oracle step: applied (w = 0.5; the donor bank built from "
               "each week's vintage, named in the week's oracle.json)")
-    kx = {}
+    kx = {"settings": asked}
     if nd:
         if "groundhog.aux" in nd and aux:
             if (_K.aux_choice(nd, None) or "none") != aux:
@@ -175,7 +189,7 @@ def retro_cmd(
             if oracle == "none":
                 week_extra = _oracle_none(week_extra)
         week_extra = _K.retro_week_extra(week_extra, nd)
-        kx = {"settings": {"knobs": _K.jsonable(nd)},
+        kx = {"settings": {**asked, "knobs": _K.jsonable(nd)},
               "drop_same_day": bool(nd.get("run.drop_same_day", False))}
         print(f"  model settings: {_K.label(nd)}")
     stored, failed = [], []

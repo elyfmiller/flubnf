@@ -506,11 +506,12 @@ def _week_extra(p: Mapping, cancelled: Callable[[], bool] | None = None):
     refused, MODEL_CHANGED, before anything of it is prepared."""
     from app.core import retro
     from app.core.engines import analogue as an
+    from app.core.knobs import wrap_week_extra
     base = an.aux_preset(an.SHIPPED_AUX)
     ref, fp = p["model"], p["model_fingerprint"]
     add = {"model": ref} if p["oracle"] else {"model": ref, "oracle": "none"}
 
-    def week_extra(asof, i, vintages):
+    def asked(asof, i, vintages):
         if cancelled and cancelled():
             raise retro.SeasonStopped("stop requested")
         now = library.resolve(ref)["fingerprint"]
@@ -519,11 +520,11 @@ def _week_extra(p: Mapping, cancelled: Callable[[], bool] | None = None):
                 "MODEL_CHANGED", f"{ref} is {library.short(now)} now, and "
                 f"this experiment started with {library.short(fp)}: {asof} "
                 "is not fitted"))
-        return {**base(asof, i, vintages), **add}
-    week_extra.__name__ = (base.__name__
-                           + ("" if p["oracle"] else "+oracle:none"))
-    week_extra.local_pools = base.local_pools
-    return week_extra
+        return base(asof, i, vintages)
+    asked.local_pools, asked.oracle = base.local_pools, base.oracle
+    return wrap_week_extra(
+        asked, base.__name__ + ("" if p["oracle"] else "+oracle:none"),
+        lambda d: {**d, **add}, oracle=None if p["oracle"] else "none")
 
 
 def preflight(settings: Path | Mapping, *, retro_root: Path) -> dict:

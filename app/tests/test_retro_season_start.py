@@ -180,6 +180,9 @@ def test_a_replay_with_a_typed_season_start_resumes_from_the_form(
     (root / "weeks" / W1).mkdir(parents=True)
     retro.write_meta(root, {"season": SEASON, "status": "stopped",
                             "settings": {"season": SEASON, "engine": "pf",
+                                         "groundhog_local_pools":
+                                             retro.an_engine
+                                             .shipped_local_pools(),
                                          "knobs": {**ZA, "run.season_start":
                                                    TYPED}}})
     monkeypatch.setattr(ui_retro_seasons, "_weeks_done", lambda p: 1)

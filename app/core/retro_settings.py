@@ -5,7 +5,8 @@ app/core/retro.py, which re-exports every name.
 
 Sections: engine presets (ENGINES, ENGINE_LABELS, engine_label, pf_ran) |
 the 6-state panel (PANEL6) | output-floor record values (FLOOR_*) | resume
-rules (ResumeMismatch family, engine_build_change, location_scope_change) |
+rules (ResumeMismatch family, engine_build_change, location_scope_change,
+engine_preset_change, oracle_step_change, donor_change, settings_change) |
 the settings list (SCOPE_LABELS, settings_summary, season_knobs) |
 resume_form_fields.
 """
@@ -127,6 +128,114 @@ def location_scope_change(prior_locations, locations) -> str | None:
         return "replayed without US; this run adds it"
     return (f"replayed over {len(had)} location{'' if len(had) == 1 else 's'}"
             f"; this run asks for {len(want)}, a different list")
+
+
+# What else a resume must not change, each in words that follow "has N
+# completed weeks": None when it does not.
+
+
+def engine_preset_change(prior, engine: str) -> str | None:
+    """Whether a resume runs another engine preset than the weeks came from
+    (a record without one predates the preset and ran the filter)."""
+    had, want = pf_ran((prior or {}).get("engine")), pf_ran(engine)
+    if not prior or had == want:
+        return None
+    was, now = (engine_label(ENGINES[0 if x else 1]) for x in (had, want))
+    return (f"from the {was} preset"
+            + ("" if had else ", which fits no filter")
+            + f"; this run asks for {now}")
+
+
+#: stored_oracle_step's answer for weeks of both kinds
+STEP_MIXED = "mixed"
+
+
+def stored_oracle_step(root, prior) -> str | None:
+    """Which way the Oracle step went in a season's stored weeks, "applied",
+    "none" or STEP_MIXED: by each week's oracle.json, else by the run record.
+    None when neither says (weeks from before the step)."""
+    from app.core.oracle import week_applied
+    from app.core.retro_store import season_week_files
+    from app.core.runs import oracle_applied
+    said = {week_applied(f.parent) for f in season_week_files(root)} - {None}
+    if len(said) > 1:
+        return STEP_MIXED
+    if not said and (prior or {}).get("oracle"):
+        said = {oracle_applied(prior["oracle"])}
+    return None if not said else "applied" if said.pop() else "none"
+
+
+def oracle_step_change(stored: str | None, asked: str | None) -> str | None:
+    """Whether a resume takes the Oracle step the other way: `stored` from
+    stored_oracle_step, `asked` what the run's week_extra declares."""
+    if stored == STEP_MIXED:
+        return ("of two kinds, some replayed with the Oracle step and some "
+                "without it")
+    if not stored or not asked or stored == asked:
+        return None
+    return ("replayed without the Oracle step; this run takes it"
+            if stored == "none" else
+            "replayed with the Oracle step; this run leaves it out")
+
+
+def donor_names(name) -> tuple[str, str]:
+    """(the donor preset, the preset with its banks' digests) of a recorded
+    week_extra name: "aux_preset:flusurv+flusurv@06eff6a7+oracle:none" is
+    ("aux_preset:flusurv", "aux_preset:flusurv+flusurv@06eff6a7")."""
+    full = str(name or "").split("+oracle:")[0].split("+knobs@")[0]
+    return full.split("+")[0], full
+
+
+def donor_change(prior, name) -> str | None:
+    """Whether a resume draws on another donor preset. The same preset on a
+    refreshed bank is not a change: the record keeps both names
+    (week_extra_history)."""
+    had, want = donor_names((prior or {}).get("week_extra"))[0], \
+        donor_names(name)[0]
+    if not had or had == want:
+        return None
+
+    def say(preset):
+        kind, _, which = preset.partition(":")
+        return (f"donor preset {which}" if kind == "aux_preset" and which
+                else "no donor preset" if preset == "bare_analogue"
+                else f"the donors of {preset}")
+    return f"replayed with {say(had)}; this run asks for {say(want)}"
+
+
+def command_line_flags(prior, stored: str | None) -> str:
+    """The `flubnf retro run` options that finish a replay begun with what
+    the console's form does not offer: no Oracle step, another donor preset.
+    "" when neither, or when no option asks for it."""
+    from app.core.engines.analogue import AUX_PRESETS, SHIPPED_AUX
+    preset = donor_names((prior or {}).get("week_extra"))[0]
+    aux = ("none" if preset == "bare_analogue"
+           else preset.partition(":")[2] or None)
+    if stored == STEP_MIXED or (preset and aux not in (*AUX_PRESETS, "none")):
+        return ""
+    return " ".join((["--oracle none"] if stored == "none" else [])
+                    + ([f"--aux {aux}"] if aux not in (None, SHIPPED_AUX)
+                       else []))
+
+
+def settings_change(prior, knobs, engine: str,
+                    step: str | None) -> tuple[str, str] | None:
+    """Whether a resume runs a model setting at another value than the
+    weeks (knobs.replay_differences): ("record", "") when the two records
+    differ, for the caller to print, else ("default", words) for a default
+    that moved since the replay began."""
+    from app.core import knobs as K
+    diffs = K.replay_differences(
+        prior, knobs, members=K.BOTH if pf_ran(engine) else K.GH_ONLY,
+        step=step != "none")
+    if not diffs:
+        return None
+    if (K.settings_digest(K.legacy_settings_knobs(prior or {}))
+            != K.settings_digest(K.jsonable(knobs))):
+        return "record", ""
+    return "default", "replayed with " + ", ".join(
+        f"{k.label} {K._fmt(had)}, the default then ({K._fmt(now)} now)"
+        for k, had, now in diffs)
 
 
 #: labels for the retro form's scopes, when a replay recorded no location list

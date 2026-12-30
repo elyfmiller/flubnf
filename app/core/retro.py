@@ -48,7 +48,7 @@ from app.core import oracle as oracle_mod             # noqa: E402
 from app.core import proc as proc_mod                 # noqa: E402
 from app.core.floor import (floor_quantiles, floor_samples,  # noqa: E402
                             recent_observed)
-from app.core.runs import RunSpec                     # noqa: E402
+from app.core.runs import RunSpec, oracle_applied     # noqa: E402
 
 # Sections (in order): season calendar (SEASON_BOUNDS, available_seasons,
 # season_vintages) | run record and control flags (read_meta, timing,
@@ -73,9 +73,10 @@ from app.core.retro_settings import (  # noqa: F401
     ENGINE_LABELS, ENGINES, FLOOR_APPLIED, FLOOR_FROM_RESUME,
     FLOOR_NOT_RECORDED, SCOPE_LABELS, EngineBuildChanged,
     EngineBuildMismatch, KnobsMismatch, LocationsMismatch, ResumeMismatch,
-    _build_label, engine_build_change, engine_label, location_scope,
-    location_scope_change, pf_ran, resume_form_fields, season_knobs,
-    settings_summary)
+    STEP_MIXED, _build_label, command_line_flags, donor_change, donor_names,
+    engine_build_change, engine_label, engine_preset_change, location_scope,
+    location_scope_change, oracle_step_change, pf_ran, resume_form_fields,
+    season_knobs, settings_change, settings_summary, stored_oracle_step)
 # archived runs moved to app/core/retro_archive.py
 from app.core.retro_archive import (  # noqa: F401
     ARCHIVE_SEP, _STAMP_RE, _SUMMARY_CACHE, _SUMMARY_CACHE_MAX, archive_dir,
@@ -668,13 +669,16 @@ def mark_cell_done(wd: Path, key: str, status: str = "ok") -> None:
 
 def _prepare_week(root: Path, asof: str, spec, manifest: dict) -> list:
     """The week's prepared cells, reusing a stopped segment's preparation
-    (and its fit markers) when the manifest matches exactly; anything else
-    rebuilds the week from scratch and drops its banked partial seconds."""
+    (and its fit markers) when its manifest asks for the same fits
+    (knobs.same_fits); anything else rebuilds the week from scratch and
+    drops its banked partial seconds."""
+    from app.core.knobs import same_fits
     wd = _week_dir(root, asof)
     cj, mf = wd / "cells.json", wd / PREP_NAME
     if cj.is_file() and mf.is_file():
         try:
-            if json.loads(mf.read_text(encoding="utf-8")) == manifest:
+            if same_fits(json.loads(mf.read_text(encoding="utf-8")),
+                         manifest):
                 return json.loads(cj.read_text(encoding="utf-8"))
         except Exception:
             pass
@@ -1000,6 +1004,57 @@ class GroundhogFormMismatch(KnobsMismatch):
     size-matched kernel, or two values of a share or a width."""
 
 
+#: settings.oracle in a season's run record, by which way the step went
+ORACLE_STEP_WORDS = {"applied": "applied",
+                     "none": "none (the plain filter, a research run)"}
+
+
+def groundhog_form_change(prior: dict, form) -> str | None:
+    """None when a resume runs the form (`form`) the completed weeks did, by
+    the record's groundhog_local_pools (no key: a tree from before
+    2026-10-15, pooled); else the difference, in words that follow "has N
+    completed weeks". A command-line replay without the Oracle step was
+    recorded as pooled until 2026-12-30 and ran the form of its preset."""
+    from app.core import knobs as _knobs
+    had = prior.get("groundhog_local_pools")
+    name = str(prior.get("week_extra") or "")
+    if (had is None and "groundhog_local_pools" in prior
+            and "+oracle:none" in name and name.startswith("aux_preset:")):
+        had = an_engine.effective_local_pools(
+            {"local_pools": an_engine.shipped_local_pools(),
+             "knobs": _knobs.legacy_settings_knobs(prior)})
+    if had == form:
+        return None
+
+    def say(f):
+        return ("the pooled Groundhog" if not f else "the own-state Groundhog "
+                f"({', '.join(f'{k} {v}' for k, v in sorted(f.items()))})")
+    return f"replayed with {say(had)}; this run asks for {say(form)}"
+
+
+def member_change(root: Path, prior: dict, engine: str, week_extra,
+                  knobs: dict) -> tuple | None:
+    """What a resume would change about the models behind a season's
+    completed weeks, as (exception class, words after "has N completed
+    weeks"), or None: the engine preset, which way the Oracle step goes, the
+    donor preset, the form that draws on it. For run_season and the
+    console's form alike; reads the tree and writes nothing."""
+    prior = prior if isinstance(prior, dict) else {}
+    words = engine_preset_change(prior, engine)
+    if words is None and pf_ran(engine):
+        words = oracle_step_change(stored_oracle_step(root, prior),
+                                   getattr(week_extra, "oracle", None))
+    if words is None:
+        words = donor_change(prior, getattr(week_extra, "__name__", ""))
+    if words is not None:
+        return ResumeMismatch, words
+    if prior or not pf_ran(engine):
+        words = groundhog_form_change(prior, an_engine.effective_local_pools(
+            {"local_pools": getattr(week_extra, "local_pools", None),
+             "knobs": dict(knobs or {})}))
+    return None if words is None else (GroundhogFormMismatch, words)
+
+
 def run_season(root: Path, season: str, locations: list, replicates=3,
                particles=10_000, width=pf_engine.DEFAULT_SHARD_WIDTH,
                progress=None, settings: dict | None = None,
@@ -1115,16 +1170,56 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
         rec["engine_build"] = _eb.record(build)
     elif pf_ran(engine):
         rec["engine_build"] = _eb.engine_record(build)
+    # the shipped defaults of the day the season began: a later resume that
+    # finds one moved is refused, not run at another value
+    rec[_knobs.DEFAULTS_KEY] = _knobs.replay_defaults()
     if _weeks_on_disk(root):
         prior = (read_meta(root) or {}).get("settings") or {}
+        # one engine preset, one way of the Oracle step, one donor preset
+        # and one form of drawing on it per season
+        mixed = member_change(root, prior, engine, week_extra, want)
+        if mixed:
+            raise mixed[0](
+                f"{season} at {root} has completed weeks {mixed[1]}. "
+                "Resuming would mix two models in one season. Archive or "
+                "discard the existing results to change it.")
+        step = stored_oracle_step(root, prior) if pf_ran(engine) else None
         had = _knobs.legacy_settings_knobs(prior)
-        # a record from before the zero-anchor rule replayed as abstain
-        if _knobs.settings_digest(had) != _knobs.settings_digest(want):
+        # by value: a record from before the zero-anchor rule replayed as
+        # abstain, and one that left a default to its day ran that default
+        moved = settings_change(prior, want, engine, step)
+        if moved and moved[0] == "default":
+            raise KnobsMismatch(
+                f"{season} at {root} has completed weeks {moved[1]}. Set the "
+                "value they ran at to resume it, or archive or discard the "
+                "existing results.")
+        if moved:
             raise KnobsMismatch(
                 f"{season} at {root} has completed weeks replayed with "
                 f"model settings {_knobs.label(_knobs.from_record(had))}; "
                 f"this run asks for {_knobs.label(_knobs.from_record(want))}."
                 " Archive or discard the existing results to change them.")
+        if _knobs.settings_digest(had) != _knobs.settings_digest(want):
+            # the same values, recorded against other defaults: the season
+            # keeps the record its weeks were stored under
+            rec["knobs"], rec["knobs_digest"] = had, _knobs.digest(had)
+            if not had:
+                rec.pop("knobs"), rec.pop("knobs_digest")
+        rec.pop(_knobs.DEFAULTS_KEY)
+        if isinstance(prior.get(_knobs.DEFAULTS_KEY), dict):
+            rec[_knobs.DEFAULTS_KEY] = dict(prior[_knobs.DEFAULTS_KEY])
+        # which way the step went, kept when no new week is left to say it
+        if step:
+            rec.setdefault("oracle", ORACLE_STEP_WORDS[step])
+        # the donors' banks refreshed since: both names stay on record, the
+        # earlier one with the last week stored under it
+        history = list(prior.get("week_extra_history") or [])
+        was = prior.get("week_extra")
+        if was and donor_names(was)[1] != donor_names(rec["week_extra"])[1]:
+            history.append({"week_extra": was, "through": max(
+                f.parent.name for f in season_week_files(root))})
+        if history:
+            rec["week_extra_history"] = history
         # completed weeks are skipped on resume, so another location list
         # would pool weeks fitted over different scopes under one record
         change = location_scope_change(prior.get("locations"), locations)
@@ -1153,21 +1248,6 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
             raise EngineBuildMismatch(
                 f"{season} at {root} has completed weeks that {bchange}. "
                 f"Resuming would mix two engine builds in one season. {remedy}")
-        # nor across the Groundhog's forms: weeks replayed pooled (every
-        # tree from before 2026-10-15 has no key) and weeks replayed
-        # own-weighted would be scored as one season
-        if engine != "pf":
-            had_form = prior.get("groundhog_local_pools")
-            if had_form != rec["groundhog_local_pools"]:
-                def _say(f):
-                    return ("the pooled Groundhog" if not f else
-                            "the Groundhog with " + ", ".join(
-                                f"{k} {v}" for k, v in sorted(f.items())))
-                raise GroundhogFormMismatch(
-                    f"{season} at {root} has completed weeks replayed with "
-                    f"{_say(had_form)}; this run asks for "
-                    f"{_say(rec['groundhog_local_pools'])}. Archive or "
-                    "discard the existing results to change it.")
         if prior and "engine_build" not in prior:
             rec.pop("engine_build", None)
         elif (isinstance(prior.get("engine_build"), dict)
@@ -1219,11 +1299,19 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
             try:
                 # inside the try: a raising callback fails the week, not the season
                 wx = week_extra(asof, i, vintages) if week_extra else None
-                if engine == "pf" and "oracle" not in (read_meta(root).get("settings") or {}):
-                    # record whether the stored pf is the member or the plain filter
-                    _record_setting(root, "oracle",
-                                    "applied" if oracle_mod.wanted(wx)
-                                    else "none (the plain filter, a research run)")
+                if engine == "pf":
+                    # whether the stored pf is the member or the plain
+                    # filter, one of the two all season: a week_extra that
+                    # does not declare it is held to it week by week
+                    step = "applied" if oracle_mod.wanted(wx) else "none"
+                    said = (read_meta(root).get("settings") or {}).get("oracle")
+                    if not said:
+                        _record_setting(root, "oracle", ORACLE_STEP_WORDS[step])
+                    elif oracle_applied(said) != (step == "applied"):
+                        raise ResumeMismatch(
+                            "the season's weeks were " + oracle_step_change(
+                                "applied" if oracle_applied(said) else "none",
+                                step).replace("this run", "this week"))
                 run_week(root, season, asof, locations, replicates, particles,
                          width, drop_same_day=drop_same_day, extra=wx,
                          engine=engine)

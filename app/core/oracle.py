@@ -38,6 +38,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import time
 from datetime import date
 from pathlib import Path
@@ -414,6 +415,22 @@ def write_not_applied(out_dir, asof: str, reason: str) -> Path:
         "b2_sha256": OR.B2_SHA256, "addendum_a2_sha256": OR.ADDENDUM_A2_SHA256,
         "addendum_a3_sha256": OR.ADDENDUM_A3_SHA256,
         "stored_pf": "the filter's own samples (the plain filter, a research configuration)"})
+
+
+def week_applied(out_dir) -> bool | None:
+    """Whether a stored week took the step, by its oracle.json; None when it
+    has none, or one that does not say. The key is near the head of a file
+    of a few MB, so a season is asked without parsing its weeks."""
+    try:
+        with (Path(out_dir) / PROVENANCE_NAME).open(encoding="utf-8") as f:
+            head = f.read(4096)
+    except (OSError, ValueError):
+        return None
+    got = re.search(r'"applied": (true|false)\b', head)
+    if got:
+        return got[1] == "true"
+    said = (read_provenance(out_dir) or {}).get("applied")
+    return said if isinstance(said, bool) else None
 
 
 def read_provenance(out_dir) -> dict | None:

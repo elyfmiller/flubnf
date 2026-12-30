@@ -23,6 +23,7 @@ import app.core.runs as runs_mod                    # noqa: E402
 from app.core import data as core_data              # noqa: E402
 from app.core import retro                          # noqa: E402
 from app.core import ttlcache                       # noqa: E402
+from app.core.engines import analogue as an_engine  # noqa: E402
 from app.ui import server as srv                    # noqa: E402
 from app.ui.routes import retro as ui_retro         # noqa: E402
 from app.ui import pipeline as ui_pipeline          # noqa: E402
@@ -57,7 +58,8 @@ def _isolated_state():
 
 SETTINGS = {"season": SEASON, "scope": "custom",
             "locations": ["Ohio", "Utah"], "particles": 4000,
-            "replicates": 2, "width": 3, "engine": "pf"}
+            "replicates": 2, "width": 3, "engine": "pf",
+            "groundhog_local_pools": an_engine.shipped_local_pools()}
 
 
 def test_resume_form_fields_reproduces_a_scoped_record():

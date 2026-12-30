@@ -141,6 +141,9 @@ def bare_analogue(asof=None, i=None, vintages=None) -> dict:
     return {}
 
 
+bare_analogue.oracle = "applied"        # declared, as aux_preset's below
+
+
 def aux_preset(name: str):
     """A `week_extra` callable for retro.run_season, by preset name; its
     __name__ is what run_meta.json records. An unknown name raises."""
@@ -169,6 +172,7 @@ def aux_preset(name: str):
 
     _extra.__name__ = f"aux_preset:{name}{tag}"
     _extra.local_pools = shipped_local_pools()     # what it carries, declared
+    _extra.oracle = "applied"                      # and asks of the Oracle step
     _extra.__doc__ = f"spec.extra for the {name!r} auxiliary configuration."
     return _extra
 
