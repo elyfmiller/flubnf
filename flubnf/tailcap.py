@@ -88,11 +88,11 @@ HIST_PRODUCTION = 0.0
 HIST_WINDOW = 2
 HIST_FLOOR = 10.0
 HORIZONS = (0, 1, 2, 3)
-#: an exponent under this leaves a location's upper half thin: every level
-#: above the median sits close to it at the horizon that needed the pull
-#: (Delaware on 2026-11-07: a horizon-3 median of 225 under a limit of 230,
-#: an exponent of 0.012, so its 90% and 97.5% levels fell within 3% of the
-#: median). It marks a location in the run's record (cap_record) and
+#: an exponent under this leaves a location's upper half thin: more than
+#: seven tenths of the range above the median, on the log scale, is gone at
+#: the horizon that needed the pull (at the far end, Delaware on 2026-11-07:
+#: a horizon-3 median of 225 under a limit of 230, an exponent of 0.012, so
+#: its 90% and 97.5% levels fell within 3% of the median). It marks a location in the run's record (cap_record) and
 #: changes no value.
 THIN_K = 0.3
 #: what cap_record marks, in the order pages list them
@@ -356,7 +356,7 @@ def flag_notes(rec: Mapping, mode: str = MODE_PRODUCTION) -> dict:
                  f"the medians of horizons {', '.join(hs[:-1])} and {hs[-1]}")
         medians = f"{whose} {'is' if one else 'are'}"
         if f == "thin_upper":
-            out[f] = f"{limit} leaves little of the range above {whose}"
+            out[f] = f"{limit} cuts most of the range above {whose}"
             if shrink and rec.get("k") is not None:
                 out[f] += (f"; the exponent, {float(rec['k']):.2g}, narrows "
                            "every horizon")
@@ -368,7 +368,7 @@ def flag_notes(rec: Mapping, mode: str = MODE_PRODUCTION) -> dict:
                       + f" stay{'s' if one else ''} over {limit}")
         elif f == "median_over_limit":
             out[f] = f"{medians} at or over {limit}, so " + (
-                "the levels above stay over it too" if shrink else
+                "the levels above stay at or over it" if shrink else
                 "every level above was set to the median")
         else:
             out[f] = (f"{medians} 0, which an exponent cannot narrow, so the "
