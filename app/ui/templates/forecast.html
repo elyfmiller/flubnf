@@ -129,6 +129,9 @@
    {# with the Data issues box under it, the line's counts are the box's
       head and the box's rows name each state: no "?" #}
    {% if newest_report and not dataset %}{% import "_newest.html" as newest %}{{ newest.check(newest_report, short=True, hidden=(anchor_week != newest_report.week), tip=not data_issues) }}{% endif %}
+   {# the trims the week was judged with, box or not: a run posted with
+      others is not given a choice this page never showed #}
+   {% if newest_report and not dataset %}<input type="hidden" name="gap._trims" value="{{ data_trims }}">{% endif %}
    {# the per-state choices for that week's zeros, collapses and gaps
       (app/core/reported.py box_rows; recorded with the run) #}
    {% if data_issues and not dataset %}{% import "_data_issues.html" as di %}{{ di.box(data_issues, data_issues_sha, hidden=(anchor_week != data_issues.week)) }}{% endif %}

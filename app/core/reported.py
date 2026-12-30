@@ -30,8 +30,10 @@ a few if-then lines on the reported weeks). What a run does with an unreported w
 not restated here: the Groundhog's own walk (app/core/engines/analogue.py
 _walk, MAX_ANCHOR_LAG, which the particle filter shares) is run over the
 gap locations with the form's own trims and missing-data settings, so the
-box and the run cannot disagree. A run that drops its newest weeks is
-judged on the newest week it uses.
+box says what the run will do. A run that drops its newest weeks is judged
+on the newest week it uses. (Not listed: with a week dropped, a state that
+reported the newest week but not the one before it. Both models forecast it
+from the week before that, and the run's page says so.)
 """
 from __future__ import annotations
 
@@ -60,10 +62,14 @@ ZERO_FACT = ("Of the hub's newest-week zeros since 2023, about three "
 COLLAPSED_FACT = ("9 of the 17 such weeks in the archive were later revised "
                   "to at least twice the reported value.")
 #: of newest weeks with 14 days or more of later data, from September 2023
-#: to December 2026 (docs/MISSING-DATA.md)
-FELL_FACT = ("Kept as reported unless you choose otherwise. Since 2023, 22% "
-             "of such weeks were later revised up by more than a quarter, "
-             "against 9% of other weeks.")
+#: to December 2026: 345 of 1,545 against 240 of 2,807; falls over 40%, 202
+#: of 536; November and December of the last three seasons, 33 of 54 against
+#: 77 of 593 (docs/MISSING-DATA.md)
+FELL_FACT = ("Kept as reported unless you choose otherwise. In November and "
+             "December since 2024, 61% of such weeks (33 of 54) were later "
+             "revised up by more than a quarter, against 13% of other "
+             "weeks. Over all months since 2023 it is 22% against 9%, and "
+             "38% for a fall over 40%.")
 #: a choice in a few words (the tip, the run page)
 CHOICE_WORDS = {"abstain": "no forecast", "level": "level", "extend": "extend",
                 "blend": "blend", "set_aside": "both from the week before",
@@ -110,6 +116,13 @@ class Gap:
             if v > 0:
                 return w, v
         return None
+
+    @property
+    def share(self) -> float:
+        """The newest reported week over the one before it."""
+        if len(self.reported) < 2 or not self.prev:
+            return 1.0
+        return self.reported[-1][1] / self.prev
 
     @property
     def can_set_aside(self) -> bool:
@@ -199,7 +212,9 @@ def recommend(g: Gap) -> tuple:
       collapsed, the two weeks before already falling by more than
         DROP_SHARE each: keep (the drop may be real)
       collapsed otherwise: set_aside (a partial report is likely)
-      fell: keep (most such weeks stood)
+      fell: keep, the default (a fall and a partial report look the same
+        before the run; the box gives the revision counts instead of a
+        recommendation)
       no row or blank: carry (the engines' own walk)
     """
     if g.reason == "zero":
@@ -219,7 +234,7 @@ def recommend(g: Gap) -> tuple:
             return "set_aside", f"{g.flag()} looks like a partial report"
         return "keep", "no week before it to forecast from"
     if g.reason == "fell":
-        return "keep", "most such weeks stood"
+        return "keep", "the default"
     return "carry", (f"forecast from {g.from_week}" if g.action == "forecast"
                      else g.why or "the engines' own walk")
 
@@ -544,12 +559,15 @@ def box_rows(report: Report) -> list:
     issue, what, flag, hint, rec, why, reported, default, options: [(value,
     label)], aside: [[week, value]], rules}. `rec` and `why` are the
     recommendation (recommend()); `hint` is `why`; `rules` the run-wide
-    settings that cover the state (covering_rules). Choices a state cannot
+    settings that cover the state (covering_rules); `steep` marks a fall of
+    over 40% (missing.STEEP_SHARE). Choices a state cannot
     take (extend, blend and set aside for 3 or more trailing zeros) are
     left out of its options. `flag` is box_flag's (a skipped state says
-    so). The states that only fell (Report.fell) come last."""
+    so). The states that only fell (Report.fell) come last, the steepest
+    fall first."""
     rows = []
-    for g in [*report.gaps, *report.fell]:
+    steepest = sorted(report.fell, key=lambda g: g.share)
+    for g in [*report.gaps, *steepest]:
         opts = []
         lp = g.last_positive
         rec, why = recommend(g)
@@ -581,5 +599,6 @@ def box_rows(report: Report) -> list:
                      "default": MS.DEFAULT_CHOICE.get(g.reason, ""),
                      "options": opts,
                      "aside": [[w, v] for w, v in g.aside],
-                     "rules": covering_rules(g)})
+                     "rules": covering_rules(g),
+                     "steep": g.reason == "fell" and g.share < MS.STEEP_SHARE})
     return rows

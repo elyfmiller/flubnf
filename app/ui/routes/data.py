@@ -55,6 +55,15 @@ def _vintage_series(path: str, date: str, loc: str) -> dict:
     return state.data_mod.vintage_series(date, loc, path)
 
 
+def trims_of(knobs) -> tuple:
+    """(weeks to drop, the same-day week dropped) of a form's settings by
+    key, as its fields hold them; a value that is no whole number is 0."""
+    drop = str((knobs or {}).get("run.weeks_to_drop") or 0)
+    return (int(drop) if drop.isdigit() else 0,
+            str((knobs or {}).get("run.drop_same_day") or "").lower()
+            in ("1", "true", "on", "yes"))
+
+
 def _newest_report(knobs=None):
     """Did every jurisdiction report the newest week (app/core/reported.py),
     judged with the "Newest weeks reading 0" setting the Forecast form last
@@ -64,13 +73,11 @@ def _newest_report(knobs=None):
     from app.core import reported
     from app.ui.state import _last_form
     if isinstance(knobs, dict):
-        drop = str(knobs.get("run.weeks_to_drop") or 0)
+        drop, same_day = trims_of(knobs)
         return reported.check(
             str(knobs.get("data.trailing_zero")
                 or reported.MS.TRAILING_ZERO),
-            weeks_to_drop=int(drop) if drop.isdigit() else 0,
-            drop_same_day=str(knobs.get("run.drop_same_day") or "").lower()
-            in ("1", "true", "on", "yes"),
+            weeks_to_drop=drop, drop_same_day=same_day,
             partial_rule=str(knobs.get("data.partial_week") or ""))
     knobs = _last_form.get("knobs") or {}
     rule = str(knobs.get("data.trailing_zero") or "") if isinstance(

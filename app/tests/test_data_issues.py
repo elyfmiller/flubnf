@@ -642,3 +642,66 @@ def test_a_run_with_dropped_weeks_is_judged_on_the_weeks_it_uses(
     box = _box()
     assert 'name="gap.39"' not in box
     assert f"From {WEEKS[-3][5:]}" in box
+
+
+def test_the_steepest_falls_come_first_and_are_counted_apart(
+        tmp_path, monkeypatch):
+    from app.core import reported as R
+    _hub(tmp_path / "hub", monkeypatch,
+         newest={"Ohio": "30", "Utah": "20", "Nebraska": "24"})
+    _form()
+    fold = _box().split('id="di-fell"')[1]
+    assert "3 fell by over 20%, 1 by over 40%" in fold      # 24 of 40 is 40%
+    assert fold.index("gap.49") < fold.index("gap.31") < fold.index("gap.39")
+    # keeping is the default there, so nothing marks it as recommended
+    assert 'class="di-rec' not in fold
+    # the fact says when a fall was most often a partial report
+    assert "November" in R.FELL_FACT and "stood" not in R.FELL_FACT
+
+
+def _trims() -> str:
+    page = client.get("/forecast").text
+    at = page.index('name="gap._trims" value="') + len('name="gap._trims" value="')
+    return page[at:page.index('"', at)]
+
+
+def test_trims_changed_on_the_page_are_shown_before_they_run(
+        tmp_path, monkeypatch):
+    """The page's box was judged without the trim: the state the trim
+    brings up is refused once, and the page then shows it."""
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "40"})
+    live = tmp_path / "hub" / data.LIVE_TARGET
+    live.write_text(live.read_text().replace(f"{WEEKS[-2]},49,Utah,40",
+                                             f"{WEEKS[-2]},49,Utah,0"))
+    started = _capture_run(monkeypatch)
+    _form()
+    assert _trims() == "0|0"
+    assert 'id="data-issues"' not in client.get("/forecast").text
+    _post({"weeks_to_drop": "1", "gap._trims": "0|0"})
+    assert started == []
+    page = client.get("/forecast").text
+    assert "Weeks to drop or Drop the same-day week changed" in page
+    assert 'name="gap.49"' in page and _trims() == "1|0"
+    # shown, it runs with the choice made there
+    _post({"weeks_to_drop": "1", "gap._trims": "1|0", "gap.49": "level"})
+    assert started[-1].extra["data_choices"]["states"]["Utah"]["choice"] \
+        == "level"
+
+
+def test_a_state_left_out_never_comes_back_with_the_trims(
+        tmp_path, monkeypatch):
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "30"})
+    started = _capture_run(monkeypatch)
+    _post({"weeks_to_drop": "1", "gap._trims": "0|0", "gap.39": "omit"})
+    assert started == []
+    # a fall left as reported asks nothing: the run goes on
+    _post({"weeks_to_drop": "1", "gap._trims": "0|0", "gap.39": "keep"})
+    assert len(started) == 1 and "Ohio" in started[0].locations
+    # the same-day week is a trim as well
+    _post({"drop_same_day": "true", "gap._trims": "0|0", "gap.39": "omit"})
+    assert len(started) == 1
+    _form(drop_same_day="true")
+    assert _trims() == "0|1"
+    # the same trims as the page: nothing to say
+    _post({"gap._trims": "0|0", "gap.39": "omit"})
+    assert "Ohio" not in started[-1].locations
