@@ -2,6 +2,7 @@
 the names, the zip's layout, the cells copied as text, and the run page's
 and Output's ways to it."""
 import csv
+import html
 import io
 import json
 import zipfile
@@ -12,9 +13,10 @@ import pytest
 from app.core import custom_run as CR
 from app.core import datasets as D
 from app.core import hub_export as HX
+from app.core import hub_rules as R
 from app.core import hubcheck
 from app.core import runs as runs_mod
-from test_datasets_ui import client, isolated        # noqa: F401
+from test_datasets_ui import client, isolated, upload        # noqa: F401
 
 FD = "2026-12-19"                 # its reference date, 2026-12-26, is a round
 
@@ -117,7 +119,7 @@ def test_a_flusight_file_made_this_way_passes_the_hubs_checks(tmp_path):
     assert HX.names("Kids", w) == {
         "team": "", "target": "wk inc flu hosp",     # the file's own
         "models": {"FluBNF-Groundhog": "Groundhog"},
-        "first": 0, "days": 0, "date": "reference_date"}
+        "first": 0, "days": 0, "date": "reference_date", "held": False}
     client.post(f"/runs/{rid}/hub-names", data={
         "team": "Some_Lab", "target": "wk inc flu hosp"})
     ((name, data),) = _zip(client.get(f"/runs/{rid}/hub-files")).items()
@@ -170,7 +172,7 @@ def test_a_damaged_memory_asks_again():
     HX._path().parent.mkdir(parents=True)
     for text in ("[]", "{", '{"team": 4, "targets": "x"}',
                  '{"team": "My Lab", "targets": {"d": 3}}',
-                 '{"shapes": 3}', '{"shapes": {"d": 1}}',
+                 '{"shapes": 3}', '{"held": 3}', '{"held": [3, "e"]}', '{"shapes": {"d": 1}}',
                  '{"shapes": {"d": {"first": 1, "date": "origin_date"}}}',
                  *('{"shapes": {"d": {"first": %s, "days": %s, "date": "%s"}}}'
                    % x for x in ((2, 0, "day"), ("true", 0, "day"),
@@ -179,7 +181,8 @@ def test_a_damaged_memory_asks_again():
         HX._path().write_text(text)
         got = HX.names("d", runs_mod.APP_STATE / "none")
         assert got == {"team": "", "target": "", "models": {}, "first": 0,
-                       "days": 0, "date": "reference_date"}, text
+                       "days": 0, "date": "reference_date",
+                       "held": False}, text
     assert HX.remember("Lab", " wk\u00a0inc\t rsv  hosp ", "d") == {
         "team": "Lab", "target": "wk inc rsv hosp", "models": {},
         "first": 0, "days": 0, "date": "reference_date"}
@@ -458,3 +461,139 @@ def test_a_date_column_named_as_one_of_the_data_is_said():
     assert "/hub-files" not in client.get("/output?tab=own").text
     r = client.get(f"/runs/{rid}/hub-files")
     assert r.status_code == 409 and said in r.text
+
+
+FLU, COVID = "wk inc flu hosp", "wk inc covid hosp"
+
+
+def test_another_targets_file_under_the_same_name_starts_afresh():
+    """Two hubs name their files alike: the second's forecasts never go out
+    as the first's target, by its round's date or past its rules."""
+    a, wa = _run(_file(HUB, ["04", "06"], target=FLU), "time-series")
+    form = {"team": "Lab", "target": FLU, "first": "1", "date": "origin_date",
+            "round_date": "2026-12-30"}
+    client.post(f"/runs/{a}/hub-names", data=form,
+                files={"rules": ("tasks.json", _tasks(FLU))})
+    assert "hub-refuses" in client.get(f"/runs/{a}").text     # read at all
+    b, wb = _run(_file(HUB, ["04", "06"], target=COVID), "Time-Series")
+    got = HX.names("Time-Series", wb)
+    assert got["target"] == COVID and got["team"] == "Lab"
+    assert (got["first"], got["days"], got["date"]) == (0, 0, HX.DATE)
+    page = client.get(f"/runs/{b}").text
+    assert "hub-fits" not in page and "hub-refuses" not in page
+    ((name, data),) = _zip(client.get(f"/runs/{b}/hub-files")).items()
+    assert name.endswith("2026-12-26-Lab-Groundhog.csv")
+    assert {r["target"] for r in _rows(data)} == {COVID}
+    # each keeps its own, whichever was saved last, and so does next week's
+    client.post(f"/runs/{b}/hub-names", data={"team": "Lab", "target": "c2"})
+    assert HX.names("time-series", wa)["target"] == FLU
+    assert HX.names("time-series", wa)["date"] == "origin_date"
+    assert HX.rules("time-series", FLU) and not HX.rules("time-series", COVID)
+    later, wl = _run(_file(HUB, ["04", "06"], target=COVID, n=231,
+                           last="2026-12-26"), "time-series",
+                     week="2026-12-26")
+    assert HX.names("time-series", wl)["target"] == "c2"
+    assert not HX.names("time-series", wl)["held"]
+    client.post(f"/runs/{b}/hub-names", data={"team": "Lab", "target": "c2",
+                                              "drop_rules": "1"})
+    assert HX.rules("time-series", FLU)
+
+
+def test_names_kept_under_the_name_alone_are_their_own_targets():
+    """An earlier version kept them by the dataset's name: they are read for
+    the target they were typed for, and for no other."""
+    _, w = _run(_file(HUB, ["04", "06"], target=FLU))
+    _, other = _run(_file(HUB, ["04", "06"], target=COVID))
+    shape = {"first": 1, "days": 3, "date": "origin_date"}
+    HX._path().write_text(json.dumps({
+        "team": "Lab", "targets": {"kids": FLU}, "shapes": {"kids": shape}}))
+    R.keep("kids", _tasks(FLU))
+    assert shape.items() <= HX.names("Kids", w).items()
+    assert HX.rules("Kids", FLU) and HX.rules("Kids")
+    got = HX.names("Kids", other)
+    assert got["target"] == COVID and got["first"] == 0
+    assert HX.rules("Kids", COVID) is None
+    HX.drop_rules("Kids", COVID)
+    assert HX.rules("Kids", FLU)
+    # saved again, then removed: the older ones do not come back
+    R.keep(HX.key("Kids", FLU), _tasks(FLU))
+    HX.drop_rules("Kids", FLU)
+    assert HX.rules("Kids", FLU) is None
+
+
+@pytest.mark.parametrize("target", ["", FLU])
+def test_a_file_that_reads_as_another_dataset_waits_for_a_save(target):
+    """No column says so, the values do: the names are shown, and no file
+    goes out under them until they are saved again."""
+    raw = _file(HUB, ["04", "06"], target=target)
+    a, _ = _run(raw)
+    form = {"team": "Lab", "target": FLU}
+    client.post(f"/runs/{a}/hub-names", data=form)
+    # next week's file, one value revised: nothing to ask
+    _post_file(raw.replace(b",40", b",41", 1))
+    assert client.get(f"/runs/{a}/hub-files").status_code == 200
+    _post_file(_other_values(raw))
+    b = runs_mod.Ledger().rows(1)[0]["run_id"]
+    for rid in (a, b):
+        page = html.unescape(client.get(f"/runs/{rid}").text)
+        assert HX.HELD in page and f'value="{FLU}"' in page
+        r = client.get(f"/runs/{rid}/hub-files")
+        assert r.status_code == 409 and HX.HELD in html.unescape(r.text)
+    assert "/hub-files" not in client.get("/output?tab=own").text
+    client.post(f"/runs/{b}/hub-names", data=form)
+    assert _zip(client.get(f"/runs/{b}/hub-files"))
+    assert HX.HELD not in html.unescape(client.get(f"/runs/{b}").text)
+
+
+def test_a_file_back_to_its_own_target_is_not_held():
+    """Two hubs' files stored in turn under one name: each is compared with
+    its own target's last."""
+    flu = _file(HUB, ["04", "06"], target=FLU)
+    a, w = _run(flu)
+    client.post(f"/runs/{a}/hub-names", data={"team": "Lab", "target": FLU})
+    _post_file(_other_values(flu).replace(FLU.encode(), COVID.encode()))
+    _post_file(flu.replace(b",40", b",41", 1))
+    assert not HX.names("Kids", w)["held"]
+
+
+def test_nothing_is_held_for_a_name_with_no_hub():
+    raw = _file(HUB, ["04", "06"])
+    _post_file(raw)
+    _post_file(_other_values(raw))
+    assert not HX._path().exists()
+
+
+def _tasks(target) -> bytes:
+    """A hub's tasks.json that takes one location at the median."""
+    return json.dumps({"rounds": [{
+        "round_id_from_variable": True, "round_id": "origin_date",
+        "model_tasks": [{
+            "task_ids": {
+                "origin_date": {"required": None, "optional": ["2026-12-30"]},
+                "target": {"required": [target], "optional": None},
+                "horizon": {"required": None, "optional": [1, 2]},
+                "location": {"required": None, "optional": ["04"]}},
+            "output_type": {"quantile": {
+                "output_type_id": {"required": [0.5], "optional": None},
+                "value": {"type": "double", "minimum": 0}}},
+            "target_metadata": [{
+                "target_id": target, "target_keys": {"target": target},
+                "time_unit": "week"}]}]}]}).encode()
+
+
+def _other_values(raw) -> bytes:
+    """The file with every count ten times as large."""
+    head, *rows = raw.decode().splitlines()
+    cells = [r.split(",") for r in rows]
+    return "\n".join([head, *(",".join([*c[:2], c[2] + "0", *c[3:]])
+                              for c in cells), ""]).encode()
+
+
+def _post_file(raw):
+    """A file uploaded through the console, then forecast."""
+    had = {d.id for d in D.list_datasets()}
+    upload(raw)
+    (ds,) = [d for d in D.list_datasets() if d.id not in had]
+    client.post("/run/dataset", data={
+        "dataset": ds.id, "forecast_date": FD, "locations": "all",
+        "engine": "analogue"})

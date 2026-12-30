@@ -310,6 +310,23 @@ def test_columns_are_held_to_the_targets_tasks_together():
     assert got["locations"] == {"01"}
 
 
+def test_a_row_none_of_the_hubs_tasks_takes_is_said():
+    """Each value is one the hub lists, the row is not: US at two horizons
+    and one level, the states at all."""
+    states = _task(locations=("01",))
+    us = _task(locations=("US",), horizons=(0, 1), levels=[0.5])
+    got = _check(_data(locations=("01", "US")), states, us)
+    n = 4 * len(ALL) - 2
+    assert got["problems"] == [
+        f"The hub splits wk inc x into 2 tasks, and none takes {n} of your "
+        "rows, the first for location US at horizon 0, level 0.01."]
+    # a location left out has no rows left to say it of
+    assert _check(_data(locations=("01", "72")), states, us)["problems"] == []
+    # one task's own lists are all said already
+    assert not any("splits" in p for p in _check(
+        _data(locations=("US",)), us)["problems"])
+
+
 @pytest.mark.parametrize("raw,says", [
     (b"\xff\xfe\x00", "not JSON"), (b"name,value\n1,2\n", "not JSON"),
     (b"[" * 100000, "not JSON"), (b"[]", "lists no rounds"),
@@ -320,10 +337,10 @@ def test_columns_are_held_to_the_targets_tasks_together():
      b'{"task_ids": [], "output_type": {}}]}]}', "lists no rounds"),
     (b" " * (R.MAX_BYTES + 1), "5 MB at most")])
 def test_another_file_is_refused_and_the_rules_before_stay(raw, says):
-    R.keep("Kids", _rules(_task()))
+    R.keep(HX.key("Kids"), _rules(_task()))
     with pytest.raises(R.HubRulesError, match=says):
-        R.keep("Kids", raw)
-    assert R.kept("Kids")["tasks"] == R.tasks(_rules(_task()))
+        R.keep(HX.key("Kids"), raw)
+    assert HX.rules("Kids")["tasks"] == R.tasks(_rules(_task()))
 
 
 def test_odd_values_in_the_rules_are_no_error():
@@ -339,10 +356,10 @@ def test_odd_values_in_the_rules_are_no_error():
         R.check(R.tasks(_rules(_task(), date=name)), _data())
     assert _check(None, _task(ids={"horizon": None}), date="horizon")[
         "problems"][0] == "The hub calls the round's date horizon."
-    R.keep("Kids", b"\xef\xbb\xbf" + raw)            # a byte-order mark
-    assert R.kept("kids")                            # as names are matched
-    R._file("Kids").write_text("{", encoding="utf-8")
-    assert R.kept("Kids") is None
+    R.keep(HX.key("Kids"), b"\xef\xbb\xbf" + raw)            # a byte-order mark
+    assert HX.rules("kids")                            # as names are matched
+    R._file(HX.key("Kids")).write_text("{", encoding="utf-8")
+    assert HX.rules("Kids") is None
 
 
 def _page(rid) -> str:
@@ -390,11 +407,11 @@ def test_the_page_says_what_the_hub_would_refuse_and_the_zip_follows():
     r = _post(rid, ("notes.txt", b"hello"), target="z")
     page = client.get(r.headers["location"]).text
     assert "This file is not JSON." in page and "wk inc y" in page
-    assert R.kept("Kids")
+    assert HX.rules("Kids")
 
     _post(rid, drop_rules="1")
     page = _page(rid)
-    assert R.kept("Kids") is None and "Remove rules" not in page
+    assert HX.rules("Kids") is None and "Remove rules" not in page
     assert _zip(client.get(f"/runs/{rid}/hub-files")) == whole
 
 
@@ -402,7 +419,7 @@ def test_the_rules_are_removed_whatever_the_names():
     rid, _ = _run(_file(HUB, ["01", "02"]))
     _post(rid, ("tasks.json", _rules(_task())))
     _post(rid, drop_rules="1", team="no good")
-    assert R.kept("Kids") is None
+    assert HX.rules("Kids") is None
 
 
 def test_rules_given_before_the_names_wait_for_them():
@@ -422,7 +439,7 @@ def test_a_file_too_large_is_said_and_not_kept():
     rid, _ = _run(_file(HUB, ["01", "02"]))
     r = _post(rid, ("tasks.json", b" " * (R.MAX_BYTES + 1)))
     assert "5 MB at most" in client.get(r.headers["location"]).text
-    assert R.kept("Kids") is None
+    assert HX.rules("Kids") is None
 
 
 def test_files_that_cannot_be_read_leave_the_page_without_a_verdict(

@@ -250,15 +250,19 @@ def what_changed(old, new) -> tuple:
 def _after_the_file_before(ds) -> tuple:
     """(line, warnings) for a dataset just stored: what_changed since the
     newest other file of its name, whose Forecast settings the new one
-    takes over (never those of a file that reads as another dataset). ("", []) when there is none, or when one of the stored
-    files cannot be read: the new file is stored whatever they hold."""
+    takes over (never those of a file that reads as another dataset, and
+    then the names kept for a hub wait to be saved again). ("", []) when
+    there is none, or when one of the stored files cannot be read: the new
+    file is stored whatever they hold."""
     try:
-        prev = next((d for d in _D().list_datasets()
-                     if d.id != ds.id and _name_of(d) == _name_of(ds)
-                     and not damaged(d)), None)
-        if prev is None:
+        before = [d for d in _D().list_datasets()
+                  if d.id != ds.id and _name_of(d) == _name_of(ds)
+                  and not damaged(d)]
+        if not before:
             return "", []
+        prev = before[0]
         said = what_changed(prev, ds)
+        _hold_hub_names(before, ds)
     except Exception:
         return "", []
     kept = _LAST.get(prev.id)
@@ -271,6 +275,17 @@ def _after_the_file_before(ds) -> tuple:
                         "forecast_date": dates[-1] if dates else "",
                         "ms_refused": False}
     return said
+
+
+def _hold_hub_names(before: list, ds) -> None:
+    """Hold back the names kept for a hub (hub_export.hold) when a file just
+    stored reads as another dataset than the newest of its name and target.
+    Another target's are kept apart from its own already."""
+    from app.core import hub_export
+    own = ds.meta.get("target")
+    prev = next((d for d in before if d.meta.get("target") == own), None)
+    if prev is not None and _another(prev, ds):
+        hub_export.hold(ds.name, own or "")
 
 
 def dataset_rows() -> list:
@@ -1642,12 +1657,12 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
 
 def _hub_rules(workroot: Path, ds_name: str, hub: dict,
                ready: bool) -> dict | None:
-    """The hub's rules kept for a dataset name, None for none: {"since"}
+    """The hub's rules kept for a run's dataset, None for none: {"since"}
     and, once the names are typed, what they say of the files
     ({"problems", "notes", "fewer"}; none for files that cannot be
     read)."""
-    from app.core import hub_export, hub_rules
-    kept = hub_rules.kept(ds_name)
+    from app.core import hub_export
+    kept = hub_export.rules(ds_name, hub_export.own_target(workroot))
     if kept is None:
         return None
     said = {}

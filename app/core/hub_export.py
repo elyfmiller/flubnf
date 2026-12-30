@@ -23,10 +23,13 @@ are the same whatever these say.
 The names follow the rule hubValidations checks (hubcheck's file_name):
 letters, digits, "_" and "+", at most 16 characters each, and no "-". The
 team and a name for each model are typed once, the models' starting as
-MODELS; the target and the round's three are kept per dataset name, so next
-week's upload under the same name keeps them and dates its files a week on.
-The target is the file's own when the upload had a target column. All are in
-app/state/hub_names.json.
+MODELS; the target and the round's three are kept per dataset name and the
+target its upload names (key), so next week's file keeps them and dates its
+files a week on, and another target's under the same name starts afresh. The
+target is the file's own when the upload had a target column, until another
+is typed. A file that reads as another dataset with nothing in its target to
+say so holds the files back until the names are saved again (hold). All are
+in app/state/hub_names.json.
 
 Nothing here knows the hub, unless its tasks.json was given (hub_rules):
 then found() holds the files against it, and the zip leaves out the levels,
@@ -66,6 +69,11 @@ DATE = "reference_date"
 _COLUMN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
 OTHERS = ("target", "horizon", "target_end_date", "target_group",
           "location", "output_type", "output_type_id", "value")
+
+
+#: why names kept for a dataset are not used yet (hold)
+HELD = ("These were kept for a file that reads as another dataset under this "
+        "name. Check them, the hub's rules too, and save.")
 
 
 class HubNameError(ValueError):
@@ -109,6 +117,51 @@ def own_target(workroot: Path) -> str:
     return ""
 
 
+def key(ds_name: str, own: str = "") -> str:
+    """What a hub's target, round and rules are kept under for a dataset
+    name and the target its upload names (own_target): two hubs' files may
+    have one name."""
+    name = name_key(ds_name)
+    return json.dumps([name, own], ensure_ascii=False) if own else name
+
+
+def _kept(had: dict, section: str, ds_name: str, own: str):
+    """What a section of the memory holds for a dataset name and target;
+    None for nothing. What an earlier version kept under the name alone is
+    this target's when it was typed for it."""
+    kept = had.get(section)
+    if not isinstance(kept, dict):
+        return None
+    if (k := key(ds_name, own)) in kept:
+        return kept[k]
+    return kept.get(name_key(ds_name)) if by_name(had, ds_name, own) else None
+
+
+def by_name(had: dict, ds_name: str, own: str) -> bool:
+    """Whether what is kept under the dataset name alone is for the target
+    ``own``."""
+    targets = had.get("targets")
+    return not own or (isinstance(targets, dict)
+                       and targets.get(name_key(ds_name)) == own)
+
+
+def hold(ds_name: str, own: str = "") -> None:
+    """Hold back the files of a dataset name until its hub's names are saved
+    again: a file of it reads as another dataset (datasets_ui). Nothing for
+    a name with none kept."""
+    had = _load()
+    k = key(ds_name, own)
+    if _kept(had, "targets", ds_name, own) is None or k in _held(had):
+        return
+    _write({**had, "held": sorted([*_held(had), k])})
+
+
+def _held(had: dict) -> list:
+    got = had.get("held")
+    return [k for k in got if isinstance(k, str)] \
+        if isinstance(got, list) else []
+
+
 def exports(workroot: Path) -> list:
     """A run's exports, each under today's model id ("model"), whatever the
     version that wrote it called its folder ("name" and "path" say)."""
@@ -118,30 +171,30 @@ def exports(workroot: Path) -> list:
 
 
 def names(ds_name: str, workroot: Path) -> dict:
-    """{"team", "target", "models", "first", "days", "date"} for a run on
-    the dataset named ``ds_name``: what was typed last, the target else the
-    upload's own; "" for one still to be typed. ``models`` is {export's
-    model id: name}, the typed name else model_abbr's; the last three are
-    FluSight's until others are chosen."""
+    """{"team", "target", "models", "first", "days", "date", "held"} for a
+    run on the dataset named ``ds_name``: what was typed last for it and its
+    upload's target, the target else the upload's own; "" for one still to
+    be typed. ``models`` is {export's model id: name}, the typed name else
+    model_abbr's; the round's three are FluSight's until others are chosen;
+    ``held``: they are to be saved again first (hold)."""
     had = _load()
-    team, targets = had.get("team"), had.get("targets")
+    team, own = had.get("team"), own_target(workroot)
     typed = had.get("models") if isinstance(had.get("models"), dict) else {}
-    target = (targets.get(name_key(ds_name)) if isinstance(targets, dict) else None) \
-        or own_target(workroot)
+    target = _kept(had, "targets", ds_name, own) or own
     models = {}
     for e in exports(workroot):
         m = typed.get(e["model"])
         models[e["model"]] = m if _legal(m) else model_abbr(e["model"])
     return {"team": team if _legal(team) else "",
             "target": target if isinstance(target, str) else "",
-            "models": models, **_shape(had, ds_name)}
+            "models": models, "held": key(ds_name, own) in _held(had),
+            **_shape(had, ds_name, own)}
 
 
-def _shape(had: dict, ds_name: str) -> dict:
-    """{"first", "days", "date"} kept for a dataset name, FluSight's for
-    none."""
-    kept = had.get("shapes")
-    kept = kept.get(name_key(ds_name)) if isinstance(kept, dict) else None
+def _shape(had: dict, ds_name: str, own: str) -> dict:
+    """{"first", "days", "date"} kept for a dataset name and target,
+    FluSight's for none."""
+    kept = _kept(had, "shapes", ds_name, own)
     kept = kept if isinstance(kept, dict) else {}
     first, days, date = (kept.get(k) for k in ("first", "days", "date"))
     ok = not _shape_why(first, days, date)
@@ -170,7 +223,8 @@ def _shape_why(first, days, date) -> str:
 
 
 def check(team: str, target: str, models: dict | None = None,
-          first: int = 0, days: int = 0, date: str = DATE) -> str:
+          first: int = 0, days: int = 0, date: str = DATE,
+          held: bool = False) -> str:
     """Why a hub could not take these names, or ''."""
     if not team:
         return "Type your team's name as the hub has it."
@@ -188,7 +242,7 @@ def check(team: str, target: str, models: dict | None = None,
         return "Type the target as the hub writes it."
     if len(target) > TARGET_MAX or not target.isprintable():
         return f"A target name is one line of at most {TARGET_MAX} characters."
-    return _shape_why(first, days, date)
+    return _shape_why(first, days, date) or (HELD if held else "")
 
 
 def why_not(workroot: Path, hub: dict) -> str:
@@ -240,16 +294,17 @@ def days_after(workroot: Path, text: str) -> int:
 
 def remember(team: str, target: str, ds_name: str,
              models: dict | None = None, first: int | None = None,
-             days: int | None = None, date: str | None = None) -> dict:
+             days: int | None = None, date: str | None = None,
+             own: str = "") -> dict:
     """Keep the names for the next runs; HubNameError on ones no hub
     takes. The stored names, spaces trimmed and runs of white space one
     space. ``models`` is names()'s, and may name some of them only;
-    ``first``, ``days`` and ``date`` left out stay as they were."""
-    import os
+    ``first``, ``days`` and ``date`` left out stay as they were; ``own`` is
+    the target the run's upload names (own_target)."""
     team, target = str(team or "").strip(), " ".join(str(target or "").split())
     models = {k: str(v or "").strip() for k, v in (models or {}).items()}
     had = _load()
-    was = _shape(had, ds_name)
+    was, k = _shape(had, ds_name, own), key(ds_name, own)
     shape = {"first": was["first"] if first is None else first,
              "days": was["days"] if days is None else days,
              "date": str(date or "").strip() or was["date"]}
@@ -269,16 +324,37 @@ def remember(team: str, target: str, ds_name: str,
                                f"{models[m]} is {other}'s.")
     kept = {**had, "team": team, "models": named,
             "targets": {**(targets if isinstance(targets, dict) else {}),
-                        name_key(ds_name): target},
+                        k: target},
             "shapes": {**(shapes if isinstance(shapes, dict) else {}),
-                       name_key(ds_name): shape}}
+                       k: shape},
+            "held": [h for h in _held(had) if h != k]}
+    _write(kept)
+    return {"team": team, "target": target, "models": models, **shape}
+
+
+def _write(kept: dict) -> None:
+    import os
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(kept, ensure_ascii=False, sort_keys=True),
                    encoding="utf-8")
     os.replace(tmp, p)
-    return {"team": team, "target": target, "models": models, **shape}
+
+
+def rules(ds_name: str, own: str = "") -> dict | None:
+    """The hub's rules kept for a dataset name and target (hub_rules.kept);
+    None for none."""
+    return hub_rules.kept(key(ds_name, own)) or (
+        hub_rules.kept(name_key(ds_name))
+        if by_name(_load(), ds_name, own) else None)
+
+
+def drop_rules(ds_name: str, own: str = "") -> None:
+    """Forget the rules that rules() reads."""
+    if by_name(_load(), ds_name, own):
+        hub_rules.drop(name_key(ds_name))
+    hub_rules.drop(key(ds_name, own))
 
 
 def _other(model_id: str) -> str:
@@ -343,13 +419,14 @@ def found(workroot: Path, hub: dict, rules: list) -> dict:
 
 def bundle(workroot: Path, team: str, target: str,
            models: dict | None = None, first: int = 0, days: int = 0,
-           date: str = DATE, rules: list | None = None) -> tuple:
+           date: str = DATE, rules: list | None = None,
+           held: bool = False) -> tuple:
     """(file name, bytes) of a run's zip, the same bytes every time; with a
     hub's ``rules``, without what it does not take. HubNameError with names
     no hub takes, FileNotFoundError for a run with no exports."""
     why = why_not(workroot, {"team": team, "target": target,
                              "models": models, "first": first, "days": days,
-                             "date": date})
+                             "date": date, "held": held})
     if why:
         raise HubNameError(why)
     listed = files(workroot, team, models, days)
