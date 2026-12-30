@@ -201,6 +201,45 @@ def test_a_location_that_fails_mid_replicate_leaves_no_partial_cells(
     assert "netgen failed" in failures["Flaky"]
 
 
+def _bng_command(root: Path) -> str:
+    """The bng_command line of the one pf.conf under ``root``."""
+    (conf,) = root.glob("*/pf.conf")
+    (line,) = [ln for ln in conf.read_text().splitlines()
+               if ln.startswith("bng_command")]
+    return line.split("=", 1)[1].strip()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="making a link needs a right "
+                    "Windows does not give by default")
+def test_the_engine_gets_the_file_a_linked_bng2_points_at(monkeypatch,
+                                                          tmp_path):
+    """conda puts a link to BNG2.pl in its bin folder. PyBNF sets BNGPATH
+    to the folder of the path in the conf, so the link's own folder, which
+    holds no Perl2, failed every fit."""
+    real = tmp_path / "share" / "bionetgen" / "BNG2.pl"
+    real.parent.mkdir(parents=True)
+    real.write_text("#!/usr/bin/perl\n")
+    (tmp_path / "bin").mkdir()
+    link = tmp_path / "bin" / "BNG2.pl"
+    link.symlink_to(Path("..") / "share" / "bionetgen" / "BNG2.pl")
+    _prep_env(monkeypatch, tmp_path, lambda loc, *a, **kw: _State())
+    # a whole BioNetGen folder whose BNG2.pl is a link works as it is
+    whole = tmp_path / "whole" / "BNG2.pl"
+    (whole.parent / "Perl2").mkdir(parents=True)
+    whole.symlink_to(real)
+    for given, where, want in ((link, "linked", os.path.realpath(real)),
+                               (real, "plain", str(real)),
+                               (whole, "beside", str(whole))):
+        monkeypatch.setattr("flubnf.settings.BNG", given)
+        pf.prepare(_spec(["Alaska"], replicates=1), tmp_path / where)
+        assert _bng_command(tmp_path / where) == want
+    # Home's "Component versions" reads the version beside the file too
+    from app.ui import versions
+    (real.parent / "VERSION").write_text("2.5.1\n")
+    monkeypatch.setattr("flubnf.settings.BNG", link)
+    assert versions._component_versions()["bionetgen"] == "2.5.1"
+
+
 def test_every_location_failing_prepare_still_raises_loudly(monkeypatch,
                                                             tmp_path):
     def resolve(loc, **kw):

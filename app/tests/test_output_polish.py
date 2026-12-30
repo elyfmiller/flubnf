@@ -97,7 +97,7 @@ def test_each_files_controls_name_it(root):
 
 # ---------------------------------------- OU-14: the open round, live
 
-def test_an_open_rounds_badge_changes_on_a_page_left_open(root, monkeypatch):
+def test_an_open_rounds_line_changes_on_a_page_left_open(root, monkeypatch):
     utc = dt.timezone.utc
     due = O._date_status("2026-10-10", now=dt.datetime(2026, 10, 5, 19, tzinfo=utc))
     # its last 12 hours (11 PM EDT is 03:00 UTC), then the close

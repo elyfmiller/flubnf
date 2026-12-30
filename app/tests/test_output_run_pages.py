@@ -93,22 +93,30 @@ def _due(ref, today=None, now=None):
             "left": "2 days 8 h left", "urgent": False,
             "deadline": "2098-01-08T04:00:00Z",
             "deadline_et": "Wed 2098-01-07, 11 PM ET",
-            "badge": ("warn", "Due Wed 2098-01-07, 11 PM ET · 2 days 8 h left")}
+            "window": "due Wed 2098-01-07, 11 PM ET"}
 
 
-# ------------------------------------------------------- the window badge
+# ------------------------------------------------------------- the window
 
-def test_the_due_badge_counts_down_and_turns_error_in_the_last_12_hours():
+def test_an_open_window_counts_down_and_is_urgent_in_its_last_12_hours(
+        root, monkeypatch):
     utc = dt.timezone.utc
     # 11 PM EDT on Wed 2026-10-07 is 03:00 UTC on the Thursday
     s = O._date_status("2026-10-10", now=dt.datetime(2026, 10, 5, 19, tzinfo=utc))
     assert s["state"] == "due" and s["left"] == "2 days 8 h left"
-    assert s["badge"] == ("warn",
-                          "Due Wed 2026-10-07, 11 PM ET · 2 days 8 h left")
+    assert s["window"] == "due Wed 2026-10-07, 11 PM ET" and not s["urgent"]
     late = O._date_status("2026-10-10",
                           now=dt.datetime(2026, 10, 8, 0, 0, tzinfo=utc))
-    assert late["urgent"] and late["badge"] == (
-        "error", "Due Wed 2026-10-07, 11 PM ET · 3 h left")
+    assert late["urgent"] and late["left"] == "3 h left"
+    # the page marks the time left then, and only then
+    _run(root, "2098-01-03", [GH])
+    for st, marked in ((s, False), (late, True)):
+        monkeypatch.setattr(O, "_date_status", lambda ref, st=st, **k: st)
+        line = client.get("/output").text.split(
+            '<p class="uk-run-sub out-round">', 1)[1].split("</p>", 1)[0]
+        assert st["left"] in line
+        assert ('class="out-urgent"' in line) == marked == ("<svg" in line)
+        assert ('<span class="uk-sr">closes soon:</span>' in line) == marked
     assert O._time_left(dt.datetime(2026, 1, 1, 1, tzinfo=utc),
                         dt.datetime(2026, 1, 1, 0, 20, tzinfo=utc)) \
         == "40 min left"
@@ -455,7 +463,7 @@ def test_a_file_above_the_hubs_population_limit_is_marked_and_kept(
     assert ("More about the hub&#39;s population limit for "
             f"2026-10-17-{GH}.csv") in card
     line = html[line_at:].split("</div>", 1)[0]
-    assert "Closed" in line                       # 2026-10-10's round
+    assert "FluSight round 2026-10-10 · closed Wed 2026-10-07</span>" in line
     assert ('uk-badge--neutral" id="out-lpop-' in line
             and "above the hub&#39;s population limit" in line)
     assert "More about the hub&#39;s population limit for 2026-10-10" in line

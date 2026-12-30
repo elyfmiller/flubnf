@@ -182,7 +182,7 @@
     {% elif s.status == 'paused' %}{{ tips.badge("warn", "paused") }}
     {% elif s.status == 'interrupted' %}{{ tips.badge("warn", "interrupted") }}
     {% elif s.status == 'stopped' %}{{ tips.badge("neutral", "stopped") }}
-    {% elif s.status == 'done' %}{{ tips.badge("ok", "complete") }}
+    {% elif s.status == 'done' and not s.added_n %}{{ tips.badge("ok", "complete") }}
     {% elif s.status and s.status.startswith('error') %}{{ tips.badge("error", "error", s.status, id="rt-st-" ~ sid) }}
     {% elif not s.total %}{{ tips.badge("neutral", "no hub weeks yet") }}
     {% elif not s.active and s.done == 0 %}{{ tips.badge("neutral", "not replayed") }}

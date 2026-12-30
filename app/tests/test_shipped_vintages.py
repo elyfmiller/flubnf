@@ -287,6 +287,13 @@ def test_the_season_list_says_what_resume_would_run():
     assert "2024-11-23, 2024-12-07, 2025-01-04" in html
     assert "runs only those weeks" in html
     assert "relWIS" in html                  # the finished score still shows
+    # and it is not called complete, which a season with none added is
+    complete = '<span class="uk-badge-t">complete</span>'
+    assert complete not in html
+    assert complete in t.render(
+        active="Retrospective", own_tab=False,
+        seasons=[dict(base, added=[], added_n=0)], state_names=[],
+        default_width=4, width_cap=8, knob_panel="", engine_ok=True)
     html = t.render(active="Retrospective", own_tab=False,
                     seasons=[dict(base, seal=True, seal_label="sealed")],
                     state_names=[], default_width=4, width_cap=8,
