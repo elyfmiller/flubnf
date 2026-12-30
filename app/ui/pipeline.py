@@ -1162,13 +1162,14 @@ def _run_all(spec: RunSpec) -> None:
                      "analogue": {loc for loc in an_q if loc in n2f}}
         # the weeks each member fitted (_fitted_obs): the cap's levels, and
         # the newest week the forecasts use, which names the run beside the
-        # file's own newest (run_label.fitted_through)
+        # file's own newest (run_label.fitted_through); a run of one member
+        # counts that member's alone
         _fit, _level_left = _fitted_obs(obs, spec.weeks_to_drop, outcome,
                                         _forecast)
         _newest = max((_run_label_mod.series_through(
                            {loc: _fit[m].get(loc) for loc in _forecast[m]},
-                           spec.forecast_date) for m in _knobs.MEMBERS),
-                      default="")
+                           spec.forecast_date) for m in _knobs.MEMBERS
+                       if spec.engine in ("all", m)), default="")
         if _newest:
             outcome["data_through"] = _newest
         if _hist_q:

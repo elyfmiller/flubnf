@@ -357,8 +357,10 @@ def cap_line(by_location: Mapping | None, mode: str = MODE_PRODUCTION) -> str:
         return f"pulled in at none of {where}"
     n = len(ks)
     mid = (ks[(n - 1) // 2][0] + ks[n // 2][0]) / 2
+    # (never "1", which is no pull at all)
+    mid, least = (min(k, 0.99) for k in (mid, ks[0][0]))
     return (f"pulled in at {n} of {where}, median exponent {mid:.2g}, "
-            f"smallest {ks[0][0]:.2g} ({ks[0][1]})")
+            f"smallest {least:.2g} ({ks[0][1]})")
 
 
 def _limit_word(v) -> str:

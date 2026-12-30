@@ -214,6 +214,34 @@ def test_the_newest_week_the_forecasts_use_is_recorded(tmp_path):
     assert outcome["data_through"] == "2023-11-25"
 
 
+def test_the_data_through_week_counts_the_groups_with_a_forecast(tmp_path):
+    """The one group with a newest week reads 0 in it, so it gets no
+    forecast: the forecasts use no week that new."""
+    from app.core import run_label as RL
+    raw = grouped_bytes(end=date(2023, 11, 25))
+    late = b"11/25/23,Late,16,100000\n12/2/23,Late,0,100000\n"
+    ds = D.ingest(raw + late, "late", kind="count")
+    outcome, _ = CR.run(spec_for(ds), ds, tmp_path)
+    assert outcome["abstained"]["analogue"] == ["Late"]
+    assert (outcome["file_through"], outcome["data_through"]) == (FD, "2023-11-25")
+    assert RL.recorded_through(outcome) == FD
+
+
+def test_a_same_day_week_the_run_drops_is_still_the_datas_newest(tmp_path):
+    """The stored series leaves it out, so the run's name said the data
+    ended a week early, or gave no second date."""
+    from app.core import run_label as RL
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    for k, used in ((0, "Nov 25"), (1, "Nov 18")):
+        w = tmp_path / str(k)
+        w.mkdir()
+        outcome, _ = CR.run(spec_for(ds, weeks_to_drop=k, drop_same_day=True), ds, w)
+        assert outcome["file_through"] == FD
+        got = RL.text(FD, RL.data_through(FD, outcome, w), today=FD,
+                      fitted=RL.fitted_through(outcome))
+        assert got.startswith(f"Data through {used} (file through Dec 2) ")
+
+
 def test_thin_donor_pool_abstains_and_is_recorded(tmp_path):
     raw = grouped_bytes(start=date(2023, 8, 5), end=date(2024, 2, 24))
     ds = D.ingest(raw, "one season", kind="count")

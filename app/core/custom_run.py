@@ -393,6 +393,12 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     names = list(spec.locations)
     obs = observed(ds, spec.forecast_date, names,
                    drop_same_day=bool(getattr(spec, "drop_same_day", False)))
+    # the data's own newest week, a same-day week the run drops included
+    # (run_label.recorded_through; the hub run's is in its data_source)
+    newest = run_label.series_through(observed(ds, spec.forecast_date, names),
+                                      spec.forecast_date)
+    if newest:
+        outcome["file_through"] = newest
     fails: dict = {}
     pf_q: dict = {}
     # the filter's raise when it was contained (below), else None

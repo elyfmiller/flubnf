@@ -131,6 +131,27 @@ def test_a_run_records_the_newest_week_its_forecasts_use(engines):  # noqa: F811
     assert RL.fitted_through(out) == before
 
 
+def test_only_the_forecasts_a_run_writes_count_for_its_newest_week(
+        engines, monkeypatch):  # noqa: F811
+    """Ohio's newest week is set aside and Utah's is not: a run with no
+    forecast for Utah uses no week as new as Utah's, and a run of the
+    filter alone does not count the Groundhog the pages consult."""
+    import app.core.engines.analogue as an_engine
+    import app.core.engines.pf as pf_engine
+    engines["set_ohio"](5.0)
+    before = (date.fromisoformat(ASOF) - timedelta(days=7)).isoformat()
+    both, an_run = pf_engine.collect, an_engine.run
+    monkeypatch.setattr(pf_engine, "collect", lambda w: {"Ohio": both(w)["Ohio"]})
+    _, out = _run(SET_ASIDE)
+    assert out["data_through"] == ASOF            # the Groundhog has Utah
+    _, out = _run(SET_ASIDE, engine="pf")
+    assert out["data_through"] == before
+    monkeypatch.setattr(an_engine, "run", lambda spec, **kw: {
+        "Ohio": an_run(spec, **kw)["Ohio"]})
+    _, out = _run(SET_ASIDE)
+    assert out["data_through"] == before
+
+
 def test_a_run_records_the_oracle_step_it_applied(engines):  # noqa: F811
     engines["set_ohio"](5.0)
     spec, out = _run(knobs={"oracle.w": 0.25, "oracle.narrow": 0.7})
@@ -164,6 +185,7 @@ def test_an_older_runs_weight_is_the_one_its_files_hold(tmp_path, monkeypatch):
     f.parent.mkdir(parents=True)
     f.write_text(json.dumps({"w": 0.5}))
     assert said() == "on, weight 0.5"
+    assert said(knobs={"oracle.w": 0.25}) == "on, weight 0.5"   # its files first
     f.write_text("{")
     os.utime(f, (1, 1))
     assert said() == "on, weight not recorded"
@@ -191,6 +213,11 @@ def test_the_results_say_how_far_the_cap_pulled_each_model_in():
     assert ("pulled in at 3 of 4 locations, median exponent 0.8, smallest "
             "0.47 (Ohio)") in page
     assert "pulled in at none of 2 locations" in page
+    # an exponent just under 1 is not said as 1, which is no pull
+    near = {"tail_cap": {"mode": "shrink", "by_location": {
+        "pf": rec(Ohio=0.9961, Utah=1.0)}}}
+    assert ("pulled in at 1 of 2 locations, median exponent 0.99, smallest "
+            "0.99 (Ohio)") in html.unescape(runs_mod.results_html(near, spec))
     # one model's run says one line; the clip form and a run without the
     # record none
     one = html.unescape(runs_mod.results_html(out, json.dumps(

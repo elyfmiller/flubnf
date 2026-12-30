@@ -183,17 +183,18 @@ def name(asof, data_through=None, hub: bool = True, today=None,
 # --- what the run read --------------------------------------------------------
 
 def recorded_through(outcome) -> str:
-    """The newest week a run recorded reading (outcome "data_source"
-    "newest_week", data.source_record), '' when it recorded none."""
+    """The newest week in the data a run read, as it recorded it (outcome
+    "data_source" "newest_week", data.source_record; "file_through" for a
+    run on your own data), '' when it recorded none."""
     if isinstance(outcome, str):
         try:
             outcome = json.loads(outcome or "{}")
         except ValueError:
             return ""
-    src = (outcome or {}).get("data_source") if isinstance(outcome, dict) \
-        else None
-    wk = str((src or {}).get("newest_week") or "") if isinstance(src, dict) \
-        else ""
+    outcome = outcome if isinstance(outcome, dict) else {}
+    src = outcome.get("data_source")
+    wk = str((src.get("newest_week") if isinstance(src, dict) else None)
+             or outcome.get("file_through") or "")
     return wk if _day(wk) else ""
 
 
