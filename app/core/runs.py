@@ -597,6 +597,22 @@ _RESULT_ROWS = (("Oracle SIHRS", "pf_relwis", "pf_relwis_cells"),
                 ("Groundhog", "analogue_relwis", "analogue_relwis_cells"))
 
 
+def score_note(o: dict, member: str) -> str:
+    """What to say after `member`'s run-time relWIS where a ceiling or a cap
+    moved its file at the three decimals shown: "before the upper-tail cap,
+    0.912 as written" (a run from before 2026-12-30 has no second score).
+    "" where the run had neither, or neither moved it."""
+    from app.core.written import tail_words
+    tail = tail_words(o)
+    had, now = (o.get(f"{member}_relwis{x}") for x in ("", "_written"))
+    if not tail or had is None:
+        return ""
+    if now is None:
+        return f"before {tail}"
+    a, b = f"{float(had):.3f}", f"{float(now):.3f}"
+    return "" if a == b else f"before {tail}, {b} as written"
+
+
 #: the relWIS convention, shown in a "?" tip beside the results heading
 HUB_RESULTS_NOTE = ("relWIS vs the FluSight baseline, pooled over fitted "
                     "states (US excluded); below 1.000 beats it.")
@@ -1032,6 +1048,8 @@ def results_html(outcome, spec, heading: bool = True,
         n = o.get(cells_key)
         cov = (f' <span class="hint">({int(n)} cell{"s" if int(n) != 1 else ""})</span>'
                if n else "")
+        note = score_note(o, key.partition("_")[0])
+        cov += f' <span class="hint">{note}</span>' if note else ""
         rows.append((name, f'<span class="relwis {"ok" if fv < 1 else "bad"}">'
                            f"{fv:.3f}</span>{_verdict(fv)}{cov}"))
     if "pf_cells" in o:

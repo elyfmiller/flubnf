@@ -354,14 +354,14 @@ def _run_label(run_id: str, spec_json: str = "", tag: bool = True,
     return when + suffix
 
 
-def relwis_chip(value, cells=None, member: str = "") -> str:
+def relwis_chip(value, cells=None, member: str = "", note: str = "") -> str:
     """The one relWIS rendering outside a scores table, e.g. '<member>
     relWIS <span class="relwis bad">4.067</span> vs FluSight baseline, ratio
     of sums (2 cells)'. Always names convention and baseline (the CDC's
     dashboard reports a pairwise quantity, within about 0.02 of this one on
     the same cells). `member` is the model's display name, the mechanistic
-    member's (site_build.PF_LABEL_ORACLE) when none is given. Markup from
-    fixed phrases and numbers only."""
+    member's (site_build.PF_LABEL_ORACLE) when none is given; `note` ends it
+    (runs.score_note). Markup from fixed phrases and numbers only."""
     try:
         v = float(value)
     except (TypeError, ValueError):
@@ -375,7 +375,8 @@ def relwis_chip(value, cells=None, member: str = "") -> str:
         cov = f" ({n} cell{'s' if n != 1 else ''})"
     return (f'{member} relWIS <span class="relwis '
             f'{"ok" if v < 1 else "bad"}">{v:.3f}</span>'
-            f' vs FluSight baseline, ratio of sums{cov}')
+            f' vs FluSight baseline, ratio of sums{cov}'
+            + (f", {note}" if note else ""))
 
 
 def _pf_member_label(o: dict, run_id: str = "") -> str:
@@ -422,6 +423,7 @@ def _outcome_items(outcome_json, deleted: bool = False,
         from app.core.runs import _verdict
         return Markup(chip.replace("</span>", "</span>"
                                    + _verdict(float(v), "st-verdict"), 1))
+    from app.core.runs import score_note
     pf_name = _pf_member_label(o, run_id)
     if "pf_cells" in o:
         n = o["pf_cells"]
@@ -484,7 +486,7 @@ def _outcome_items(outcome_json, deleted: bool = False,
         # scored-cell count; older rows only carry the fit-cell count
         chip = relwis_chip(o["pf_relwis"],
                            cells=o.get("pf_relwis_cells", o.get("pf_cells")),
-                           member=pf_name)
+                           member=pf_name, note=score_note(o, "pf"))
         if chip:
             add(chip, judged(chip, o["pf_relwis"]))
     # every scored member (older rows' retired-blend keys are not shown)
@@ -492,7 +494,8 @@ def _outcome_items(outcome_json, deleted: bool = False,
         if o.get(key):
             chip = relwis_chip(o[key], cells=o.get(f"{key}_cells"),
                                member=member + (" (modified)" if o.get(
-                                   "knobs") else ""))
+                                   "knobs") else ""),
+                               note=score_note(o, key.partition("_")[0]))
             if chip:
                 add(chip, judged(chip, o[key]))
     if o.get("error"):
