@@ -93,6 +93,10 @@ def test_off_is_one_runs_choice(started):  # noqa: F811
     page = _client().get("/forecast?tab=hub").text
     assert _picked(page) == "none"
     assert not re.search(r'id="oracle-off"[^>]* hidden', page)
+    # its donors and its time line say so before the script runs
+    assert re.search(r'<span data-step="none">none\. Not yet measured', page)
+    assert '<span data-step="on" hidden>' in page
+    assert "<span>SIHRS (Liu-West filter) and Groundhog, " in page
     # for that page only: a later visit opens with it on
     page = _client().get("/forecast?tab=hub").text
     assert _picked(page) == "on"
