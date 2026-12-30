@@ -382,7 +382,8 @@ def _foreground(s: dict, eid: str, p: dict, a: dict,
     finally:
         try:
             if folder.is_dir():
-                retro.clear_flags(folder)     # a leftover STOP stops the next
+                # a leftover STOP stops the next
+                retro.clear_own_flags(folder)
         except OSError:
             pass
         pf.RUNNER_PIDS_FILE, pf.bng_run_kwargs = registry, run_kwargs

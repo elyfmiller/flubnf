@@ -202,15 +202,17 @@ def ingest_upload(fileobj, filename: str, kind: str = "",
     the console's upload box reads it); the stored Dataset. ``kind`` ''
     takes the kind the values show. Refusals carry the validator's
     problems, each in words."""
-    from app.core import datasets
+    from app.core import datasets, hub_export
     shown = display_name(filename)
     stem = shown.rsplit(".", 1)[0] if "." in shown else shown
     try:
-        return datasets.ingest(fileobj, stem or "upload", kind=kind or None,
-                               limits=datasets.Limits(max_bytes=max_bytes),
-                               filename=shown)
+        ds = datasets.ingest(fileobj, stem or "upload", kind=kind or None,
+                             limits=datasets.Limits(max_bytes=max_bytes),
+                             filename=shown)
     except datasets.DatasetError as e:
         raise UploadRefused(str(e), [str(p) for p in e.problems]) from None
+    hub_export.follow(ds)
+    return ds
 
 
 def dataset_series(dataset_id: str, group: str, start: str = "",

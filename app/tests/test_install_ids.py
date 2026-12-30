@@ -261,7 +261,10 @@ def test_the_form_says_before_the_run_that_it_writes_exports(state):
     page = client.get("/forecast?tab=hub").text
     assert says in page and 'href="/output?tab=hub#h-out-ids"' in page
     assert 'id="h-out-ids"' in client.get("/output?tab=hub").text
-    assert says not in client.get("/forecast?tab=own").text
+    from test_datasets_ui import stored
+    ds = stored()
+    own = client.get(f"/forecast?source={ds.id}").text
+    assert 'class="fc-member' in own and says not in own
     _type("Lab", "Mech", "Hist")
     assert says not in client.get("/forecast?tab=hub").text
 
@@ -284,6 +287,12 @@ def test_names_the_hub_does_not_know_are_said(state, tmp_path, monkeypatch):
         assert (says + "Lab-Old: check" in page) is there
     _type("Lab", "Mech", "Hist")
     assert says not in client.get("/output?tab=hub").text
+    # a folder that lists no model says nothing of these
+    for f in (hub / "model-metadata").iterdir():
+        f.unlink()
+    _type("Lab", "Mech", "Old")
+    page = client.get("/output?tab=hub").text
+    assert "Hub names saved." in page and says not in page
 
 
 def test_output_leads_to_a_runs_exports_until_there_are_files(console):  # noqa: F811

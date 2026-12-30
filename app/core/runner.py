@@ -2491,7 +2491,7 @@ def job_main(argv: Sequence[str]) -> int:
                 return 0
             finally:
                 if f is not None and _is_dir(f):
-                    retro.clear_flags(f)
+                    retro.clear_own_flags(f)
     except (retro.SeasonStopped, retro.EngineBuildChanged):
         return 0
     except (Refusal, retro.ResumeMismatch) as e:

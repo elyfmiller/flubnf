@@ -132,12 +132,15 @@ from .checks import (
 )
 from .dataset import (
                      Dataset,
+                     alike,
+                     another,
                      date_fromiso,
                      delete,
                      from_spec,
                      get,
                      list_datasets,
                      name_key,
+                     part_of,
                      resolve,
 )
 from .parsing import (
@@ -243,6 +246,8 @@ __all__ = [
                      "Limits",
                      "Problem",
                      "Report",
+                     "alike",
+                     "another",
                      "date_fromiso",
                      "default_name",
                      "default_snapshot_name",
@@ -262,6 +267,7 @@ __all__ = [
                      "name_key",
                      "number_style",
                      "parse_date",
+                     "part_of",
                      "pf_stem",
                      "places_of",
                      "problem_groups",
