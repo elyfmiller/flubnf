@@ -127,7 +127,7 @@ def test_each_location_is_under_one_kind_with_all_that_was_recorded():
         "tail_hist": {"unapplied": {PF: ["Guam", "Utah", "Maine"],
                                     GH: ["Utah"]}}}
     got = coverage.to_check(cap)
-    assert [g["key"] for g in got["groups"]] == ["no_limit", "thin", "over"]
+    assert [g["key"] for g in got["groups"]] == ["thin", "over", "no_limit"]
     assert _rows(got, "no_limit") == [(PF, "Guam"), (PF, "Utah"),
                                       (PF, "Maine"), (GH, "Utah")]
     assert _rows(got, "thin") == [(PF, "Alaska")]
@@ -177,9 +177,46 @@ def test_every_mark_of_the_cap_has_a_kind():
 
 
 def test_an_exponent_is_never_said_as_all_or_nothing():
-    assert [coverage._k_word(k) for k in
-            (0.9999, 0.4, 0.1, 0.0123, 0.001, 0.00001)] == [
-        "0.99", "0.40", "0.10", "0.012", "0.001", "under 0.001"]
+    """In its row and in the list of every one, in the same words."""
+    ks = (0.9999, 0.4, 0.0999, 0.0123, 0.001, 0.0)
+    got = coverage.to_check({"tail_cap": {"mode": "shrink", "by_location": {
+        PF: {f"L{i}": _cap(3.0, k, 3, thin_upper=[3])
+             for i, k in enumerate(ks)}}}})
+    said = ["0.99", "0.40", "0.10", "0.012", "0.001", "under 0.001"]
+    assert dict(got["pulled"][0]["rows"]) == {
+        f"L{i}": w for i, w in enumerate(said)}
+    why = {loc: w for _, loc, w in got["groups"][0]["rows"]}
+    for i, w in enumerate(said):
+        assert f"the exponent, {w}, narrows" in why[f"L{i}"]
+
+
+def test_a_limit_that_was_not_applied_does_not_hide_one_that_was():
+    """A cut by the cap, with no history for the ceiling: the cut is the
+    mark, and its row says the other."""
+    got = coverage.to_check({
+        "tail_cap": {"mode": "shrink", "by_location": {
+            PF: {"Ohio": _cap(3.0, 0.2, 3, thin_upper=[3])}}},
+        "tail_hist": {"unapplied": {PF: ["Ohio"]}}})
+    (g,) = got["groups"]
+    assert g["key"] == "thin"
+    assert g["rows"][0][2].endswith("narrows every horizon; "
+                                    + coverage.NO_CEILING)
+
+
+@pytest.mark.parametrize("flags, says", [
+    ({"no_level": []}, "Limit not applied One of the limits on the high end "
+     "had nothing to work from here, so it was not applied."),
+    ({"floor_bound": [3]}, "Still at or over the cap's limit The cap could "
+     "not bring the high end down to its limit; each row says why."),
+    ({"median_over_limit": [0]}, "each row says why."),
+    ({"median_not_positive": [0]}, "each row says why.")])
+def test_a_limit_that_did_not_hold_is_a_warning(flags, says, page):
+    o = {"tail_cap": {"mode": "shrink", "by_location": {
+        PF: {"Ohio": _cap(3.0, 0.5, 3, **flags)}}}}
+    assert coverage.to_check(o)["warn"]
+    text = page(o)
+    assert says in _card(text)
+    assert "uk-badge--warn" in text.split('id="run-tocheck"')[1][:900]
 
 
 def test_the_records_are_only_read():
@@ -195,7 +232,8 @@ def test_the_records_are_only_read():
 def test_the_page_of_the_1107_round_lists_delaware(page):
     text = page(B8C42F)
     card = _card(text)
-    assert card.startswith("Things to check") and "3 locations" in card
+    assert card.startswith("Things to check 3 locations Look at these "
+                           "forecasts before you use the files. Most of")
     assert ("may be too sure of itself. Delaware Oracle SIHRS: the limit "
             "of 230 cuts most of the range") in card
     assert "Most of the upper range cut The upper-tail cap left" in card
@@ -213,7 +251,7 @@ def test_the_page_of_the_1114_week_lists_idaho_and_folds_a_long_list(page):
     far = [loc for loc, _ in rescale.outside(
         _rescaled()["rescale"]["by_location"][PF])]
     assert len(far) == 7 and f"{len(far)} locations" in card
-    assert ("It may be a partial one. Idaho Oracle SIHRS: "
+    assert ("That report may be incomplete. Idaho Oracle SIHRS: "
             "multiplied by 0.47: the newest report is 17") in card
     # common where counts are small: said, and not as a warning
     assert "uk-badge--neutral" in text.split('id="run-tocheck"')[1][:900]
@@ -251,9 +289,10 @@ def test_an_own_data_run_has_the_list_in_its_own_words(page):
 def test_nothing_marked_is_said_only_of_a_run_with_the_records(page):
     fine = {"tail_cap": {"mode": "shrink", "by_location": {
         PF: {"Hawaii": _cap(47.0, 1.0, None)}}}}
-    assert "nothing marked" in _card(page(fine))
+    card = _card(page(fine))
+    assert "nothing marked" in card and "Look at these" not in card
     # nor of one that ended early, or lost a record
-    for got, why in ((page(fine, status="error"), "did not finish"),
+    for got, why in ((page(fine, status="error"), "is incomplete"),
                      (page({**fine, "rescale_error": "no fits"}),
                       "lost one of its records")):
         assert "nothing marked" not in _card(got)

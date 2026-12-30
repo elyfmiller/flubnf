@@ -13,7 +13,8 @@
 <div class="card" id="run-tocheck">
  {% set mark %}{% if to_check.n %}{{ tips.badge("warn" if to_check.warn else "neutral", to_check.n ~ " " ~ place ~ ("" if to_check.n == 1 else "s")) }}{% elif not to_check.partial %}{{ tips.badge("ok", "nothing marked") }}{% endif %}{% endset %}
  {{ tips.heading("Things to check", "run-check", after=mark) }}
- {% if to_check.partial %}<p class="hint">This run {{ "did not finish" if status != "ok" else "lost one of its records" }}, so there may be more to check than it says here.</p>{% endif %}
+ {% if to_check.partial %}<p class="hint">This run {{ "is incomplete" if status != "ok" else "lost one of its records" }}, so there may be more to check than it says here.</p>{% endif %}
+ {% if to_check.n %}<p class="hint">Look at these forecasts before you use the files.</p>{% endif %}
  {% for g in to_check.groups %}
  {{ tips.heading(g.what, level=3, cls="fc-sub") }}
  <p class="hint">{{ g.means }}</p>

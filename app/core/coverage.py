@@ -123,27 +123,19 @@ def cap_notes(outcome: dict, member: str) -> dict:
 #: location under it. A location is under the first that fits, with
 #: everything its record says
 CHECKS = (
-    ("no_limit", "Limit not applied",
-     "A setting that caps the high end found nothing to work from, so the "
-     "forecast is as the model gave it.", ("no_level",)),
     ("thin", "Most of the upper range cut",
      "The upper-tail cap left little above the middle of the forecast, so "
      "it may be too sure of itself.", ("thin_upper",)),
     ("over", "Still at or over the cap's limit",
-     "The middle of the forecast is so high, or the cap so held back, that "
-     "the high end stays over the limit.",
-     ("floor_bound", "median_over_limit", "median_not_positive")),
+     "The cap could not bring the high end down to its limit; each row says "
+     "why.", ("floor_bound", "median_over_limit", "median_not_positive")),
+    ("no_limit", "Limit not applied",
+     "One of the limits on the high end had nothing to work from here, so "
+     "it was not applied.", ("no_level",)),
     ("moved", "Rescaled far to meet the newest report",
      "The newest report and the model's own estimate for that week "
-     "disagree, and the forecast starts from the report. It may be a "
-     "partial one.", ()))
-
-
-def _k_word(k: float) -> str:
-    """An exponent under 1 in a list of them; never "1" or "0", which would
-    say the cap did nothing, or left nothing."""
-    return ("under 0.001" if k < 0.001 else f"{k:.2g}" if k < 0.1
-            else f"{min(k, 0.99):.2f}")
+     "disagree, and the forecast starts from the report. That "
+     "report may be incomplete.", ()))
 
 
 def to_check(outcome: dict, engine: str = "all") -> dict | None:
@@ -198,7 +190,7 @@ def to_check(outcome: dict, engine: str = "all") -> dict | None:
                     if r.get("k") is not None and float(r["k"]) < 1)
         if ks:                      # (never "1", which is no pull at all)
             pulled.append({"member": m, "of": len(by[m]), "rows": [
-                (loc, _k_word(k)) for k, loc in ks]})
+                (loc, tailcap.exponent_word(k)) for k, loc in ks]})
     for m in members(skipped):
         rows["no_limit"] += [(m, loc, NO_CEILING) for loc in skipped[m]]
     k_of = {(m, loc): float(r.get("k") or 0)
