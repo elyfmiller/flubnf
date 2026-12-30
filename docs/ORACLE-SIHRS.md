@@ -624,7 +624,9 @@ file, after the ceiling, the cap and the rounding to whole admissions
 (`pf_relwis_written`, `analogue_relwis_written`), whether or not that file
 was withheld. Where the two differ at the three decimals shown, the pages
 print the second beside the first: "before the upper-tail cap and rounding,
-0.912 after". A figure's color is its own, never the second's.
+0.912 after". A run with neither a ceiling nor a cap says "before rounding"
+only where the rounding moved the figure by 0.005 or more, as it can for a
+small location. A figure's color is its own, never the second's.
 `output.tail_level` chooses the level the limit multiplies: `mean` (the
 registered default, `flubnf.tailcap.LEVEL_PRODUCTION`) the mean of the
 last three reported weeks as above; `last` the last reported week;

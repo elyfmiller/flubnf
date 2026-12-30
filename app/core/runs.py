@@ -597,12 +597,18 @@ _RESULT_ROWS = (("Oracle SIHRS", "pf_relwis", "pf_relwis_cells"),
                 ("Groundhog", "analogue_relwis", "analogue_relwis_cells"))
 
 
+#: the least the rounding alone must move a relWIS to be said: over many
+#: large locations it moves the third decimal, for a small one far more
+ROUNDING_SHOWS = 0.005
+
+
 def score_note(o: dict, member: str) -> str:
     """What to say after `member`'s run-time relWIS, the model's own
     forecast's, where the values for its file score otherwise at the three
     decimals shown: "before the upper-tail cap and rounding, 0.912 after";
-    without a ceiling or a cap, "before rounding, ...". True of a member
-    whose file was withheld too. "" where the two read the same. A capped
+    without a ceiling or a cap, "before rounding, ..." from ROUNDING_SHOWS
+    on. True of a member whose file was withheld too. "" where the two read
+    the same. A capped
     run without the second score (from before 2026-12-30, or it failed)
     says what the first is before."""
     from app.core.written import tail_words
@@ -615,7 +621,8 @@ def score_note(o: dict, member: str) -> str:
         return (f"before {tail}" + (", not scored after" if failed else "")
                 if tail else "")
     a, b = f"{float(had):.3f}", f"{float(now):.3f}"
-    return "" if a == b else (
+    least = 0.0005 if tail else ROUNDING_SHOWS - 0.0005
+    return "" if abs(float(a) - float(b)) < least else (
         f"before {f'{tail} and ' if tail else ''}rounding, {b} after")
 
 
