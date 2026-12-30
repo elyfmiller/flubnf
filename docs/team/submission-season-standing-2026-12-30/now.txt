@@ -1,0 +1,22 @@
+['NAU_PyBNF-GroundHogCGR', 'NAU_PyBNF-OracleSIHRS']
+through 2026-11-28 55 teams | Oracle 0.630 (34) Groundhog 0.639 (37) ensemble 0.471 (9) | middle 0.589
+through 2026-12-05 55 teams | Oracle 0.609 (33) Groundhog 0.628 (37) ensemble 0.464 (8) | middle 0.579
+through 2026-12-12 59 teams | Oracle 0.694 (43) Groundhog 0.745 (47) ensemble 0.493 (8) | middle 0.646
+through 2026-12-19 57 teams | Oracle 0.782 (42) Groundhog 0.836 (45) ensemble 0.528 (7) | middle 0.688
+through 2026-12-26 57 teams | Oracle 0.840 (43) Groundhog 0.851 (44) ensemble 0.552 (5) | middle 0.706
+target week only 2026-12-05 69 Oracle 0.545 (39) Groundhog 0.595 (48) ensemble 0.444 (11)
+target week only 2026-12-12 76 Oracle 1.313 (67) Groundhog 1.676 (71) ensemble 0.715 (12)
+target week only 2026-12-19 79 Oracle 1.410 (70) ensemble 0.773 (12)
+target week only 2026-12-26 83 Oracle 1.171 (76) ensemble 0.688 (6)
+round 2026-10-10 50 Oracle 0.782 (37) Groundhog 0.745 (35) ensemble 0.544 (7)
+round 2026-10-17 58 Oracle 0.906 (51) Groundhog 0.730 (40) ensemble 0.530 (12)
+round 2026-10-24 58 Oracle 0.621 (38) Groundhog 0.714 (48) ensemble 0.484 (12)
+round 2026-10-31 62 Oracle 0.559 (34) Groundhog 0.575 (39) ensemble 0.448 (13)
+round 2026-11-07 70 Oracle 0.590 (38) Groundhog 0.609 (42) ensemble 0.425 (8)
+round 2026-11-14 71 Oracle 0.591 (45) Groundhog 0.611 (50) ensemble 0.422 (12)
+round 2026-11-21 77 Oracle 0.747 (58) Groundhog 0.879 (67) ensemble 0.486 (13)
+round 2026-11-28 76 Oracle 0.817 (58) Groundhog 0.997 (69) ensemble 0.491 (10)
+round 2026-12-05 80 Oracle 1.398 (72) ensemble 0.755 (12)
+round 2026-12-12 82 Oracle 1.600 (67) ensemble 1.018 (19)
+round 2026-12-19 87 Oracle 0.739 (31) Groundhog 0.701 (21) ensemble 0.669 (12)
+round 2026-12-26 89 Oracle 0.862 (72) Groundhog 0.682 (45)

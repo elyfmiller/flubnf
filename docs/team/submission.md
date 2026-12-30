@@ -6,6 +6,29 @@ and CDC's rules. The season's facts are in
 
 ## Now
 
+- 2026-12-30 (21:44 UTC): IS A POOR MIDDLE OF THE SEASON NORMAL FOR US?
+  NO (Ely's question of 12-30). submission-season-standing-2026-12-30/.
+  Pairwise relWIS against the baseline, states with DC and PR, targets to
+  12-26 on the hub truth of 12-30: Oracle 0.840 (43 of 57), Groundhog 0.851
+  (44), middle team 0.706, ensemble 0.552 (5).
+  - PAST REPLAYS AT THE END OF DECEMBER, placed among that season's real
+    teams: Oracle 2 of 27, 2 of 28, 5 of 40; Groundhog 4, 1, 1 (2023-24,
+    2024-25, 2025-26). At season's end Oracle 2, 4, 17; Groundhog 2, 1, 11.
+  - THE REPLAYS FLATTER US: the settings were chosen on those seasons. Live,
+    we were 33 and 37 of 55 before the December dip (targets to 12-05).
+  - What moved us since: 66% of the Oracle's excess over the ensemble is
+    target weeks 12-12, 12-19 and 12-26; 52% is horizon 3 (Groundhog 54% in
+    12-12 and 12-19, 54% horizon 3). FL, TX, PA most (Groundhog CA, FL, TX).
+  - Still open: 59, 84 and 69% of the season's baseline error came after
+    this point in the past three seasons. But places are sticky: of 29
+    teams in the bottom 30% at the end of December, 1 ended in the top half.
+    In the replays our own relWIS rose by 0.1 to 0.2 from December to late
+    February, so no recovery by itself.
+  - Same rounds (11-14, 11-21, 11-28, 12-12): stage 0.5 places 25 of 65, as
+    submitted 50 (chosen after some of these weeks). Round 12-19 so far:
+    Oracle 31 and Groundhog 21 of 87. Round 12-26, one week on a first
+    report: 72 and 45 of 89 (US 21,967 and 23,573 against 28,847).
+
 - 2026-12-30 (20:45 UTC): ROUND 2027-01-02, THE DATA THROUGH 12-26 (hub
   18631332, 17:13 UTC) AND THE RUN LIST: PLAN 3, RISING. Due Mon 01-04,
   11 PM ET. submission-round-2027-01-02/ (arms.py, arms.txt).

@@ -1,0 +1,18 @@
+model-oracle-stage-tracking-2026-12 ['arm', 'location', 'horizon', 'level', 'uncapped', 'value'] ['O', 'S05', 'S1']
+rounds ['2026-11-14', '2026-11-21', '2026-11-28', '2026-12-12'] cells 780 teams 65
+   FluSight-ensemble 0.545 place 9 of 65
+   NAU_PyBNF-OracleSIHRS 0.843 place 50 of 65
+   NAU_PyBNF-GroundHogCGR 0.968 place 58 of 65
+   US:O 0.851 place 52 of 65
+   US:S05 0.619 place 25 of 65
+   US:S1 0.66 place 31 of 65
+   middle 0.691
+model-groundhog-tracking-2026-12 ['arm', 'location', 'horizon', 'level', 'uncapped', 'value'] ['G', 'K05', 'L1']
+rounds ['2026-11-14', '2026-11-21', '2026-11-28', '2026-12-05'] cells 832 teams 69
+   FluSight-ensemble 0.533 place 10 of 69
+   NAU_PyBNF-OracleSIHRS 0.876 place 55 of 69
+   NAU_PyBNF-GroundHogCGR 0.948 place 60 of 69
+   US:G 1.1 place 68 of 69
+   US:K05 1.009 place 64 of 69
+   US:L1 0.845 place 54 of 69
+   middle 0.665
