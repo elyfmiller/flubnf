@@ -735,17 +735,23 @@ def _check_groups(rep: Report, raw_rows: list, cols: dict):
                 f"{_vis(r['value'].strip() or '(blank)')}"
                 f"). Give every row its {'location' if has_lname else what}"
                 ", or delete those rows.", blank)
-    # a national spelling is accepted as is ('US (national)' included)
-    bad = [n for n in name2keys
-           if n and not group_name_ok(n) and not is_national_name(n)]
-    if bad:
-        sugg = [f"'{n}' -> '{_suggest(n)}'" for n in bad]
-        rep.add("group_name", f"{len(bad)} {what} value(s) use characters "
-                "other than letters (with their accents and vowel signs), "
-                "digits, spaces and _ - . , ' ( ) / &, start with a space, "
-                "an underscore or a sign, or exceed 40 characters ("
-                f"{_rows(first[n] for n in bad)}; e.g., {_examples(sugg)}).",
-                [first[n] for n in bad])
+    # a national spelling is accepted as is ('US (national)' included); the
+    # location codes beside location names are written to the export files
+    for label, vals, line in (
+            (what, name2keys, lambda n: first[n]),
+            ("location", key2names if has_lname else (),
+             lambda k: first[("key", k)])):
+        bad = [n for n in vals if n and not group_name_ok(n)
+               and not is_national_name(n)
+               and (vals is name2keys or n not in name2keys)]
+        if bad:
+            sugg = [f"'{n}' -> '{_suggest(n)}'" for n in bad]
+            rep.add("group_name", f"{len(bad)} {label} value(s) use "
+                    "characters other than letters (with their accents and "
+                    "vowel signs), digits, spaces and _ - . , ' ( ) / &, "
+                    "start with a space, an underscore or a sign, or exceed "
+                    f"40 characters ({_rows(line(n) for n in bad)}; e.g., "
+                    f"{_examples(sugg)}).", [line(n) for n in bad])
     reserved = [n for n in name2keys if n.upper() in RESERVED_NAMES]
     if reserved:
         rep.add("group_reserved", f"Group name(s) {_examples(reserved)} are "

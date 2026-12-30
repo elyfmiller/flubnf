@@ -596,6 +596,20 @@ def test_location_name_must_be_one_to_one():
                     kind="count"), "location_name_conflict")
 
 
+@pytest.mark.parametrize("key,ok_", [("04", True), ("US", True),
+                                     ("us-ca", True), ("=1+1", False),
+                                     ("@x", False), ("x" * 41, False)])
+def test_a_location_code_follows_the_rule_of_a_name(key, ok_):
+    """The export files hold the code, not the name beside it."""
+    rows = [f"{d.isoformat()},{key},Arizona,5" for d in sats()]
+    rep = D.validate(hub_csv(rows, "date,location,location_name,value"),
+                     kind="count")
+    assert rep.ok is ok_, rep.codes
+    if not ok_:
+        p = only(rep, "group_name")
+        assert "1 location value(s)" in p.message and p.rows == (2,)
+
+
 def test_hub_national_row_is_the_datasets_national_group():
     rows = [f"{d.isoformat()},US,US,5" for d in sats()] + [
         f"{d.isoformat()},01,Alabama,2" for d in sats()]
