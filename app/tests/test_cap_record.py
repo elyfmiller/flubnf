@@ -316,6 +316,19 @@ def test_the_national_panel_finds_its_record_under_either_name(key, name):
     assert word == "thin"
 
 
+def test_a_floor_has_a_badge_and_a_line_in_the_key():
+    r = dict(THIN, k=0.3, flags={"floor_bound": [3]})
+    grid = {"panels": [{"key": "OH", "name": "Ohio",
+                        "models": {"pf": {"times": [], "q": []}}}]}
+    got = G.attach_cap(grid, {"mode": "shrink",
+                              "by_location": {"pf": {"Ohio": r}}})
+    ((word, why),) = got["panels"][0]["marks"]
+    assert word == "least exponent" and "smallest allowed, 0.3" in why
+    assert G.marks_key(got) == (
+        "least exponent: the cap's exponent is the smallest allowed, so a "
+        "model's upper levels stay at or over the limit")
+
+
 def test_two_marks_of_one_word_share_a_badge():
     r = dict(THIN, k=1.0, horizon=None,
              flags={"median_over_limit": [3], "median_not_positive": [0]})
