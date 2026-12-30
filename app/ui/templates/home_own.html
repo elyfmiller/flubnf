@@ -37,12 +37,13 @@
    {% if not dataset %}<a class="btn gold" href="/data?tab=own">{{ tips.icon("upload") }} Upload a dataset</a>{% endif %}
    <a class="btn quiet" href="/retro?tab=own">{{ tips.icon("refresh") }} Replay past weeks</a>
    <a class="btn quiet" href="/sandbox">{{ tips.icon("folder") }} Sandbox: write and fit your own model</a>
+   {% if hub_runs %}<a class="btn quiet" id="hm-own-hub" href="/?tab=hub">{{ tips.icon("calendar") }} Your FluSight forecasts</a>{% endif %}
   </div>
  </div>
  <div class="card" id="hm-own-latest">
   {% if not dataset and not latest %}
   {# the hubverse template's first rows, so the format is seen, not read of #}
-  {{ tips.heading("Your file", "hm-own-file", after=tips.badge("neutral", "hubverse target data")) }}
+  {{ tips.heading("Your file, as hubverse target data", "hm-own-file") }}
   <div class="tablewrap"><table class="compact hm-own-ex">
    <thead><tr>{% for c in example[0] %}<th{% if c in ("observation", "population") %} class="num"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
    <tbody>{% for r in example[1:] %}<tr>{% for c in r %}<td{% if loop.index > r | length - 2 %} class="num"{% endif %}>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>

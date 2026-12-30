@@ -17,6 +17,8 @@ from app.core import oracle as O
 from app.core import runs as R
 from app.core.engines import analogue as EA
 
+from test_oracle_step import _run, console, hubfiles             # noqa: E402,F401
+
 #: a console run's spec as the ledger held it in November 2026: no `oracle`
 #: key, no settings table, the settings off their defaults under `knobs`
 STORED = {
@@ -307,6 +309,22 @@ def test_a_run_whose_table_was_not_written_takes_todays_optional_rows(
     assert K.optional_output(d, key, live=True) is True
     d["extra"]["knobs"] = {key: False}
     assert K.optional_output(d, key, live=True) is False
+
+
+def test_the_run_being_made_reads_its_optional_rows_as_todays(
+        console, monkeypatch):                                    # noqa: F811
+    """The run itself asks for today's value, also where its table could
+    not be written."""
+    asked = []
+    real = K.optional_output
+
+    def optional_output(spec, key, *, live=False):
+        asked.append((key, live))
+        return real(spec, key, live=live)
+    monkeypatch.setattr(K, "optional_output", optional_output)
+    srv, _raw = console
+    _run(srv)
+    assert {k for k, live in asked if live} == set(K.OPTIONAL_KEYS)
 
 
 def test_the_weight_is_read_from_the_table_when_nothing_else_has_it(tmp_path):

@@ -234,7 +234,7 @@ def test_data_archive_mark_keeps_the_vintage_rule():
 
 
 # --------------------------- Output: a file's count says what was asked
-# (the window badges: test_output_by_date)
+# (a round's window: test_output_by_date)
 
 def test_a_files_location_count_says_what_was_asked():
     cov = ENV.from_string('{% import "_coverage.html" as c %}{{ c.line(v) }}')
@@ -284,6 +284,21 @@ def test_a_ledger_dash_says_why_in_its_title():
     assert '<span title="recorded before timing existed">--</span>' in html
     assert '<span title="workroot deleted">--</span>' in html
     assert "<th>elapsed</th>" in html and '<th class="num">on disk</th>' in html
+
+
+def test_the_ledgers_heading_marks_its_newest_run_only_when_it_is_not_ok():
+    def newest(status):
+        html = ENV.get_template("runs.html").render(
+            active="Storage", storage=None, clear_count=0, ledger=[{
+                "run_id": "r1", "parts": ["as of 2098-01-03"],
+                "label": "as of 2098-01-03", "asof": "2098-01-03",
+                "status": status, "elapsed_s": None, "disk_h": None,
+                "research": False, "modified": False, "facts": []}])
+        return html.split('class="st-newest"', 1)[1].split("</summary>")[0]
+    assert "uk-badge" not in newest("ok")
+    assert '<span class="uk-badge-t">partial</span>' in newest("partial")
+    assert ("uk-badge--error" in newest("error")
+            and '<span class="uk-badge-t">error</span>' in newest("error"))
 
 
 def test_a_plain_fact_with_a_reason_says_it_in_its_chip():

@@ -124,7 +124,8 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    menu entry on Windows). It updates itself on open, and checks the engine:
    the public engine against its lock, or, on a copy switched to the
    fallback, the private checkout against its pin. The console is at
-   http://127.0.0.1:8710.
+   http://127.0.0.1:8710. The first time, set the header's switch to
+   FluSight: a console opens on Your data, and keeps the source last used.
 2. Data tab: "check for new data", then "Update data" (fast-forwards the hub
    clone, and leaves out `target-data/time-series.csv`, which FluBNF does not
    read and a sparse clone fetches too slowly). Hub clone: `~/GitHub/FluSight-forecast-hub` (Mac/Linux) or
@@ -174,7 +175,8 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    later shows at once, and the stored report is rebuilt. The run page's
    table of medians and `results.json` keep the
    models' own.
-   Then check the hub-check badge and the due / soon / closed badge.
+   Then check the hub-check mark and the round's line: due (with the time
+   left), or closed.
    Files land in `app/state/archive/<forecast_date>/`. Home, its Weekly
    report, Output's report card and the model pages show the newest
    real-time run whatever its settings; a run with modified settings is
