@@ -36,8 +36,10 @@ that the model still has the fingerprint the experiment planned.
 
 The shipped side of a summary is the shipped replay of the season
 (reference): the live root first, then the archived ones, newest first,
-read through the read-only readers only; once compared, the same replay
-is found again by its start time, archived or not. score rescores both
+read through the read-only readers only. With the Oracle step off, a
+replay that ran without the step comes before one that ran with it, whose
+filter is known by its stored quantiles alone. Once compared, the same
+replay is found again by its start time, archived or not. score rescores both
 sides against one truth at every segment end (run), and stale says when
 a summary no longer holds (truth moved, weeks stored since, the shipped
 replay moved). Findings and refusals carry the codes of
@@ -332,12 +334,15 @@ def _weeks(st: Mapping) -> list[str]:
     return [w for w in weeks if isinstance(w, str) and _WEEK_RE.fullmatch(w)]
 
 
-def _shipped(meta: Mapping) -> bool:
+def _shipped(meta: Mapping, step: str = "applied") -> bool:
     """A run record of the shipped replay: SHIPPED_SETTINGS held, no knobs,
-    its settings an object."""
+    its settings an object. With step "none", the same replay run without
+    the Oracle step."""
+    from app.core.retro import ORACLE_STEP_WORDS
     st = (meta or {}).get("settings")
+    want = {**SHIPPED_SETTINGS, "oracle": ORACLE_STEP_WORDS[step]}
     return (isinstance(st, dict) and "knobs" not in st
-            and all(st.get(k) == v for k, v in SHIPPED_SETTINGS.items()))
+            and all(st.get(k) == v for k, v in want.items()))
 
 
 def _shipped_quantiles(root: Path, asof: str, member: str) -> dict | None:
@@ -360,34 +365,86 @@ def reference(retro_root: Path, season: str, oracle: bool,
     """The shipped replay an experiment is compared with: the first of the
     season's live root and its archived roots (newest first) whose run
     record holds SHIPPED_SETTINGS, no knobs, and the member in at least one
-    planned week ("pf", the Oracle step, when the step is on; "pf_filter",
-    the Liu-West filter alone, when it is off). With started_utc, only the
-    root that replay started at qualifies: the one a summary compared
-    with, live or since archived. {"root", "member", "started_utc",
-    "replicates", "particles", "engine_build"}, or None. Read-only: a
-    sidecar is never written into the shipped tree."""
+    planned week. With the step on the member is "pf", the Oracle step.
+    With it off it is the Liu-West filter alone, from the first replay that
+    ran without the step ("pf", floored as the experiment's own weeks are),
+    or from the first that ran with it ("pf_filter", its stored quantiles)
+    when there is no such replay or it holds fewer of the planned weeks.
+    With started_utc, only the root that replay started at qualifies: the
+    one a summary compared with, live or since archived. {"root",
+    "member", "started_utc", "replicates", "particles", "engine_build",
+    "output_floor"}, or None. Read-only: a sidecar is never written into
+    the shipped tree."""
     from app.core import retro
     from app.core.retro_store import FILTER_MEMBER
-    member = "pf" if oracle else FILTER_MEMBER
     roots = retro.list_archive_dirs(retro_root, season)
     if (Path(retro_root) / season).is_dir():
         roots.insert(0, Path(retro_root) / season)
-    for r in roots:
-        meta = retro.read_meta(r)
-        if not _shipped(meta):
-            continue
-        if (started_utc is not None
-                and _utc(meta.get("started_utc")) != started_utc):
-            continue
-        st = meta["settings"]
-        for w in weeks:
-            if _shipped_quantiles(r, w, member):
+    metas = [(r, retro.read_meta(r)) for r in roots]
+
+    def first(step: str, member: str) -> dict | None:
+        for r, meta in metas:
+            if not _shipped(meta, step) or (
+                    started_utc is not None
+                    and _utc(meta.get("started_utc")) != started_utc):
+                continue
+            if any(_shipped_quantiles(r, w, member) for w in weeks):
+                st = meta["settings"]
                 return {"root": r, "member": member,
                         "started_utc": _utc(meta.get("started_utc")),
                         "replicates": st["replicates"],
                         "particles": st["particles"],
-                        "engine_build": st.get("engine_build") or {}}
-    return None
+                        "engine_build": st.get("engine_build") or {},
+                        "output_floor": st.get("output_floor")}
+        return None
+
+    if oracle:
+        return first("applied", "pf")
+    without, with_step = first("none", "pf"), first("applied", FILTER_MEMBER)
+    if without is None or with_step is None:
+        return without or with_step
+
+    def held(ref: dict) -> int:
+        return sum(bool(_shipped_quantiles(ref["root"], w, ref["member"]))
+                   for w in weeks)
+    return with_step if held(without) < held(with_step) else without
+
+
+def shipped_words(oracle: bool, member: str) -> str:
+    """What the shipped side of a comparison is, by the experiment's own
+    step and the member compared with (reference)."""
+    if oracle:
+        return "the Oracle SIHRS"
+    return "the Liu-West filter alone, " + (
+        "replayed without the Oracle step" if member == "pf"
+        else "from a replay with the Oracle step")
+
+
+def floor_note(summary: Mapping) -> str:
+    """A line for a summary whose two sides carry different output floors;
+    "" when they carry the same, or when its records do not say. The
+    experiment's weeks have the floor on their forecasting sample, as a
+    replay stored since 2026-09-25 has. The filter of a replay with the
+    Oracle step has it on its quantiles (retro_store.filter_quantiles)."""
+    from app.core.retro_settings import FLOOR_APPLIED
+    from app.core.retro_store import FILTER_MEMBER
+    ran, shipped = (summary.get(k) if isinstance(summary.get(k), dict)
+                    else {} for k in ("ran", "shipped"))
+    if shipped.get("member") == FILTER_MEMBER:
+        how = ("is on this model's forecasting sample and on the shipped "
+               "filter's stored quantiles")
+    elif ("output_floor" not in ran or "output_floor" not in shipped
+          or ran["output_floor"] != FLOOR_APPLIED
+          or shipped["output_floor"] == FLOOR_APPLIED):
+        return ""
+    elif shipped["output_floor"] is None:
+        how = ("is on this model's forecasts and not on the shipped "
+               "replay's, stored before replays applied it")
+    else:
+        how = ("is on this model's forecasts and on only some of the "
+               "shipped replay's weeks")
+    return (f"The two sides carry different output floors: the floor {how}. "
+            "Small counts, where it acts, are not compared like for like.")
 
 
 def plan(settings: Mapping, *, retro_root: Path) -> dict:
@@ -689,8 +746,7 @@ def started(p: Mapping) -> dict:
     notes = []
     if ref is not None:
         notes.append(f"Compared with the shipped replay of {p['season']} ("
-                     + ("the Oracle SIHRS" if ref["member"] == "pf"
-                        else "the Liu-West filter alone")
+                     + shipped_words(p["oracle"], ref["member"])
                      + ") on the cells both score.")
         # allowed, and said: the shipped replays record no engine and
         # ran on the private one
@@ -1138,7 +1194,7 @@ def score(folder: Path, *, retro_root: Path,
         sq = {}
         for w in stored:
             q = _shipped_quantiles(ref["root"], w, ref["member"])
-            if q and ref["member"] == "pf" and any(map(is_us, locations)):
+            if q and s["oracle"] and any(map(is_us, locations)):
                 kind = us_step_week(RS._week_dir(Path(ref["root"]), w))
                 if kind is None or kind != us_step_week(
                         RS._week_dir(folder, w)):
@@ -1164,6 +1220,7 @@ def score(folder: Path, *, retro_root: Path,
                 "finished_utc": _utc(meta.get("finished_utc")),
                 "disk_bytes": retro.dir_size(folder),
                 "engine_build": st.get("engine_build") or {},
+                "output_floor": st.get("output_floor"),
                 "flubnf_build": (flubnf_build if flubnf_build is not None
                                  else str(ran_before.get("flubnf_build")
                                           or ""))},
@@ -1171,7 +1228,8 @@ def score(folder: Path, *, retro_root: Path,
             "member": ref["member"], "root": _repo_path(ref["root"]),
             "started_utc": ref["started_utc"],
             "replicates": ref["replicates"], "particles": ref["particles"],
-            "engine_build": ref["engine_build"]},
+            "engine_build": ref["engine_build"],
+            "output_floor": ref["output_floor"]},
         "scored": {"utc": _utc(t0), "truth": source, "truth_sha256": sha,
                    "scores_v": retro.SCORES_V},
         "failures": failures}

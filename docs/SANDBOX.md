@@ -221,7 +221,13 @@ against one truth and one FluSight baseline, as sums over the
 cells both scored (never ratios). The scores give relWIS, log relWIS and
 the 50, 80 and 95% coverage of this model and of the shipped replay (the
 Oracle SIHRS with the step on, the Liu-West filter alone with it off),
-and this model's summed WIS over the shipped replay's. When the two ran
+and this model's summed WIS over the shipped replay's. With the step off,
+the filter comes from a shipped replay that ran without the Oracle step
+(`flubnf retro <season> --oracle none`) when there is one holding as many of
+the weeks, else from the quantiles stored by a replay that ran with it;
+"What ran" says which. The output floor is not the same in the second case,
+nor in a replay stored before 2026-09-25, and the page then says that small
+counts are not compared like for like. When the two ran
 on different engines the page says so, "Compared across engines". The
 shipped replays were made on the private engine, so an experiment on the
 public engine carries that note until they are remade on it. US stays apart

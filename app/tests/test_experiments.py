@@ -327,6 +327,72 @@ def test_no_root_holding_the_filter_gives_none(tmp_path):
     assert X.reference(tmp_path / "none", "2024-25", True, SMOKE_WEEKS) is None
 
 
+NO_STEP = retro.ORACLE_STEP_WORDS["none"]
+
+
+def test_with_the_step_off_a_replay_without_the_step_comes_first(tmp_path):
+    rr = tmp_path / "retro"
+    live = _replay(rr / "2024-25")
+    r = X.reference(rr, "2024-25", False, SMOKE_WEEKS)
+    assert (r["root"], r["member"]) == (live, "pf_filter")
+    old = _replay(rr / "2024-25__archived_20260101T000000Z", oracle=NO_STEP,
+                  output_floor="applied", filter_=False,
+                  started=1_790_100_000.0)
+    r = X.reference(rr, "2024-25", False, SMOKE_WEEKS)
+    assert (r["root"], r["member"], r["output_floor"]) == (old, "pf",
+                                                           "applied")
+    # never the reference of an experiment with the step on
+    assert X.reference(rr, "2024-25", True, SMOKE_WEEKS)["root"] == live
+    # the replay a summary compared with is kept
+    r = X.reference(rr, "2024-25", False, SMOKE_WEEKS,
+                    started_utc=X._utc(1_790_000_000.0))
+    assert (r["root"], r["member"], r["output_floor"]) == (live, "pf_filter",
+                                                           None)
+    # knobs, or other settings, and it is no shipped replay
+    for k, v in (("knobs", {"pf.narrow": 0.8}), ("particles", 200),
+                 ("scope", "panel")):
+        retro.write_meta(old, {"settings": {
+            **SHIPPED, "oracle": NO_STEP, k: v}})
+        r = X.reference(rr, "2024-25", False, SMOKE_WEEKS)
+        assert (r["root"], r["member"]) == (live, "pf_filter"), k
+
+
+def test_a_replay_without_the_step_that_holds_fewer_weeks_comes_second(
+        tmp_path):
+    rr = tmp_path / "retro"
+    live = _replay(rr / "2024-25", weeks=SMOKE_WEEKS)
+    off = _replay(rr / "2024-25__archived_20260101T000000Z", oracle=NO_STEP,
+                  weeks=SMOKE_WEEKS[:1], started=1_790_100_000.0)
+    assert X.reference(rr, "2024-25", False, SMOKE_WEEKS)["root"] == live
+    assert X.reference(rr, "2024-25", False, SMOKE_WEEKS[:1])["root"] == off
+
+
+def test_the_shipped_side_in_words():
+    assert X.shipped_words(True, "pf") == "the Oracle SIHRS"
+    assert X.shipped_words(False, "pf") == (
+        "the Liu-West filter alone, replayed without the Oracle step")
+    assert X.shipped_words(False, "pf_filter") == (
+        "the Liu-West filter alone, from a replay with the Oracle step")
+
+
+def test_the_floors_are_said_only_where_they_differ():
+    resumed = "applied to the weeks stored from a resume on"
+
+    def note(member, ran="applied", shipped="applied"):
+        return X.floor_note({"ran": {"output_floor": ran}, "shipped": {
+            "member": member, "output_floor": shipped}})
+    assert note("pf") == ""
+    assert "the shipped filter's stored quantiles" in note("pf_filter")
+    assert "not on the shipped replay's" in note("pf", shipped=None)
+    assert "only some of the shipped replay's weeks" in note("pf",
+                                                             shipped=resumed)
+    # a summary that does not say, or that compared with nothing
+    assert note("pf", ran=None, shipped=None) == ""
+    assert X.floor_note({"ran": {}, "shipped": {"member": "pf"}}) == ""
+    assert X.floor_note({"ran": {"output_floor": "applied"},
+                         "shipped": None}) == ""
+
+
 # ------------------------------------------------------------------ plan
 
 

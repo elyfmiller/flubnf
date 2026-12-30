@@ -154,7 +154,7 @@ out):
 | `experiment`, `model_fingerprint` | the two fingerprints review matches |
 | `cells` | `compared`, `model_only`, `shipped_only` |
 | `overall`, `us`, `by_location`, `by_week`, `by_horizon` | sums: `n`, `base_wis`, `base_log_wis`, and under `model` and `shipped`: `wis`, `log_wis`, `cov50`, `cov80`, `cov95` |
-| `ran`, `shipped`, `scored`, `failures` | what ran; the shipped replay compared with; the truth and its sha256; the fits with no forecast |
+| `ran`, `shipped`, `scored`, `failures` | what ran; the shipped replay compared with (`member` is `pf` for its own forecasts, `pf_filter` for the filter a replay with the Oracle step stored); the truth and its sha256; the fits with no forecast. `output_floor`, in the first two, is how that replay's weeks were stored |
 
 relWIS is `wis / base_wis`, log relWIS `log_wis / base_log_wis`, a
 coverage `covXX / n`, and vs shipped this model's `wis` over the shipped
