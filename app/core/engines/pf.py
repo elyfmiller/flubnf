@@ -966,6 +966,15 @@ def _drop_copies(r0: tuple, d: Path, mine: dict, part_only: bool = False
             pass
 
 
+def bng_file(path) -> str:
+    """BNG2.pl as the engine's conf names it: the file itself where `path` is
+    a link to it with no modules beside it (conda puts one on PATH), since
+    PyBNF looks for BioNetGen's Perl2 folder beside the path it is given;
+    else `path` as it is."""
+    linked = os.path.islink(path) and not (Path(path).parent / "Perl2").is_dir()
+    return os.path.realpath(path) if linked else str(path)
+
+
 def prepare(spec, workroot: Path) -> list:
     """Materialize model+net+exp+conf for every (location, replicate) cell.
 
@@ -992,7 +1001,7 @@ def prepare(spec, workroot: Path) -> list:
     workroot = Path(workroot).resolve()
     workroot.mkdir(parents=True, exist_ok=True)
     conf_safe_path(workroot)
-    bng_conf = conf_safe_path(BNG)
+    bng_conf = conf_safe_path(bng_file(BNG))
     if not perl_available():
         raise RuntimeError(perl_missing_message())
     # Here, not only in the console, so retro, the CLI and research runs

@@ -147,11 +147,14 @@ def _engine_component_versions() -> dict:
     out = {}
     try:
         from flubnf.settings import BNG
-        vf = Path(BNG).parent / "VERSION"
-        if vf.is_file():
-            out["bionetgen"] = vf.read_text(encoding="utf-8").strip()
-        elif Path(BNG).exists():
+        if Path(BNG).exists():
             out["bionetgen"] = "installed"
+        # beside BNG2.pl, or beside the file a link to it points at (conda's)
+        for vf in (Path(BNG).parent / "VERSION",
+                   Path(BNG).resolve().parent / "VERSION"):
+            if vf.is_file():
+                out["bionetgen"] = vf.read_text(encoding="utf-8").strip()
+                break
     except Exception:
         pass
     try:
