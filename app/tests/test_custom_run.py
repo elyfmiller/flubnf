@@ -284,12 +284,12 @@ def test_pf_runs_plain_on_an_eligible_dataset(tmp_path, monkeypatch):
     outcome, fails = CR.run(spec_for(ds, engine="all"), ds, tmp_path,
                             pf_state="ready")
     assert seen and seen[0].extra["oracle"] == "none"
-    assert set(outcome["exports"]) == {"FluBNF-Groundhog", "FluBNF-SIHRS-PF"}
+    assert set(outcome["exports"]) == {"FluBNF-Groundhog", "FluBNF-SIHRS"}
     assert outcome["oracle"] == "none" and outcome["pf_cells"] == 3
     assert not (tmp_path / "oracle.json").exists()
     res = json.loads((tmp_path / "results.json").read_text())
     assert set(res["models"]) == {"pf", "analogue"}
-    pf = pd.read_csv(outcome["exports"]["FluBNF-SIHRS-PF"])
+    pf = pd.read_csv(outcome["exports"]["FluBNF-SIHRS"])
     assert (pf.value == pf.value.round()).all()             # whole counts
 
 
@@ -310,12 +310,12 @@ def test_the_filters_narrowing_acts_on_a_run_of_your_own_data(tmp_path,
                       tmp_path / name, pf_state="ready")
         assert ("knobs" in o) is bool(extra)
         # a modified run's files say so in their names
-        assert all(m.endswith("-modified") is bool(extra)
+        assert all(m.endswith("_mod") is bool(extra)
                    for m in o["exports"])
-        res[name] = {m.replace("-modified", ""): pd.read_csv(f)
+        res[name] = {m.replace("_mod", ""): pd.read_csv(f)
                      for m, f in o["exports"].items()}
     a, b = res["a"], res["b"]
-    other, pf = "FluBNF-Groundhog", "FluBNF-SIHRS-PF"
+    other, pf = "FluBNF-Groundhog", "FluBNF-SIHRS"
     pd.testing.assert_frame_equal(a[other], b[other])
     key = [c for c in a[pf].columns if c != "value"]
     m = a[pf].merge(b[pf], on=key, suffixes=("_a", "_b"))
@@ -414,7 +414,7 @@ def test_modified_settings_export_under_a_suffixed_non_hub_name(tmp_path):
     ds = D.ingest(grouped_bytes(), "wave", kind="count")
     spec = spec_for(ds, extra={"knobs": {"groundhog.bandwidth": 3}})
     o, _ = CR.run(spec, ds, tmp_path)
-    assert list(o["exports"]) == ["FluBNF-Groundhog-modified"]
+    assert list(o["exports"]) == ["FluBNF-Groundhog_mod"]
     assert (tmp_path / "knobs.json").is_file()
 
 

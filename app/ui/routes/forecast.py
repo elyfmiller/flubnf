@@ -889,6 +889,7 @@ def run_page(request: Request, run_id: str):
     # by" must never print this process's build. Names-only engine_versions
     # rows yield an app-build-only block (version_pairs omits unknowns).
     from app.core.runs import is_research
+    from app.core import custom_run
     dsx = {}
     if res.get("dataset"):
         # a run on a custom dataset: exports (never submissions) and fans;
@@ -984,6 +985,9 @@ def run_page(request: Request, run_id: str):
         "subs": subs,
         "sub_errors": {output_routes.model_display(m, w): why
                        for m, why in sub_errors.items()},
+        # a hub run's export files (a dataset run's page lists its own)
+        "own_files": [] if dsx else custom_run.export_files(w),
+        "own_errors": {} if dsx else (o.get("export_errors") or {}),
         # the weeks the medians' h0 and h3 end on
         "med_weeks": _median_weeks(
             res.get("forecast_date") if dsx else _sd.get("forecast_date"),

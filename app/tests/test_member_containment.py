@@ -63,11 +63,12 @@ GH = "NAU_PyBNF-GroundHogCGR"
 LOCS = ("Ohio", "Utah")
 
 
-def _run(engine="all", members=2, aux=None, oracle=None):
+def _run(engine="all", members=2, aux=None, oracle=None, knobs=None):
     spec = RunSpec(engine=engine, forecast_date=ASOF, locations=list(LOCS),
                    replicates=1,
-                   extra=ui_forecast._run_extra(members, "vintage", aux,
-                                                oracle))
+                   extra={**ui_forecast._run_extra(members, "vintage", aux,
+                                                   oracle),
+                          **({"knobs": knobs} if knobs else {})})
     ui_pipeline._run_all(spec)
     row = Ledger().rows(1)[0]
     out = json.loads(row.get("outcome") or "{}")
@@ -437,6 +438,53 @@ def test_a_raise_where_no_other_member_writes_a_file_still_errors(
     monkeypatch.setattr(oracle_mod, "apply_week", _no_bank)
     row, out, w = _run(aux="")
     assert row["status"] == "error" and "oracle" not in out
+
+
+@pytest.mark.parametrize("knobs", [None, {"groundhog.bandwidth": 3}])
+def test_the_plain_filter_writes_an_export_never_the_members_file(
+        clean, knobs):
+    """A run without the Oracle step: its filter's forecast goes under
+    FluBNF's own name in export/, so no file of the Oracle SIHRS's name
+    ever holds it, -modified included. The Groundhog's file is as ever."""
+    from fastapi.testclient import TestClient
+    from app.ui import server as srv
+    client = TestClient(srv.app)
+    row, out, w = _run(oracle="none", knobs=knobs)
+    end, own = ("-modified", "_mod") if knobs else ("", "")
+    assert row["status"] == "ok" and "submission_withheld" not in out
+    assert set(out["submissions"]) == {GH + end}
+    assert [p.name for p in (w / "submission").iterdir()] == [GH + end]
+    mid = f"FluBNF-SIHRS{own}"
+    assert set(out["exports"]) == {mid}
+    (f,) = (w / "export").glob("*/*.csv")
+    assert f == Path(out["exports"][mid])
+    assert f.parent.name == mid and f.name.endswith(f"-{mid}.csv")
+    # the contents are what the hub's file would hold: the same checks
+    from app.core import hubcheck
+    assert not hubcheck.failures(hubcheck.check_frame(
+        hubcheck.read_text_frame(f), None, None))
+    page = client.get(f"/runs/{w.name}").text
+    card = page.split('id="run-exports"')[1].split("</div>\n</div>")[0]
+    assert mid in card and f.name in card
+    assert client.get("/output/download", params={"path": str(f)}
+                      ).content == f.read_bytes()
+    # it is no file of the week's: not Output's, not the archive's
+    assert f.name not in client.get("/output?tab=hub").text
+    assert not (runs_mod.APP_STATE / "archive").exists() or not list(
+        (runs_mod.APP_STATE / "archive").rglob(f.name))
+
+
+def test_only_a_run_that_applied_the_step_may_use_the_members_name():
+    from app.core import submit
+    assert submit.file_member("pf", {"oracle": "flusurv@12345678"}) == "pf"
+    for did in ("none", "none (asked)"):
+        assert submit.file_member("pf", {"oracle": did}) == submit.PLAIN
+    for o in ({}, {"oracle": None}, {"oracle": runs_mod.ORACLE_FAILED}):
+        assert submit.file_member("pf", o) == ""
+    assert submit.file_member("analogue", {"oracle": "none"}) == "analogue"
+    for suffix in ("", "-modified"):
+        assert submit.file_id(submit.PLAIN, suffix) not in {
+            submit.hub_model_id("pf"), submit.hub_model_id("pf") + suffix}
 
 
 def test_a_groundhog_only_run_still_errors(clean, monkeypatch):

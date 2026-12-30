@@ -42,8 +42,11 @@ from app.core import submit as SB
 from app.core.runs import GROUNDHOG_OWN_DATA
 from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
 
-#: member key -> exported model id (never a registered NAU_PyBNF identity)
-EXPORT_IDS = {"analogue": "FluBNF-Groundhog", "pf": "FluBNF-SIHRS-PF"}
+#: member key -> exported model id (never a registered NAU_PyBNF identity);
+#: a hubverse name, as is export_id's for a run with changed settings
+EXPORT_IDS = {"analogue": f"{SB.OWN_TEAM}-Groundhog", "pf": SB.PLAIN_ID}
+#: what earlier versions called them -> the member; read, never written
+EARLIER_IDS = {"FluBNF-SIHRS-PF": "pf"}
 #: member key -> what pages call it on custom data ("Groundhog (own data)":
 #: the export keeps FluBNF-Groundhog)
 MEMBER_LABELS = {"analogue": GROUNDHOG_OWN_DATA,
@@ -236,8 +239,27 @@ def export_rows(q_by_name: dict, ds, as_of: str, *, integer: bool) -> list:
 
 
 def export_id(model: str, modified: bool = False) -> str:
-    from app.core import knobs as K
-    return EXPORT_IDS[model] + (K.MODIFIED_SUFFIX if modified else "")
+    return EXPORT_IDS[model] + (SB.MODIFIED_EXPORT if modified else "")
+
+
+def member_of(model_id: str) -> tuple:
+    """(the member, whether its settings were changed) of an export's model
+    id, today's or an earlier version's ("FluBNF-SIHRS-PF", and
+    "-modified" at the end); ("", False) for any other name."""
+    from app.core.knobs import MODIFIED_SUFFIX
+    ids = {**EARLIER_IDS, **{i: m for m, i in EXPORT_IDS.items()}}
+    for end in ("", SB.MODIFIED_EXPORT, MODIFIED_SUFFIX):
+        base = model_id[:len(model_id) - len(end)]
+        if model_id.endswith(end) and base in ids:
+            return ids[base], bool(end)
+    return "", False
+
+
+def current_id(model_id: str) -> str:
+    """An export's model id as this version writes it; "" for a name no
+    version did."""
+    m, modified = member_of(model_id)
+    return export_id(m, modified) if m else ""
 
 
 def write_export(rows: list, model_id: str, workroot: Path,

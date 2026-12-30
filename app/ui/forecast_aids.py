@@ -304,7 +304,7 @@ def _grid_levels(workroot) -> dict:
 
 def _export_levels(workroot, ds) -> dict:
     """A dataset run's 95% ranges from its export files (custom_run:
-    export/<export id>[-suffix]/*.csv, all 23 levels, keyed by the
+    export/<export id>/*.csv, all 23 levels, keyed by the
     dataset's own unit column), group names through the dataset's source
     keys. {} without the files."""
     import csv
@@ -318,9 +318,9 @@ def _export_levels(workroot, ds) -> dict:
     except Exception:
         back, col = {}, ""
     out: dict = {}
-    for m, mid in CR.EXPORT_IDS.items():
+    for m in CR.EXPORT_IDS:
         files = sorted(f for d in root.iterdir() if d.is_dir()
-                       and (d.name == mid or d.name.startswith(mid + "-"))
+                       and CR.member_of(d.name)[0] == m
                        for f in d.glob("*.csv"))
         if not files:
             continue

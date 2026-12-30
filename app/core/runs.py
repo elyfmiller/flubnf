@@ -1139,6 +1139,13 @@ def results_html(outcome, spec, heading: bool = True,
         n = len(o["submissions"])
         rows.append(("Submission files", "deleted" if deleted
                      else f"{n} file{'s' if n != 1 else ''}"))
+    if o.get("exports"):
+        n = len(o["exports"])
+        rows.append(("Export files", "deleted" if deleted
+                     else f"{n} file{'s' if n != 1 else ''}"))
+    if o.get("export_errors"):
+        rows.append(("Export errors", f'<span class="bad">'
+                     f'{len(o["export_errors"])}</span>'))
     rows.append(("Weekly report", ("deleted" if deleted else "written")
                  if o.get("report") else "none"))
     body = "".join(f"<tr><th scope=\"row\">{k}</th><td>{v}</td></tr>" for k, v in rows)

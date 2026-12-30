@@ -1090,7 +1090,7 @@ PANEL_GROUPS = {"data": "Fit window", "fit": "Particle filter (plain SIHRS)",
 PANEL_ABOUT = {
     "forecast": ("Every value starts at its default. Changing any of "
                  "them marks the run modified wherever it appears, and its "
-                 "export files are named <model>-modified."),
+                 "export files are named <model>_mod."),
     "replay": ("Every value starts at its default. Changing any of "
                "them marks the replay modified wherever it is listed, and "
                "the values are recorded with it."),

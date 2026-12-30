@@ -248,6 +248,20 @@
 {% endif %}
 {{ fr.copy_script() }}
 </div>
+{# the filter of a run without the Oracle step, under FluBNF's own name
+   (submit.file_member): an export, as a dataset run's are (_dataset_run.html) #}
+{% if own_files or own_errors %}
+<div class="card" id="run-exports">{{ tips.heading("Export files", "run-own-exports", after=tips.tag("hubverse CSV, not submitted")) }}
+ {% for e in own_files %}
+ <div class="fc-file"><span class="fc-file-model">{{ e.model }}</span>
+  <a href="/output/download?path={{ e.path | urlencode }}" download>{{ tips.icon("download") }} {{ e.name }}</a></div>
+ {% endfor %}
+ {% for model, why in own_errors.items() %}
+ <div class="fc-file"><span class="fc-file-model">{{ model }}</span>
+  {{ tips.badge("error", "no file written", id="run-experr-" ~ loop.index) }} <span class="hint">{{ why }}</span></div>
+ {% endfor %}
+</div>
+{% endif %}
 {% endif %}
 
 {% if dataset %}{% include "_dataset_run.html" %}{% endif %}

@@ -664,7 +664,8 @@ def _run_all(spec: RunSpec) -> None:
     from app.core import scoring
     from app.core.engines import analogue as an_engine
     from app.core.engines import pf as pf_engine
-    from app.core.submit import (hub_model_id, quantile_rows,
+    from app.core.custom_run import EXPORT_DIR
+    from app.core.submit import (PLAIN, file_id, file_member, quantile_rows,
                                  rows_from_quantiles, write_submission)
 
     import time as _time
@@ -1346,13 +1347,16 @@ def _run_all(spec: RunSpec) -> None:
                     "this is the bare calendar analogue and does not ship "
                     "under the Groundhog's hub name")
                 continue
-            if model == "pf" and outcome.get("oracle") == "none":
-                # plain filter is research too: no hub-named file
-                _withhold(
-                    "Oracle SIHRS: the run asked for the plain filter "
-                    "(oracle = none), a research configuration that does "
-                    "not ship under the Oracle SIHRS hub name")
+            # the member the file is of, by what the run did: the filter
+            # without the Oracle step writes an export, under its own name
+            member = file_member(model, outcome)
+            if not member:
+                _withhold(f"{HUB_MEMBER_NAMES[model]}: the run does not say "
+                          "that it applied the Oracle step; no file under "
+                          "its name")
                 continue
+            _own = member == PLAIN
+            fid = file_id(member, _suffix)
             # contained per model: a writer refusal (rows the hub would
             # bounce) costs that file, never the run; recorded for the run page
             # a location whose rows alone fail the checks is dropped and
@@ -1367,15 +1371,17 @@ def _run_all(spec: RunSpec) -> None:
             _flat: dict = {}
             _cut: dict = {}
             try:
-                subs[hub_model_id(model) + _suffix] = str(write_submission(
-                    rows, model, spec.forecast_date,
-                    workroot / "submission",
-                    **({"suffix": _suffix} if _suffix else {}),
-                    dropped=_dropped, partial=_partial, flat=_flat,
-                    cut=_cut))
+                (outcome.setdefault("exports", {}) if _own else subs)[
+                    fid] = str(write_submission(
+                        rows, member, spec.forecast_date,
+                        workroot / (EXPORT_DIR if _own else "submission"),
+                        **({"suffix": _suffix} if _suffix else {}),
+                        dropped=_dropped, partial=_partial, flat=_flat,
+                        cut=_cut))
             except Exception as e:
-                outcome.setdefault("submission_errors", {})[
-                    hub_model_id(model) + _suffix] = str(e)[:400]
+                outcome.setdefault("export_errors" if _own
+                                   else "submission_errors", {})[
+                    fid] = str(e)[:400]
             _f2n = {f: n for n, f in n2f.items()}
             for _key, _got in (("submission_dropped", _dropped),
                                ("submission_partial", _partial),
@@ -1385,9 +1391,8 @@ def _run_all(spec: RunSpec) -> None:
                                                 for k, why in kinds.items())
                                    for f, kinds in _cut.items()})):
                 if _got:
-                    outcome.setdefault(_key, {})[
-                        hub_model_id(model) + _suffix] = {
-                            _f2n.get(f, f): why for f, why in _got.items()}
+                    outcome.setdefault(_key, {})[fid] = {
+                        _f2n.get(f, f): why for f, why in _got.items()}
             if _opt_counts is not None:
                 # what the file holds: less the locations dropped from it
                 # and the optional rows left out of it
@@ -1404,9 +1409,9 @@ def _run_all(spec: RunSpec) -> None:
             from app.core.optional_outputs import notes as _opt_notes
             outcome["optional_rows"] = {
                 k: v for k, v in _opt_notes(
-                    {hub_model_id(m) + _suffix: c
+                    {file_id(file_member(m, outcome) or m, _suffix): c
                      for m, c in _opt_counts.items()}, _m1, _pmf).items()
-                if k in subs}
+                if k in {**subs, **outcome.get("exports", {})}}
         # 5. retrospective scoring (once truth exists); contained, like 5b
         _phase_mark("scoring")
         df = pd.DataFrame()
