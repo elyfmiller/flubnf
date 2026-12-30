@@ -165,6 +165,22 @@ def test_pf_replay_runs_plain_and_cleans_its_workroots(monkeypatch):
     assert not (out / "work").exists()
 
 
+def test_the_filters_narrowing_acts_on_a_replay_of_your_own_data(monkeypatch):
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    week, got = "2023-12-02", {}
+    for name, kw in (("a", {}), ("b", {"extra": {"knobs": {"pf.narrow": 0.5}}})):
+        out, meta = _replay(ds, [week], engine="all", pf_state="ready", **kw)
+        assert ("knobs" in meta) is bool(kw)
+        with gzip.open(out / "forecasts.json.gz", "rt") as f:
+            got[name] = json.load(f)["forecasts"][week]
+    assert got["a"]["analogue"] == got["b"]["analogue"]
+    for g, by_h in got["a"]["pf"].items():
+        for h, q in by_h.items():
+            n = got["b"]["pf"][g][h]
+            assert (n["0.975"] - n["0.025"]) < (q["0.975"] - q["0.025"]), (g, h)
+
+
 def test_a_cell_collect_could_not_read_is_a_recorded_pf_failure(monkeypatch):
     """A cell the filter's collect could not read (it left no forecast
     output) is recorded by collect in the week's pf_status.json, after

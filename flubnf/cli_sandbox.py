@@ -478,6 +478,13 @@ def _view_lines(view: dict) -> list:
             lines.append(f"    vs shipped {num(vs['wis'])} "
                          f"(log {num(vs['log_wis'])})")
     summary = view["summary"] or {}
+    from app.core import experiments as X
+    sh = summary.get("shipped")
+    if isinstance(sh, dict) and figs is not None:
+        words = X.shipped_words(bool(summary.get("oracle")), sh.get("member"))
+        lines.append(f"  shipped replay: {words}")
+        if X.floor_note(summary):
+            lines.append(f"  {X.floor_note(summary)}")
     if summary.get("model_fingerprint") and summary.get("experiment"):
         lines.append(f"  model {str(summary['model_fingerprint'])[:8]} · "
                      f"experiment {str(summary['experiment'])[:8]}")

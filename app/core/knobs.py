@@ -79,7 +79,9 @@ BOTH = frozenset(MEMBERS)
 ENGINE_MEMBERS = {"all": BOTH, "pf": PF_ONLY, "analogue": GH_ONLY}
 
 KINDS = ("int", "float", "bool", "choice", "date", "range")
-STAGES = ("fit", "step", "groundhog", "output")
+#: when a setting acts: "step" with the Oracle step on, "plain" after the
+#: filter's fits with it off
+STAGES = ("fit", "step", "plain", "groundhog", "output")
 ORACLE_CARD = "NAU_PyBNF-OracleSIHRS.yml"
 GROUNDHOG_CARD = "NAU_PyBNF-GroundHogCGR.yml"
 #: The console's fit-start rule (app/ui/routes/forecast.py): before the
@@ -112,7 +114,7 @@ class Knob:
     key: str
     label: str
     affects: frozenset          # subset of MEMBERS
-    stage: str                  # fit | step | groundhog | output
+    stage: str                  # one of STAGES
     klass: str                  # run | method | optional
     kind: str                   # one of KINDS
     default: Any                # the source constant's value; a callable of
@@ -244,6 +246,14 @@ REGISTRY: tuple = (
          "The share of people susceptible at the season's start; it sets how "
          "fast transmission falls.",
          lo=SP.S0_RANGE[0], hi=SP.S0_RANGE[1]),
+    Knob("pf.narrow", "Filter spread narrowing", PF_ONLY, "plain", "method",
+         "float", OR.FILTER_K, "flubnf.oracle:FILTER_K",
+         "Exponent on each value's log-distance from the median: 1 is the "
+         "filter's own spread, 0.7 narrower.",
+         lo=0.1, hi=1.0,
+         note=("Only a run without the Oracle step reads it, and no form "
+               "offers it: on the stored 2024-25 replay every value below 1 "
+               "scored the filter alone worse.")),
     Knob("run.season_start", "Season start", PF_ONLY, "fit", "run", "date",
          default_season_start, "app.core.runs:default_season_start",
          "First week the filter fits; August 1 of the forecast's season.",
@@ -545,7 +555,7 @@ def members_for(engine) -> frozenset:
 
 
 def applies(knob: Knob, members: frozenset, oracle_step: bool = True) -> bool:
-    if knob.stage == "step" and not oracle_step:
+    if knob.stage == ("plain" if oracle_step else "step"):
         return False
     return bool(knob.affects & members)
 
@@ -627,8 +637,8 @@ def parse(form: Mapping, engine="all", *, forecast_date: Optional[str] = None,
           oracle_step: bool = True) -> dict:
     """Typed values from a form or dict of {key: value}; keys may carry the
     form prefix "knob.". Blank means shipped and is dropped, as is a knob
-    that does not apply to `engine` (see members_for) or an Oracle-step
-    knob when the step is off. Raises KnobError for an unknown or locked
+    that does not apply to `engine` (see members_for), an Oracle-step knob
+    when the step is off, or the plain filter's when it is on. Raises KnobError for an unknown or locked
     key, a wrong type, NaN/inf, an out-of-range value or anything the
     engine's own validator refuses."""
     members = members_for(engine)
@@ -1527,12 +1537,12 @@ PANEL_GROUPS = (
 #: the fit group's order: run-class first (what a person changes most)
 _FIT_ORDER = ("pf.replicates", "pf.particles", "pf.jitter",
               "pf.initialization", "pf.seed_denominator", "pf.attack_rate",
-              "pf.s0")
+              "pf.s0", "pf.narrow")
 
 
 def _group_of(knob: Knob) -> str:
     return ("data" if knob.key.startswith(("run.", "data."))
-            else knob.stage)
+            else "fit" if knob.stage == "plain" else knob.stage)
 
 
 def _raw(knob: Knob, v) -> str:
@@ -1674,14 +1684,16 @@ def mark_changed(groups, members=BOTH) -> bool:
 
 
 def panel(scope: str, values: Optional[Mapping] = None,
-          engine=None) -> dict:
+          engine=None, oracle_step: bool = True) -> dict:
     """The Model settings panel, rendered by templates/_model_settings.html.
 
     `scope` "forecast" or "retro"; `values` {key: raw} the form held (a
     refused submission keeps what was typed); `engine` what the page's
     model select holds when it draws, as members_for reads it (a console
     engine or a member set; the Retrospective's Oracle preset runs both
-    members; None: no select, both). Knobs with an older field name keep it
+    members; None: no select, both). `oracle_step`: False for the rows of a
+    run without the step, the plain filter's (Methods lists them; no form
+    shows them). Knobs with an older field name keep it
     (season_start, weeks_to_drop, drop_same_day, replicates, particles),
     so every earlier poster still works; the rest post as knob.<key>.
     Coming-later knobs are kept out of the template's groups (Methods
@@ -1700,7 +1712,8 @@ def panel(scope: str, values: Optional[Mapping] = None,
     for gid, title, tip in PANEL_GROUPS:
         # decision knobs are asked on the form itself, not in the panel
         ks = [k for k in REGISTRY if _group_of(k) == gid
-              and in_scope(k.key, scope) and k.key not in DECISION_KEYS]
+              and in_scope(k.key, scope) and k.key not in DECISION_KEYS
+              and applies(k, BOTH, oracle_step)]
         if gid == "fit":
             rank = {key: i for i, key in enumerate(_FIT_ORDER)}
             ks.sort(key=lambda k: rank.get(k.key, len(rank)))

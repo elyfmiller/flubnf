@@ -1018,8 +1018,12 @@ def test_show_is_the_experiments_json(world, truth, here, monkeypatch):
     assert lines[3] == ("    shipped: relWIS 0.800 · log relWIS 0.950 · 50% "
                         "40 · 80% 70 · 95% 90")
     assert lines[4] == f"    vs shipped {75 / 80:.3f} (log {18 / 19:.3f})"
-    assert lines[5:] == ["  US: n/a", "  model mmmmmmmm · experiment "
-                         "eeeeeeee"]
+    assert lines[5:] == [
+        "  US: n/a", "  shipped replay: the Liu-West filter alone, from a "
+        "replay with the Oracle step",
+        "  " + X.floor_note(got["summary"]),
+        "  model mmmmmmmm · experiment eeeeeeee"]
+    assert "different output floors" in lines[7]
     # a newer FluBNF's summary, and one that cannot be read
     obj = json.loads((folder / X.SUMMARY).read_text(encoding="utf-8"))
     (folder / X.SUMMARY).write_text(json.dumps({**obj, "format_version": 2}),

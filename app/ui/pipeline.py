@@ -21,8 +21,8 @@ from pathlib import Path
 
 from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
                            RunSpec, lease_workroot, oracle_applied,
-                           report_settings, settings_html, starting_settings,
-                           version_pairs)
+                           report_settings, score_note, settings_html,
+                           starting_settings, version_pairs)
 from app.ui import run_marker, state, versions
 from app.ui.forms import _knobs
 from app.ui.shared import (_invalidate_scans, _name_workroot, _phase,
@@ -294,7 +294,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
         wis_body = "".join(summary_table_html(
             frames.get(m, pd.DataFrame()), model=m, us_step=us_step,
             error=str(outcome.get(f"{m}_score_error")
-                      or outcome.get("score_error") or ""))
+                      or outcome.get("score_error") or ""),
+            note=score_note(outcome, m))
             for m in ran)
     else:
         wis_body = summary_table_html(df, us_step=us_step)
@@ -943,10 +944,15 @@ def _run_all(spec: RunSpec) -> None:
                 # (the phase the record's write had, kept in its place)
                 _phase_mark("keeping the filter's own forecasting sample")
             else:
+                pf_samples, _k = oracle_mod.narrow_filter(pf_samples,
+                                                          spec.extra)
                 oracle_mod.write_not_applied(
                     workroot, spec.forecast_date,
-                    "the run asked for the plain filter (oracle = none)")
+                    "the run asked for the plain filter (oracle = none)",
+                    narrow_k=_k)
                 outcome["oracle"] = "none"
+                if _k != 1.0:
+                    outcome["filter_narrow"] = _k
             try:
                 params["pf"] = _harvest_params(workroot)
             except Exception:
@@ -1405,33 +1411,37 @@ def _run_all(spec: RunSpec) -> None:
             # stamp the truth source now: a later load_truth elsewhere could
             # swap the module global before the WIS card renders
             df.attrs["truth_source"] = scoring.TRUTH_SOURCE
-            if not df.empty:
-                # POOLED_INCLUDES_US gate (us_national.pooled_frame): the fitted
-                # US cell is the sum of the others and would dominate
-                from app.core.us_national import pooled_frame
-                pdf = pooled_frame(df)
-                if not pdf.empty:
-                    outcome["pf_relwis"] = round(
-                        float(pdf["wis"].sum() / pdf["base_wis"].sum()), 3)
-                    outcome["pf_relwis_cells"] = int(len(pdf))
+            _rel = scoring.pooled_relwis(df)
+            if _rel:
+                outcome["pf_relwis"] = _rel["relwis"]
+                outcome["pf_relwis_cells"] = _rel["cells"]
             df.to_json(workroot / "scores_pf.json")
             # the Groundhog, same formula and gate
-            from app.core.us_national import pooled_frame as _pooled
             for mname, qs in (("analogue", an_q),):
                 try:
                     mdf = scoring.score_quantiles(qs or {}, spec.forecast_date,
                                                   name2fips, truth)
                     if not mdf.empty:
-                        mp = _pooled(mdf)
-                        if not mp.empty:
-                            outcome[f"{mname}_relwis"] = round(
-                                float(mp["wis"].sum() / mp["base_wis"].sum()), 3)
-                            outcome[f"{mname}_relwis_cells"] = int(len(mp))
+                        _rel = scoring.pooled_relwis(mdf)
+                        if _rel:
+                            outcome[f"{mname}_relwis"] = _rel["relwis"]
+                            outcome[f"{mname}_relwis_cells"] = _rel["cells"]
                         mdf.to_json(workroot / f"scores_{mname}.json")
                     mdf.attrs["truth_source"] = scoring.TRUTH_SOURCE
                     score_frames[mname] = mdf
                 except Exception as e:
                     outcome[f"{mname}_score_error"] = str(e)[:200]
+            # both again as their files hold them, or would: the rows above
+            # are after the ceiling, the cap and the rounding
+            for mname, rows in zip(_knobs.MEMBERS, (pf_rows, an_rows)):
+                try:
+                    _rel = scoring.pooled_relwis(scoring.score_rows(
+                        rows, spec.forecast_date, name2fips, truth))
+                    if _rel:
+                        outcome[f"{mname}_relwis_written"] = _rel["relwis"]
+                        outcome[f"{mname}_relwis_written_cells"] = _rel["cells"]
+                except Exception as e:
+                    outcome[f"{mname}_written_score_error"] = str(e)[:200]
         except Exception as e:
             outcome["score_error"] = str(e)[:200]
         # 5b. weekly report from its inputs bundle; contained
@@ -1559,8 +1569,11 @@ def _run_all(spec: RunSpec) -> None:
         _status["log"].append(
             f"{run_id}: pf {len(pf_samples)} loc, groundhog {len(an_q)}"
             + (f", pf2s {len(pf2s_samples)}" if pf2s_samples else "")
-            + "".join(f", {m} relWIS {outcome[k]}" for m, k in
-                      (("pf", "pf_relwis"), ("groundhog", "analogue_relwis"))
+            + "".join(f", {m} relWIS {outcome[k]}"
+                      + (f" ({note})" if (note := score_note(
+                          outcome, k.partition("_")[0])) else "")
+                      for m, k in (("pf", "pf_relwis"),
+                                   ("groundhog", "analogue_relwis"))
                       if k in outcome))
     except Exception as e:
         if run_id is None:

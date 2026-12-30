@@ -1,7 +1,8 @@
 """Two sealed records, one Retrospective tab. The production engine's
 record (the reseal) is served ahead of the v1.0.0 seal, a live replay of
-the app's own wins when it has more weeks, and both sealed trees are read
-only and protected from the storage page."""
+the app's own is the season's page as soon as it has a week, the sealed
+record then has an address of its own, and both sealed trees are read only
+and protected from the storage page."""
 from pathlib import Path
 
 import pytest
@@ -47,7 +48,7 @@ def test_the_seal_is_served_when_it_is_the_only_record(roots):
     assert is_seal and root == seal / "2024-25"
 
 
-def test_the_apps_own_replay_wins_on_a_tie_and_when_longer(roots):
+def test_the_apps_own_replay_wins_with_any_week(roots):
     live, reseal, seal = roots
     _season_tree(live, "2023-24", 32)
     _season_tree(reseal, "2023-24", 32)
@@ -55,10 +56,21 @@ def test_the_apps_own_replay_wins_on_a_tie_and_when_longer(roots):
     _season_tree(live, "2024-25", 5)
     _season_tree(reseal, "2024-25", 4)
     assert ui_retro_seasons._season_root("2024-25") == (live / "2024-25", False)
-    # and loses to a fuller record
+    # beside a fuller record too: that one has its own address
     _season_tree(live, "2025-26", 3)
     _season_tree(reseal, "2025-26", 26)
-    assert ui_retro_seasons._season_root("2025-26") == (reseal / "2025-26", True)
+    assert ui_retro_seasons._season_root("2025-26") == (live / "2025-26", False)
+    assert ui_retro_seasons._season_root("2025-26", "sealed") == (
+        reseal / "2025-26", True)
+    # with none stored that address holds no week, never the live tree's
+    root, is_seal = ui_retro_seasons._season_root("2022-23", "sealed")
+    assert is_seal and root == seal / "2022-23"
+
+
+def test_the_sealed_address_is_never_one_to_delete():
+    assert ui_retro_seasons._valid_view("sealed")
+    assert not ui_retro_seasons._valid_archive("sealed")
+    assert not ui_retro_seasons._valid_view("../sealed")
 
 
 def test_both_sealed_trees_are_read_only_and_protected(roots):

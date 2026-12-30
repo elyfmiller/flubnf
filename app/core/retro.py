@@ -63,7 +63,9 @@ from app.core.runs import RunSpec, oracle_applied     # noqa: E402
 # the samples store moved to app/core/retro_store.py; re-exported so
 # `retro.X` keeps working
 from app.core.retro_store import (  # noqa: F401
-    FILTER_MEMBER, QUANTILES_NAME, filter_quantiles, SAMPLES_GZ, SAMPLES_JSON, _week_dir, compress_samples_file,
+    FILTER_MEMBER, NARROWED_MEMBER, QUANTILES_NAME, filter_quantiles,
+    narrowed_filter_quantiles, SAMPLES_GZ, SAMPLES_JSON, _week_dir,
+    compress_samples_file,
     member_quantiles, read_samples, read_week_quantiles, read_week_samples,
     samples_file, season_sample_files, week_done, week_member_quantiles,
     week_samples_path, write_week_quantiles, write_week_samples,
@@ -74,9 +76,10 @@ from app.core.retro_settings import (  # noqa: F401
     FLOOR_NOT_RECORDED, SCOPE_LABELS, EngineBuildChanged,
     EngineBuildMismatch, KnobsMismatch, LocationsMismatch, ResumeMismatch,
     STEP_MIXED, _build_label, command_line_flags, donor_change, donor_names,
-    engine_build_change, engine_label, engine_preset_change, location_scope,
-    location_scope_change, oracle_step_change, pf_ran, resume_form_fields,
-    season_knobs, settings_change, settings_summary, stored_oracle_step)
+    engine_build_change, engine_label, engine_preset_change, filter_note,
+    location_scope, location_scope_change, oracle_step_change, pf_ran,
+    resume_form_fields, season_knobs, settings_change, settings_summary,
+    stored_oracle_step)
 # archived runs moved to app/core/retro_archive.py
 from app.core.retro_archive import (  # noqa: F401
     ARCHIVE_SEP, _STAMP_RE, _SUMMARY_CACHE, _SUMMARY_CACHE_MAX, archive_dir,
@@ -964,9 +967,10 @@ def run_week(root: Path, season: str, asof: str, locations: list,
             weeks_to_drop=int(spec.weeks_to_drop or 0),
             drop_same_day=bool(drop_same_day))
     else:
+        member, narrow_k = oracle_mod.narrow_filter(pf_samples, extra)
         oracle_mod.write_not_applied(
-            wd, asof, "the replay asked for the plain filter (oracle = none)")
-        member = pf_samples
+            wd, asof, "the replay asked for the plain filter (oracle = none)",
+            narrow_k=narrow_k)
     # the output floor after the Oracle step, as the console applies it
     # (app/core/floor.py, the default rate): the stored week is what a
     # submission would carry, never a point mass
@@ -1405,14 +1409,20 @@ def scores_version(df) -> int:
 def filter_scores_missing(root: Path, df) -> bool:
     """Whether a live root's scores lack the Liu-West filter alone although
     its newest week's oracle.json carries it (scores written before the
-    filter was scored): then the root is rescored once. A sealed or
-    imported root without oracle.json never asks for it."""
+    filter was scored), or lack its narrowed form although that week was
+    narrowed: then the root is rescored once. A sealed or imported root
+    without oracle.json never asks for it."""
     if df is None or not len(df) or "model" not in getattr(df, "columns", ()):
         return False
-    if FILTER_MEMBER in set(df["model"].unique()):
+    have = set(df["model"].unique())
+    want = {FILTER_MEMBER: filter_quantiles,
+            NARROWED_MEMBER: narrowed_filter_quantiles}
+    if have >= set(want):
         return False
     weeks = season_sample_files(Path(root))
-    return bool(weeks) and filter_quantiles(weeks[-1].parent) is not None
+    return bool(weeks) and any(
+        read(weeks[-1].parent) is not None
+        for m, read in want.items() if m not in have)
 
 
 def scores_frame_current(df) -> bool:
@@ -1438,6 +1448,8 @@ def score_season(root: Path, season: str, week_cb=None) -> pd.DataFrame:
     (scoring.cell_scored) with the per-cell metrics (scoring.cell_metrics)
     and the baseline's WIS and log-scale WIS on the same cell. Nothing is
     blended (older files' "ensemble" rows are not reproduced by a rescore).
+    A week whose Oracle step narrowed its forecasts also scores the filter
+    narrowed the same way (retro_store.NARROWED_MEMBER).
     `week_cb(i, n)` as week i of the n stored weeks starts (a progress
     line's count; never fatal).
 
@@ -1453,6 +1465,9 @@ def score_season(root: Path, season: str, week_cb=None) -> pd.DataFrame:
         asof = wk.parent.name; T = pd.Timestamp(asof)
         mq = week_member_quantiles(root, asof)
         by_model = {m: mq.get(m, {}) for m in SCORED_MEMBERS}
+        narrowed = narrowed_filter_quantiles(wk.parent)
+        if narrowed:
+            by_model[NARROWED_MEMBER] = narrowed
         for loc in set().union(*by_model.values()):
             fips = n2f.get(loc)
             if not fips:
@@ -1804,7 +1819,8 @@ def scores_current(root: Path) -> bool:
     scored under the earlier cell rule is not), carries the Liu-West filter
     alone where its weeks do (filter_scores_missing), and is newer than
     every stored week and the truth (see scores_scoreable for whether it
-    has rows)."""
+    has rows). A replay imported from another computer keeps the scores it
+    came with: they are current while they parse and are this SCORES_V's."""
     root = Path(root)
     sf = root / "scores.json"
     weeks = season_sample_files(root)
@@ -1813,6 +1829,9 @@ def scores_current(root: Path) -> bool:
     if not sf.is_file():
         return False
     try:
+        from app.core import replay_bundle
+        if replay_bundle.imported_info(root):
+            return scores_frame_current(pd.read_json(sf))
         from app.core.data import truth_mtime
         if sf.stat().st_mtime < max([p.stat().st_mtime for p in weeks]
                                     + [truth_mtime()]):
@@ -1892,7 +1911,7 @@ def finalize_season(root: Path, season: str,
 
     Scoring must land first: the other caches are keyed on scores.json's
     mtime. Warming failures are not fatal (the week builds on first view)."""
-    from app.core import playback
+    from app.core import playback, replay_bundle
     root = Path(root)
     seconds: dict = {}
 
@@ -1906,7 +1925,9 @@ def finalize_season(root: Path, season: str,
         # atomic: a viewer never sees a half-written scores.json
         tmp = root / "scores.json.tmp"
         df.to_json(tmp)
+        replay_bundle.keep_exported_scores(root)
         os.replace(tmp, root / "scores.json")
+        replay_bundle.note_scored_here(root)
         seconds["scoring"] = round(time.monotonic() - t, 1)
 
     t = _phase("building national aggregate")
@@ -1954,9 +1975,10 @@ def record_finalize(root: Path, seconds: dict) -> None:
 HEADLINE_MODELS = ("pf", "pf_filter", "analogue")
 
 
-def _headline_metrics(scores_path: Path) -> dict:
-    """{model: scoring.pooled_metrics} for every HEADLINE_MODELS entry a
-    stored scores.json scores; {} when the file is absent or empty.
+def _headline_metrics(scores_path: Path) -> tuple:
+    """({model: scoring.pooled_metrics} for every HEADLINE_MODELS entry a
+    stored scores.json scores, how many as-of weeks it scores); ({}, 0) when
+    the file is absent or empty.
 
     Pooled, through us_national.pooled_frame (US rows never count)."""
     from app.core import us_national as usn
@@ -1964,16 +1986,29 @@ def _headline_metrics(scores_path: Path) -> dict:
     try:
         df = pd.read_json(scores_path)
     except Exception:
-        return {}
+        return {}, 0
     if df.empty or "model" not in df.columns:
-        return {}
+        return {}, 0
     df = usn.pooled_frame(df)
     out = {}
     for m in HEADLINE_MODELS:
         pm = pooled_metrics(df[df.model == m])
         if pm["rel"] is not None:
             out[m] = pm
-    return out
+    return out, int(df["asof"].nunique()) if "asof" in df.columns else 0
+
+
+def narrowed_filter_metrics(df) -> dict | None:
+    """scoring.pooled_metrics of the Liu-West filter narrowed as the replay
+    narrowed the member beside it (retro_store.NARROWED_MEMBER), from a
+    scores frame without US rows; None when the replay has no narrowing, or
+    when it does not cover the filter's own cells (weeks narrowed only in
+    part), so the two figures always compare."""
+    from app.core.scoring import pooled_metrics
+    plain, narrowed = (pooled_metrics(df[df.model == m])
+                       for m in (FILTER_MEMBER, NARROWED_MEMBER))
+    return (narrowed if narrowed["rel"] is not None
+            and narrowed["n"] == plain["n"] else None)
 
 
 def state_metrics(df, models=HEADLINE_MODELS) -> dict:
@@ -2007,6 +2042,7 @@ def run_summary(root: Path) -> dict:
       headline_covs      {model: {"50", "80", "95"} coverage fractions, or
                          None}
       headline_ns        {model: scored cells}
+      scored_weeks       the as-of weeks with a scored cell
 
     A scores.json from before the log-scale and coverage columns (a sealed
     root) gives None for those. Every field degrades to None or 0 rather
@@ -2020,11 +2056,11 @@ def run_summary(root: Path) -> dict:
     key = ((sf.stat().st_mtime if scored else None), weeks)
     hit = _SUMMARY_CACHE.get(str(root))
     if hit is not None and hit[0] == key:
-        heads = hit[1]
+        heads, scored_weeks = hit[1]
         _SUMMARY_CACHE.move_to_end(str(root))     # least-recently-used
     else:
-        heads = _headline_metrics(sf) if scored else {}
-        _SUMMARY_CACHE[str(root)] = (key, heads)
+        heads, scored_weeks = _headline_metrics(sf) if scored else ({}, 0)
+        _SUMMARY_CACHE[str(root)] = (key, (heads, scored_weeks))
         _SUMMARY_CACHE.move_to_end(str(root))
         while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
             _SUMMARY_CACHE.popitem(last=False)
@@ -2034,7 +2070,7 @@ def run_summary(root: Path) -> dict:
             "started_utc": t.get("started_utc"),
             "finished_utc": t.get("finished_utc"),
             "status": effective_status(meta) if meta else "",
-            "scored": scored,
+            "scored": scored, "scored_weeks": scored_weeks,
             # first in HEADLINE_MODELS order that the file covers
             "headline_rel": next(iter(rels.values()), None),
             "headline_rels": rels,

@@ -224,6 +224,7 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
     from app.core.engines import analogue as an_engine
     from app.core.engines import pf as pf_engine
     from app.core.floor import floor_quantiles, floor_samples
+    from app.core.oracle import narrow_filter
 
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {ENGINES}, not {engine!r}")
@@ -348,6 +349,7 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
                 if wk_flags is not None:
                     wk_flags["pf"] = MS.cell_flags(pf_cells)
                 if not failed:
+                    samples = narrow_filter(samples, x0)[0]
                     if count:
                         # the recent level a collapsed cell is floored at,
                         # of the weeks its fits used, as a run of the same

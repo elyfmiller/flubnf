@@ -13,6 +13,7 @@ from app.core import custom_run as CR
 from app.core import datasets as D
 from app.core import knobs as K
 from app.core import missing as MS
+from app.core import oracle as oracle_mod
 from app.core.engines import analogue as AN
 from app.core.engines import pf as PF
 from app.core.runs import Ledger, RunSpec, spec_settings
@@ -31,8 +32,8 @@ WEEK = "2024-01-06"
 
 
 def _keys(kind, scope="forecast"):
-    p = DU.dataset_panel(forms._knob_panel("forecast"), kind=kind,
-                         where=scope)
+    p = DU.dataset_panel(forms._knob_panel("forecast"),
+                         kind=kind, where=scope)
     # a "later" row is not drawn and is refused changed on every form
     return [r["key"] for g in p["groups"] for r in g["rows"]
             if not r["later"]]
@@ -50,7 +51,10 @@ def test_the_refused_settings_are_the_ones_named():
 def test_every_setting_a_dataset_form_shows_is_read_by_its_runs(kind, scope):
     shown = _keys(kind, scope)
     assert shown and not set(shown) & set(CHANGED)
-    source = "".join(inspect.getsource(m) for m in (CR, CX, AN, PF))
+    source = "".join(inspect.getsource(m) for m in (
+        CR, CX, AN, PF, oracle_mod.narrow_filter))
+    assert all("narrow_filter(samples" in inspect.getsource(m)
+               for m in (CR, CX))
     # less the two lists of what is refused, which name the settings too
     lists = source[source.index("UNREAD = ("):source.index("KNOB_NOTES")]
     source = source.replace(lists, "")
@@ -62,6 +66,26 @@ def test_every_setting_a_dataset_form_shows_is_read_by_its_runs(kind, scope):
                     or key in MS.KEYS or f'"{key}"' in source)
     assert [k for k in shown if not read(k)] == []
     assert not any(read(k) for k in CR.UNREAD)
+
+
+def test_the_filters_own_narrowing_is_on_no_form(monkeypatch,
+                                                 pf_engine_ready):
+    """pf.narrow can only narrow, and scored worse at every value tried: no
+    form offers it. A run given it still takes it (a record run again)."""
+    ds = stored()
+    page = client.get(f"/forecast?source={ds.id}").text
+    assert "knob.pf.narrow" not in page and "knob.oracle" not in page
+    page = client.get(f"/retro?tab=own&dataset={ds.id}").text
+    assert "knob.pf.narrow" not in page and "knob.oracle" not in page
+    for page in ("/forecast", "/retro"):
+        assert "knob.pf.narrow" not in client.get(page).text
+    ran = []
+    monkeypatch.setattr(DU, "run_worker", lambda spec, *a, **k: ran.append(
+        spec))
+    client.post("/run/dataset", data={
+        "dataset": ds.id, "forecast_date": WEEK, "locations": "all",
+        "engine": "all", "knob.pf.narrow": "0.7"})
+    assert ran and ran[0].extra["knobs"] == {"pf.narrow": 0.7}
 
 
 @pytest.mark.parametrize("key", sorted(CHANGED))

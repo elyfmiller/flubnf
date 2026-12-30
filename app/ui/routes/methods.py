@@ -29,9 +29,14 @@ def settings_reference() -> list:
     card (the panel itself carries no explanations)."""
     from app.core import knobs as K
     groups = []
+    # the settings only a run without the Oracle step has, at the end of
+    # their group: no form shows them
+    plain = {g["id"]: [r for r in g["rows"]
+                       if K.BY_KEY[r["key"]].stage == "plain"]
+             for g in K.panel("forecast", oracle_step=False)["groups"]}
     for g in K.panel("forecast")["groups"]:
         rows = []
-        for r in g["rows"]:
+        for r in g["rows"] + plain.get(g["id"], []):
             k = K.BY_KEY[r["key"]]
             unit = f" {k.unit}" if k.unit and k.kind in ("int", "float") else ""
             # a choice reads as the panel's option does, in words, with

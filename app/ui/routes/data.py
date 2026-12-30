@@ -55,6 +55,22 @@ def _vintage_series(path: str, date: str, loc: str) -> dict:
     return state.data_mod.vintage_series(date, loc, path)
 
 
+@ttlcache.ttl_cache(ttl_s=VINTAGE_TTL_S)
+def _twin_words(date: str) -> str:
+    """How the hub archive's own file for a shipped week compares with the
+    snapshot runs read; "" for a week with no such file."""
+    try:
+        twin = state.data_mod.archive_twin(date)
+    except Exception as e:
+        return f"could not be compared ({type(e).__name__})"
+    if twin is None:
+        return ""
+    if not twin["differ"]:
+        return "the same values"
+    return (f"{twin['differ']:,} of {twin['values']:,} values differ; runs "
+            "read the snapshot")
+
+
 def trims_of(knobs) -> tuple:
     """(weeks to drop, the same-day week dropped) of a form's settings by
     key, as its fields hold them (" 1" is 1, as a run reads it); a value
@@ -131,6 +147,9 @@ def _data_context(loc: str = "", vintage: str = "", freshness=None) -> dict:
            "shipped": shipped, "n_shipped": len(shipped),
            "shipped_labels": {w: state.data_mod.vintage_source(w)["label"]
                               for w in shipped},
+           # shipped weeks the archive has since gained a file for, with
+           # other values: a run reads the shipped one
+           "revised": [w for w in shipped if "differ" in _twin_words(w)],
            "latest": None, "vintages": list(reversed(vs)),
            "sel_vintage": "", "sel_loc": "", "loc_names": [],
            # the live target file's newest week, when the archive has not
@@ -211,6 +230,7 @@ def _data_context(loc: str = "", vintage: str = "", freshness=None) -> dict:
         ctx["sel_vintage"], ctx["sel_loc"] = sel_v, sel_loc
         ctx["loc_names"] = names
         ctx["sel_summary"] = _vintage_summary(pv, sel_v)
+        ctx["sel_twin"] = _twin_words(sel_v)
         series = _vintage_series(pv, sel_v, sel_loc) if sel_loc else {}
         dates = list(series.get("dates") or [])
         values = list(series.get("values") or [])

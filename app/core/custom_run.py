@@ -379,6 +379,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     from app.core.engines import analogue as an_engine
     from app.core.engines import pf as pf_engine
     from app.core.floor import floor_quantiles, floor_samples
+    from app.core.oracle import narrow_filter
 
     workroot = Path(workroot)
     extra = spec.extra or {}
@@ -462,6 +463,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                                   tag_of=pf_engine.dataset_tag).items()
                               if k not in fails})
                 outcome["pf_failures"] = fails
+            samples = narrow_filter(samples, extra)[0]
             # the floor's rate reads the weeks the fits used (app/core/fitted)
             recent = fitted.filter_values(obs, spec.weeks_to_drop,
                                           workroot / "cells.json")

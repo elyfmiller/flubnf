@@ -1864,8 +1864,13 @@ def _experiment_view(eid: str) -> dict | None:
             disk = ""
         # US planned and a shipped side, yet no US compared: not like for
         # like (us_national.us_step_week), said in a line under the table
+        sh = summary.get("shipped")
         words = {"disk": disk,
                  "engine": retro._build_label(ran.get("engine_build")),
+                 "shipped": (X.shipped_words(bool(summary.get("oracle")),
+                                             sh.get("member"))
+                             if isinstance(sh, dict) else ""),
+                 "floors": X.floor_note(summary),
                  "us_na": (isinstance(summary.get("shipped"), dict)
                            and summary.get("us") is None
                            and any(is_us(x) for x in

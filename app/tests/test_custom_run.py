@@ -293,6 +293,76 @@ def test_pf_runs_plain_on_an_eligible_dataset(tmp_path, monkeypatch):
     assert (pf.value == pf.value.round()).all()             # whole counts
 
 
+def _width(q: dict) -> float:
+    return q[0.975] - q[0.025]
+
+
+def test_the_filters_narrowing_acts_on_a_run_of_your_own_data(tmp_path,
+                                                              monkeypatch):
+    """pf.narrow: the filter's file is narrower about the same median; the
+    other model's file does not move, and the run's record says so."""
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    res = {}
+    for name, extra in (("a", {}), ("b", {"knobs": {"pf.narrow": 0.5}})):
+        (tmp_path / name).mkdir()
+        o, _ = CR.run(spec_for(ds, engine="all", extra=extra), ds,
+                      tmp_path / name, pf_state="ready")
+        assert ("knobs" in o) is bool(extra)
+        # a modified run's files say so in their names
+        assert all(m.endswith("-modified") is bool(extra)
+                   for m in o["exports"])
+        res[name] = {m.replace("-modified", ""): pd.read_csv(f)
+                     for m, f in o["exports"].items()}
+    a, b = res["a"], res["b"]
+    other, pf = "FluBNF-Groundhog", "FluBNF-SIHRS-PF"
+    pd.testing.assert_frame_equal(a[other], b[other])
+    key = [c for c in a[pf].columns if c != "value"]
+    m = a[pf].merge(b[pf], on=key, suffixes=("_a", "_b"))
+    assert len(m) == len(a[pf])
+    lvl = m.output_type_id.astype(float)
+    assert (m.value_b <= m.value_a)[lvl > 0.5].all()
+    assert (m.value_b >= m.value_a)[lvl < 0.5].all()
+    assert (m.value_b != m.value_a).any()
+    assert ((m.value_a - m.value_b).abs()[lvl == 0.5] <= 1).all()
+
+
+def test_a_run_of_your_own_data_narrows_once_before_the_floor(tmp_path,
+                                                              monkeypatch):
+    """The floor is given the filter's samples narrowed by the exponent
+    itself, once, and what it returns is what the quantiles are of."""
+    from app.core import floor
+    from flubnf import oracle as OR
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    seen, out, taken = [], [], []
+
+    def keep(module, name, into, returned=False):
+        real = getattr(module, name)
+
+        def call(s, *a, **k):
+            r = real(s, *a, **k)
+            into.append(r if returned else s)
+            return r
+        monkeypatch.setattr(module, name, call)
+    keep(floor, "floor_samples", seen)
+    keep(floor, "floor_samples", out, returned=True)
+    keep(CR, "quantiles_from_samples", taken)
+    got = {}
+    for name, extra in (("a", {}), ("b", {"knobs": {"pf.narrow": 0.5}})):
+        (tmp_path / name).mkdir()
+        seen.clear()
+        CR.run(spec_for(ds, engine="pf", extra=extra), ds, tmp_path / name,
+               pf_state="ready")
+        got[name] = list(seen)
+        assert [id(s) for s in taken[-len(seen):]] == [
+            id(s) for s in out[-len(seen):]]
+    assert len(got["a"]) == len(got["b"]) > 0
+    for a, b in zip(got["a"], got["b"]):
+        for h in ("0", "1", "2", "3"):
+            np.testing.assert_allclose(b[h], OR.narrow(a[h], 0.5))
+
+
 def test_pf_is_skipped_without_a_population_or_engine(tmp_path, monkeypatch):
     ds = D.ingest(grouped_bytes(pop=False), "nopop", kind="count")
     _fake_pf(monkeypatch, ds.groups)

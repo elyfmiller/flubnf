@@ -106,6 +106,11 @@ W_SECONDARY = 0.25
 #: 50 / 80 / 95 coverage 0.47 / 0.76 / 0.93 against 0.62 / 0.90 / 0.99,
 #: leave-one-season-out picks 0.7, 0.7 and 0.6.
 K_PRODUCTION = 1.0
+#: The same exponent for the filter's own forecast, in a run without the
+#: step (the setting pf.narrow). Its own constant: K_PRODUCTION may move with
+#: the card, and must not narrow a run that has no member. A record without
+#: the setting means 1.0.
+FILTER_K = 1.0
 #: RESEARCH, off (0) in the shipped form (the level screen,
 #: docs/team/model-level-screen-2026-12): the width of a weight on each
 #: donor path's draw probability, by the path's stage (ln of its count, or
