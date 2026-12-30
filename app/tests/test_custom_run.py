@@ -203,11 +203,11 @@ def test_the_newest_week_the_forecasts_use_is_recorded(tmp_path):
         outcome, _ = CR.run(spec_for(ds, weeks_to_drop=k), ds, w)
         got.append(outcome["data_through"])
     assert got == [FD, "2023-11-25"]
-    # a newest week every group reads as partial
-    low = re.sub(r"(?m)^(12/2/23,[^,]*),[^,]*", r"\1,1",
+    # a newest week that reads 0 in every group, treated as unreported
+    low = re.sub(r"(?m)^(12/2/23,[^,]*),[^,]*", r"\1,0",
                  grouped_bytes().decode()).encode()
-    ds = D.ingest(low, "partial", kind="count")
-    extra = {"knobs": {"data.partial_week": "missing"}}
+    ds = D.ingest(low, "zeros", kind="count")
+    extra = {"knobs": {"data.trailing_zero": "missing"}}
     (tmp_path / "p").mkdir()
     outcome, _ = CR.run(spec_for(ds, extra=extra), ds, tmp_path / "p")
     assert {r["week"] for r in outcome["data_flags"]["analogue"]} == {FD}
