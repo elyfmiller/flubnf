@@ -364,9 +364,15 @@ def test_the_pages_name_the_marked_and_the_horizon_left_out(
     client = TestClient(srv.app)
     for url in ("/output", f"/runs/{rid}"):
         page = html.unescape(client.get(url).text)
-        assert "2 marked by the cap" in page, url
-        assert "Marked by the upper-tail cap" in page, url
-        assert "<b>Ohio</b>: the limit of " in page, url
+        # on Output with each file, on the run's page once for the run
+        if url == "/output":
+            assert "2 marked by the cap" in page
+            assert "Marked by the upper-tail cap" in page
+        else:
+            assert "marked by the cap" not in page
+            assert "Most of the upper range cut" in page
+        assert ("<b>Ohio</b>: the limit of " if url == "/output" else
+                "<b>Ohio</b> <span>Oracle SIHRS: the limit of ") in page, url
         assert "narrows every horizon" in page, url
     assert "the cap's exponent came from" not in page
 

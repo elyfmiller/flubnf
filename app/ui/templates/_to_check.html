@@ -1,0 +1,31 @@
+{# The locations a run marked (run.html; app/core/coverage.to_check): one
+   list for the whole run, by kind, above the files it is about, and for a
+   run on an own dataset too. Read from the run's own records: it changes
+   nothing. A run that kept none of these has no card, so nothing says it is
+   clear. The farthest come first; past five, the rest are folded. Then,
+   folded, every location the upper-tail cap narrowed. Tips imported by
+   run.html #}
+{% set who = dataset_members or check_names %}
+{% set place = "group" if dataset else "location" %}
+{% macro rows(rs) %}<ul class="fc-faillist">{% for m, loc, why in rs %}
+  <li><b>{{ loc }}</b> <span>{{ who.get(m) or model_name(m) }}: {{ why }}</span></li>{% endfor %}
+ </ul>{% endmacro %}
+<div class="card" id="run-tocheck">
+ {{ tips.heading("Things to check", "run-check", "Where a limit or the newest report changed a forecast a lot, or a limit was not applied. Look at these before you use the files.",
+                 after=tips.badge("warn", to_check.n ~ " " ~ place ~ ("" if to_check.n == 1 else "s")) if to_check.n else tips.badge("ok", "nothing marked")) }}
+ {% for g in to_check.groups %}
+ {{ tips.heading(g.what, level=3, cls="fc-sub", after=tips.badge("neutral", g.rows | length)) }}
+ {% set short = 5 if (g.rows | length) > 6 else (g.rows | length) %}
+ {{ rows(g.rows[:short]) }}
+ {% if g.rows[short:] %}{% call tips.fold((g.rows | length - short) ~ " more", id="run-check-" ~ g.key) %}{{ rows(g.rows[short:]) }}{% endcall %}{% endif %}
+ {% endfor %}
+ {% if to_check.pulled %}
+ {% set of %}{% for p in to_check.pulled %}{{ tips.tag((who.get(p.member) or model_name(p.member)) ~ ": " ~ (p.rows | length) ~ " of " ~ p.of) }}{% endfor %}{% endset %}
+ <div class="fc-sub">{% call tips.fold("Narrowed by the upper-tail cap", id="run-pulled", after=of) %}
+ <p class="hint">Each {{ place }}'s exponent: near 1 almost all of the range above the median is left, near 0 almost none.</p>
+ {% for p in to_check.pulled %}
+ <p><b>{{ who.get(p.member) or model_name(p.member) }}</b>: {% for loc, k in p.rows %}{{ loc }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+ {% endfor %}
+ {% endcall %}</div>
+ {% endif %}
+</div>

@@ -901,6 +901,10 @@ def run_page(request: Request, run_id: str):
     except (ValueError, TypeError):
         _sd = {}
     _sd = _sd if isinstance(_sd, dict) else {}
+    # what the run recorded about its own limits, once it has ended
+    from app.core.coverage import to_check
+    checks = (None if status == "running"
+              else to_check(o, str(_sd.get("engine") or "all")))
     hub_live = bool(spec_json) and not dsx and not is_research(spec_json) \
         and _spec_mode(_sd) == "realtime"
     # the header shows the run's own source: its dataset's, or the hub; a
@@ -958,6 +962,8 @@ def run_page(request: Request, run_id: str):
         "can_rerun": (bool(spec_json) and status in RERUN_STATUSES
                       and not dsx),
         "pf_failures": pf_failures, "step_errors": step_errors,
+        "to_check": checks,
+        "check_names": {_knobs.MEMBERS[0]: _runs.pf_member_name(o, run_id)},
         # a refusal recorded under a retired hub name reads as its model
         "subs": subs,
         "sub_errors": {output_routes.model_display(m, w): why
