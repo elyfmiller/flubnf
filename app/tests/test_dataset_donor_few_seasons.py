@@ -361,10 +361,10 @@ def test_4_one_season_with_cases_says_more_seasons_may_no_figure(start):
         "a week like it at any horizon, but only one season says so, and "
         "more seasons may.")
     assert "Give about" not in html and "would not help" not in html
-    # counts without a population: the Liu-West filter is still offered
+    # counts without a population: the SIHRS is still offered
     assert notice(check(raw)).endswith(
         "but only one season says so, and more seasons may. Add a "
-        "population column so the Liu-West filter can fit it.")
+        "population column so SIHRS (Liu-West filter) can fit it.")
 
 
 def test_4_may_start_says_would_not_help_also_true_of_its_two_seasons():

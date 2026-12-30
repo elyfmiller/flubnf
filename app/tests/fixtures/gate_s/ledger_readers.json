@@ -174,7 +174,7 @@
     "is_research": false,
     "model_settings": "",
     "oracle": "on (console default)",
-    "pf_member": "Particle filter alone",
+    "pf_member": "SIHRS (Liu-West filter)",
     "report_settings": [
      [
       "forecast date",
@@ -190,7 +190,7 @@
      ],
      [
       "engine",
-      "both models (Particle filter alone and Groundhog)"
+      "both models (SIHRS (Liu-West filter) and Groundhog)"
      ],
      [
       "replicates",
@@ -232,7 +232,7 @@
      ],
      [
       "engine",
-      "both models (Particle filter alone and Groundhog)"
+      "both models (SIHRS (Liu-West filter) and Groundhog)"
      ],
      [
       "replicates",
@@ -263,7 +263,7 @@
    "storage": {
     "facts": [
      [
-      "Particle filter alone: 159 fits",
+      "SIHRS (Liu-West filter): 159 fits",
       ""
      ],
      [
@@ -275,7 +275,7 @@
       "ok"
      ]
     ],
-    "pf_member": "Particle filter alone"
+    "pf_member": "SIHRS (Liu-West filter)"
    }
   },
   "20260909T111312-10b795": {
@@ -322,7 +322,7 @@
     "is_research": false,
     "model_settings": "",
     "oracle": "on (console default)",
-    "pf_member": "Particle filter alone",
+    "pf_member": "SIHRS (Liu-West filter)",
     "report_settings": [
      [
       "forecast date",
@@ -338,7 +338,7 @@
      ],
      [
       "engine",
-      "both models (Particle filter alone and Groundhog)"
+      "both models (SIHRS (Liu-West filter) and Groundhog)"
      ],
      [
       "replicates",
@@ -380,7 +380,7 @@
      ],
      [
       "engine",
-      "both models (Particle filter alone and Groundhog)"
+      "both models (SIHRS (Liu-West filter) and Groundhog)"
      ],
      [
       "replicates",
@@ -411,7 +411,7 @@
    "storage": {
     "facts": [
      [
-      "Particle filter alone: 159 fits",
+      "SIHRS (Liu-West filter): 159 fits",
       ""
      ],
      [
@@ -423,7 +423,7 @@
       "ok"
      ],
      [
-      "Particle filter alone relWIS 0.539 vs FluSight baseline, ratio of sums (207 cells)",
+      "SIHRS (Liu-West filter) relWIS 0.539 vs FluSight baseline, ratio of sums (207 cells)",
       ""
      ],
      [
@@ -431,7 +431,7 @@
       ""
      ]
     ],
-    "pf_member": "Particle filter alone"
+    "pf_member": "SIHRS (Liu-West filter)"
    }
   },
   "20261014T132759-ee4188": {

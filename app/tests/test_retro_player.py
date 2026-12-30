@@ -367,7 +367,7 @@ def test_a_filter_era_us_pf_says_it_is_the_filter_alone():
     assert '<dd class="ok">0.750<svg class="uk-icon rt-verdict"' in pf
     assert '<span class="cov-low">20%</span>' in pf
     assert us_national.PF_US_SHORT not in tile("Groundhog")
-    assert tile("Liu-West filter") is None
+    assert tile("SIHRS (Liu-West filter)") is None
     # the era's note is a line of the page's "i", after what the fitted
     # row is; the US row has no mark
     note = us_national.PF_US_NOTES[us_national.FILTER]
@@ -384,7 +384,7 @@ def test_a_filter_era_us_pf_says_it_is_the_filter_alone():
     # a tree without the step names pf for the filter: nothing to add
     plain, _t, _r = _us_page(
         dict(_us_fit(us_national.FILTER), pf_oracle=False),
-        model_name=lambda m: {"pf": "Particle filter alone",
+        model_name=lambda m: {"pf": "SIHRS (Liu-West filter)",
                               "analogue": "Groundhog"}.get(m, m))
     assert note not in plain
     assert us_national.PF_US_SHORT not in plain
@@ -401,7 +401,7 @@ def test_a_stepped_us_pf_adds_nothing_and_the_filter_has_its_own_figure():
     assert "rt-tilenote" not in pf
     assert us_national.PF_US_SHORT not in page
     assert us_national.PF_US_SHORT_MIXED not in page
-    lw = tile("Liu-West filter")
+    lw = tile("SIHRS (Liu-West filter)")
     assert lw is not None and "0.850" in lw
     assert '<dd class="ok">0.800<svg' in lw
     assert 'data-pf_filter="0.850000"' in row and 'data-pf_filter-cov="0.700000"' in row
@@ -423,7 +423,7 @@ def test_a_mixed_season_says_which_weeks_and_withholds_the_filters_figure():
                                        pf_filter=0.85))
     assert (f'<p class="rt-tilenote">{us_national.PF_US_SHORT_MIXED}</p>'
             in tile("Oracle SIHRS"))
-    assert tile("Liu-West filter") is None
+    assert tile("SIHRS (Liu-West filter)") is None
     assert 'data-pf_filter=""' in row and "0.850" not in row
     assert str(escape(us_national.PF_FILTER_US_WITHHELD)) in _page_i(page)
     assert ("The filter alone: 1 week, 2098-11-07; the Oracle step: 1 "

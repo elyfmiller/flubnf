@@ -162,7 +162,7 @@ def test_enqueue_answers(alice, students, tmp_path):
     got = runner.enqueue({**SMOKE, "oracle": False})
     assert got["kind"] == "warn" and got["reference"] is None
     assert [x["code"] for x in got["findings"]] == ["NO_REFERENCE"]
-    assert ("no shipped replay of 2024-25 here holds the Liu-West filter on "
+    assert ("no shipped replay of 2024-25 here holds SIHRS (Liu-West filter) on "
             "the shipped settings: the summary will have no shipped side "
             "(NO_REFERENCE).") in got["detail"]
     # no runner.json at all: the reference waits for the runner

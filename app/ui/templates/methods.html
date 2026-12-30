@@ -379,7 +379,7 @@
  </div>
  {# a season label never splits at its hyphen (non-breaking hyphens) #}
  <div class="mt-scroll" tabindex="0" role="region" aria-label="Record by season (scrolls)"><table class="mt-rec">
-  <tr><th>Season</th><th class="num">Oracle SIHRS</th><th class="num">Plain filter</th><th class="num">Cells</th></tr>
+  <tr><th>Season</th><th class="num">Oracle SIHRS</th><th class="num">SIHRS (Liu-West filter)</th><th class="num">Cells</th></tr>
   {% for key, label in [("2023-24", "2023&#8209;24"), ("2024-25", "2024&#8209;25"), ("2025-26", "2025&#8209;26"),
                          ("both", "2024&#8209;25 and 2025&#8209;26"), ("three", "Three seasons")] %}
   {% set r = oracle_text.RECORD[key] %}

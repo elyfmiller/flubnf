@@ -4,7 +4,7 @@ The retrospective for custom data (app/core/datasets/), modelled on
 app/core/groundhog.run_season: for each as-of week it builds the spec
 retro.run_week builds (engine 'retro', season start August 1, the week's
 data) plus extra["dataset"], runs the Groundhog and, for an eligible
-dataset on a ready engine, the plain SIHRS filter, and scores both with
+dataset on a ready engine, the SIHRS (Liu-West filter), and scores both with
 custom_run's scorer against the in-house persistence baseline.
 
 Vintage honesty is the dataset's: with as_of snapshots each week sees the
@@ -34,7 +34,7 @@ from app.core import custom_run as CR
 from app.core import fitted
 from app.core import horizons as hz
 from app.core import missing as MS
-from app.core.runs import RunSpec, default_season_start
+from app.core.runs import SIHRS_FILTER, RunSpec, default_season_start
 from app.core.scoring import truth_settled
 
 #: (label, lower level, upper level, nominal): groundhog.BANDS' intervals
@@ -255,8 +255,7 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
         "weeks_to_drop": int(weeks_to_drop or 0),
         "analogue": CR.analogue_label(x0),
         "analogue_donors": CR.analogue_donors(x0),
-        "pf": ("plain SIHRS particle filter (no Oracle step)" if pf_ok
-               else None),
+        "pf": SIHRS_FILTER if pf_ok else None,
         "pf_skipped": (None if pf_ok or not want_pf else
                        "the dataset is not counts with a population"
                        if not ds.pf_eligible else
@@ -402,7 +401,7 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
             n = len(meta["pf_errors"])
             meta["status"] = "error"
             meta["error"] = (
-                f"The plain SIHRS particle filter failed in {n} of "
+                f"{SIHRS_FILTER} failed in {n} of "
                 f"{len(weeks)} week{'s' if len(weeks) != 1 else ''} and no "
                 f"model forecast any week (first, {first}: "
                 f"{meta['pf_errors'][first]}).")

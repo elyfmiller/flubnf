@@ -171,7 +171,7 @@ it (section 3). run_meta.json records `settings.oracle = "applied"` and
 applied the floor has no such key), and the season is titled the Oracle
 SIHRS on the Retrospective index and its season page
 (a tree with no oracle.json and no such record, as every sealed record
-is, reads "Particle filter alone"). Scoring, the season player and the
+is, reads "SIHRS (Liu-West filter)"). Scoring, the season player and the
 season report read the replayed tree like any other.
 
 ## 4. The plain filter: a research run (the Groundhog precedent)

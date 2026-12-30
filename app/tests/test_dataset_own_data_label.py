@@ -64,7 +64,7 @@ def test_forecast_run_and_replay_pages_say_own_data():
     assert f'<option value="analogue">{OWN} only</option>' in card
     # disabled until the engine is ready (this page, without script)
     assert re.search('<option value="all"( disabled)?>' + re.escape(
-        f"{OWN} and plain SIHRS particle filter"), card)
+        f"{OWN} and SIHRS (Liu-West filter)"), card)
     r = client.post("/retro/dataset/run", data={
         "dataset": ds.id, "first": "2024-01-06", "last": "2024-02-24",
         "engine": "analogue"}, follow_redirects=False)

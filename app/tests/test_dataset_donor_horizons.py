@@ -138,7 +138,7 @@ def test_a_file_short_at_its_later_horizons_is_not_ready():
         "newest week it finds 8 to 32 weeks like it in earlier seasons, "
         "depending on the horizon, and needs 30 at each, so it will "
         "forecast 1 of its 4 horizons on its own. Add a population column "
-        "so the Liu-West filter can fit it, or give about 22 more earlier "
+        "so SIHRS (Liu-West filter) can fit it, or give about 22 more earlier "
         "seasons of data.")
     assert "ready" not in badge(html)[1]
     # each earlier season gives the furthest horizon one donor week here

@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient                  # noqa: E402
 from markupsafe import escape                              # noqa: E402
 
 from app.core import oracle_text as ot                     # noqa: E402
+from app.core.runs import SIHRS_FILTER                      # noqa: E402
 from app.ui import server as srv                           # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
@@ -178,7 +179,8 @@ def test_methods_carries_the_oracle_step_card():
         assert needle in t, needle
     # the three-season table's mechanistic row is the shipped member; the
     # filter alone is its ablation, in the row's "?"
-    assert "Particle filter alone (the Oracle SIHRS before its step)" not in t
+    assert "SIHRS (Liu-West filter) (the Oracle SIHRS before its step)" \
+        not in t
     perf = t[t.index('<div class="card" id="performance">'):]
     perf = perf[:perf.index('id="stack"')]
     assert "<td>Oracle SIHRS" in perf
@@ -190,13 +192,33 @@ def test_methods_carries_the_oracle_step_card():
 
 # --------------------------------------- the member's name on every page
 
+def test_the_filter_without_the_step_has_one_name():
+    """Its earlier names ("Particle filter alone", "plain SIHRS particle
+    filter", "plain SIHRS PF") are written nowhere a person reads."""
+    from app.core import custom_run, site_build
+    from app.ui import datasets_ui
+    pf = "pf"
+    assert {SIHRS_FILTER, site_build.PF_LABEL_FILTER, datasets_ui.FILTER,
+            datasets_ui.MEMBER_NAMES[pf], datasets_ui.PANEL_GROUPS["fit"],
+            custom_run.MEMBER_LABELS[pf]} == {"SIHRS (Liu-West filter)"}
+    root = Path(__file__).resolve().parents[2]
+    old = re.compile(r"Particle filter alone|plain SIHRS")
+    told = [str(f.relative_to(root))
+            for d in ("app/core", "app/ui", "flubnf")
+            for f in sorted((root / d).rglob("*"))
+            if f.suffix in (".py", ".html", ".js", ".md")
+            and old.search(f.read_text(encoding="utf-8"))]
+    assert told == []
+
+
 #: what may still say SIHRS without "Oracle " on a page a person reads: the
 #: compartment model the member is built on, the research two-strain
-#: variant of it, file names, and the plain filter a custom dataset runs
-#: (no Oracle step; always "plain SIHRS ...", exported as FluBNF-SIHRS)
+#: variant of it, file names, and the filter without the Oracle step by its
+#: one name (runs.SIHRS_FILTER; exported as FluBNF-SIHRS)
 _ALLOWED = re.compile(
     r"SIHRS compartment|[Tt]wo-strain SIHRS|SIHRS circuits|SIHRS_pop\w*"
-    r"|ORACLE-SIHRS\.md|OracleSIHRS|plain SIHRS|FluBNF-SIHRS")
+    r"|ORACLE-SIHRS\.md|OracleSIHRS|FluBNF-SIHRS|"
+    + re.escape(SIHRS_FILTER))
 
 
 def test_no_page_names_the_model_as_bare_sihrs():
@@ -209,7 +231,7 @@ def test_no_page_names_the_model_as_bare_sihrs():
         html = re.sub(r"<pre>.*?</pre>", "", html, flags=re.S)
         text = " ".join(html.split())
         for m in re.finditer(r"(?<!Oracle )SIHRS", text):
-            window = text[max(0, m.start() - 12):m.end() + 14]
+            window = text[max(0, m.start() - 12):m.end() + 18]
             assert _ALLOWED.search(window), (page, window)
 
 
@@ -269,4 +291,4 @@ def test_site_names_the_mechanistic_column_for_what_the_trees_store(tmp_path):
     checks = sb.cross_check(
         [{"season": "2024-25", "models": {"pf": {"rel": 0.797}}}],
         {"2024-25": {"app_rel": 0.797}}, sb.PF_LABEL_FILTER)
-    assert checks[0]["what"] == "2024-25 Particle filter alone relWIS"
+    assert checks[0]["what"] == f"2024-25 {SIHRS_FILTER} relWIS"

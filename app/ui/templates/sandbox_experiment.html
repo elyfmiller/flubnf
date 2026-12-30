@@ -92,8 +92,8 @@
 
 {% if summary %}
 {% set sh = summary.shipped %}
-{% set member = ("Oracle SIHRS" if summary.oracle else "Liu-West filter alone") if sh else "" %}
-{% if not sh %}{{ tips.alert("info", "No shipped replay of " ~ s.season ~ " here holds " ~ ("the Oracle SIHRS" if s.oracle else "the Liu-West filter alone") ~ " on the shipped settings, so these figures are this model's against the FluSight baseline only.", title="Nothing to compare with.", id="sbx-noref") }}{% endif %}
+{% set member = ("Oracle SIHRS" if summary.oracle else "SIHRS (Liu-West filter)") if sh else "" %}
+{% if not sh %}{{ tips.alert("info", "No shipped replay of " ~ s.season ~ " here holds " ~ ("the Oracle SIHRS" if s.oracle else "SIHRS (Liu-West filter)") ~ " on the shipped settings, so these figures are this model's against the FluSight baseline only.", title="Nothing to compare with.", id="sbx-noref") }}{% endif %}
 {% set ran = summary.ran or {} %}
 {% set c = summary.cells or {} %}
 <div class="card">{{ tips.heading("Against the shipped replay" if sh else "Scores", "sbx-scores", SCORES_TIP, tip_label="the scores") }}

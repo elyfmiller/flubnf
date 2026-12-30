@@ -696,14 +696,14 @@ def _season_table(payload: dict) -> str:
                          "variation.")
     if pf_name == sb.PF_LABEL_MIXED:
         note += (" The mechanistic column is what each season's replay "
-                 f"stored, named beside the season: the {_ORACLE}, or the "
-                 "particle filter alone where the replay ran without the "
+                 f"stored, named beside the season: the {_ORACLE}, or "
+                 f"{sb.PF_LABEL_FILTER} where the replay ran without the "
                  "Oracle step, which blends the filter's forecast growth with past "
                  "seasons' at the same calendar week. The Oracle step's own "
                  "record is on the Methods tab.")
     elif pf_name != "Oracle SIHRS":
         # sealed replays predate the Oracle step: say the column is the plain filter
-        note += (" The mechanistic column is the particle filter alone: "
+        note += (f" The mechanistic column is {sb.PF_LABEL_FILTER}: "
                  "these replays predate the Oracle step, which blends the "
                  "filter's forecast growth with past seasons' at the same "
                  "calendar week. The Oracle step's own record is on the "
@@ -907,7 +907,7 @@ def _mech(label) -> dict:
                          "whose forecast growth is blended with past "
                          "seasons' growth at the same calendar week")}
     return {"oracle": False, "name": str(label), "the": "the particle filter",
-            "plain": str(label).lower(),
+            "plain": str(label),
             "what": ("the mechanistic transmission model fitted each week, "
                      "shown here as the particle filter alone: these "
                      "replays predate the Oracle step, which blends its "

@@ -505,7 +505,7 @@ def test_dataset_pages_never_call_the_plain_filter_the_oracle_member():
         html = re.sub(r"<pre>.*?</pre>", "", client.get(url).text, flags=re.S)
         text = " ".join(html.split())
         for m in re.finditer(r"(?<!Oracle )SIHRS", text):
-            window = text[max(0, m.start() - 12):m.end() + 14]
+            window = text[max(0, m.start() - 12):m.end() + 18]
             assert _ALLOWED.search(window), (url, window)
 
 

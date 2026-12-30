@@ -304,7 +304,7 @@ def test_an_own_data_run_has_the_list_in_its_own_words(page):
             "dataset": {**ds, "vintage_true": True}})
     card = _card(text)
     assert "1 group" in card and "location" not in card
-    assert "Ward A plain SIHRS PF: multiplied by 0.47" in card
+    assert "Ward A SIHRS (Liu-West filter): multiplied by 0.47" in card
     assert "Ward B" not in card
     assert text.index('id="run-tocheck"') < text.index('id="ds-exports"')
 

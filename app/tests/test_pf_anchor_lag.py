@@ -284,7 +284,7 @@ def test_a_dataset_run_records_both_members_notes(netgen, tmp_path,
     assert "data_flags" not in outcome           # no missing-data rule on
     html = R.results_html(outcome, s.to_json())
     assert "Unreported newest weeks" in html
-    assert ("plain SIHRS particle filter: 1 location anchored earlier; "
+    assert ("SIHRS (Liu-West filter): 1 location anchored earlier; "
             f"{R.GROUNDHOG_OWN_DATA}: 1 location anchored earlier") in html
     assert f"Adult: {note}." in html
 

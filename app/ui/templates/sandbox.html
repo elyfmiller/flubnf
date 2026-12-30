@@ -147,7 +147,7 @@
        <option value="pilot"{% if exp.pick.size == "pilot" %} selected{% endif %}>pilot: 10 locations, every other week{{ took("pilot") }}</option>
        <option value="full"{% if exp.pick.size == "full" %} selected{% endif %}>full: every location and week, as shipped{{ took("full") }}</option></select></span>
      <span><label for="sbexp-oracle">Oracle step</label>
-      <select id="sbexp-oracle" name="oracle"><option value="on"{% if exp.pick.oracle %} selected{% endif %}>on</option><option value="off"{% if not exp.pick.oracle %} selected{% endif %}>off (the Liu-West filter alone)</option></select></span>
+      <select id="sbexp-oracle" name="oracle"><option value="on"{% if exp.pick.oracle %} selected{% endif %}>on</option><option value="off"{% if not exp.pick.oracle %} selected{% endif %}>off: SIHRS (Liu-West filter)</option></select></span>
     </div>
     <div class="row"><button class="gold"{% if engine_off %} data-complete='{{ exp.complete | tojson }}'{% if not exp.pick_complete %} disabled aria-describedby="sb-machine"{% endif %}{% elif not exp.queues %} data-guard="sandbox-run"{% endif %}>Start</button></div>
    </form>

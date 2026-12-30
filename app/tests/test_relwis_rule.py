@@ -48,14 +48,14 @@ def test_outcome_chips_apply_the_rule():
          "report": "r.html", "pf_relwis": 4.067}))
     # a row from before the Oracle step (no bank recorded): the filter
     # alone, one name for its fits and its relWIS
-    assert "Particle filter alone: 2 fits" in chips
+    assert "SIHRS (Liu-West filter): 2 fits" in chips
     assert '<span class="bad">1 failure</span>' in chips
     assert "2 submissions" in chips
-    assert ('Particle filter alone relWIS <span class="relwis bad">4.067'
+    assert ('SIHRS (Liu-West filter) relWIS <span class="relwis bad">4.067'
             '</span> vs FluSight baseline, ratio of sums (2 cells)') in chips
     good = ui_shared._outcome_chips(json.dumps({"pf_cells": 1,
                                           "pf_relwis": 0.702}))
-    assert ('Particle filter alone relWIS <span class="relwis ok">0.702'
+    assert ('SIHRS (Liu-West filter) relWIS <span class="relwis ok">0.702'
             '</span> vs FluSight baseline, ratio of sums (1 cell)') in good
 
 
@@ -77,7 +77,7 @@ def test_outcome_chips_name_the_mechanistic_member_by_what_the_row_ran():
     trees' two display names (site_build.PF_LABEL_ORACLE and
     PF_LABEL_FILTER), never the internal "PF" or a name of its own: the
     Oracle step's bank label -> Oracle SIHRS; oracle = none, or a row from
-    before the step (no bank) -> Particle filter alone. Every fact of a row
+    before the step (no bank) -> SIHRS (Liu-West filter). Every fact of a row
     names the member the same way, and the run page names it so too (M-E17).
     Nothing in the ledger is rewritten: the name is read from the outcome."""
     from app.core import runs

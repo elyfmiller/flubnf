@@ -116,9 +116,9 @@ def test_the_june_start_gives_no_figure():
         "forecast this data on its own. " + ALL_ZERO)
     assert "Give about" not in html and "would not help" not in html
     assert "group" not in notice(html)
-    # counts without a population: the Liu-West filter is still offered
+    # counts without a population: the SIHRS is still offered
     assert notice(check(raw)).endswith(
-        ALL_ZERO[:-1] + ". Add a population column so the Liu-West filter "
+        ALL_ZERO[:-1] + ". Add a population column so SIHRS (Liu-West filter) "
         "can fit it.")
 
 

@@ -130,7 +130,7 @@ def test_the_season_page_shows_the_filter_as_its_own_model(season,
     monkeypatch.setattr(ui_retro_seasons, "RETRO_SEAL", root.parent / "noseal")
     html = TestClient(srv.app).get(f"/retro/{name}").text
     assert "preparing results" not in html
-    assert "Liu-West filter" in html                 # its tile and column
+    assert "SIHRS (Liu-West filter)" in html         # its tile and column
     assert 'data-key="pf_filter"' in html            # a sortable table column
     scores = pd.read_json(root / "scores.json")
     assert RS.FILTER_MEMBER in set(scores.model)     # rescored in place
@@ -438,8 +438,8 @@ def test_a_stepped_season_shows_the_filters_us_figure(tmp_path, monkeypatch):
     want = _us_rel(df, RS.FILTER_MEMBER)
     assert want != pytest.approx(_us_rel(df, "pf"))   # its own figure
     page, tiles, row = _season_page(season)
-    assert "US (fitted): Liu-West filter" in tiles
-    assert f"{want:.3f}" in tiles["US (fitted): Liu-West filter"]
+    assert "US (fitted): SIHRS (Liu-West filter)" in tiles
+    assert f"{want:.3f}" in tiles["US (fitted): SIHRS (Liu-West filter)"]
     assert f'data-pf_filter="{want:.6f}"' in row
     # the Oracle SIHRS US tile adds nothing under its title: the step
     # covers US (the group's "fitted" tag says the rest)
@@ -455,7 +455,7 @@ def test_a_stepped_season_shows_the_filters_us_figure(tmp_path, monkeypatch):
     f = df[df.model == RS.FILTER_MEMBER]
     leaked = float(f.wis.sum() / f.base_wis.sum())
     assert f"{pooled:.3f}" != f"{leaked:.3f}"
-    tile = page.split("<h2>Liu-West filter</h2>", 1)[1].split("</div></div>", 1)[0]
+    tile = page.split("<h2>SIHRS (Liu-West filter)</h2>", 1)[1].split("</div></div>", 1)[0]
     assert f"{pooled:.3f}" in tile and f"{leaked:.3f}" not in tile
 
 
@@ -466,7 +466,7 @@ def test_a_filter_era_season_has_no_filter_us_figure(tmp_path, monkeypatch):
     assert not (df[df.model == RS.FILTER_MEMBER].location
                 .map(usn.is_us).any())
     page, tiles, row = _season_page(season)
-    assert "US (fitted): Liu-West filter" not in tiles
+    assert "US (fitted): SIHRS (Liu-West filter)" not in tiles
     assert 'data-pf_filter=""' in row
     # why it is n/a, and what the US figure under the Oracle SIHRS name is:
     # the page's "i", and a line under the tile's title
@@ -483,7 +483,7 @@ def test_a_mixed_season_withholds_the_filters_us_figure(tmp_path,
     df = pd.read_json(root / "scores.json")
     there = _us_rel(df, RS.FILTER_MEMBER)            # the A3 week alone
     page, tiles, row = _season_page(season)
-    assert "US (fitted): Liu-West filter" not in tiles
+    assert "US (fitted): SIHRS (Liu-West filter)" not in tiles
     assert 'data-pf_filter=""' in row and f"{there:.3f}" not in row
     assert str(escape(usn.PF_FILTER_US_WITHHELD)) in _page_i(page)
     assert (f'<p class="rt-tilenote">{usn.PF_US_SHORT_MIXED}</p>'

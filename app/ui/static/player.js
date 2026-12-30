@@ -163,7 +163,7 @@ function pickLoc(map, loc){
 var MODEL_NAMES = /*MODEL_NAMES_JSON*/{
   "ensemble": "FluBNF Ensemble (retired)",
   "pf": "Oracle SIHRS",
-  "pf_filter": "Liu-West filter",
+  "pf_filter": "SIHRS (Liu-West filter)",
   "analogue": "Groundhog",
   "pf2s": "Two-strain SIHRS",
   "FluSight-ensemble": "FluSight ensemble (official)",

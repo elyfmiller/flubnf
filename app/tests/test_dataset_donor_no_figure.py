@@ -72,13 +72,13 @@ def test_the_check_says_that_horizon_finds_no_week_like_it():
         "season in the file has a week like it, so more seasons like these "
         "would not help there.")
     assert "about" not in notice(html)
-    # counts without a population: the Liu-West filter is still offered
+    # counts without a population: the SIHRS is still offered
     html = check(r1(13), kind="count")
     assert notice(html).endswith(
         "forecast 1 of its 4 horizons on its own. At 1 horizon no earlier "
         "season in the file has a week like it, so more seasons like these "
-        "would not help there. Add a population column so the Liu-West "
-        "filter can fit it.")
+        "would not help there. Add a population column so SIHRS "
+        "(Liu-West filter) can fit it.")
 
 
 def test_the_engine_not_ready_is_named_too(monkeypatch):
@@ -88,7 +88,7 @@ def test_the_engine_not_ready_is_named_too(monkeypatch):
     assert view["groundhog_fix"] == (
         "At 1 horizon no earlier season in the file has a week like it, so "
         "more seasons like these would not help there. Add a population "
-        "column and set up the engine so the Liu-West filter can fit it.")
+        "column and set up the engine so SIHRS (Liu-West filter) can fit it.")
     raw = r1(13).replace(b"week_ending,cases", b"week_ending,cases,population")
     raw = b"\n".join(ln + (b",1000000" if i else b"")
                      for i, ln in enumerate(raw.rstrip(b"\n").split(b"\n")))
@@ -96,7 +96,7 @@ def test_the_engine_not_ready_is_named_too(monkeypatch):
     assert view["groundhog_fix"] == (
         "At 1 horizon no earlier season in the file has a week like it, so "
         "more seasons like these would not help there. Set up the engine "
-        "so the Liu-West filter can fit it.")
+        "so SIHRS (Liu-West filter) can fit it.")
 
 
 def test_a_summer_of_zeros_gives_no_horizon_a_figure():

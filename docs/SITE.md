@@ -106,9 +106,9 @@ Groundhog's name; publish from a Groundhog replay
 names the donor bank. The mechanistic column is named for what the trees
 store (`site_build.pf_label`): "Oracle SIHRS" only when every published
 season carries the member (its run record says the Oracle step was applied,
-or its weeks carry `oracle.json`), otherwise "Particle filter alone"
+or its weeks carry `oracle.json`), otherwise "SIHRS (Liu-West filter)"
 with a note that those replays predate the step. Every sealed record
-predates it, so a site built from them prints the particle filter alone,
+predates it, so a site built from them prints that name,
 and the live fan is named the same way from the run's recorded step. The
 Groundhog column is named for the form its trees replayed
 (`site_build.gh_label`, from each run record's `groundhog_local_pools`):

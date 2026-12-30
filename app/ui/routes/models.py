@@ -89,7 +89,7 @@ def _record(name: str) -> dict:
         both, y23, three = (ot.RECORD["both"], ot.RECORD["2023-24"],
                             ot.RECORD["three"])
         bars = [("Oracle SIHRS", both["oracle"], True),
-                ("Plain filter", both["filter"], False)]
+                (_runs.SIHRS_FILTER, both["filter"], False)]
         facts = [("Cells", ot.cells(both["cells"])),
                  ("Seasons", "2024-25 and 2025-26")]
         lines = [

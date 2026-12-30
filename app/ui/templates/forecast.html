@@ -416,7 +416,7 @@
     {{ tips.label("Oracle step", "fc-oracle", for_="oracle-pick") }}
     <select name="oracle" id="oracle-pick" autocomplete="off">
      <option value="on">on</option>
-     <option value="none"{% if form.oracle == "none" %} selected{% endif %}>off (the Liu-West filter alone)</option></select>
+     <option value="none"{% if form.oracle == "none" %} selected{% endif %}>off: SIHRS (Liu-West filter)</option></select>
     <p class="fc-under" id="oracle-off" role="status"{% if form.oracle != "none" %} hidden{% endif %}>For this run only. It is a research run: the filter's file is an export, and the run is never the week's forecast.</p>
    </div>
    {% endif %}
