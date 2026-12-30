@@ -648,27 +648,29 @@ The record also says what the cap did to each location
 (`tail_cap["by_location"]`, per member; `flubnf.tailcap.cap_record`): its
 level and limit, and under the shrink form the exponent and the horizon
 that set it. It is read from the rows the cap is given and changes none.
-Four marks say where to look before a file is sent:
+Five marks say where to look before a file is sent:
 
 - `thin_upper`: a horizon needed an exponent under 0.3
   (`flubnf.tailcap.THIN_K`, a level for looking, not a tested one), so
-  little of its range above the median is left. Under the shrink form every
+  most of its range above the median is gone. Under the shrink form every
   horizon takes that exponent. On the 2026-11-07 round Delaware's horizon-3
   median was 225 against a limit of 230, so the exponent was 0.012 at all
   four horizons.
 - `floor_bound`: the floor below held the exponent above what a horizon
   needed, so that horizon stays over the limit.
 - `median_over_limit`: the median is at or over the limit. Without a floor
-  the shrink form asks no exponent of that horizon, so its levels stay over the limit (the
-  exponent falls to 0 as the median nears the limit and is 1 past it).
+  the shrink form asks no exponent of that horizon, so its levels stay at or
+  over the limit (the exponent falls to 0 as the median nears the limit and
+  is 1 past it).
 - `median_not_positive`: the median is 0 and the 97.5% level is over the
   limit, which an exponent cannot narrow.
 - `no_level`: no recent level, or one of 0, so no limit.
 
 The Output page and the run page list the marked locations of each file,
 and the weekly report marks their panels. A location whose level is unknown
-is also in `tail_cap["unapplied"]` (`tail_hist["unapplied"]` for the
-ceiling below), and a run with one is not complete
+is also in `tail_cap["unapplied"]` (for the ceiling below,
+`tail_hist["unapplied"]`: one with no level, or with no history at any
+horizon), and a run with one is not complete
 (`app/core/archive_record.run_complete`). When a hub file is this run's
 with horizons left out, and one of those set a location's exponent, the
 run page and the report say so: the horizons sent carry its narrowing.

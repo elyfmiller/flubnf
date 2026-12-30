@@ -388,6 +388,30 @@ def test_the_record_says_which_horizon_set_the_exponent_and_how_hard():
                          "horizon": None, "flags": {}}
 
 
+def test_delaware_on_2026_11_07():
+    """The run's own medians and 97.5% levels: horizons 2 and 3 are thin,
+    and horizon 3 sets the exponent every horizon takes."""
+    rows = _hub_rows({("10", 0): _three(77, 250), ("10", 1): _three(109, 472),
+                      ("10", 2): _three(156, 802),
+                      ("10", 3): _three(225, 1334)})
+    assert TC.cap_record(rows, LIMIT, LEVEL, "shrink")["10"] == {
+        "level": 23.0, "limit": 230.0, "k": 0.0123, "horizon": 3,
+        "flags": {"thin_upper": [2, 3]}}
+    out, _ = TC.cap_rows(rows, LIMIT, mode="shrink")
+    assert [r["value"] for r in out if r["output_type_id"] == 0.975] == [
+        78, 111, 159, 230]
+
+
+def test_a_location_is_thin_under_three_tenths():
+    """The mark's level, just under it and just over."""
+    for k, thin in ((0.29, True), (0.31, False)):
+        q = 100 * math.exp(math.log(3) / k)
+        rec = TC.cap_record(_hub_rows({("16", 0): _three(100, q)}), LIMIT,
+                            LEVEL, "shrink")["16"]
+        assert rec["k"] == pytest.approx(k, abs=1e-4)
+        assert ("thin_upper" in rec["flags"]) == thin
+
+
 def test_the_recorded_exponent_is_the_one_the_rows_took():
     """The record and the files cannot disagree: each level above the
     median is the median times its ratio to the power the record gives."""
@@ -468,7 +492,7 @@ def test_only_the_hub_targets_quantiles_are_recorded():
 def test_the_marks_read_as_sentences():
     rec = TC.cap_record(_hub_rows(ROUND), LIMIT, LEVEL, "shrink")["10"]
     assert TC.flag_notes(rec, "shrink") == {"thin_upper":
-        "the limit of 230 leaves little of the range above horizon 3's "
+        "the limit of 230 cuts most of the range above horizon 3's "
         "median; the exponent, 0.012, narrows every horizon"}
     rec = {"level": 2.3, "limit": 23.3333, "k": 1.0, "horizon": None,
            "flags": {"median_not_positive": [1],
@@ -477,7 +501,7 @@ def test_the_marks_read_as_sentences():
     assert list(got) == ["median_over_limit", "median_not_positive"]
     assert got["median_over_limit"] == (
         "the medians of horizons 0, 2 and 3 are at or over the limit of "
-        "23.3, so the levels above stay over it too")
+        "23.3, so the levels above stay at or over it")
     assert got["median_not_positive"] == (
         "horizon 1's median is 0, which an exponent cannot narrow, so the "
         "levels above stay over the limit of 23.3")
