@@ -113,6 +113,32 @@ def test_a_file_held_for_a_moment_is_copied_once_free(tmp_path, monkeypatch):
             data.copy_whole(gone, tmp_path / "o")
 
 
+@pytest.mark.parametrize("name", ["target-hospital-admissions.csv",
+                                  "locations.csv"])
+def test_a_file_gone_for_a_moment_is_waited_for(live, monkeypatch, name):
+    """As git leaves it while a pull replaces it."""
+    f = next(p for p in (live, data.LOCATIONS) if p.name == name)
+    kept, waits = f.read_bytes(), []
+
+    def back(s):
+        waits.append(s)
+        if len(waits) == 2:
+            f.write_bytes(kept)
+    monkeypatch.setattr(data.time, "sleep", back)
+    real = data.copy_whole
+
+    def gone(path, folder, **k):
+        if Path(path) == f:
+            f.unlink()
+        return real(path, folder, **k)
+    monkeypatch.setattr(data, "copy_whole", gone)
+    _, row, out = _ran()
+    assert row["status"] == "ok", out.get("error")
+    assert len(waits) == 2 and "data_source_error" not in out
+    assert (_workroot(row) / "observed" / name).read_bytes() == kept
+    assert out["data_source"]["locations_sha256"]
+
+
 def test_the_record_is_the_copys(tmp_path, monkeypatch):
     root = _hub(tmp_path / "hub", monkeypatch)
     live = root / data.LIVE_TARGET
