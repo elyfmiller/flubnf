@@ -704,8 +704,13 @@ def test_the_form_offers_no_command_that_would_not_match(season, console):
     season.run([W1])
     season.edit(groundhog_local_pools=None)
     started, flash, detail = console()
-    assert started == [] and "the pooled Groundhog" in flash
+    assert started == [] and flash.endswith(
+        "replayed with the pooled Groundhog; this run asks for the own-state "
+        "Groundhog.")
     assert "flubnf retro" not in detail and "Archive or discard" in detail
+    # two of the own-state form are told apart by their settings
+    assert "own_share 0.3)" in retro.groundhog_form_change(
+        {"groundhog_local_pools": {"own_share": 0.3}}, {"own_share": 0.5})
     # nor one that would only be refused in its turn, for the form
     season.edit(week_extra=PLAIN.__name__, oracle="none")
     (season.root / "weeks" / W1 / "oracle.json").unlink()

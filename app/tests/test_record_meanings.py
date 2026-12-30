@@ -228,6 +228,21 @@ def test_a_moved_default_is_named(tmp_path, monkeypatch):
     assert K.moved_defaults(d) == []
 
 
+def test_a_table_older_than_a_setting_is_read_as_a_record_without_one(
+        tmp_path, monkeypatch):
+    """The setting did not exist when the run was made, so the run did what
+    its unchanging value does, whatever the default is by now."""
+    old = _shipped()
+    old["extra"]["oracle"] = "none"             # which reads the narrowing
+    new = _opened(tmp_path, R.RunSpec(**copy.deepcopy(old)))
+    for part in new["extra"][K.TABLE_KEY].values():
+        part.pop("pf.narrow", None)
+    _move(monkeypatch, **{"pf.narrow": 0.9})
+    for d in (old, new):
+        assert K.moved_defaults(d) == [("Filter spread narrowing", 1.0, 0.9)]
+        assert _rows(K.recorded(d))["pf.narrow"]["value"] == 1.0
+
+
 @pytest.mark.parametrize("moved", [
     {"groundhog.aux": "both"}, {"groundhog.aux_weight": 0.25},
     {"groundhog.own_share": 0.3, "groundhog.kernel_sd": 2.0},
