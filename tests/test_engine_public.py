@@ -500,8 +500,7 @@ def test_a_venv_that_holds_another_wheel_gets_pybnf_again_then_everything(tmp_pa
 def test_the_private_route_takes_bngsim_from_pypi_or_not_at_all():
     src = SETUP.read_text(encoding="utf-8")
     assert 'PRIVATE_BNGSIM="0.15.1"' in src
-    assert ('install -q ${_have:+--force-reinstall --no-deps} '
-            '"bngsim==$PRIVATE_BNGSIM"') in src
+    assert 'install -q "bngsim==$PRIVATE_BNGSIM"' in src
     assert "git+" not in src and "FLUBNF_BNGSIM_REMOTE" not in src
     # and the private pins stay on the private route
     private = src.split("# ===== the private engine (the fallback)", 1)[1]

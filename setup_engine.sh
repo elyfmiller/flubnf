@@ -844,7 +844,10 @@ say "private engine venv (the fallback)"
   || { warn "dependency install failed (see pip's output above)"; exit 1; }
 
 say "bngsim"
-_have="$("$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)' 2>/dev/null)"
+bngsim_here() {
+  "$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)' 2>/dev/null
+}
+_have="$(bngsim_here)"
 if [ "$_have" = "$PRIVATE_BNGSIM" ]; then
   ok "bngsim $_have already installed"
 else
@@ -852,15 +855,19 @@ else
   # The pin, from PyPI or not at all: the source build from the head of
   # elyfmiller/bngsim that used to follow here was unpinned, so it could
   # install a bngsim no published number was made with.
-  # Over another one, whatever version pip has on record for it.
-  if ! "$ENGINE_VENV/bin/pip" install -q ${_have:+--force-reinstall --no-deps} "bngsim==$PRIVATE_BNGSIM"; then
+  if ! "$ENGINE_VENV/bin/pip" install -q "bngsim==$PRIVATE_BNGSIM"; then
     warn "pip could not install bngsim $PRIVATE_BNGSIM into $ENGINE_VENV (its error is"
     warn "above), so the engine is NOT ready. No other bngsim is tried: with"
     warn "the network up, run this again; if it fails the same way, send Ely"
     warn "this window. The console still runs, analogue forecasts only."
     exit 1
   fi
-  ok "bngsim installed: $("$ENGINE_VENV/bin/python" -c 'import bngsim; print(bngsim.__version__)')"
+  # Another one still: pip had the pin on record already and changed
+  # nothing. Its files alone (numpy stays below 2, and the install above saw
+  # to what bngsim needs).
+  [ "$(bngsim_here)" = "$PRIVATE_BNGSIM" ] \
+    || "$ENGINE_VENV/bin/pip" install -q --force-reinstall --no-deps "bngsim==$PRIVATE_BNGSIM"
+  ok "bngsim installed: $(bngsim_here)"
 fi
 
 say "PyBNF install"

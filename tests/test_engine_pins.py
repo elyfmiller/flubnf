@@ -256,30 +256,42 @@ def test_the_private_engine_is_ready_on_its_bngsim_alone(tmp_path):
                          "on 0.15.1\n")
 
 
+PLAIN = "install -q bngsim==0.15.1\n"
+
+
 @posix_only
-@pytest.mark.parametrize("have, installs", [
-    ("0.15.1", False), ("0.13.0", True), ("", True)])
-def test_another_bngsim_is_replaced_by_the_pin(tmp_path, have, installs):
+@pytest.mark.parametrize("have, record, ran", [
+    ("0.15.1", "0.15.1", ""),
+    ("0.13.0", "0.13.0", PLAIN),            # with whatever the pin needs
+    ("", "", PLAIN),
+    # pip thinks the pin is there: the plain install changes nothing
+    ("0.13.0", "0.15.1", PLAIN + PLAIN.replace(
+        "-q", "-q --force-reinstall --no-deps"))])
+def test_another_bngsim_is_replaced_by_the_pin(tmp_path, have, record, ran):
     venv = tmp_path / "venv" / "bin"
     venv.mkdir(parents=True)
-    held = tmp_path / "bngsim-version"
+    held, known = tmp_path / "bngsim-version", tmp_path / "pip-record"
     held.write_text(have)
+    known.write_text(record)
     (venv / "python").write_text(f'#!/bin/sh\n[ -s "{held}" ] || exit 1\n'
                                  f'cat "{held}"\n')
-    (venv / "pip").write_text(f'#!/bin/sh\necho "$*" >> "{tmp_path}/pip"\n'
-                              f'printf 0.15.1 > "{held}"\n')
+    (venv / "pip").write_text(
+        f'#!/bin/sh\necho "$*" >> "{tmp_path}/pip"\n'
+        f'case "$*" in *--force-reinstall*) : > "{known}" ;; esac\n'
+        f'[ "$(cat "{known}")" = 0.15.1 ] || printf 0.15.1 > "{held}"\n')
     for f in venv.iterdir():
         f.chmod(0o755)
     step = SH[SH.index('say "bngsim"\n'):SH.index('say "PyBNF install"')]
     r = _bash(tmp_path, f'ENGINE_VENV="{venv.parent}"\n' + step)
     assert r.returncode == 0, r.stderr
-    ran = tmp_path / "pip"
-    assert (ran.read_text() if ran.exists() else "") == (
-        "" if not installs else "install -q bngsim==0.15.1\n" if not have
-        else "install -q --force-reinstall --no-deps bngsim==0.15.1\n")
+    log = tmp_path / "pip"
+    assert (log.read_text() if log.exists() else "") == ran
+    assert held.read_text() == "0.15.1"
+    assert r.stdout.splitlines()[-1] == (
+        "  + bngsim installed: 0.15.1" if ran else
+        "  + bngsim 0.15.1 already installed")
     assert ("bngsim here is 0.13.0: installing 0.15.1" in r.stdout) is (
         have == "0.13.0")
-    assert ("already installed" in r.stdout) is not installs
 
 
 def test_one_bngsim_pin_everywhere():
