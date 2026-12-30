@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from fastapi.testclient import TestClient                  # noqa: E402
 
 from app.core import estimates, replay_bundle, retro       # noqa: E402
+from app.core.engines import analogue as EA                # noqa: E402
 from app.core.engines import pf                            # noqa: E402
 from app.core.retro_settings import PANEL6                 # noqa: E402
 from app.ui import retro_seasons as RS                     # noqa: E402
@@ -125,7 +126,8 @@ def _oracle_record(root: Path, weeks: list, seconds: dict | None = None,
     meta = {"season": SEASON, "status": status, "total_weeks": len(WEEKS),
             "settings": {"season": SEASON, "engine": engine, "scope": "panel6",
                          "locations": OLD_PANEL + ["US"], "replicates": 3,
-                         "particles": 10_000, "width": width}}
+                         "particles": 10_000, "width": width,
+                         "groundhog_local_pools": EA.shipped_local_pools()}}
     if seconds is not None:
         meta["week_seconds"] = seconds
     retro.write_meta(root, meta)

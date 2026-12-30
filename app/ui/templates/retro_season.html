@@ -201,7 +201,7 @@
 {% set imported = imported if imported is defined else {} %}
 {% set sealed_label = sealed_label if sealed_label is defined else "" %}
 {% set sealed_beside = sealed_beside if sealed_beside is defined else "" %}
-{% set live_link %}{% if not export %}<a href="/retro/{{ season }}">Open the live {{ season }} season</a>{% endif %}{% endset %}
+{% set live_link %}{% if live_weeks and not export %}<a href="/retro/{{ season }}">Open the live {{ season }} season</a>{% endif %}{% endset %}
 {% if archive and imported %}
 {# a replay imported from another machine (app/core/replay_bundle), kept
    beside this machine's own runs of the season: its forecasts are never
@@ -210,7 +210,7 @@
 {% set imp_text %}Exported there {% if imported.exported_at %}on {{ imported.exported_at[:10] }} {% endif %}from {% if imported.source == 'sealed' %}the sealed record{% elif imported.source and imported.source != 'live' %}an archived run{% else %}the live season{% endif %}. {% if imported.scored_here %}Its scores were worked out on this computer on {{ imported.scored_here }}{% if imported.kept_scores %}; the ones it came with are kept beside them, in scores.exported.json{% endif %}.{% else %}Its scores are the ones it came with.{% endif %}{% endset %}
 {{ tips.alert("info", imp_text, title=imp_title, id="imported-banner", action=live_link, live="") }}
 {% elif archive == 'sealed' %}
-{{ tips.alert("info", "Kept as it was validated: neither its forecasts nor its scores change.", title="Sealed record (" ~ (sealed_label or "none stored") ~ ").", id="sealed-banner", action=live_link if live_weeks else "", live="") }}
+{{ tips.alert("info", "Kept as it was validated: neither its forecasts nor its scores change.", title="Sealed record (" ~ (sealed_label or "none stored") ~ ").", id="sealed-banner", action=live_link, live="") }}
 {% elif archive %}
 {% set arch_title %}Archived run{% if archive_when %} from {{ archive_when }}{% endif %}.{% endset %}
 {{ tips.alert("info", "Set aside when a fresh replay started. Its forecasts stay as they were; its scores follow the newest truth data on this computer.", title=arch_title, id="archived-banner", action=live_link, live="") }}
@@ -301,14 +301,16 @@
   {% if prog.added_n and not prog.active and not export %}
   {# the season's week list grew after this replay finished (the hub archive
      or the shipped snapshots, data/vintages/): a badge naming the weeks,
-     and that a sealed record cannot take them #}
+     and that a sealed record, or a replay that cannot be resumed, cannot
+     take them #}
   {% set ad = prog.added %}
-  {{ tips.badge("warn", prog.added_n ~ " week" ~ ("" if prog.added_n == 1 else "s") ~ " added: " ~ ((ad | join(", ")) if prog.added_n < 3 else (ad[0] ~ " to " ~ ad[-1])) ~ (" (sealed, needs a fresh replay)" if prog.sealed else ""), id="weeks-added") }}
+  {{ tips.badge("warn", prog.added_n ~ " week" ~ ("" if prog.added_n == 1 else "s") ~ " added: " ~ ((ad | join(", ")) if prog.added_n < 3 else (ad[0] ~ " to " ~ ad[-1])) ~ (" (sealed, needs a fresh replay)" if prog.sealed else (" (Resume cannot run " ~ ("it" if prog.added_n == 1 else "them") ~ ")") if prog.resume_refused else ""), id="weeks-added") }}
   {% endif %}
   {# the way on: the Retrospective tab's card resumes a stopped or
      interrupted replay from its last completed week and runs only the
-     added weeks; a sealed record takes a fresh replay there #}
-  {% if prog.status in ('stopped', 'interrupted') or (prog.added_n and not prog.active) %}<a class="btn quiet" id="rs-onward" href="/retro">{{ "Replay on Retrospective" if prog.sealed else "Resume on Retrospective" }}</a>{% endif %}
+     added weeks; a sealed record, or one the server would not resume,
+     takes a fresh replay there #}
+  {% if prog.status in ('stopped', 'interrupted') or (prog.added_n and not prog.active) %}<a class="btn quiet" id="rs-onward" href="/retro">{{ "Replay on Retrospective" if prog.sealed or prog.resume_refused else "Resume on Retrospective" }}</a>{% endif %}
  </div>
  {% endif %}
  {% if not export %}

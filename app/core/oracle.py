@@ -567,7 +567,8 @@ def week_applied(out_dir) -> bool | None:
             head = f.read(4096)
     except (OSError, ValueError):
         return None
-    got = re.search(r'"applied": (true|false)\b', head)
+    # the week's own word: nothing nested opened before it
+    got = re.match(r'\{[^{}\[\]]*"applied": (true|false)\b', head)
     if got:
         return got[1] == "true"
     said = (read_provenance(out_dir) or {}).get("applied")

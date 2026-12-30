@@ -51,6 +51,10 @@ would run the remaining weeks with:
   a difference too, and asking for the old value by name resumes the season;
 - another list of locations.
 
+The Retrospective tab asks the same before it offers a Resume: a season it
+would refuse says why instead, on its card, on its page and in the prompt
+Run opens.
+
 Archive or discard the season to replay it another way. The Retrospective
 tab does not offer a replay without the Oracle step: a season begun so from
 the command line is finished there, with the command the refusal gives. On a

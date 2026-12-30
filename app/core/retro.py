@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import numpy as np
@@ -1017,7 +1018,8 @@ def groundhog_form_change(prior: dict, form) -> str | None:
     """None when a resume runs the form (`form`) the completed weeks did, by
     the record's groundhog_local_pools (no key: a tree from before
     2026-10-15, pooled); else the difference, in words that follow "has N
-    completed weeks". A command-line replay without the Oracle step was
+    completed weeks", with the settings where both are the own-state form. A
+    command-line replay without the Oracle step was
     recorded as pooled until 2026-12-30 and ran the form of its preset."""
     from app.core import knobs as _knobs
     had = prior.get("groundhog_local_pools")
@@ -1033,8 +1035,11 @@ def groundhog_form_change(prior: dict, form) -> str | None:
     def say(f):
         if f and not isinstance(f, dict):
             return "a Groundhog whose form cannot be read"
-        return ("the pooled Groundhog" if not f else "the own-state Groundhog "
-                f"({', '.join(f'{k} {v}' for k, v in sorted(f.items()))})")
+        if not f:
+            return "the pooled Groundhog"
+        return "the own-state Groundhog" + (
+            f" ({', '.join(f'{k} {v}' for k, v in sorted(f.items()))})"
+            if isinstance(had, dict) and had and form else "")
     return f"replayed with {say(had)}; this run asks for {say(form)}"
 
 
@@ -1298,8 +1303,9 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
     else:
         rec["output_floor"] = FLOOR_APPLIED
     for p, asked in stale.items():
-        if p.exists() and p.stat().st_mtime_ns == asked:
-            p.unlink(missing_ok=True)
+        with suppress(FileNotFoundError):       # taken back since
+            if p.stat().st_mtime_ns == asked:
+                p.unlink()
     _start_record(root, season, len(vintages), rec)
     beat = _Heartbeat(root)
     beat.start()

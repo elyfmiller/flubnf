@@ -1183,13 +1183,18 @@ DEFAULTS_KEY = "shipped_defaults"
 #: the jitter, the same-day week, the local pools), so no value here ever
 #: changes: when a default moves, its new value goes in the engine's constant,
 #: and the local pools it leaves in EARLIER_SHIPPED_LOCAL_POOLS too. A setting
-#: that is not here came later and reads its own default. One is added only if
-#: runs without a table were made with it, as the Oracle's stage weight and
-#: the two sides were.
+#: that runs without a table were made with is here too (the Oracle's stage
+#: weight, the two sides); one made after that day joins at the value that
+#: changes nothing, which is what these runs did (the filter's narrowing):
+#: without it they would follow its default when that moves. A table without a
+#: key is older than the setting and reads it from here too; so a setting a
+#: replay's table leaves out (replay_defaults) is brought in before its
+#: default moves, not after.
 DEFAULTS_BEFORE_TABLES: Mapping = {
     "pf.particles": 10_000,
     "pf.replicates": 3,
     "pf.jitter": 0.15,
+    "pf.narrow": 1.0,
     "pf.prior.Reff": (0.6, 2.5),
     "pf.prior.eps1": (0.0, 1.0),
     "pf.prior.phi1": (0.0, 52.0),
@@ -1274,13 +1279,11 @@ def table_of(spec) -> dict:
 
 
 def shipped_then(spec) -> dict:
-    """{key: the shipped default a run was made under}: its own table's, or
-    DEFAULTS_BEFORE_TABLES for a record without one. For a run already
-    made; one about to start reads the code's."""
+    """{key: the shipped default a run was made under}: its own table's, and
+    DEFAULTS_BEFORE_TABLES's for what that lacks or a record without one.
+    For a run already made; one about to start reads the code's."""
     table = table_of(spec)
-    if not table["values"]:
-        return dict(DEFAULTS_BEFORE_TABLES)
-    return {**table["values"], **table["defaults"]}
+    return {**DEFAULTS_BEFORE_TABLES, **table["values"], **table["defaults"]}
 
 
 def recorded(spec) -> list:
@@ -1491,8 +1494,8 @@ def replay_differences(prior: Mapping, knobs: Mapping, *,
     a setting that did nothing in the replay (_acts)."""
     prior = prior if isinstance(prior, Mapping) else {}
     then = prior.get(DEFAULTS_KEY)
-    if not isinstance(then, Mapping):
-        then = DEFAULTS_BEFORE_TABLES
+    then = {**DEFAULTS_BEFORE_TABLES,
+            **(then if isinstance(then, Mapping) else {})}
     had, want = legacy_settings_knobs(prior), jsonable(knobs)
     named = {"groundhog.aux"} if prior.get("week_extra") else set()
 

@@ -256,9 +256,10 @@ def test_a_complete_season_offers_no_resume(tmp_path, monkeypatch):
     b = client.get(f"/api/retro/startover?season={SEASON}").json()
     assert b["weeks"] == 3 and b["total"] == 3
     assert b["complete"] is True
-    # and the modal hides the Resume choice on exactly that flag
+    # and the modal hides the Resume choice on that flag, or where a resume
+    # would be refused (test_resume_guards.py)
     html = client.get("/retro").text
-    assert "so.resume.hidden=!!info.complete" in html
+    assert "so.resume.hidden=!!(info.complete||info.resume_refused);" in html
 
 
 def test_startover_prompts_for_a_sealed_season(tmp_path, monkeypatch):

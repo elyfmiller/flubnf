@@ -182,8 +182,9 @@ def test_the_defaults_of_the_day_are_never_edited():
     """The table older records are read by. A default that moves changes the
     engine's constant alone: editing a value here would change what every run
     before 2026-12-30 says it ran at. A key is added only for a setting such
-    runs were made with."""
-    assert K.digest(dict(K.DEFAULTS_BEFORE_TABLES)) == "3488a64f"
+    runs were made with, or for a later one at the value that changes
+    nothing."""
+    assert K.digest(dict(K.DEFAULTS_BEFORE_TABLES)) == "be42a2e9"
     assert "groundhog.zero_anchor" not in K.DEFAULTS_BEFORE_TABLES
 
 
@@ -228,6 +229,21 @@ def test_a_moved_default_is_named(tmp_path, monkeypatch):
     d = _shipped()
     d["engine"] = "analogue"
     assert K.moved_defaults(d) == []
+
+
+def test_a_table_older_than_a_setting_is_read_as_a_record_without_one(
+        tmp_path, monkeypatch):
+    """The setting did not exist when the run was made, so the run did what
+    its unchanging value does, whatever the default is by now."""
+    old = _shipped()
+    old["extra"]["oracle"] = "none"             # which reads the narrowing
+    new = _opened(tmp_path, R.RunSpec(**copy.deepcopy(old)))
+    for part in new["extra"][K.TABLE_KEY].values():
+        part.pop("pf.narrow", None)
+    _move(monkeypatch, **{"pf.narrow": 0.9})
+    for d in (old, new):
+        assert K.moved_defaults(d) == [("Filter spread narrowing", 1.0, 0.9)]
+        assert _rows(K.recorded(d))["pf.narrow"]["value"] == 1.0
 
 
 @pytest.mark.parametrize("moved", [
@@ -285,6 +301,10 @@ def test_a_side_the_record_names_is_read_by_that_name(monkeypatch, where):
     _move(monkeypatch, **{"groundhog.stage_side": "below"})
     assert K.recorded(d) == before
     assert _rows(before)["groundhog.stage_side"]["modified"]
+    # beside no weight it reached no donor, whatever the record names
+    d["extra"]["local_pools"]["stage_sd"] = 0.0
+    d["extra"]["knobs"].pop("groundhog.stage_sd", None)
+    assert _rows(K.recorded(d))["groundhog.stage_side"]["value"] == "both"
 
 
 def test_a_setting_that_did_nothing_in_a_run_is_not_moved(monkeypatch):
