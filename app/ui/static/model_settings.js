@@ -52,12 +52,17 @@
       return m ? m[1] + '-08-01' : '';
     }
     // Season start shows its default (a blank date field reads as today in
-    // some browsers); it follows the date until someone types their own
-    function syncSeason() {
+    // some browsers); it follows the date until someone types their own.
+    // `picked`: a season was picked (the Retrospective form). An August 1
+    // in the box then goes with it, whichever season's: it is the default,
+    // or no date the season takes, and a page come back to holds the
+    // filled value without its mark (data-auto)
+    function syncSeason(picked) {
       inputs.forEach(function (el) {
         if (el.dataset.knob !== 'run.season_start') return;
         var d = seasonDefault();
-        if (el.value === '' || el.value === el.dataset.auto) {
+        if (el.value === '' || el.value === el.dataset.auto
+            || (picked && /-08-01$/.test(el.value))) {
           el.value = d;
           el.dataset.auto = d;
         }
@@ -282,7 +287,7 @@
       if (t && (t === engineSelect() || t.id === 'model-pick' || t.id === 'retro-engine'
                 || t.name === 'forecast_date' || t.name === 'season'
                 || t.name === 'dataset')) {
-        syncSeason(); filter(); update();
+        syncSeason(t.name === 'season'); filter(); update();
       }
     });
     // the page says the kind of data changed (the own-data replay's

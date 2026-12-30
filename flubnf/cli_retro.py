@@ -124,7 +124,6 @@ def retro_cmd(
     try:
         nd = _K.resolve(pairs, "all", scope="retro",
                         forecast_date=(vints[0] if vints else None),
-                        check_dates=tuple(vints[-1:]),
                         oracle_step=(oracle != "none"),
                         legacy={"replicates": replicates})
     except _K.KnobError as e:
@@ -142,6 +141,10 @@ def retro_cmd(
     # the default is the console's own retro root (app/state/retro, beside
     # this package), never one under the shell's current directory
     r = (Path(root) if root else _APP_STATE / "retro" / season).resolve()
+    try:
+        retro.check_season_start(nd, season, r)
+    except _K.KnobError as e:
+        raise typer.BadParameter(str(e)) from None
     if aux == "none":
         week_extra = _an.bare_analogue
     elif aux:

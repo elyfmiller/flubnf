@@ -262,6 +262,23 @@
     return parseInt(m[1] + digits, 10);       // past a double: +-Infinity
   }
 
+  // the date the weeks are counted from, as the Season start box holds it
+  // (routes/retro.py _priced_start): a typed date, or the season's own
+  // when the box is blank. `picked`: a season was just picked, and an
+  // August 1 in the box is about to be moved to it (model_settings.js
+  // syncSeason, which hears the change after this). null for a date the
+  // run refuses, so the option gets no figure
+  function startOf(f, c, picked) {
+    var E = root.FluBNFEstimate;
+    var t = String(f && f.value || "").replace(PY_STRIP, "");
+    if (t === "" || (picked && /-08-01$/.test(t)) ||
+        !/^[0-9]{4,}-[0-9]{2}-[0-9]{2}$/.test(t) ||
+        (t >= "0100" && t.length === 10 && E.nObsFor(t, t) === null))
+      return c.start;                 // years 1 to 99: a year half typed
+    var first = (c.weeks || [])[0];
+    return first && c.floor <= t && t < first ? t : null;
+  }
+
   // the cost words for one state of the form (o: what read() returns):
   // FluBNFEstimate.human of the span over o.weeks at o.fits a week
   // (locations x Independent Runs), o.particles and o.width; " here" when
@@ -270,7 +287,8 @@
   function words(o) {
     var E = root.FluBNFEstimate;
     if (!E || !o || !o.p || !o.weeks || !o.weeks.length || !(o.fits > 0) ||
-        o.particles === null || o.width === null) return "";
+        o.particles === null || o.width === null || o.start === null)
+      return "";
     var ns = [];
     for (var i = 0; i < o.weeks.length; i++) {
       var n = E.nObsFor(o.weeks[i], o.start);
@@ -294,8 +312,8 @@
   // knobWhole), the width box (runners: blank is the page's, null for
   // what the run refuses; at least 1 and never above its max) and this
   // computer's ratio (data-rt-ratio). null without the estimate's
-  // attributes.
-  function read(form) {
+  // attributes. `picked`: startOf's.
+  function read(form, picked) {
     var E = root.FluBNFEstimate;
     var p = E && form ? E.params(form) : null;
     if (!p) return null;
@@ -326,7 +344,7 @@
     var wmax = wbox ? whole(wbox.getAttribute("max"), null) : null;
     var w = wbox ? runners(wbox, p.width) : p.width;
     if (w !== null && wmax) w = Math.min(w, wmax);
-    return {p: p, start: c ? c.start : "",
+    return {p: p, start: c ? startOf(field("season_start"), c, picked) : "",
             weeks: c ? (c.left || c.weeks || []) : [],
             left: c && c.left ? c.left.length : 0,
             fits: reps === null ? 0 : n * reps,
@@ -344,8 +362,9 @@
     var opt = sel ? sel.querySelector('option[value="pf"]') : null;
     if (!opt) return null;
     var base = opt.getAttribute("data-base") || opt.textContent;
-    function sync() {
-      var w = words(read(form));
+    function sync(e) {
+      var w = words(read(form, !!(e && e.target) &&
+                               e.target === form.elements.namedItem("season")));
       opt.textContent = base + (w ? " (" + w + ")" : "");
     }
     form.addEventListener("change", sync);

@@ -19,8 +19,10 @@ api_retro_playback, api_retro_mapswap, _season_report)
 """
 from __future__ import annotations
 
+import re
 import time
 from contextlib import ExitStack
+from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
@@ -139,15 +141,35 @@ def _runners(text, default: int):
         return None
 
 
+def _priced_start(typed, cost: dict) -> str | None:
+    """The season start the Settings form's cost counts weeks from, as the
+    page's script reads the box (retro_progress.js startOf): a typed date,
+    or the season's own for a box that is blank (as a date box is when
+    given anything but a date); None, so no figure, for a date the run
+    refuses (not before the first week, or before the season's floor).
+    `cost`: the season's entry in _form_costs."""
+    t = str(typed or "").strip()
+    if not re.fullmatch(r"\d{4,}-\d{2}-\d{2}", t, re.ASCII):
+        return cost.get("start", "")
+    try:
+        if len(t) == 10:
+            date.fromisoformat(t)
+    except ValueError:
+        return cost.get("start", "")
+    weeks = cost.get("weeks") or []
+    return t if weeks and cost["floor"] <= t < weeks[0] else None
+
+
 def _form_costs(seasons: list, form: dict, state_names: list,
                 knob_panel: dict) -> dict:
     """What the Settings form needs to price the Oracle preset (F53):
     estimates.page_params for static/estimate.js; per season its start,
-    its weeks and, when the live tree holds part of an Oracle replay, the
-    weeks a resume would run ("left"); this computer's recorded ratio; the
-    option's words for the form as first shown (the page's script
-    recomputes them on every change, by the same rule); and the panel's
-    size, which the script counts for it."""
+    the earliest Season start it takes ("floor"), its weeks and, when the
+    live tree holds part of an Oracle replay, the weeks a resume would
+    run ("left"); this computer's recorded ratio; the option's words for
+    the form as first shown (the page's script recomputes them on every
+    change, by the same rule); and the panel's size, which the script
+    counts for it."""
     from app.core import estimates
     from app.core import retro as _retro
     from app.core.engines.pf import DEFAULT_SHARD_WIDTH, SHARD_WIDTH_CAP
@@ -164,6 +186,8 @@ def _form_costs(seasons: list, form: dict, state_names: list,
             if 0 < len(rest) < len(weeks):
                 left = rest
         costs[name] = {"start": _retro.season_bounds(name)[0],
+                       "floor": _retro.season_start_floor(
+                           name, live if left else None),
                        "weeks": weeks, "left": left}
     # the form as the page first shows it (retro.html)
     names = [s["name"] for s in seasons]
@@ -206,11 +230,13 @@ def _form_costs(seasons: list, form: dict, state_names: list,
         width = max(1, min(width, SHARD_WIDTH_CAP))
     c = costs.get(season) or {}
     weeks = c.get("left") or c.get("weeks") or []
+    start = _priced_start(
+        (rows.get("run.season_start") or {}).get("value"), c)
     reps = knob("pf.replicates", RunSpec.replicates)
     particles = knob("pf.particles", RunSpec.particles)
-    words = "" if reps is None or particles is None or width is None else (
+    words = "" if None in (reps, particles, width, start) else (
         retro_seasons._cost_words(
-            weeks, c.get("start", ""), n * reps, particles, width, ratio,
+            weeks, start, n * reps, particles, width, ratio,
             len(c["left"]) if c.get("left") else 0))
     return {"est": estimates.page_params(DEFAULT_SHARD_WIDTH),
             "rt_costs": costs, "rt_ratio": ratio, "pf_cost": words,
@@ -580,6 +606,18 @@ def _remember_retro_form(**fields) -> None:
     _last_retro_form.update(fields, knobs=knob_vals)
 
 
+def _season_start_typed(season, season_start) -> str:
+    """The Model settings panel's Season start as the user set it: ""
+    when the box holds what the panel's script fills in by itself
+    (model_settings.js seasonDefault: August 1 of the chosen season's
+    first year), which the browser posts with every run. That value is
+    the replay's default, never a change (the Forecast tab's twin is
+    forms._season_auto)."""
+    ss = _str_field(season_start).strip()
+    m = re.match(r"^(\d{4})-", _str_field(season))
+    return "" if m and ss == f"{m.group(1)}-08-01" else ss
+
+
 def _refused(msg: str, detail: str = "",
              kind: str = "warn") -> RedirectResponse:
     """Flash why a control request did nothing and go back to the index
@@ -684,8 +722,10 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
               mode: str = Form("resume"),
               confirm: str = Form(""),
               # the Model settings panel: knob.<key> fields, or the JSON
-              # record a one-click resume posts; the same-day week's knob
+              # record a one-click resume posts; the same-day week's and
+              # the season start's knobs under their older field names
               drop_same_day: str = Form(""),
+              season_start: str = Form(""),
               knobs: str = Form(""),
               knob_fields: dict = Depends(_knob_form)):
     """Start (or resume) a season replay.
@@ -702,14 +742,19 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
     from app.core import retro
     from app.core.retro import available_seasons
     _invalidate_scans()
+    # the script's own fill is the default: never recorded, never kept
+    # on the form as a typed date
+    season_start = _season_start_typed(season, season_start)
     # every field the panel shows, its older names included (forms.
-    # _knob_panel reads particles, replicates and drop_same_day), so a
-    # refusal never resets a choice the next Run would then replay
+    # _knob_panel reads particles, replicates, drop_same_day and
+    # season_start), so a refusal never resets a choice the next Run
+    # would then replay
     _remember_retro_form(season=season, locations=locations,
                          custom_locations=list(custom_locations),
                          national=national, width=width, engine=engine,
                          particles=particles, replicates=replicates,
                          drop_same_day=drop_same_day,
+                         season_start=season_start,
                          knob_fields=knob_fields, knobs=knobs)
     if not _valid_season(season):
         return _refused("Not started: unrecognized season name.")
@@ -794,10 +839,12 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                 "analogue" if engine == "analogue" else "all",
                 scope="retro",
                 forecast_date=(vints[0] if vints else None),
-                check_dates=tuple(vints[-1:]),
                 legacy={"particles": particles, "replicates": replicates,
+                        "season_start": season_start,
                         **({"drop_same_day": drop_same_day}
                            if _str_field(drop_same_day).strip() else {})})
+            retro.check_season_start(
+                nd, season, _live_root(season) if mode == "resume" else None)
         except ValueError as e:              # KnobError is a ValueError
             # the panel opens on it and says why, once; no second notice
             _last_retro_form["ms_refused"] = str(e) or True
