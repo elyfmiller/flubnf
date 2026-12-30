@@ -570,6 +570,15 @@ def test_start_answers_json_when_asked(world, monkeypatch):
                    "codes": [{"code": "MACHINE", "tier": "machine",
                               "text": "a console run is in progress: one run "
                               "at a time"}]}
+    # a start that names no Oracle step takes the form's default today, not
+    # the meaning of an old file
+    bare = {"model": "sihrs", "season": "2024-25"}
+    with monkeypatch.context() as m:
+        assert client.post("/sandbox/experiments", data=bare,
+                           headers=JSON).json()["id"] == SMOKE
+        m.setattr(X, "ORACLE_ON_BY_DEFAULT", ())
+        assert client.post("/sandbox/experiments", data=bare, headers=JSON
+                           ).json()["id"] == "sihrs_2024-25_smoke"
     got = client.post("/sandbox/experiments", data={"model": "beta"},
                       headers=JSON).json()
     assert (got["ok"], got["id"], got["url"]) == (False, None, None)

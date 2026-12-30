@@ -1108,13 +1108,14 @@ def modified(spec) -> bool:
     return bool(model_record(spec))
 
 
-def optional_output(spec, key: str) -> bool:
+def optional_output(spec, key: str, *, live: bool = False) -> bool:
     """An optional-output knob's value for a run: the recorded one, else
-    the default it was made under (shipped_then)."""
+    the default it was made under (shipped_then); for the run being made
+    now (`live`), today's."""
     if key not in OPTIONAL_KEYS:
         raise KnobError(f"{key} is not an optional-output knob")
-    return bool(record_of(spec).get(
-        key, shipped_then(spec).get(key, BY_KEY[key].default)))
+    then = {} if live else shipped_then(spec)
+    return bool(record_of(spec).get(key, then.get(key, BY_KEY[key].default)))
 
 
 def optional_label(spec) -> str:
@@ -1136,11 +1137,12 @@ TABLE_KEY = "settings_table"
 DEFAULTS_KEY = "shipped_defaults"
 
 #: The shipped defaults as they stood on 2026-12-30, the day a run's record
-#: began to keep its own table. A record without one was made under these (the
-#: only default to move before that day is the jitter, a field of every spec),
-#: so this table never changes: when a default moves, its new value goes in
-#: the engine's constant alone. A setting that is not here came later and reads
-#: its own default.
+#: began to keep its own table. A record without one was made under these (of
+#: the defaults that moved before that day, the spec has always held the value:
+#: the jitter, the same-day week, the local pools), so this table never
+#: changes: when a default moves, its new value goes in the engine's constant,
+#: and the local pools it leaves in EARLIER_SHIPPED_LOCAL_POOLS too. A setting
+#: that is not here came later and reads its own default.
 DEFAULTS_BEFORE_TABLES: Mapping = {
     "pf.particles": 10_000,
     "pf.replicates": 3,
@@ -1201,7 +1203,7 @@ def complete_record(spec) -> None:
     """Write into a run's spec, as the run opens (Ledger.open_run), what its
     record would otherwise say only by leaving it out: the value of every
     setting that applies to it (TABLE_KEY). The Oracle step's settings are
-    among them exactly when the run takes the step. `extra` is replaced,
+    among them exactly when the run asks for the step. `extra` is replaced,
     never edited: the caller may hold the same dictionary."""
     extra = {k: v for k, v in (spec.extra or {}).items() if k != TABLE_KEY}
     spec.extra = extra
@@ -1238,24 +1240,31 @@ def shipped_then(spec) -> dict:
 def recorded(spec) -> list:
     """effective() for a run already made: the values it ran at and the
     defaults of its day, whatever the defaults are now."""
-    values = table_of(spec)["values"]
-    rows = effective(spec, shipped_then(spec))
-    for r in rows:
-        if r["applies"] and r["key"] in values:
-            r["value"] = values[r["key"]]
-            r["modified"] = r["value"] != r["default"]
-    return rows
+    return effective(spec, shipped_then(spec))
 
 
 def moved_defaults(spec) -> list:
     """[(label, the default then, the default now)] for the settings a run
     left at a default that has moved since: running its record again would
-    take the new one. The fields a spec always holds are not among them."""
-    rec, then = record_of(spec), shipped_then(spec)
-    return [(k.label, then[k.key], k.default) for k in REGISTRY
-            if k.key in then and k.key not in rec
-            and k.key not in _SPEC_FIELDS and _applies_to(k, spec)
-            and then[k.key] != k.default]
+    take the new one. Not among them: the fields a spec always holds, the
+    donor bank (a re-run asks for the row's own), and a setting of the local
+    pools where the run did not have the shipped one."""
+    rec, then, extra = record_of(spec), shipped_then(spec), _extra_of(spec)
+    held = {*rec, *_SPEC_FIELDS, "groundhog.aux"}
+    if not extra.get("local_pools"):            # the pooled form reads none
+        held |= {"groundhog.stage_sd", "groundhog.trend_sd"}
+    out = []
+    for k in REGISTRY:
+        if (k.key in held or then.get(k.key, k.default) == k.default
+                or not _applies_to(k, spec)):
+            continue
+        try:
+            ran = _read(k, spec, extra, then[k.key])
+        except (KnobError, TypeError, ValueError):
+            continue        # unreadable: the re-run's own comparison says so
+        if ran == then[k.key]:
+            out.append((k.label, then[k.key], k.default))
+    return out
 
 
 def override_reason(spec) -> str:
@@ -1445,14 +1454,15 @@ def wrap_week_extra(base, name: str, change: Callable[[dict], dict],
     """A replay's week_extra around another: `change` takes each week's
     dictionary from `base` (None: an empty one) and returns the week's. What
     a season's record reads without a call is declared on it: its name, the
-    own-state weighting `base` carries (local_pools) and which way the
-    Oracle step goes (oracle: "applied", "none", or None for a `base` that
-    does not say)."""
+    own-state weighting `base` carries (local_pools), the settings each week
+    does (knobs) and which way the Oracle step goes (oracle: "applied",
+    "none", or None for a `base` that does not say)."""
     def week_extra(asof, i, vintages):
         return change(dict(base(asof, i, vintages) or {}) if base else {})
 
     week_extra.__name__ = name
     week_extra.local_pools = getattr(base, "local_pools", None)
+    week_extra.knobs = getattr(base, "knobs", None)
     week_extra.oracle = oracle or (getattr(base, "oracle", None) if base
                                    else ORACLE_APPLIED)
     return week_extra
@@ -1706,7 +1716,9 @@ def retro_week_extra(base, nd: Mapping):
     if not snap:
         return base
 
-    return wrap_week_extra(
+    week_extra = wrap_week_extra(
         base, f"{getattr(base, '__name__', 'custom')}"
               f"+knobs@{digest(jsonable(snap))}",
         lambda d: write_extra(snap, d, retro=True))
+    week_extra.knobs = jsonable(snap)
+    return week_extra

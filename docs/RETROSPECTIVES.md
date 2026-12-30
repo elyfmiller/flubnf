@@ -51,8 +51,8 @@ every jurisdiction, `flubnf retro <season>` replays the season's own list,
 its US row included or not; `--national` adds the US row to a new one.
 
 A donor bank refreshed since the season began is not a refusal. The record
-names the bank of each stretch of weeks (`settings.week_extra` and
-`settings.week_extra_history`). A week stopped part way keeps its finished
+names each bank, an earlier one with the newest week stored by then
+(`settings.week_extra` and `settings.week_extra_history`). A week stopped part way keeps its finished
 fits unless a setting of the fit itself changed.
 
 ## Resuming across engines

@@ -653,7 +653,7 @@ def test_a_forecast_whose_setup_fails_releases_the_console(starting, monkeypatch
     _Guard.ended = 0
     monkeypatch.setattr(ui_pipeline, "_sleep_guard", lambda: _Guard())
     monkeypatch.setattr(ui_pipeline, "Ledger" if where == "ledger"
-                        else "spec_settings", _boom)
+                        else "starting_settings", _boom)
     ui_pipeline._run_all(RunSpec(engine="analogue", forecast_date="2098-01-03",
                                  locations=["Ohio"]))
     assert _released()

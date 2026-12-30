@@ -359,9 +359,17 @@ SHIPPED_LOCAL_POOLS = {"own_share": AN.SHIPPED_OWN_SHARE,
 #: date it stopped being the default: a record carrying one ran the
 #: shipped Groundhog of its day (not research). The pooled form (no
 #: local_pools key, before 2026-10-15) is the record's absence of the key.
+#: Written out, never the constants above: when one of those moves, the form
+#: it leaves goes first here, or the runs that recorded it read as research.
 EARLIER_SHIPPED_LOCAL_POOLS = (
-    ({"own_share": AN.SHIPPED_OWN_SHARE}, "2026-10-23"),
+    ({"own_share": 0.5}, "2026-10-23"),
 )
+
+
+def shipped_forms() -> list:
+    """Every local pooling that shipped, the current one first."""
+    return [SHIPPED_LOCAL_POOLS, *(f for f, _until
+                                   in EARLIER_SHIPPED_LOCAL_POOLS)]
 
 
 def shipped_local_pools() -> dict:
