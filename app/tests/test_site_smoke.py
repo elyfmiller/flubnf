@@ -339,3 +339,30 @@ def test_drift_alarm_reaches_home():
 def test_timestamps_read_as_dates():
     assert site_page._when("2026-10-05T18:21:07+00:00") \
         == "5 October 2026, 18:21 UTC"
+
+
+def test_a_research_run_is_never_the_sites(tmp_path, monkeypatch):
+    """The newest run that is not a research run is the home map's, though
+    a research run (the Oracle step off, one tick on Forecast) is newer."""
+    from app.core import report_v2
+    monkeypatch.setattr(sb, "APP_STATE", tmp_path)
+    monkeypatch.setattr(sb, "MIN_OUTLOOK_LOCATIONS", 1)
+
+    def store(rid, extra, **said):
+        w = tmp_path / "workroots" / rid
+        w.mkdir(parents=True)
+        (w / report_v2.BUNDLE_NAME).write_text(json.dumps({
+            "version": max(report_v2.SUPPORTED_BUNDLE_VERSIONS),
+            "cards_by_model": {"pf": {"Ohio": {
+                "fips": "39", "probs": {"stable": 1.0}}}}}))
+        (w / "results.json").write_text(json.dumps({
+            "models": {"pf": {"Ohio": {}}}, **said, "spec": json.dumps({
+                "engine": "all", "forecast_date": "2098-01-03",
+                "locations": ["Ohio"], "extra": extra})}))
+    store("20980103T100000-abcdef", {"mode": "realtime"})
+    assert sb._newest_run_source()[0] == "20980103T100000-abcdef"
+    store("20980103T110000-abcdef", {"mode": "realtime", "oracle": "none"})
+    store("20980103T120000-abcdef", {"mode": "realtime"}, research=True)
+    assert sb._newest_run_source()[0] == "20980103T100000-abcdef"
+    store("20980103T130000-abcdef", {"mode": "realtime"})
+    assert sb._newest_run_source()[0] == "20980103T130000-abcdef"
