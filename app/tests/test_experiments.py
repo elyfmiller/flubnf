@@ -643,7 +643,7 @@ def test_a_library_experiment_prepares_its_model(season, monkeypatch,
             conf = (d / "pf.conf").read_text().splitlines()
             sfx = c["key"][:-3] + "_flu"
             assert conf[:15] == [
-                f"bng_command = {PF.conf_safe_path(BNG)}",
+                f"bng_command = {PF.conf_safe_path(PF.bng_file(BNG))}",
                 f"model = {at}/m.bngl : {at}/{sfx}.exp",
                 f"output_dir = {at}/out",
                 "fit_type = pf", "objfunc = neg_bin_dynamic",
