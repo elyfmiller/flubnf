@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -167,6 +168,15 @@ def test_a_line_only_a_shell_can_follow_is_left_and_said(install, monkeypatch,
     monkeypatch.setenv("FLUBNF_HUB", str(install))
     monkeypatch.setattr(settings, "HUB", install)
     assert doctor._check_paths().status is doctor.Status.OK
+
+
+@posix_only
+def test_an_odd_line_costs_no_time(install):
+    t = time.monotonic()
+    for tail in (" " * 200_000 + "x", " " * 200_000 + "#", ";" * 50_000):
+        _record(install, "export FLUBNF_HUB=/x" + tail)
+        settings.recorded_path("FLUBNF_HUB")
+    assert time.monotonic() - t < 5
 
 
 def test_the_record_is_read_once_per_process(install):
@@ -329,8 +339,8 @@ def test_doctor_warns_of_a_named_path_that_is_not_there(install, monkeypatch):
     assert c.status is doctor.Status.WARN
     assert _lines(c)["FluSight data"] == (
         f"{gone} (FLUBNF_HUB in .flubnf.env; not there)")
-    assert c.hint == ("Correct FLUBNF_HUB in .flubnf.env, or remove it to "
-                      "use the usual place.")
+    assert c.hint == ("Correct FLUBNF_HUB in .flubnf.env, remove it to use "
+                      "the usual place, or run setup again.")
     # a ~ in the environment is the home folder, not a missing one
     monkeypatch.setenv("HOME", str(install))
     (install / "h").mkdir()
