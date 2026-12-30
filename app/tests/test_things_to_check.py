@@ -170,6 +170,29 @@ def test_a_run_without_the_records_has_no_list(outcome, page):
     assert "Things to check" not in page(outcome)
 
 
+@pytest.mark.parametrize("damage, row", [
+    ({"tail_cap": "x"}, None),
+    ({"tail_cap": {"mode": "shrink", "by_location": [1]}}, "Upper-tail cap"),
+    ({"tail_cap": {"mode": "shrink", "by_location": {PF: [1]}}},
+     "Upper-tail cap"),
+    ({"tail_cap": {"mode": "shrink", "by_location": {
+        PF: {"Ohio": {"k": "x"}}}}}, "Upper-tail cap"),
+    ({"rescale": {"by_location": {PF: {"Ohio": {"factor": 0.4}}}}},
+     "Rescaled to the newest report"),
+    ({"rescale": {"by_location": {PF: {"Ohio": {
+        "factor": 0.4, "reported": None, "fitted": 3}}}}},
+     "Rescaled to the newest report"),
+    ({"data_source": "x"}, None), ({"data_source": [1]}, None)])
+def test_a_record_damaged_by_hand_is_said_and_the_page_opens(damage, row,
+                                                            page):
+    text = page(damage)
+    assert "Things to check" not in text
+    assert text.count("its record cannot be read") == (row is not None)
+    if row:
+        assert (f'<th scope="row">{row}</th>'
+                "<td>its record cannot be read</td>") in text
+
+
 def test_every_mark_of_the_cap_has_a_kind():
     from flubnf.tailcap import FLAGS
     marks = [f for *_, fs in coverage.CHECKS for f in fs]
@@ -298,6 +321,11 @@ def test_nothing_marked_is_said_only_of_a_run_with_the_records(page):
         assert "nothing marked" not in _card(got)
         assert f"This run {why}, so there may be more to check" in _card(got)
     assert "there may be more" not in _card(page(fine))
+    # one damaged by hand that its results row cannot read is lost as well
+    text = page({**fine, "rescale": {"by_location": {PF: {"Ohio": "x"}}}})
+    assert "its record cannot be read" in text
+    assert "nothing marked" not in _card(text)
+    assert "lost one of its records" in _card(text)
 
 
 def test_a_run_of_one_model_shows_that_model_alone(page):

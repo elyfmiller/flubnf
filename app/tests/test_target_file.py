@@ -562,9 +562,12 @@ def test_a_run_stops_on_a_copy_no_run_may_read(live):
 
 def test_a_run_goes_on_when_the_check_itself_fails(live, monkeypatch):
     monkeypatch.setattr(TF, "refusal", lambda p: 1 / 0)
-    _, row, outcome = _ran()
+    spec, row, outcome = _ran()
     assert row["status"] == "ok"
     assert outcome["data_source"]["unchecked"] == "division by zero"
+    # and its page says so, where a confirmed file's reasons are
+    assert ("data check", "not checked: division by zero") in \
+        runs_mod.spec_settings(spec, outcome)
 
 
 def test_a_run_records_what_was_confirmed(live):
