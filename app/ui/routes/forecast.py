@@ -951,7 +951,10 @@ def run_page(request: Request, run_id: str):
     return templates.TemplateResponse(request, "run.html", {
         **dsx,
         **src,
-        "active": "Forecast" if hub_live else "Storage",
+        # a real-time run sits under the tab that made it, the hub's or
+        # one on your own data
+        "active": ("Forecast" if hub_live or (
+            own_id and _spec_mode(_sd) == "realtime") else "Storage"),
         "run_id": run_id, "status": status, "error": err,
         # Clear ledger removed its row: the page reads the run's close
         # record, and says so

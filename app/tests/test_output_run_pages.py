@@ -383,6 +383,17 @@ def test_a_real_time_hub_run_sits_under_forecast(root):
     assert '<a class="tab active" href="/storage"' in page
 
 
+def test_a_run_on_your_own_data_sits_where_the_hubs_does(root):
+    """Real-time under Forecast, which links it; a backtest under Storage."""
+    for mode, href in (("realtime", "/forecast?tab=own"),
+                       ("vintage", "/storage")):
+        rid = _run(root, "2098-01-03", [GH],
+                   extra={"dataset": {"id": "kids-0123456789ab", "name": "Kids"},
+                          "mode": mode})
+        page = client.get(f"/runs/{rid}").text
+        assert f'<a class="tab active" href="{href}"' in page, mode
+
+
 # --------------------------------------------------------------- Storage
 
 def test_storage_rows_read_by_round_and_status(root):
