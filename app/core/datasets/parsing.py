@@ -179,14 +179,26 @@ _CONTAINER_WORDS = dict(zip(WORKBOOK_MAGIC, (
      "save the sheet as CSV UTF-8."))))
 
 
+#: a Parquet file's first bytes, the form many hubs publish their target
+#: data in, and what to do with one (FluBNF has no Parquet reader)
+PARQUET_MAGIC = b"PAR1"
+_PARQUET_WORDS = (
+    "This is a Parquet file, which FluBNF cannot read yet: save it as CSV. "
+    "In R: write.csv(arrow::read_parquet(\"time-series.parquet\"), "
+    "\"time-series.csv\", row.names = FALSE).")
+
+
 def not_text(head: bytes) -> str:
     """Why a file's first bytes are no text FluBNF reads, or '': a workbook
-    or a zip archive (WORKBOOK_MAGIC), or binary data (_binary). Said
+    or a zip archive (WORKBOOK_MAGIC), a Parquet file (PARQUET_MAGIC), or
+    binary data (_binary). Said
     before any reading, so neither is named by the NUL characters in its
     "header" or read as Windows-1252."""
     for magic, said in _CONTAINER_WORDS.items():
         if head.startswith(magic):
             return said
+    if head.startswith(PARQUET_MAGIC):
+        return _PARQUET_WORDS
     if _binary(head):
         return ("The file is not text: it holds binary data. Save it as CSV "
                 "UTF-8.")

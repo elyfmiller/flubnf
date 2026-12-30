@@ -586,7 +586,8 @@ def _walk(spec, notes: dict | None = None, flags: list | None = None,
     bank = AN.build_bank(t.itertuples())
     newest = t.date.max()                                  # current report week
 
-    locs = pd.read_csv(loc_csv, dtype=str)
+    # every cell as written: "NA" is a location's name, not a blank
+    locs = pd.read_csv(loc_csv, dtype=str, keep_default_na=False)
     name2fips = dict(zip(locs.location_name, locs.location))
 
     T = pd.Timestamp(spec.forecast_date)

@@ -1,0 +1,141 @@
+"""A hub's own files in the upload box: its target data is read as it is,
+and its other tables are refused by name.
+
+  * Locations given as codes alone ("04", "NA") reach both models: the
+    location table was read with its names as numbers, so the Liu-West
+    filter found none of them.
+  * oracle-output, model-output and Parquet files are named, with the file
+    to upload instead, not offered a column mapping.
+  * The upload box says it reads the hubverse format, with a template in
+    it, and the check says when a file was read as one.
+"""
+import csv
+import io
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from app.core import datasets as D
+from test_datasets_ui import client, isolated        # noqa: F401
+
+STATIC = Path(__file__).resolve().parents[1] / "ui" / "static"
+HUB = STATIC / "dataset-template-hubverse.csv"
+PLAIN = STATIC / "dataset-template.csv"
+
+
+def _weeks(n, start="2023-08-05"):
+    d0 = date.fromisoformat(start)
+    return [d0 + timedelta(weeks=i) for i in range(n)]
+
+
+def _codes(codes, n=120) -> bytes:
+    rows = ["target_end_date,location,observation,population"]
+    for k, c in enumerate(codes):
+        rows += [f"{d},{c},{20 + (i * 7 + k) % 30},{(k + 1) * 1_000_000}"
+                 for i, d in enumerate(_weeks(n))]
+    return ("\n".join(rows) + "\n").encode()
+
+
+def test_the_filter_finds_locations_named_by_a_code_alone():
+    from flubnf.sihrs_fit import resolve_state
+    ds = D.ingest(_codes(["04", "06", "NA", "1e5"]), "codes")
+    assert sorted(ds.groups) == ["04", "06", "1e5", "NA"]
+    last = ds.vintages()[-1]
+    for k, code in enumerate(["04", "06", "NA", "1e5"]):
+        s = resolve_state(code, truth_csv=ds.vintage_path(last),
+                          locations_csv=ds.locations_csv,
+                          season_start="2025-08-02", as_of=last)
+        assert s.population == (k + 1) * 1_000_000, code
+
+
+def test_the_groundhog_forecasts_locations_named_by_a_code_alone():
+    from app.core.engines import analogue
+    from app.core.runs import RunSpec
+    ds = D.ingest(_codes(["04", "NA"], n=170), "codes")
+    spec = RunSpec(engine="analogue", locations=["04", "NA"],
+                   forecast_date=ds.vintages()[-1],
+                   extra={"dataset": ds.ref()})
+    out = analogue.run(spec)
+    assert set(out) == {"04", "NA"}
+
+
+@pytest.mark.parametrize("header,row,code,says", [
+    ("as_of,target,target_end_date,location,horizon,output_type,"
+     "output_type_id,oracle_value",
+     "2026-12-23,wk inc flu hosp,2026-12-19,04,0,quantile,NA,12",
+     "hub_oracle_output", "a hub's oracle output"),
+    ("reference_date,target,horizon,target_end_date,location,output_type,"
+     "output_type_id,value",
+     "2026-12-19,wk inc flu hosp,0,2026-12-19,04,quantile,0.5,12",
+     "hub_model_output", "forecasts, not observed data")])
+def test_a_hubs_other_tables_are_refused_by_name(header, row, code, says):
+    rep = D.validate(f"{header}\n{row}\n".encode())
+    assert rep.codes == [code] or set(rep.codes) == {code}
+    assert says in rep.problems[0].message
+    assert "target-data folder" in rep.problems[0].message
+    assert not rep.needs_mapping
+    j = client.post("/data/datasets/check",
+                    files={"file": ("x.csv", f"{header}\n{row}\n".encode(),
+                                    "text/csv")}, data={"kind": ""}).json()
+    assert not j["ok"] and "Which column is which?" not in j["html"]
+
+
+def test_a_parquet_file_is_named_with_the_way_to_a_csv():
+    rep = D.validate(b"PAR1" + bytes(range(256)) * 40 + b"PAR1")
+    assert rep.codes and set(rep.codes) == {"encoding"}
+    assert rep.problems[0].message.startswith("This is a Parquet file")
+    assert "arrow::read_parquet" in rep.problems[0].message
+
+
+def test_a_hubs_target_data_is_read_as_it_is():
+    """The columns of a hub's time series in the order hubs write them,
+    quoted as R writes them, several as_of and two targets."""
+    rows = ['"as_of","target","target_end_date","location","observation"']
+    for a in ("2025-01-08", "2025-01-15"):
+        for t in ("wk inc covid hosp", "wk inc covid prop ed visits"):
+            for d in _weeks(6, "2024-11-23"):
+                if d.isoformat() < a:
+                    rows += [f'{a},"{t}",{d},"{c}",7' for c in ("04", "US")]
+    raw = ("\n".join(rows) + "\n").encode()
+    assert D.validate(raw).targets == ["wk inc covid hosp",
+                                       "wk inc covid prop ed visits"]
+    ds = D.ingest(raw, "covid", target="wk inc covid hosp")
+    assert ds.groups == ["04", "US"] and ds.national_group == "US"
+    assert ds.meta["format"] == "hubverse" and len(ds.vintages()) == 2
+    assert ds.meta["target"] == "wk inc covid hosp"
+
+
+def test_the_hubverse_template_holds_the_plain_templates_weeks():
+    hub = list(csv.DictReader(io.StringIO(HUB.read_text())))
+    plain = list(csv.DictReader(io.StringIO(PLAIN.read_text())))
+    assert [(r["observation"], r["population"]) for r in hub] == [
+        (r["value"], r["population"]) for r in plain]
+    ds = D.ingest(HUB.read_bytes(), "hub template")
+    assert ds.meta["format"] == "hubverse" and ds.pf_eligible
+    assert ds.groups == ["North region", "South region", "US"]
+    assert ds.national_group == "US"
+
+
+def test_the_upload_box_says_it_reads_the_hubverse_format():
+    page = client.get("/data").text
+    box = page[page.index('id="dsup-data"'):]
+    box = box[:box.index("</form>")]
+    head = box[:box.index('data-drop="one"')]
+    assert "hubverse or plain" in head
+    assert "A hub's target data (target_end_date, location, observation)" \
+        in head.replace("&#39;", "'")
+    assert ('<a href="/static/dataset-template-hubverse.csv" '
+            'download="dataset-template-hubverse.csv">') in box
+    assert client.get("/static/dataset-template-hubverse.csv"
+                      ).content == HUB.read_bytes()
+
+
+def test_the_check_says_when_a_file_was_read_as_hubverse():
+    def read_as(p):
+        j = client.post("/data/datasets/check",
+                        files={"file": (p.name, p.read_bytes(), "text/csv")},
+                        data={"kind": ""}).json()
+        assert j["ok"], j
+        return "hubverse target data, comma-separated, UTF-8" in j["html"]
+    assert read_as(HUB) and not read_as(PLAIN)

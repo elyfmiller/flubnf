@@ -88,7 +88,8 @@ def test_fixtures_are_the_synthetic_templates_first_ten_weeks():
 def test_the_template_and_slices_are_what_the_generator_writes():
     from scripts import make_dataset_template as M
     built = M.build()
-    assert sorted(built) == sorted([M.TEMPLATE, M.SLICE, M.SLICE_POP])
+    assert sorted(built) == sorted([M.TEMPLATE, M.HUBVERSE, M.SLICE,
+                                    M.SLICE_POP])
     for rel, data in built.items():
         assert (REPO / rel).read_bytes() == data, rel
     assert (REPO / M.SLICE) == TPL and (REPO / M.SLICE_POP) == TPL_POP
@@ -224,7 +225,7 @@ def test_gap_over_eight_days_within_a_group():
 
 def test_every_problem_is_reported_at_once_and_nothing_is_written():
     rows = grouped_series() + ["2024-08-05,A,1", "2024-08-03,A,-1",
-                               "bad,B,2", "2024-09-07,Bad/Name,3"]
+                               "bad,B,2", "2024-09-07,Bad:Name,3"]
     rep = D.validate(grouped_csv(rows), kind="count")
     assert {"weekday", "value_negative", "date_parse", "group_name",
             "duplicate"} <= set(rep.codes)
@@ -258,8 +259,8 @@ def test_rate_datasets_carry_no_weekly_rate():
     assert not ds.pf_eligible
 
 
-@pytest.mark.parametrize("name", ["Kids/Teens", "_x", "a" * 41,
-                                  "a-b", "a.b", "Niños/Niñas"])
+@pytest.mark.parametrize("name", ["Kids|Teens", "_x", "a" * 41, "-ab",
+                                  "a<b", "a:b", "a\\b", "Niños*Niñas"])
 def test_group_name_charset(name):
     rows = [f"{d.isoformat()},{name},1" for d in sats()]
     p = only(D.validate(grouped_csv(rows), kind="count"), "group_name")
@@ -288,8 +289,8 @@ def test_reserved_group_names(name):
 
 @pytest.mark.parametrize("name,suggested", [
     ("\u093fदिल्ली", "दिल्ली"),              # a mark cannot lead
-    ("दिल्ली/NCR", "दिल्ली_NCR"),            # marks are kept in the suggestion
-    ("กรุงเทพ-1", "กรุงเทพ_1"),
+    ("दिल्ली|NCR", "दिल्ली_NCR"),            # marks are kept in the suggestion
+    ("กรุงเทพ:1", "กรุงเทพ_1"),
 ])
 def test_a_mark_is_no_first_letter_and_renames_keep_marks(name, suggested):
     rows = [f"{d.isoformat()},{name},1" for d in sats()]
@@ -326,10 +327,46 @@ def test_the_pf_stem_of_an_ascii_name_is_unchanged():
     assert t == PF.dataset_tag("Zürich") != PF.dataset_tag("Zérich")
 
 
-def test_a_dotted_national_name_is_suggested_bare():
-    rows = grouped_series(groups=("Adult", "U.S."))
-    p = only(D.validate(grouped_csv(rows), kind="count"), "group_name")
-    assert "'U.S.' -> 'US'" in p.message
+@pytest.mark.parametrize("name", ["U.S.", "u.s.a.", "U.S. (National)"])
+def test_a_dotted_national_name_is_the_national_row(name):
+    """Periods are read in a name, so 'U.S.' must not pass for an ordinary
+    group: it would be pooled with the places it is the sum of."""
+    rows = grouped_series(groups=("Adult", name))
+    rep = ok(D.validate(grouped_csv(rows), kind="count"))
+    assert rep.summary["national_group"] == name
+    alone = ok(D.validate(grouped_csv(grouped_series(groups=(name,))),
+                          kind="count"))
+    assert alone.summary["national_group"] == name
+
+
+PLACES = ("St. Louis", "Baden-Württemberg", "Côte d'Ivoire", "Côte d\u2019Or",
+          "Washington, D.C.", "Trinidad & Tobago", "Kids/Teens",
+          "Bolivia (Plurinational State of)")
+
+
+def test_places_written_with_punctuation_are_group_names():
+    raw = io.StringIO()
+    w = csv.writer(raw)
+    w.writerow(["date", "target_group", "value"])
+    w.writerows((d, g, v) for d, g, v in (
+        r.split("\t") for r in ("\t".join((d.isoformat(), g, "5"))
+                                for d in sats() for g in PLACES)))
+    ds = D.ingest(raw.getvalue().encode(), "places", kind="count")
+    assert sorted(ds.groups) == sorted(PLACES)
+    assert len({D.pf_stem(g).casefold() for g in PLACES}) == len(PLACES)
+    assert all(re.fullmatch(r"[A-Za-z0-9_]+", D.pf_stem(g)) for g in PLACES)
+
+
+@pytest.mark.parametrize("a,b", [("St. Louis", "St_ Louis"),
+                                 ("US-AZ", "US.AZ"), ("A (b)", "A -b-")])
+def test_names_that_differ_only_by_punctuation_still_collide(a, b):
+    rows = grouped_series(groups=(a, b))
+    only(D.validate(grouped_csv(rows), kind="count"), "group_collision")
+
+
+def test_a_file_of_one_series_is_named_as_before():
+    assert D.series_name("er-visits.v2") == "er_visits_v2"
+    assert D.series_name("U.S.") == "US series"
 
 
 @pytest.mark.parametrize("name", ["US", "usa", "United States",

@@ -218,8 +218,11 @@ def test_the_numbers_and_rules_are_the_codes():
     assert "FluBNF-Groundhog and FluBNF-SIHRS-PF" in own
     assert CR.BASELINE == "in-house persistence baseline" and CR.BASELINE in own
     assert D.group_name_ok("x" * 40) and not D.group_name_ok("x" * 41)
-    assert D.group_name_ok("Baden Württemberg")
-    assert not D.group_name_ok("Baden-Württemberg")
+    for name in ("Baden-Württemberg", "St. Louis", "04"):
+        assert D.group_name_ok(name) and f'"{name}"' in own
+    from app.core.datasets.checks import NAME_PUNCT
+    assert all(c in own[own.index("spaces and `_"):][:40]
+               for c in NAME_PUNCT if c != "\u2019")
     assert "at most 40 letters" in own
 
     target = _flat(_row_text("Another target"))

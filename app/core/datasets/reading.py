@@ -258,6 +258,8 @@ def _read(src: _Replayable, enc: str, limits: Limits, columns,
                 "not text in an encoding FluBNF reads. Save it as CSV "
                 "UTF-8.")
         return rep, None, []
+    if _hub_output(header, rep):
+        return rep, None, []
     rep.headers = list(header)
     cols = _map_columns(header, rep, columns, series=series,
                         sample=(sample, delim))
@@ -581,6 +583,25 @@ def _ambiguous(rep: Report, role: str, cands: list, header) -> None:
     rep.add("ambiguous_columns", f"{many} columns could be the {role}: "
             f"{names}. Choose one (e.g., {eg}), or keep only one in the "
             "file.")
+
+
+def _hub_output(header, rep: Report) -> bool:
+    """Whether a header is one of a hub's own two output tables, recorded
+    as a problem: oracle output (an oracle_value column) or model output
+    (output_type and output_type_id). Neither is a weekly series of what
+    was observed, and a column mapping could not make it one."""
+    norm = {_norm_header(h) for h in header}
+    series = ("Upload the hub's observed weekly series instead, from its "
+              "target-data folder (time-series.csv in most hubs).")
+    if "oraclevalue" in norm:
+        rep.add("hub_oracle_output", "This is a hub's oracle output, the "
+                f"table forecasts are scored against. {series}")
+        return True
+    if {"outputtype", "outputtypeid"} <= norm:
+        rep.add("hub_model_output", "This is a hub's model output: "
+                f"forecasts, not observed data. {series}")
+        return True
+    return False
 
 
 def _map_columns(header, rep: Report, columns=None, series: str = "",

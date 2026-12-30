@@ -400,7 +400,7 @@ def test_the_data_tab_leads_with_the_form_it_was_opened_from():
 
 def test_problems_come_grouped_by_kind_with_rows():
     raw = (b"date,target_group,value\n2024-08-03,A,1\n2024-08-10,A,-2\n"
-           b"2024-08-19,A,3\nsoon,B/C,x\n")
+           b"2024-08-19,A,3\nsoon,B:C,x\n")
     j = check(raw).json()
     assert not j["ok"]
     html = j["html"]
@@ -414,7 +414,7 @@ def test_problems_come_grouped_by_kind_with_rows():
     # each example with its date and group
     assert ('(row 3; e.g., -2 (<span class="nw">2024-08-10</span>, A))'
             in html and "(row 4;" in html)
-    assert "(row 5; e.g., soon (B/C))" in html
+    assert "(row 5; e.g., soon (B:C))" in html
     assert READY not in html
     # a date stays on one line at phone width (it broke after a hyphen)
     assert '<span class="nw">2024-08-19</span> (A, Monday, row 4)' in html
