@@ -179,6 +179,7 @@ def test_an_odd_line_costs_no_time(install):
     assert time.monotonic() - t < 5
 
 
+@posix_only
 def test_the_record_is_read_once_per_process(install):
     _record(install, "export FLUBNF_PY_ENGINE_PUBLIC=/x/one")
     assert settings.py_engine_public() == Path("/x/one")
@@ -189,6 +190,7 @@ def test_the_record_is_read_once_per_process(install):
     assert settings.py_engine_public() == Path("/x/two")
 
 
+@posix_only
 def test_the_engine_line_still_reads(install, monkeypatch):
     monkeypatch.delenv("FLUBNF_ENGINE", raising=False)
     _record(install, 'export FLUBNF_HUB="/x/h"', "export FLUBNF_ENGINE=private")
@@ -258,7 +260,25 @@ def test_a_windows_path_is_read_in_cmds_code_page(install, monkeypatch):
     monkeypatch.setattr(Path, "read_bytes", lambda self: Data(
         open(self, "rb").read()))
     settings.forget_record()
-    assert settings.recorded_path("FLUBNF_HUB") == "/x/José"
+    # (from the install's folder: on Windows that adds the drive)
+    assert settings.recorded_path("FLUBNF_HUB") == str(install / "/x/José")
+
+
+def test_windows_blames_its_own_record(install, monkeypatch):
+    """Doctor and the BioNetGen message name .flubnf.env.cmd there."""
+    from app.core.engines import pf
+    monkeypatch.setattr(settings, "_windows", lambda: True)
+    monkeypatch.setenv("FLUBNF_ENGINE", "public")
+    hub, bng = install / "hub", install / "BNG2.pl"
+    hub.mkdir()
+    (install / ".flubnf.env.cmd").write_bytes(
+        f'set "FLUBNF_HUB={hub}"\r\nset "FLUBNF_BNG={bng}"\r\n'.encode())
+    settings.forget_record()
+    monkeypatch.setattr(settings, "HUB", hub)
+    assert "FLUBNF_BNG in .flubnf.env.cmd names" in \
+        pf.bng_missing_message(str(bng))
+    assert _lines(doctor._check_paths())["FluSight data"] == (
+        f"{hub} (FLUBNF_HUB in .flubnf.env.cmd)")
 
 
 @pytest.mark.skipif(sys.platform.startswith("win"),
@@ -297,6 +317,7 @@ def _lines(c) -> dict:
     return dict(ln.split(": ", 1) for ln in c.detail.splitlines())
 
 
+@posix_only
 def test_doctor_says_where_each_path_came_from(install, monkeypatch):
     monkeypatch.setenv("FLUBNF_ENGINE", "public")
     hub, shell, py = (install / n for n in ("hub", "shell hub", "py"))
@@ -353,6 +374,7 @@ def test_doctor_warns_of_a_named_path_that_is_not_there(install, monkeypatch):
         f"{gone})")
 
 
+@posix_only
 def test_doctor_says_when_a_recorded_fork_is_passed_over(install, monkeypatch):
     """A folder with no engine in it is passed over (settings'
     _first_checkout), so the fork in use is not the one the record names."""
@@ -372,6 +394,7 @@ def test_doctor_says_when_a_recorded_fork_is_passed_over(install, monkeypatch):
         ".flubnf.env names /x/empty)")
 
 
+@posix_only
 def test_a_bng2_the_record_names_is_blamed_on_the_record(install, monkeypatch):
     from app.core.engines import pf
     assert "FLUBNF_BNG names" not in pf.bng_missing_message("/x/BNG2.pl")
