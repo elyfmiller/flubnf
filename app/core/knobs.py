@@ -394,14 +394,15 @@ REGISTRY: tuple = (
          note=("Shrink applies the exponent the worst horizon needs to every "
                "horizon above the median, so the band keeps its fan; either "
                "form acts only when the Upper-tail cap is above 0.")),
-    Knob("output.tail_floor", "Upper-tail floor", BOTH, "output", "method",
-         "float", TC.FLOOR_PRODUCTION, "flubnf.tailcap:FLOOR_PRODUCTION",
-         "The smallest exponent the shrink form may use; 0 is no floor.",
+    Knob("output.tail_floor", "Smallest shrink exponent", BOTH, "output",
+         "method", "float", TC.FLOOR_PRODUCTION,
+         "flubnf.tailcap:FLOOR_PRODUCTION",
+         "The shrink exponent never goes under this: near 0 the tail closes on the median; 0 is no floor.",
          lo=0.0, hi=1.0,
-         note=("Acts only when the Upper-tail cap is above 0 and its form is "
-               "shrink. A location whose median is close to the limit, or "
-               "over it, then keeps some of its upper range and stays over "
-               "the limit; a run marks an exponent under 0.3 as thin.")),
+         note=("With the cap on and its form shrink, a location whose median "
+               "is just under the limit keeps some upper range and stays "
+               "over the limit, and one whose median is over the limit is "
+               "narrowed by this exponent, not left alone.")),
     Knob("output.tail_level", "Upper-tail level", BOTH, "output", "method",
          "choice", TC.LEVEL_PRODUCTION, "flubnf.tailcap:LEVEL_PRODUCTION",
          "The level the cap multiplies: the three-week mean, the last week, or the larger.",

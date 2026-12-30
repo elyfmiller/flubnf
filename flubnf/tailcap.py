@@ -51,8 +51,10 @@ MODE_PRODUCTION = "clip"
 MODES = ("clip", "shrink")
 #: the shrink form's floor (knob output.tail_floor): the exponent never goes
 #: under it, so a location whose median nears the limit keeps some of its
-#: upper range and stays over the limit instead. 0 is no floor, the
-#: registered form. The clip form has no exponent and ignores it.
+#: upper range and stays over the limit instead. A location with a median at
+#: or over the limit takes the floor itself, where without one it is left
+#: alone: for those a small floor narrows most. 0 is no floor, the registered
+#: form. The clip form has no exponent and ignores it.
 FLOOR_PRODUCTION = 0.0
 #: the recent level is the mean of this many newest reported weeks
 RECENT_WEEKS = 3
@@ -276,11 +278,11 @@ def cap_record(rows: list, limit_by_fips: Mapping[str, float],
       thin_upper           a horizon needed an exponent under THIN_K to
                            come down to the limit, so little is left of its
                            range above the median; under the shrink form
-                           that exponent is every horizon's (not marked
-                           where the floor holds it at THIN_K or more)
-      floor_bound          the shrink form's floor held the exponent above
-                           what the horizon needed, so its 97.5% level
-                           stays over the limit
+                           that exponent is every horizon's (with a floor,
+                           a floor under THIN_K that the horizon takes)
+      floor_bound          the shrink form's exponent is its floor, more
+                           than the horizon needed to come down to the
+                           limit, so its 97.5% level stays at or over it
       median_over_limit    the median is at or over the limit and the
                            97.5% level is over it: the shrink form asks no
                            exponent of that horizon (with a floor, the
@@ -317,7 +319,8 @@ def cap_record(rows: list, limit_by_fips: Mapping[str, float],
             if mode == "shrink":    # the clip form clips it as any other
                 marks = ["median_not_positive"]
         elif m >= lim:
-            marks = ["median_over_limit"] + ["floor_bound"] * (floor > 0)
+            marks = (["median_over_limit"] + ["floor_bound"] * (floor > 0)
+                     + ["thin_upper"] * (0 < floor < THIN_K))
         else:
             k = exponent_needed(block, lim)
             marks = (["thin_upper"] * (max(k, floor) < THIN_K)
@@ -361,15 +364,19 @@ def flag_notes(rec: Mapping, mode: str = MODE_PRODUCTION) -> dict:
                 out[f] += (f"; the exponent, {float(rec['k']):.2g}, narrows "
                            "every horizon")
         elif f == "floor_bound":
-            out[f] = (f"the exponent is held at its floor, "
-                      f"{float(rec['k']):.2g}, so the 97.5% level"
-                      f"{'' if one else 's'} of horizon{'' if one else 's'} "
+            at = rec.get("k")
+            out[f] = ("the exponent is the smallest allowed"
+                      + (f", {float(at):g}" if at is not None else "")
+                      + f", so the 97.5% level{'' if one else 's'} of "
+                      f"horizon{'' if one else 's'} "
                       + (hs[0] if one else f"{', '.join(hs[:-1])} and {hs[-1]}")
-                      + f" stay{'s' if one else ''} over {limit}")
+                      + f" stay{'s' if one else ''} at or over {limit}")
         elif f == "median_over_limit":
-            out[f] = f"{medians} at or over {limit}, so " + (
-                "the levels above stay at or over it" if shrink else
-                "every level above was set to the median")
+            out[f] = f"{medians} at or over {limit}"
+            if not (shrink and "floor_bound" in fl):    # which says the rest
+                out[f] += ", so " + (
+                    "the levels above stay at or over it" if shrink else
+                    "every level above was set to the median")
         else:
             out[f] = (f"{medians} 0, which an exponent cannot narrow, so the "
                       f"levels above stay over {limit}")

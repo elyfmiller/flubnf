@@ -143,8 +143,9 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    that model's cap multiplies (Upper-tail level: the three-week mean,
    the last week or the larger) and red is above the run's own cap (10x),
    where the cap acts; the arrow and a "cap applied" link show where it
-   changed the file (rounding to whole admissions, or a median already
-   above the cap, can leave a red figure's file as it was). On a run with
+   changed the file (rounding to whole admissions, a median already
+   above the cap, or the smallest exponent allowed can leave a red
+   figure's file over the cap). On a run with
    no cap the level is the mean of the last three weeks and red is above
    15x. One line under the
    legend says which. The report opens on what was submitted. The

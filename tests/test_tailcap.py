@@ -515,7 +515,8 @@ def _values(rows, loc, h) -> dict:
             if (r["location"], r["horizon"]) == (loc, h)}
 
 
-def test_no_floor_is_the_registered_form_and_changes_nothing():
+def test_no_floor_is_the_registered_form():
+    """0 is the default; what the default does is every test above's."""
     assert TC.FLOOR_PRODUCTION == 0.0
     rows = _hub_rows({**ROUND, ("30", 2): _three(500, 900)})
     lim = {**LIMIT, "30": 300.0}
@@ -545,8 +546,8 @@ def test_a_floor_keeps_delawares_upper_range():
                          "horizon": 3, "flags": {"floor_bound": [3]}}
     assert got["16"]["flags"] == {} and got["02"]["k"] == 1.0
     assert TC.flag_notes(got["10"], "shrink") == {"floor_bound":
-        "the exponent is held at its floor, 0.4, so the 97.5% level of "
-        "horizon 3 stays over the limit of 230"}
+        "the exponent is the smallest allowed, 0.4, so the 97.5% level of "
+        "horizon 3 stays at or over the limit of 230"}
 
 
 def test_the_exponent_no_longer_jumps_as_the_median_passes_the_limit():
@@ -570,10 +571,28 @@ def test_the_exponent_no_longer_jumps_as_the_median_passes_the_limit():
 
 
 def test_a_floor_under_the_thin_mark_leaves_it_marked():
-    got = TC.cap_record(_hub_rows(ROUND), LIMIT, LEVEL, "shrink", floor=0.2)
-    assert got["10"]["flags"] == {"thin_upper": [3], "floor_bound": [3]}
-    assert "0.2, narrows every horizon" in TC.flag_notes(
-        got["10"], "shrink")["thin_upper"]
+    """On both sides of the limit: the files are nearly the same."""
+    for med, over in ((229, {}), (231, {"median_over_limit": [3]})):
+        got = TC.cap_record(
+            _hub_rows({("10", 0): _three(77, 260), ("10", 3): _three(med, 1405)}),
+            LIMIT, LEVEL, "shrink", floor=0.125)["10"]
+        assert got["k"] == 0.125
+        assert got["flags"] == {"thin_upper": [3], "floor_bound": [3], **over}
+        said = TC.flag_notes(got, "shrink")
+        assert "narrows every horizon" in said["thin_upper"]
+        assert "smallest allowed, 0.125, so" in said["floor_bound"]
+    # the floor's sentence says where the levels end, so this one does not
+    assert said["median_over_limit"] == ("horizon 3's median is at or over "
+                                         "the limit of 230")
+
+
+def test_the_floors_words_name_each_horizon():
+    rec = {"limit": 230.0, "k": 0.3, "flags": {"floor_bound": [1, 2, 3]}}
+    assert TC.flag_notes(rec, "shrink") == {"floor_bound":
+        "the exponent is the smallest allowed, 0.3, so the 97.5% levels of "
+        "horizons 1, 2 and 3 stay at or over the limit of 230"}
+    assert TC.flag_notes({**rec, "k": None}, "shrink")["floor_bound"] \
+        .startswith("the exponent is the smallest allowed, so")
 
 
 def test_a_floor_asks_nothing_where_nothing_is_over_the_limit():
