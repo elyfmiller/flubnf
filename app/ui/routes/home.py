@@ -553,6 +553,7 @@ def _own_home(request: Request):
     # of this file: last week's forecast is not this week's
     mine = [r for r in own if ds is not None and r["dataset_id"] == ds.id]
     return templates.TemplateResponse(request, "home_own.html", {
+        "hub_runs": _source.has_hub_runs(),
         **_source.page(_source.OWN), "active": "Home",
         "dataset": ({"id": ds.id, "name": ds.name,
                      "label": named.get(ds.id, ds.name),
