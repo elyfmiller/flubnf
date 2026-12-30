@@ -75,6 +75,11 @@
  {% else %}
  <p class="fc-under">Baseline: {{ mr.baseline }}. Scores are relative to it; no file is written for it.</p>
  {% endif %}
+ {# an install that has typed no hub names writes no hub file: said before
+    the run, whose files names typed later do not change #}
+ {% if not dataset and not has_hub_names() %}
+ <p class="fc-under" id="fc-exports"><b>This run writes export files, not hub files.</b> For hub files, first type your team's names under <a href="/output?tab=hub#h-out-ids">Hub names on Output</a>.</p>
+ {% endif %}
 </div>
 <script>
  // the ticks write the form's fields and say so with the change event the
