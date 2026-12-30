@@ -355,16 +355,21 @@ svg.kids = X.paths.map(a => el(a, 'path'));
 mt.kids = X.payload.outlook.models.map(m => el({'data-m':m}, 'button'));
 const ids = {'usmap':svg, 'usmap-wrap':el({}, 'div'), 'usmap-tip':tip,
              'mtoggle':mt, 'maplabel':el({}, 'p'), 'fan':el({}, 'div')};
+const tallies = X.tallies.map(([m, hidden]) => Object.assign(
+  el({'data-tally':m}, 'span'), {hidden}));
 const document = {getElementById:i => ids[i] || null,
+  querySelectorAll:q => q === '[data-tally]' ? tallies : [],
   createElement:() => { made++; return el({}, 'div'); },
   body:{appendChild(){}}};
 const window = {addEventListener(){}, innerWidth:900, innerHeight:600};
 const D = X.payload, F = D.fans, pick = n => picked.push(n);
 (() => { eval(X.usmap); })();
 (() => { eval(X.site); })();
-const said = {};
+const said = {}, counted = {};
 for (const m of [null, ...D.outlook.models]) {
   if (m) mt.fire('click', {target:mt.kids.find(k => k.attrs['data-m'] === m)});
+  counted[m || 'loaded'] = tallies.filter(t => !t.hidden)
+    .map(t => t.attrs['data-tally']);
   said[m || 'loaded'] = Object.fromEntries(svg.kids.map(p => {
     svg.fire('mousemove', {target:p});
     return [p.attrs['data-fips'], [tip.innerHTML, tip.style.display,
@@ -374,8 +379,14 @@ const [a, b] = svg.kids;
 svg.fire('click', {target:a});
 svg.fire('keydown', {target:b, key:'Enter'});
 svg.fire('keydown', {target:b, key:'Tab'});
-console.log(JSON.stringify({said, made, picked, scrolled}));
+console.log(JSON.stringify({said, counted, made, picked, scrolled}));
 """
+
+
+def _chances(card: str) -> dict:
+    """{category: percent} as a card says them."""
+    return {k: int(v) for k, v in re.findall(
+        r"((?:large )?(?:decrease|increase)|stable): (\d+)%", card)}
 
 
 def _states(svg: str) -> list:
@@ -392,6 +403,8 @@ def test_the_maps_card_is_the_chosen_models(site, tmp_path):
     _o, _r, page, payload = site
     paths = [{k: h.unescape(v) for k, v in re.findall(
         r'([\w-]+)="([^"]*)"', p)} for p in _states(page)]
+    tallies = re.findall(
+        r'<span data-tally="(\w+)"( hidden)?>(.*?)</span>', page)
     script = page[page.index("// ---- outlook model toggle"):]
     fan = script.index("// ---- the forecast fan")
     click = script.index("// ---- the map's click-through")
@@ -399,6 +412,7 @@ def test_the_maps_card_is_the_chosen_models(site, tmp_path):
     (tmp_path / "run.js").write_text(MAP_JS, encoding="utf-8")
     (tmp_path / "x.json").write_text(json.dumps({
         "paths": paths, "payload": payload,
+        "tallies": [(m, bool(off)) for m, off, _t in tallies],
         "usmap": re.search(r"<script>(\s*\(function\(\) \{\s*const svg.*?)"
                            r"</script>", page, re.S).group(1),
         "site": script[:fan] + script[click:end]}), encoding="utf-8")
@@ -419,6 +433,18 @@ def test_the_maps_card_is_the_chosen_models(site, tmp_path):
             assert label == fills[fips]["a"]
     one, two = (got["said"][m] for m in ol["models"])
     assert one != two
+    # and so does the sentence that counts the categories
+    default = ol["default_model"]
+    assert got["counted"] == {
+        "loaded": [default], **{m: [m] for m in ol["models"]}}
+    for m, _off, words in tallies:
+        top = [max(c, key=c.get) for c in (
+            _chances(f["h"]) for f in ol["fills"][m].values()) if c]
+        n = {k: int(v) for v, k in re.findall(r"(\d+) ([a-z ]+)[,.]", words)}
+        # Puerto Rico and US are counted and have no shape
+        assert 0 <= sum(n.values()) - len(top) <= 2
+        assert all(0 <= n[k] - top.count(k) <= 2 for k in set(top))
+    assert len({words for _m, _off, words in tallies}) == 2
     assert got["made"] == 0                     # no second card
     assert got["picked"] == [f2n[p["data-fips"]] for p in paths[:2]]
     assert got["scrolled"] == 2

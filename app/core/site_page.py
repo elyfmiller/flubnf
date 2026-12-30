@@ -325,6 +325,8 @@ JS = r"""
                 (p.getAttribute('data-abbr') ? '<br>click for details' : ''));
               p.setAttribute('aria-label', f[fips].a); }
     }
+    document.querySelectorAll('[data-tally]').forEach(function(x){
+      x.hidden = x.getAttribute('data-tally') !== model; });
     // same sentence the server rendered, so a toggle click cannot quietly
     // restate the coverage the page loaded with
     var lab = document.getElementById('maplabel');
@@ -963,13 +965,14 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     # (site_build: the member when the run or week carries the Oracle step)
     fan_name = "Oracle SIHRS" if fan_mech["oracle"] else SIHRS_FILTER
 
-    tally = ol.get("modal_tally") or {}
-    if tally:
-        parts = [f"{n} {k.replace('_', ' ')}" for k, n in tally.items()]
-        tally_line = "Most likely category this week: " + \
-            ", ".join(parts) + "."
-    else:
-        tally_line = ""
+    # one sentence per model; the model toggle shows its own
+    tally_html = "".join(
+        f'<span data-tally="{_e(m)}"'
+        f'{"" if m == ol["default_model"] else " hidden"}>'
+        "Most likely category this week: " + ", ".join(
+            f"{n} {k.replace('_', ' ')}" for k, n in tally.items())
+        + ".</span>" for m, tally in ol["modal_tallies"].items() if tally)
+    tally_line = ""
 
     # name the forecast jurisdictions the Albers map cannot draw
     unmapped = ol.get("unmapped") or []
@@ -1144,7 +1147,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     <p class="asof" id="maplabel" style="margin:.6rem 0 0">{_e(ol["labels"][ol["default_model"]])}
      &middot; {ol["coverage"]} jurisdictions forecast, {ol.get("mapped", ol["coverage"])} drawn
      &middot; {_e(src["label"])}</p>
-    <p class="sub" style="margin:.5rem 0 0;font-size:.88rem">{_e(tally_line)}
+    <p class="sub" style="margin:.5rem 0 0;font-size:.88rem">{tally_html}{_e(tally_line)}
     Each state is coloured by its most likely change category and shaded by
     how likely that category is; tap or hover for the full distribution.</p>
   </div>

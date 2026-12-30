@@ -692,6 +692,18 @@ def _run_words(run_id: str, asof: str, results: dict) -> dict:
                if modified else "")}
 
 
+def _modal_tally(cards: dict) -> dict:
+    """{category: locations it is the most likely one of}, the most first,
+    so an off-season wall of "stable" reads as data."""
+    tally: dict = {}
+    for c in cards.values():
+        probs = c.get("probs") or {}
+        if probs:
+            top = max(probs, key=probs.get)
+            tally[top] = 1 + tally.get(top, 0)
+    return dict(sorted(tally.items(), key=lambda kv: -kv[1]))
+
+
 def build_outlook(seasons: dict, pin: tuple | None = None,
                   run: str | None = None) -> dict:
     """The home map and its per-model fills, plus the week's fans.
@@ -783,13 +795,7 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
                            for k, v in (c.get("probs") or {}).items()}}
              for f, c in cards_by_model[default].items()}
 
-    # modal-category counts, so an off-season wall of "stable" reads as data
-    tally: dict = {}
-    for c in cards_by_model[default].values():
-        probs = c.get("probs") or {}
-        if probs:
-            tally[max(probs, key=probs.get)] = 1 + tally.get(
-                max(probs, key=probs.get), 0)
+    tallies = {m: _modal_tally(cards_by_model[m]) for m in models}
 
     # PR is forecast but has no Albers shape: carry both counts
     drawn = set(fills[default])
@@ -804,7 +810,8 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
         "mapped": len(drawn & set(hover)),
         "unmapped": sorted(hover[f]["name"] for f in hover
                            if f not in drawn),
-        "modal_tally": dict(sorted(tally.items(), key=lambda kv: -kv[1])),
+        "modal_tally": tallies[default],
+        "modal_tallies": tallies,
         "_cards": cards_by_model[default],
         "fans": fans,
     }
