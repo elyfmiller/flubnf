@@ -359,10 +359,11 @@ Engine findings to respect:
   distribution. A defect in one location drops that location (listed in
   `submission_dropped`); a file-level defect refuses the whole file. Width
   is judged before the values are rounded: a horizon that only the rounding
-  to whole admissions (or the upper-tail cap) left at one value stays, and
-  the run page and Output flag it (`submission_flat`). A defect in a
-  location's horizon -1 or rate-change rows leaves out those rows alone
-  (`submission_cut`).
+  to whole admissions, the historical ceiling or the upper-tail cap left at
+  one value stays, and the run page and Output flag it (`submission_flat`).
+  A range under 1% of the count is no width: 500 to 500.3 is dropped. A
+  defect in a location's horizon -1 or rate-change rows leaves out those
+  rows alone (`submission_cut`).
 - Missing data is dropped, never imputed. A newest week of 0 makes Groundhog
   abstain unless a per-state zero-anchor choice is made.
 - Holiday weeks: the hub often skips archiving a vintage; backdated runs then

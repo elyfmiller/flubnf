@@ -921,10 +921,11 @@ def rate_change_conflict(values: Mapping) -> str:
             if on(k)]
     if not acts or not on("output.rate_change_pmf"):
         return ""
-    return (f"{BY_KEY['output.rate_change_pmf'].label} cannot go with the "
-            f"{' or the '.join(acts)}: they are read from each model's "
-            f"forecast before its upper tail is moved, so the file would "
-            f"disagree with itself. Turn one of them off")
+    rows = BY_KEY["output.rate_change_pmf"].label
+    return (f"{rows} cannot go with the {' or the '.join(acts)}: the rows "
+            f"are read from each model's forecast before its upper tail is "
+            f"moved, so the file would disagree with itself. Turn off the "
+            f"{rows[0].lower() + rows[1:]}, or the {' and the '.join(acts)}")
 
 
 def resolve(form: Mapping, engine="all", *, scope: str = "forecast",
