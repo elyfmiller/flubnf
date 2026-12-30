@@ -365,11 +365,13 @@ def settings_summary(meta: dict) -> list:
     return [(k, v) for k, v in pairs if v not in ("", None)]
 
 
-def filter_note(meta: dict, narrowed: bool = False) -> str:
+def filter_note(meta: dict, narrowed: str = "") -> str:
     """How the Liu-West filter's scores beside the member's were made, for
     the season page: where its output floor acts (retro_store.
-    filter_quantiles), and, in a replay with spread narrowing (`narrowed`),
-    which of its two figures to compare."""
+    filter_quantiles), and, in a replay with spread narrowing, how the two
+    compare. `narrowed`: "" for none, "shown" when the filter's figure with
+    the same narrowing is on the page, "elsewhere" when only the ratio of
+    sums view has it, "part" when some weeks alone were narrowed."""
     from app.core.oracle import FILTER_NAME, MEMBER_NAME
     s = (meta or {}).get("settings")
     floor = s.get("output_floor") if isinstance(s, dict) else None
@@ -378,10 +380,15 @@ def filter_note(meta: dict, narrowed: bool = False) -> str:
             + ("had the floor on its forecasting sample."
                if floor == FLOOR_APPLIED else
                "was stored without it, in all of the weeks or some."))
-    if narrowed:
+    if narrowed == "part":
+        said += (f" Some of its weeks narrowed the {MEMBER_NAME} and not the "
+                 "filter, so the two do not compare like for like.")
+    elif narrowed:
         said += (f" This replay narrowed the {MEMBER_NAME}, so compare it "
                  "with the filter's figure \u201cwith the same "
-                 "narrowing\u201d.")
+                 "narrowing\u201d"
+                 + (", on the ratio of sums view." if narrowed == "elsewhere"
+                    else "."))
     return said
 
 

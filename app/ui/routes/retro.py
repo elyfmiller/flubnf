@@ -1531,8 +1531,11 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         curve = curves.get("pf") or next(iter(curves.values()), [])
     # the filter narrowed as this replay narrowed the member beside it: one
     # figure, in the filter's own tile (a ratio of sums, as the tiles)
-    narrowed = (retro.narrowed_filter_metrics(df) if scoreable
-                and convention == relwis.RATIO_OF_SUMS else None)
+    narrowed = retro.narrowed_filter_metrics(df) if scoreable else None
+    narrowed_word = (
+        "" if not (scoreable and (df.model == retro.NARROWED_MEMBER).any())
+        else "part" if narrowed is None
+        else "shown" if convention == relwis.RATIO_OF_SUMS else "elsewhere")
     # a season still replaying shows what its caches hold: no national
     # aggregate built in the request (the worker builds it at the end)
     live = _replaying(root, season, archive)
@@ -1723,9 +1726,9 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
                                   else getattr(r, m, None))
                                  for r in states))],
         "us_row": us_row,
-        "narrowed_filter": narrowed,
+        "narrowed_filter": narrowed if narrowed_word == "shown" else None,
         "filter_note": (retro.filter_note(retro.read_meta(root),
-                                          narrowed is not None)
+                                          narrowed_word)
                         if "pf_filter" in heads else ""),
         # provenance travels WITH the numbers (fitted vs constructed)
         "us": (us.as_dict() if us is not None

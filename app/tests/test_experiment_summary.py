@@ -830,6 +830,15 @@ def test_stale_names_each_reason(sandbox_root, tmp_path, monkeypatch):
     assert X.stale(folder) == "the shipped replay stored weeks since"
     _age(root)
     assert X.stale(folder) == ""
+    # 12: scored before a summary said where the floor was; the rescore
+    # moves no figure
+    obj = json.loads(summary.read_text(encoding="utf-8"))
+    L.write_json(summary, {**obj, "shipped": {
+        k: v for k, v in obj["shipped"].items() if k != "output_floor"}})
+    assert X.stale(folder) == "it does not say where the output floor was"
+    again()
+    now = json.loads(summary.read_text(encoding="utf-8"))
+    assert now["overall"] == obj["overall"] and now["shipped"] == obj["shipped"]
     # 9 again: no truth file here at all skips the truth test
     from app.core import data
     target.unlink()
@@ -919,3 +928,9 @@ def test_a_replay_without_the_step_is_scored_with_its_us(sandbox_root,
     assert X.floor_note(got) == ""
     assert got["shipped"]["root"].endswith("20260101T000000Z")
     assert got["us"] is not None and got["cells"]["shipped_only"] == 0
+    # the run's own floor is its record's, never assumed
+    meta = retro.read_meta(folder)
+    meta["settings"].pop("output_floor")
+    retro.write_meta(folder, meta)
+    got = X.score(folder, retro_root=rr)
+    assert got["ran"]["output_floor"] is None and X.floor_note(got) == ""

@@ -337,12 +337,16 @@ def _weeks(st: Mapping) -> list[str]:
 def _shipped(meta: Mapping, step: str = "applied") -> bool:
     """A run record of the shipped replay: SHIPPED_SETTINGS held, no knobs,
     its settings an object. With step "none", the same replay run without
-    the Oracle step."""
-    from app.core.retro import ORACLE_STEP_WORDS
+    the Oracle step, by the first word of what its record says (the words
+    after it have changed before)."""
     st = (meta or {}).get("settings")
-    want = {**SHIPPED_SETTINGS, "oracle": ORACLE_STEP_WORDS[step]}
-    return (isinstance(st, dict) and "knobs" not in st
-            and all(st.get(k) == v for k, v in want.items()))
+    if not isinstance(st, dict) or "knobs" in st:
+        return False
+    if step == "none":
+        if str(st.get("oracle") or "").split(" ")[0] != "none":
+            return False
+        st = {**st, "oracle": SHIPPED_SETTINGS["oracle"]}
+    return all(st.get(k) == v for k, v in SHIPPED_SETTINGS.items())
 
 
 def _shipped_quantiles(root: Path, asof: str, member: str) -> dict | None:
@@ -366,10 +370,11 @@ def reference(retro_root: Path, season: str, oracle: bool,
     season's live root and its archived roots (newest first) whose run
     record holds SHIPPED_SETTINGS, no knobs, and the member in at least one
     planned week. With the step on the member is "pf", the Oracle step.
-    With it off it is the Liu-West filter alone, from the first replay that
-    ran without the step ("pf", floored as the experiment's own weeks are),
-    or from the first that ran with it ("pf_filter", its stored quantiles)
-    when there is no such replay or it holds fewer of the planned weeks.
+    With it off it is the Liu-West filter alone, from the replay without the
+    step that holds the most of the planned weeks (the first on a tie; "pf",
+    floored as the experiment's own weeks are), or from the first that ran
+    with it ("pf_filter", its stored quantiles) when there is no such replay
+    or it holds fewer of them.
     With started_utc, only the root that replay started at qualifies: the
     one a summary compared with, live or since archived. {"root",
     "member", "started_utc", "replicates", "particles", "engine_build",
@@ -382,7 +387,11 @@ def reference(retro_root: Path, season: str, oracle: bool,
         roots.insert(0, Path(retro_root) / season)
     metas = [(r, retro.read_meta(r)) for r in roots]
 
-    def first(step: str, member: str) -> dict | None:
+    def held(ref: dict) -> int:
+        return sum(bool(_shipped_quantiles(ref["root"], w, ref["member"]))
+                   for w in weeks)
+
+    def found(step: str, member: str):
         for r, meta in metas:
             if not _shipped(meta, step) or (
                     started_utc is not None
@@ -390,23 +399,19 @@ def reference(retro_root: Path, season: str, oracle: bool,
                 continue
             if any(_shipped_quantiles(r, w, member) for w in weeks):
                 st = meta["settings"]
-                return {"root": r, "member": member,
-                        "started_utc": _utc(meta.get("started_utc")),
-                        "replicates": st["replicates"],
-                        "particles": st["particles"],
-                        "engine_build": st.get("engine_build") or {},
-                        "output_floor": st.get("output_floor")}
-        return None
+                yield {"root": r, "member": member,
+                       "started_utc": _utc(meta.get("started_utc")),
+                       "replicates": st["replicates"],
+                       "particles": st["particles"],
+                       "engine_build": st.get("engine_build") or {},
+                       "output_floor": st.get("output_floor")}
 
     if oracle:
-        return first("applied", "pf")
-    without, with_step = first("none", "pf"), first("applied", FILTER_MEMBER)
+        return next(found("applied", "pf"), None)
+    without = max(found("none", "pf"), key=held, default=None)
+    with_step = next(found("applied", FILTER_MEMBER), None)
     if without is None or with_step is None:
         return without or with_step
-
-    def held(ref: dict) -> int:
-        return sum(bool(_shipped_quantiles(ref["root"], w, ref["member"]))
-                   for w in weeks)
     return with_step if held(without) < held(with_step) else without
 
 
@@ -435,9 +440,10 @@ def floor_note(summary: Mapping) -> str:
                "filter's stored quantiles")
     elif ("output_floor" not in ran or "output_floor" not in shipped
           or ran["output_floor"] != FLOOR_APPLIED
-          or shipped["output_floor"] == FLOOR_APPLIED):
+          or shipped["output_floor"] == FLOOR_APPLIED
+          or not isinstance(shipped["output_floor"] or "", str)):
         return ""
-    elif shipped["output_floor"] is None:
+    elif not shipped["output_floor"]:
         how = ("is on this model's forecasts and not on the shipped "
                "replay's, stored before replays applied it")
     else:
@@ -1306,8 +1312,9 @@ def stale(folder: Path, *, retro_root: Path | None = None) -> str:
     a newer FluBNF wrote (never overwritten). Otherwise the first of: not
     scored yet, unreadable, a segment ended after it was scored, weeks
     stored since, another scoring rule, the truth data changed (when
-    there is truth to read), and the shipped replay compared with moved
-    or stored weeks since. With retro_root, the shipped replay the
+    there is truth to read), the shipped replay compared with moved
+    or stored weeks since, and its output floor not recorded (scored
+    before a summary said it). With retro_root, the shipped replay the
     summary names must be a child of it, by name and with no "..": any
     other reads as moved, and nothing under it is read. Stat calls, one
     small run record and one hash cached by stat."""
@@ -1363,6 +1370,8 @@ def stale(folder: Path, *, retro_root: Path | None = None) -> str:
             return "the shipped replay it was compared with moved"
         if _newest(ref) > mtime:
             return "the shipped replay stored weeks since"
+        if sha is not None and "output_floor" not in shipped:
+            return "it does not say where the output floor was"
     return ""
 
 

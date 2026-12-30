@@ -223,9 +223,14 @@ the 50, 80 and 95% coverage of this model and of the shipped replay (the
 Oracle SIHRS with the step on, the Liu-West filter alone with it off),
 and this model's summed WIS over the shipped replay's. With the step off,
 the filter comes from a shipped replay that ran without the Oracle step
-(`flubnf retro <season> --oracle none`) when there is one holding as many of
-the weeks, else from the quantiles stored by a replay that ran with it;
-"What ran" says which. The output floor is not the same in the second case,
+when there is one holding as many of the weeks, else from the quantiles
+stored by a replay that ran with it; "What ran" says which. To make one, give
+it an archived run's folder, so the season's own replay stays where it is:
+`flubnf retro 2024-25 --oracle none --national --root
+app/state/retro/2024-25__archived_20261230T000000Z` (US included, as the
+shipped replays have it; the stamp is yours to choose). A summary keeps the
+replay it was first compared with: to compare with a newer one, start a new
+experiment. The output floor is not the same in the second case,
 nor in a replay stored before 2026-09-25, and the page then says that small
 counts are not compared like for like. When the two ran
 on different engines the page says so, "Compared across engines". The

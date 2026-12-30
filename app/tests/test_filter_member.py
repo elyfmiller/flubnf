@@ -171,6 +171,23 @@ def test_the_narrowed_filter_is_the_steps_own_narrowing_then_the_floor(season):
     want = floor_quantiles({"2": dict(zip(QL, narrow_quantiles(raw, 0.7)))})
     got = RS.narrowed_filter_quantiles(wd)["Ohio"]["2"]
     assert got == pytest.approx(want["2"])
+    # by the week's own exponent
+    _narrow_week(wd, 0.9)
+    at9 = floor_quantiles({"2": dict(zip(QL, narrow_quantiles(raw, 0.9)))})
+    assert RS.narrowed_filter_quantiles(wd)["Ohio"]["2"] == pytest.approx(
+        at9["2"])
+    # narrowed first, floored last: the floor's width is never narrowed
+    small = [0.2 + 0.03 * i for i in range(23)]
+    null = {"Ohio": {h: {"internal_h": int(h) + 1, "unrounded": small}
+                     for h in ("0", "1", "2", "3")}}
+    _write_oracle(wd, null=null, k=0.7)
+    RS._FILTER_CACHE.clear()
+    want = floor_quantiles({"2": dict(zip(QL, narrow_quantiles(small, 0.7)))})
+    swapped = narrow_quantiles(list(floor_quantiles(
+        {"2": dict(zip(QL, small))})["2"].values()), 0.7)
+    small_got = RS.narrowed_filter_quantiles(wd)["Ohio"]["2"]
+    assert small_got == pytest.approx(want["2"])
+    assert list(small_got.values()) != pytest.approx(list(swapped))
     # a flat zero gets the floor's width, narrowed or not
     _write_oracle(wd, null={"Ohio": _null(0.0, 0.0)}, k=0.7)
     RS._FILTER_CACHE.clear()
@@ -191,6 +208,22 @@ def test_a_week_without_narrowing_has_one_filter(season, k):
     df.to_json(root / "scores.json")
     assert not retro.filter_scores_missing(root, df)
     assert retro.narrowed_filter_metrics(df) is None
+
+
+@pytest.mark.parametrize("did", [
+    {"k": "abc", "applied": True}, {"applied": True}, "0.7",
+    {"k": float("inf"), "applied": True}, {"k": 2.0, "applied": True},
+    {"k": 0, "applied": True}, {"k": 0.7, "applied": "false"}])
+def test_a_narrowing_the_step_never_writes_is_passed_over(season, did):
+    """The filter keeps its own figure whatever the record beside it says."""
+    _root, _name, wd = season
+    want = RS.filter_quantiles(wd)
+    _write_oracle(wd, null=BOTH)
+    prov = json.loads((wd / RS.ORACLE_NAME).read_text())
+    (wd / RS.ORACLE_NAME).write_text(json.dumps({**prov, "narrowing": did}))
+    RS._FILTER_CACHE.clear()
+    assert RS.filter_quantiles(wd) == want
+    assert RS.narrowed_filter_quantiles(wd) is None
 
 
 def test_a_narrowed_season_scored_before_is_rescored_once(season):
@@ -241,6 +274,28 @@ def test_the_season_page_shows_the_figure_to_compare_with(season, monkeypatch):
     assert RS.NARROWED_MEMBER not in html
 
 
+def test_the_note_says_where_the_two_do_not_compare(season, monkeypatch):
+    """Narrowed in some weeks only: no second figure, and the note says why.
+    The pairwise view has no second figure either: it names the view that
+    does."""
+    root, name, wd = season
+    _narrow_week(wd, 0.7)
+    df = retro.score_season(root, name)
+    df.to_json(root / "scores.json")
+    from app.ui.routes import retro as R
+    ctx = R.season_page_context(root, name, conv="ratio_of_sums")
+    assert ctx["narrowed_filter"]["rel"] and "to compare" not in ctx[
+        "filter_note"] and "narrowing\u201d." in ctx["filter_note"]
+    assert R.season_page_context(root, name, conv="pairwise")[
+        "narrowed_filter"] is None
+    n = df[df.model == RS.NARROWED_MEMBER]
+    df.drop(n.index[:1]).to_json(root / "scores.json")
+    html = _page(monkeypatch, root, name)
+    assert "with the same narrowing" not in html
+    assert "do not compare like for like" in html
+    assert "ratio of sums view" in retro.filter_note({}, "elsewhere")
+
+
 def test_a_season_without_narrowing_shows_no_such_figure(season, monkeypatch):
     root, name, _wd = season
     html = _page(monkeypatch, root, name)
@@ -258,7 +313,7 @@ def test_the_page_says_where_the_floor_acted(floor, said):
     note = retro.filter_note({"settings": s})
     assert note.endswith(said) and "with the output floor on them" in note
     assert "narrowed" not in note
-    assert "narrowed the" in retro.filter_note({"settings": s}, True)
+    assert "narrowed the" in retro.filter_note({"settings": s}, "shown")
     assert retro.filter_note({}) and retro.filter_note(None)
 
 

@@ -583,14 +583,17 @@ Without the step there is no member to narrow, and `oracle.narrow` does
 nothing. The filter's own forecast then has its own setting, `pf.narrow`
 ("Filter spread narrowing", 1 by default): the same rule on each forecast
 horizon's samples, before the output floor (`app/core/oracle.py`
-`narrow_filter`). Every run and replay on your own data reads it, and
-`flubnf retro --oracle none --knob pf.narrow=<k>`; no FluSight form shows
-it. The week's oracle.json records it (`narrowing`), beside `filed_as`,
+`narrow_filter`). `flubnf retro --oracle none --knob pf.narrow=<k>` sets
+it; no form shows it, because it can only narrow and the screen below says
+the filter's spread is, if anything, too small already. Its default is its
+own constant (`flubnf/oracle.py` `FILTER_K`), so `K_PRODUCTION` can change
+without narrowing a run that has no member. The week's oracle.json records it (`narrowing`), beside `filed_as`,
 the name of the forecast the week does hold. Leave it at 1 unless your own
 replay says otherwise: the screen below was made on the member, and the
 filter alone goes the other way. On the stored 2024-25 replay (27 weeks,
 4,992 cells, US excluded) its relWIS is 0.798 at 1, 0.803 at 0.95, 0.810 at
-0.9, 0.819 at 0.85, 0.830 at 0.8 and 0.856 at 0.7.
+0.9, 0.819 at 0.85, 0.830 at 0.8 and 0.856 at 0.7. Its 50, 80 and 95%
+intervals cover 0.38, 0.66 and 0.85 at 1 and 0.28, 0.50 and 0.70 at 0.7.
 
 The screen that motivates it (the Submission lane, 2026-10-16, on the 44
 stored replay weeks of 2023-24 to 2025-26 under the stage rule at w =

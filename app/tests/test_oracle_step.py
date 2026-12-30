@@ -677,6 +677,7 @@ def test_a_console_run_of_the_plain_filter_takes_its_narrowing(console,
     row = next(iter(Ledger().rows(5)))
     prov = oracle_mod.read_provenance(APP_STATE / "workroots" / row["run_id"])
     assert prov["narrowing"]["applied"] and prov["narrowing"]["k"] == 0.7
+    assert json.loads(row["outcome"])["filter_narrow"] == 0.7
     for h in hz.HORIZONS:
         assert kept["Ohio"][h] == OR.narrow(raw["Ohio"][h], 0.7).tolist()
 

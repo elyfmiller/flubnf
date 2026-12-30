@@ -327,6 +327,30 @@ def test_the_filters_narrowing_acts_on_a_run_of_your_own_data(tmp_path,
     assert ((m.value_a - m.value_b).abs()[lvl == 0.5] <= 1).all()
 
 
+def test_a_run_of_your_own_data_narrows_once_before_the_floor(tmp_path,
+                                                              monkeypatch):
+    """The floor is given the filter's samples narrowed by the exponent
+    itself, once."""
+    from app.core import floor
+    from flubnf import oracle as OR
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    real, seen = floor.floor_samples, []
+    monkeypatch.setattr(floor, "floor_samples", lambda s, *a, **k: (
+        seen.append(s), real(s, *a, **k))[1])
+    got = {}
+    for name, extra in (("a", {}), ("b", {"knobs": {"pf.narrow": 0.5}})):
+        (tmp_path / name).mkdir()
+        seen.clear()
+        CR.run(spec_for(ds, engine="pf", extra=extra), ds, tmp_path / name,
+               pf_state="ready")
+        got[name] = list(seen)
+    assert len(got["a"]) == len(got["b"]) > 0
+    for a, b in zip(got["a"], got["b"]):
+        for h in ("0", "1", "2", "3"):
+            np.testing.assert_allclose(b[h], OR.narrow(a[h], 0.5))
+
+
 def test_pf_is_skipped_without_a_population_or_engine(tmp_path, monkeypatch):
     ds = D.ingest(grouped_bytes(pop=False), "nopop", kind="count")
     _fake_pf(monkeypatch, ds.groups)

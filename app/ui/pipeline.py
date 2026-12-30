@@ -951,6 +951,8 @@ def _run_all(spec: RunSpec) -> None:
                     "the run asked for the plain filter (oracle = none)",
                     narrow_k=_k)
                 outcome["oracle"] = "none"
+                if _k != 1.0:
+                    outcome["filter_narrow"] = _k
             try:
                 params["pf"] = _harvest_params(workroot)
             except Exception:
