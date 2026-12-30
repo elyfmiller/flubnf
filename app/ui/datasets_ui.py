@@ -1588,8 +1588,8 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
     from app.core import custom_run, hub_export
     from app.core.horizons import models_to_canonical
     fd = str(res.get("forecast_date", ""))
-    hub = hub_export.names(
-        str((res.get("dataset") or {}).get("name") or ""), workroot)
+    ds_name = str((res.get("dataset") or {}).get("name") or "")
+    hub = hub_export.names(ds_name, workroot)
     why = hub_export.why_not(workroot, hub)
     ready = not why
     week = hub_export.first_week(workroot)
@@ -1623,13 +1623,34 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
                           "files": [
                 n for n, _ in hub_export.files(workroot, hub["team"],
                                                hub["models"], hub["days"])]
-                if ready else []},
+                if ready else [],
+                          "rules": _hub_rules(workroot, ds_name, hub, ready)},
             "fans_json": templating._script_json({
                 "models": models_to_canonical(
                     res.get("models") or {}, res.get("horizon_convention")),
                 "observed": res.get("observed") or {},
                 "after": after, "date": fd, "names": MEMBER_NAMES,
                 "colors": templating._member_colors()})}
+
+
+def _hub_rules(workroot: Path, ds_name: str, hub: dict,
+               ready: bool) -> dict | None:
+    """The hub's rules kept for a dataset name, None for none: {"since"}
+    and, once the names are typed, what they say of the files
+    ({"problems", "notes", "fewer"}; none for files that cannot be
+    read)."""
+    from app.core import hub_export, hub_rules
+    kept = hub_rules.kept(ds_name)
+    if kept is None:
+        return None
+    said = {}
+    if ready:
+        try:
+            got = hub_export.found(workroot, hub, kept["tasks"])
+            said = {k: got[k] for k in ("problems", "notes", "fewer")}
+        except (OSError, ValueError, KeyError, StopIteration):
+            pass                                # the download says so
+    return {"since": kept["since"], **said}
 
 
 def _export_days(exports: list, ds) -> str:
