@@ -104,6 +104,14 @@ def test_the_forecast_tab_draws_the_newest_run_with_modified_settings(state):
     assert ui_shared._latest_results(newest=True)[0] == modified
 
 
+def test_the_forecast_page_says_the_rounds_window_before_its_script_runs():
+    from app.ui import forecast_aids
+    html = client.get("/forecast").text
+    week = html.split('" id="fc-date-in"', 1)[0][-10:]
+    window = forecast_aids.week_info(week)["window"]
+    assert window and f'<span id="fc-win"> · {window}</span>' in html
+
+
 def test_the_latest_run_warns_of_its_settings_when_the_fans_are_anothers(
         state):
     _run()

@@ -200,6 +200,15 @@ def test_a_modified_run_sits_under_its_date_with_a_tag(root):
     assert d2["files"] == [] and d2["modified"][0]["run_id"] == only.name
 
 
+def test_a_modified_run_of_two_models_is_marked_once_in_its_card(root):
+    _run(root, "2098-01-03", [GH + "-modified", OR + "-modified"])
+    card = client.get("/output").text.split('id="fc-2098-01-03"', 1)[1]
+    assert card.count("modified settings</span>") == 1
+    # each row still says it in its model's and its file's name
+    for m in (GH, OR):
+        assert card.count(f"{m}-modified.csv") >= 1
+
+
 def test_own_data_runs_are_listed_apart_with_their_exports(root):
     _run(root, "2098-01-03", [GH])
     w = _run(root, "2098-01-10", [], dataset="Clinic admissions")
