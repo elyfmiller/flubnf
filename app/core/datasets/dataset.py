@@ -495,13 +495,25 @@ def date_fromiso(s: str) -> date:
     return date.fromisoformat(str(s)[:10])
 
 
+#: what every page of a dataset reads from its record; one without them is
+#: damaged (no store wrote it)
+_META = {"name": str, "digest": str, "kind": str, "groups": list,
+         "vintages": list, "date_range": list}
+
+
 def get(dataset_id: str) -> Dataset:
-    """The stored dataset; DatasetError for a bad or unknown id."""
+    """The stored dataset; DatasetError for a bad or unknown id, or a
+    record that is not one."""
     d = _dir(dataset_id)
     mp = d / META_FILE
     if not mp.is_file():
         raise DatasetError(f"No dataset {dataset_id!r}.")
     meta = json.loads(mp.read_text(encoding="utf-8"))
+    if not (isinstance(meta, dict)
+            and all(isinstance(meta.get(k), t) for k, t in _META.items())
+            and meta["date_range"]
+            and all(isinstance(g, dict) for g in meta["groups"])):
+        raise DatasetError(f"The record of dataset {dataset_id!r} is damaged.")
     return Dataset(d, meta)
 
 

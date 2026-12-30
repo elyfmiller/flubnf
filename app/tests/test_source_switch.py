@@ -248,3 +248,64 @@ def test_the_newest_forecast_is_of_the_dataset_the_steps_name(monkeypatch):
     page = client.get("/?tab=own").text
     assert "<b>Beta</b>" in page                    # the newest there is
     assert page.count("uk-step--done") == 1         # Alpha has none
+
+
+@pytest.mark.parametrize("path", ONE)
+def test_any_first_page_of_a_flusight_console_is_remembered(path,
+                                                            monkeypatch):
+    monkeypatch.setattr(source, "default", lambda: source.HUB)
+    client.get(path)
+    assert _memory() == {"source": "hub"}
+    source._path().unlink()
+    monkeypatch.setattr(source, "default", lambda: source.OWN)
+    client.get(path)
+    assert _memory() == {}              # a new console: no choice made yet
+
+
+def test_a_ledger_that_cannot_be_read_opens_on_flusight(tmp_path,
+                                                        monkeypatch):
+    from app.core import runs
+    monkeypatch.setattr(runs, "APP_STATE", tmp_path)
+    (tmp_path / "ledger.sqlite").write_bytes(b"not a database, 100 bytes" * 9)
+    assert DEFAULT() == source.HUB
+
+
+@pytest.mark.parametrize("meta", ["[]", "null", "{}", '{"name": 3}', None])
+def test_a_record_that_is_not_one_is_not_stored(meta):
+    ds = stored()
+    p = ds.path / "meta.json"
+    if meta is None:                    # one of its parts gone
+        m = json.loads(p.read_text(encoding="utf-8"))
+        del m["date_range"]
+        meta = json.dumps(m)
+    p.write_text(meta, encoding="utf-8")
+    for url in (f"/data?source={ds.id}", f"/forecast?source={ds.id}",
+                f"/retro?dataset={ds.id}", "/?tab=own", "/data?tab=own"):
+        assert client.get(url).status_code == 200, url
+    assert D.list_datasets() == []
+
+
+def test_a_page_keeps_its_scroll_for_each_source():
+    def key(url):
+        return re.search(r"const SCY=(.*?);", client.get(url).text).group(1)
+    assert key("/data") != key("/data?tab=own")
+    assert key("/data?tab=own").endswith('"own"')
+    # a page saved to a file has no header and so no source
+    from app.ui.templating import templates
+    html = templates.env.get_template("base.html").render(export=True)
+    assert "const SCY='scy:'+location.pathname+':'+\"\";" in html
+
+
+def test_the_first_checks_reload_flusights_home():
+    from app.ui import state
+    html = (state.UI_DIR / "templates" / "home.html").read_text(
+        encoding="utf-8")
+    assert "location.replace('/?tab=hub')" in html
+
+
+def test_your_datas_home_links_its_own_setup(monkeypatch):
+    from app.ui.routes import home
+    monkeypatch.setattr(home, "_start_pf_state", lambda: "missing")
+    html = client.get("/?tab=own").text
+    assert '<a href="#h-hm-setup">Setup</a>' in html
+    assert 'id="h-hm-setup"' in html

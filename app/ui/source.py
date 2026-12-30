@@ -116,6 +116,10 @@ def header(active: str = "", shown: str = "") -> dict:
     switch's two addresses: the same tab for the other source, or its Home
     from a page with no view of its own for each."""
     src = shown if shown in (OWN, HUB) else current()
+    if src == HUB and "source" not in _load():
+        # a FluSight console whose first page is one with no source of its
+        # own: it stays on FluSight when its ledger is cleared
+        remember(HUB)
     tabs = [(f"{href}?tab=own" if src == OWN and name in TWO_VIEWS else href,
              name) for name, href in TABS]
     here = dict(TABS).get(active, "") if active in TWO_VIEWS else ""
