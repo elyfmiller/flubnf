@@ -682,6 +682,9 @@ def test_trims_changed_on_the_page_are_shown_before_they_run(
     page = client.get("/forecast").text
     assert "Weeks to drop or Drop the same-day week changed" in page
     assert 'name="gap.49"' in page and _trims() == "1|0"
+    # the page's mark is the run's, however the number was typed
+    _post({"weeks_to_drop": " 1", "gap._trims": "0|0"})
+    assert started == [] and _trims() == "1|0"
     # shown, it runs with the choice made there
     _post({"weeks_to_drop": "1", "gap._trims": "1|0", "gap.49": "level"})
     assert started[-1].extra["data_choices"]["states"]["Utah"]["choice"] \
@@ -694,6 +697,11 @@ def test_a_state_left_out_never_comes_back_with_the_trims(
     started = _capture_run(monkeypatch)
     _post({"weeks_to_drop": "1", "gap._trims": "0|0", "gap.39": "omit"})
     assert started == []
+    # a state left out that the run does not hold asks nothing either
+    _post({"weeks_to_drop": "1", "gap._trims": "0|0", "gap.39": "omit",
+           "locations": ["Utah"]})
+    assert [s.locations for s in started] == [["Utah"]]
+    started.clear()
     # a fall left as reported asks nothing: the run goes on
     _post({"weeks_to_drop": "1", "gap._trims": "0|0", "gap.39": "keep"})
     assert len(started) == 1 and "Ohio" in started[0].locations

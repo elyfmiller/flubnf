@@ -57,9 +57,13 @@ def _vintage_series(path: str, date: str, loc: str) -> dict:
 
 def trims_of(knobs) -> tuple:
     """(weeks to drop, the same-day week dropped) of a form's settings by
-    key, as its fields hold them; a value that is no whole number is 0."""
-    drop = str((knobs or {}).get("run.weeks_to_drop") or 0)
-    return (int(drop) if drop.isdigit() else 0,
+    key, as its fields hold them (" 1" is 1, as a run reads it); a value
+    that is no whole number is 0."""
+    try:
+        drop = max(int(str((knobs or {}).get("run.weeks_to_drop") or 0)), 0)
+    except ValueError:
+        drop = 0
+    return (drop,
             str((knobs or {}).get("run.drop_same_day") or "").lower()
             in ("1", "true", "on", "yes"))
 

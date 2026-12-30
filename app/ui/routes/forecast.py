@@ -459,6 +459,13 @@ def _data_issues_context(rep, form) -> tuple:
             _source_sha(rep.week))
 
 
+def _names_of(fips) -> list:
+    """The hub's names of these location codes."""
+    t = __import__("flubnf.settings", fromlist=["load_locations"]).load_locations()
+    return [n for c, n in zip(t.location, t.location_name)
+            if str(c).zfill(2) in fips]
+
+
 def _data_choices(forecast_date: str, newest, engine: str, locs: list,
                   gap_fields: dict, nd: dict, prior=None) -> tuple:
     """The per-state choices of a run: (the data_choices record or None,
@@ -495,12 +502,13 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
     rep = data_routes._newest_report(dict(nd))
     if rep is None:
         return None, locs, ""
+    omits = {f for f, c in gap_fields.items() if c == "omit"}
     if judged and judged != _trims_mark(nd) and (
             any(g.location in locs for g in rep.gaps)
             or any(g.location in locs
                    and gap_fields.get(g.fips, "keep") != "keep"
                    for g in rep.fell)
-            or "omit" in gap_fields.values()):
+            or (omits and any(n in locs for n in _names_of(omits)))):
         return None, locs, (
             "Weeks to drop or Drop the same-day week changed since the tab "
             "loaded, which moves the week Data issues is judged on. The page "
