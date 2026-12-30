@@ -898,9 +898,12 @@ def _run_all(spec: RunSpec) -> None:
                                                    False)))
                     outcome["oracle"] = oprov["bank"]["label"]
                     # what the step used, so a run says it whatever the
-                    # defaults become (runs.oracle_ran)
-                    outcome["oracle_step"] = {
-                        "w": oprov["w"], "narrow": oprov["narrowing"]["k"]}
+                    # defaults become (runs.oracle_ran); a step that says
+                    # neither loses the record, never the member
+                    _used = {"w": oprov.get("w"),
+                             "narrow": (oprov.get("narrowing") or {}).get("k")}
+                    if None not in _used.values():
+                        outcome["oracle_step"] = _used
                 except pf_engine.RunStopped:
                     raise
                 except Exception as e:
