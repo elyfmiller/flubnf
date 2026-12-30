@@ -254,7 +254,10 @@ def test_home_opens_with_a_ledger_that_cannot_be_read(tmp_path, monkeypatch):
     from app.core import runs
     monkeypatch.setattr(runs, "APP_STATE", tmp_path)
     (tmp_path / "ledger.sqlite").write_bytes(b"not a database, 100 bytes" * 9)
-    assert DEFAULT() == source.OWN and not source.has_hub_runs()
+    assert not source.has_hub_runs()
+    r = client.get("/")
+    assert r.status_code == 200 and "Start here" in r.text
+    assert "hm-own-hub" not in r.text
 
 
 @pytest.mark.parametrize("meta", [

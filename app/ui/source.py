@@ -55,8 +55,8 @@ def has_hub_runs() -> bool:
 
 
 def default() -> str:
-    """The source of a console where none was shown yet: your data, on an
-    install that has forecast FluSight too."""
+    """The source of a console where none was shown yet: your data,
+    whatever the ledger holds."""
     return OWN
 
 

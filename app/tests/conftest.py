@@ -154,10 +154,10 @@ def _engine_pinned_private(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _the_flusight_source(monkeypatch):
-    """The console opens on the FluSight hub, with no memory of a page an
-    earlier test opened (app/ui/source.py): a console opens on your own
-    data. The switch's own tests
-    (test_source_switch.py) put the default back."""
+    """The tests' console opens on the FluSight hub, with no memory of a
+    page an earlier test opened; the app's opens on your data
+    (app/ui/source.py), and the switch's own tests (test_source_switch.py)
+    put that default back."""
     from app.ui import source
     (TEST_STATE / source.NAME).unlink(missing_ok=True)
     monkeypatch.setattr(source, "default", lambda: source.HUB)
