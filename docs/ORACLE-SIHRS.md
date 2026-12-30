@@ -78,7 +78,11 @@ gives the cumulated log median path
 
 and the REPLACE factor F_h(d) = exp(P_h(d) - o_h) multiplies the stored
 sample: x'_ih = x_ih F_h(d_i). The stored spread rides on the new median
-path and the donor draw adds the donors' spread of level. Five seeds are
+path and the donor draw adds the donors' spread of level. The filter's own
+median path after the first week is divided out at every weight: the new
+path uses only lam_T and the donor's stamps, so a turn inside the four
+weeks can come only from the donors. At w = 1 the median path is
+m_0 exp(h lam_T), the first-week growth held, not the filter's own path. Five seeds are
 run (2026091801 to 2026091805, S14); the submitted quantiles are the first
 seed's realisation and the other four are logged for the season-end
 reading. The registered secondary weight, w = 0.25 (A1 (2)), is logged

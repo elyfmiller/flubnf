@@ -1,0 +1,90 @@
+round 2026-12-12: as-of 2026-12-05, run folder 20261209T140233-1e1141, hub 79f19142
+
+The US, medians and 97.5% at h0-h3 (last count 21,665):
+| source | med h0 | med h1 | med h2 | med h3 | 97.5% h0 | 97.5% h1 | 97.5% h2 | 97.5% h3 |
+|---|---|---|---|---|---|---|---|---|
+| O | 25,257 | 32,775 | 40,756 | 47,267 | 38,695 | 60,934 | 93,879 | 133,140 |
+| S05 | 23,648 | 26,047 | 25,481 | 22,107 | 36,185 | 48,522 | 57,264 | 59,879 |
+| S1 | 24,369 | 28,681 | 30,912 | 29,616 | 37,511 | 54,155 | 73,088 | 86,937 |
+| ensemble | 25,340 | 27,559 | 29,148 | 26,556 | 35,633 | 48,286 | 60,331 | 61,736 |
+
+The 52 (states, DC, Puerto Rico): each source's median over the locations of value / last count, and the rise-then-fall counts:
+| source | locations | med h0 x | med h3 x | 97.5% h3 x | rises then falls inside h0-h3 | from the last count |
+|---|---|---|---|---|---|---|
+| O | 52 | 1.17 | 2.14 | 8.25 | 1 | 0 |
+| S05 | 52 | 1.08 | 1.05 | 4.01 | 35 | 35 |
+| S1 | 52 | 1.13 | 1.37 | 5.31 | 33 | 32 |
+| ensemble | 52 | 1.23 | 1.43 | 3.88 | 32 | 34 |
+
+S05: rises then falls inside h0-h3 where O does not: 35 (Alabama, Alaska, Arizona, Arkansas, California, Colorado, Connecticut, District of Columbia, Florida, Georgia, Hawaii, Illinois, Indiana, Kentucky, Louisiana, Maine, Maryland, Mississippi, Montana, Nevada, New Hampshire, New Jersey, New Mexico, New York, North Carolina, Ohio, Oregon, Pennsylvania, South Carolina, Texas, Utah, Vermont, Virginia, Washington, Wyoming)
+
+S1: rises then falls inside h0-h3 where O does not: 33 (Alabama, Alaska, California, Colorado, Connecticut, Delaware, Florida, Georgia, Hawaii, Illinois, Indiana, Kentucky, Louisiana, Maine, Mississippi, Montana, Nevada, New Hampshire, New Jersey, New York, North Carolina, Ohio, Oregon, Pennsylvania, Rhode Island, South Carolina, Tennessee, Texas, Utah, Vermont, Virginia, Washington, Wyoming)
+
+wrote data/shape-2026-12-12.csv
+
+round 2026-11-28: as-of 2026-11-21, run folder 20261125T205457-e27e6e, hub 79f19142
+
+The US, medians and 97.5% at h0-h3 (last count 13,668):
+| source | med h0 | med h1 | med h2 | med h3 | 97.5% h0 | 97.5% h1 | 97.5% h2 | 97.5% h3 |
+|---|---|---|---|---|---|---|---|---|
+| O | 15,774 | 20,339 | 26,537 | 34,136 | 24,052 | 37,448 | 58,959 | 88,388 |
+| S05 | 15,238 | 17,924 | 20,062 | 20,606 | 23,150 | 32,798 | 43,836 | 52,651 |
+| S1 | 15,474 | 18,799 | 22,328 | 25,048 | 23,514 | 34,535 | 50,149 | 67,449 |
+| ensemble | 16,637 | 19,059 | 21,544 | 24,230 | 24,108 | 33,338 | 41,440 | 53,181 |
+
+The 52 (states, DC, Puerto Rico): each source's median over the locations of value / last count, and the rise-then-fall counts:
+| source | locations | med h0 x | med h3 x | 97.5% h3 x | rises then falls inside h0-h3 | from the last count |
+|---|---|---|---|---|---|---|
+| O | 52 | 1.24 | 2.79 | 10.00 | 0 | 0 |
+| S05 | 52 | 1.20 | 1.91 | 8.99 | 10 | 10 |
+| S1 | 52 | 1.21 | 2.16 | 10.00 | 2 | 1 |
+| ensemble | 52 | 1.28 | 2.04 | 5.68 | 3 | 3 |
+
+S05: rises then falls inside h0-h3 where O does not: 10 (Alabama, California, Delaware, Florida, Louisiana, Nevada, Tennessee, Texas, Utah, Washington)
+
+S1: rises then falls inside h0-h3 where O does not: 2 (California, Hawaii)
+
+round 2026-11-21: as-of 2026-11-14, run folder 20261118T122436-8089f5, hub 79f19142
+
+The US, medians and 97.5% at h0-h3 (last count 11,513):
+| source | med h0 | med h1 | med h2 | med h3 | 97.5% h0 | 97.5% h1 | 97.5% h2 | 97.5% h3 |
+|---|---|---|---|---|---|---|---|---|
+| O | 14,643 | 19,535 | 26,334 | 35,415 | 22,926 | 38,699 | 67,054 | 115,130 |
+| S05 | 14,205 | 17,368 | 20,121 | 21,988 | 22,904 | 36,150 | 55,163 | 77,087 |
+| S1 | 14,424 | 18,333 | 22,707 | 27,183 | 23,192 | 38,142 | 62,719 | 97,788 |
+| ensemble | 14,331 | 16,686 | 18,887 | 21,256 | 20,828 | 28,816 | 36,081 | 40,841 |
+
+The 52 (states, DC, Puerto Rico): each source's median over the locations of value / last count, and the rise-then-fall counts:
+| source | locations | med h0 x | med h3 x | 97.5% h3 x | rises then falls inside h0-h3 | from the last count |
+|---|---|---|---|---|---|---|
+| O | 52 | 1.22 | 2.66 | 10.00 | 0 | 0 |
+| S05 | 52 | 1.22 | 2.21 | 10.00 | 7 | 7 |
+| S1 | 52 | 1.21 | 2.42 | 10.00 | 1 | 1 |
+| ensemble | 52 | 1.29 | 2.15 | 6.00 | 5 | 5 |
+
+S05: rises then falls inside h0-h3 where O does not: 7 (California, Florida, Louisiana, Nevada, Puerto Rico, Utah, Washington)
+
+S1: rises then falls inside h0-h3 where O does not: 1 (California)
+
+round 2026-11-14: as-of 2026-11-07, run folder 20261112T081320-cf3385, hub 79f19142
+
+The US, medians and 97.5% at h0-h3 (last count 9,395):
+| source | med h0 | med h1 | med h2 | med h3 | 97.5% h0 | 97.5% h1 | 97.5% h2 | 97.5% h3 |
+|---|---|---|---|---|---|---|---|---|
+| O | 11,844 | 15,571 | 20,532 | 27,233 | 18,580 | 31,671 | 55,711 | 93,950 |
+| S05 | 11,756 | 14,881 | 17,744 | 19,832 | 19,374 | 32,815 | 53,118 | 77,021 |
+| S1 | 11,781 | 15,059 | 18,669 | 22,443 | 19,338 | 33,189 | 55,736 | 88,031 |
+| ensemble | 11,808 | 14,863 | 18,039 | 20,558 | 17,606 | 25,174 | 34,387 | 44,420 |
+
+The 52 (states, DC, Puerto Rico): each source's median over the locations of value / last count, and the rise-then-fall counts:
+| source | locations | med h0 x | med h3 x | 97.5% h3 x | rises then falls inside h0-h3 | from the last count |
+|---|---|---|---|---|---|---|
+| O | 52 | 1.25 | 2.83 | 10.00 | 0 | 0 |
+| S05 | 52 | 1.28 | 2.39 | 10.00 | 6 | 6 |
+| S1 | 52 | 1.26 | 2.70 | 10.00 | 0 | 0 |
+| ensemble | 52 | 1.31 | 2.38 | 6.87 | 1 | 1 |
+
+S05: rises then falls inside h0-h3 where O does not: 6 (California, Florida, Louisiana, Puerto Rico, Utah, Washington)
+
+S1: rises then falls inside h0-h3 where O does not: 0
+

@@ -26,7 +26,8 @@ CHANGED = {"output.tail_cap": "10", "output.tail_mode": "shrink",
            "output.tail_floor": "0.3",
            "output.tail_level": "last", "output.tail_hist": "0.99",
            "groundhog.own_share": "0.3", "groundhog.kernel_sd": "2",
-           "groundhog.stage_sd": "0.5", "groundhog.trend_sd": "0.2"}
+           "groundhog.stage_sd": "0.5", "groundhog.stage_side": "below",
+           "groundhog.trend_sd": "0.2"}
 WEEK = "2024-01-06"
 
 
@@ -39,7 +40,10 @@ def _keys(kind, scope="forecast"):
 
 
 def test_the_refused_settings_are_the_ones_named():
-    assert set(DU._refused()) == set(CHANGED) == {*CR.UNREAD, *CR.POOLED}
+    refused = set(DU._refused())
+    assert refused == set(CHANGED) == {*CR.UNREAD, *CR.POOLED}
+    # and one that acts only beside a refused one is refused with it
+    assert {k for k, need in K.NEEDS.items() if need in refused} <= refused
 
 
 @pytest.mark.parametrize("scope", ["forecast", "replay"])

@@ -397,15 +397,33 @@ def test_the_caps_settings_count_only_with_a_cap():
         p = K.panel("forecast", {**vals, **extra})
         return p["modified"], {r["key"] for g in p["groups"]
                                for r in g["rows"] if r["changed"]}
-    assert set(vals) == set(K.CAPPED_KEYS)
+    assert set(vals) == {k for k, n in K.NEEDS.items()
+                         if n == "output.tail_cap"}
     for off in ({}, {"output.tail_cap": "0"}, {"output.tail_cap": "abc"}):
         assert changed(off) == (False, set()), off
     assert changed({"output.tail_cap": "10"}) == (
         True, {"output.tail_cap", *vals})
     js = (Path(__file__).resolve().parents[1] / "ui" / "static"
           / "model_settings.js").read_text(encoding="utf-8")
-    listed = re.search(r"var CAPPED = \[([^\]]*)\]", js).group(1)
-    assert tuple(re.findall(r"'([^']+)'", listed)) == K.CAPPED_KEYS
+    listed = re.search(r"var NEEDS = \{([^}]*)\}", js).group(1)
+    assert dict(re.findall(r"'([^']+)': '([^']+)'", listed)) == K.NEEDS
+
+
+@pytest.mark.parametrize("model", ["oracle", "groundhog"])
+def test_a_stage_weights_side_counts_only_with_a_width(model):
+    side, sd = f"{model}.stage_side", f"{model}.stage_sd"
+
+    def changed(vals):
+        p = K.panel("forecast", vals)
+        return p["modified"], {r["key"] for g in p["groups"]
+                               for r in g["rows"] if r["changed"]}
+    for off in ({}, {sd: "0"}):
+        assert changed({side: "below", **off}) == (False, set()), off
+        assert K.resolve({side: "below", **off}, "all",
+                         forecast_date="2026-10-03") == {}
+    assert changed({side: "below", sd: "0.5"}) == (True, {side, sd})
+    assert K.resolve({side: "below", sd: "0.5"}, "all",
+                     forecast_date="2026-10-03") == {side: "below", sd: 0.5}
 
 
 def test_shipped_panels_read_shipped():
