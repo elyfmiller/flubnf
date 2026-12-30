@@ -8,8 +8,9 @@
    chosen in one zone clear the other. Whatever was chosen is checked at
    once (POST /data/datasets/check, nothing stored) and the result box
    shows every problem, a column mapping, or a preview; changing the
-   kind, the target or a column checks again. The name follows the file's
-   name (with the chosen target of a file that holds several) until
+   kind, the target, the locations file or a column checks again. The
+   name follows the file's name (with the chosen target of a file that
+   holds several) until
    typed; the kind shows what the values say until picked by hand (and
    is posted as "from the values", kind_auto=1, until then), back to
    "from the values" when a re-check finds they say nothing, and new
@@ -135,6 +136,7 @@
     var name = form.querySelector('[data-name]');
     var kind = form.querySelector('[data-kind]');
     var auto = form.querySelector('[data-kind-auto]');
+    var loc = form.querySelector('[data-loc]');   // the locations file
     var out = form.querySelector('[data-result]');
     var status = form.querySelector('[data-dsup-status]');
     var go = form.querySelector('.dsup-go button');
@@ -356,6 +358,7 @@
       if (auto) auto.value = '';
       check();
     });
+    if (loc) loc.addEventListener('change', check);
     if (name) name.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); check(); }
     });

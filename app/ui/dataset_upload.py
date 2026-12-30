@@ -54,7 +54,8 @@ async def _capped_form(request: Request, cap: int):
     try:
         # several files are one dataset's snapshots (validate_snapshots)
         parser = MultiPartParser(request.headers, stream(),
-                                 max_files=_datasets().MAX_SNAPSHOT_FILES,
+                                 # and a locations file beside them
+                                 max_files=_datasets().MAX_SNAPSHOT_FILES + 1,
                                  max_fields=20)
         return await parser.parse()
     except TooBig:
@@ -105,6 +106,25 @@ def _files_of(form) -> tuple:
     if not one:
         return [], "Choose a CSV file, or snapshot files.", False
     return one, "", len(one) > 1
+
+
+def _places_of(form, *names):
+    """The locations table an upload is read with: the one it gives
+    (``locations``), else the one the newest stored file of the first of
+    these ``names`` that is stored was given; None for neither.
+    DatasetError for one that cannot be read."""
+    D = _datasets()
+    given = _chosen(form, "locations")
+    if given:
+        f = given[0]
+        f.file.seek(0)
+        return D.read_places(f.file, Path(str(f.filename)).name)
+    held = D.list_datasets()
+    for name in filter(None, (D.name_key(n[:80]) for n in names)):
+        prev = next((d for d in held if D.name_key(d.name) == name), None)
+        if prev is not None:
+            return D.places_of(prev)
+    return None
 
 
 #: one file given as snapshots that holds no as_of: final data

@@ -23,6 +23,9 @@ _KIND_HELP = ("'count' or 'rate'; default: from the values (whole numbers "
 _COLUMN_HELP = ("ROLE=HEADER (or ROLE=#N, the Nth column) when the headers "
                 "do not say which column is which; ROLE is date, group, "
                 "value or population. Repeat for each.")
+_LOCATIONS_HELP = ("A CSV of the locations' populations and names (a hub's "
+                   "auxiliary-data/locations.csv), used where the data file "
+                   "has none.")
 _PATHS_HELP = ("A CSV, or a folder of snapshot files (or several files): "
                "one per as_of, each named by its as_of date "
                "(2024-10-05.csv) or holding an as_of column, read as one "
@@ -43,6 +46,13 @@ def _dataset_columns(pairs) -> dict:
                 f"{', '.join(ds.ROLES)}.", param_hint="--column")
         out[role] = header.strip()
     return out
+
+
+def _dataset_places(path):
+    """--locations as validate's ``places``; None without one."""
+    from app.core import datasets as ds
+    return (ds.read_places(path.read_bytes(), path.name)
+            if path is not None else None)
 
 
 def _dataset_sources(paths) -> tuple:
@@ -88,6 +98,9 @@ def dataset_validate_cmd(
         None, "--target", help="The target to keep when the file has several."),
     column: Optional[list[str]] = typer.Option(
         None, "--column", help=_COLUMN_HELP),
+    locations: Optional[Path] = typer.Option(
+        None, "--locations", exists=True, dir_okay=False,
+        help=_LOCATIONS_HELP),
     sunday: bool = typer.Option(
         False, "--sunday", hidden=True,
         help="Accepted and ignored: any one weekday is moved to Saturday."),
@@ -99,8 +112,12 @@ def dataset_validate_cmd(
     stored."""
     from app.core import datasets as ds
     label, sources = _dataset_sources(paths)
-    rep = ds.validate_snapshots(sources, kind=kind, target=target,
-                                columns=_dataset_columns(column))
+    try:
+        rep = ds.validate_snapshots(sources, kind=kind, target=target,
+                                    columns=_dataset_columns(column),
+                                    places=_dataset_places(locations))
+    except ds.DatasetError as e:            # the locations file itself
+        rep = e.report
     if not rep.ok:
         _print_dataset_problems(label, rep.problems, rep)
     else:
@@ -126,6 +143,9 @@ def dataset_import_cmd(
         None, "--target", help="The target to keep when the file has several."),
     column: Optional[list[str]] = typer.Option(
         None, "--column", help=_COLUMN_HELP),
+    locations: Optional[Path] = typer.Option(
+        None, "--locations", exists=True, dir_okay=False,
+        help=_LOCATIONS_HELP),
     sunday: bool = typer.Option(
         False, "--sunday", hidden=True,
         help="Accepted and ignored: any one weekday is moved to Saturday."),
@@ -141,7 +161,8 @@ def dataset_import_cmd(
     label, sources = _dataset_sources(paths)
     try:
         d = ds.ingest_snapshots(sources, (name or "")[:80] or None,
-                                kind=kind, target=target, columns=columns)
+                                kind=kind, target=target, columns=columns,
+                                places=_dataset_places(locations))
     except ds.DatasetError as e:
         _print_dataset_problems(label, e.problems, e.report)
         raise typer.Exit(1)
