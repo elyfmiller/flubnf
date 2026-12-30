@@ -240,7 +240,10 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
      file; once the hub holds the file, Output says the same from the hub.
    - Check each final file, after the last edit:
      `python scripts/sense_check.py <hub_clone>/target-data/target-hospital-admissions.csv <file.csv>`
-     for the upper tail, then the hub's own checks, the authoritative ones:
+     for the upper tail, on a hub clone pulled this week (it reads the weeks
+     to the as-of, the date in the file's name minus 7 days, and judges a
+     location at the highest horizon left in the file), then the hub's own
+     checks, the authoritative ones:
      `Rscript scripts/validate_submission.R <file.csv> <hub_clone> --window`
      (or `python scripts/validate_submission.py ...`). GREEN means every
      check passed. `--window` reads the hub's window rule, which the hub
