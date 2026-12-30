@@ -109,7 +109,7 @@
 {# your data's forecasts alone, a card each, newest first; empty, its one
    way on is the dataset's Forecast form once a dataset is stored
    (own_stored), else the Data tab's upload box #}
-{{ tips.heading("Output", "out-own", "Forecasts on your own datasets, newest first, in the hubverse format. FluBNF sends them nowhere: Files for a hub puts them under your team's name for you to submit.", level=1,
+{{ tips.heading("Output", "out-own", "Forecasts on your own data as hubverse CSVs. FluBNF submits none: Files for a hub puts them under your team's name.", level=1,
                 after=tips.badge("neutral", "this computer only", icon_name="lock"), cls="out-title") }}
 <div id="own-data">
 {% if not own %}

@@ -26,12 +26,15 @@ in the console does it today.
    the file, stores nothing, and lists what it read and what it refused.
 3. Store it from the check, then forecast a week on the Forecast tab, or
    replay its weeks on the Retrospective tab.
-4. To submit to a hub, type your team and the target, as the hub writes
-   them, under **Files for a hub** on the run's page, and unzip the download
-   into the hub's `model-output` folder. The locations are written as your
-   file has them, so upload the hub's own codes. FluBNF does not check a
-   hub's rounds, targets or locations (FluSight's aside, on its own path):
-   run the hub's validation first.
+4. To submit to a hub, type your team, your model and the target, as the
+   hub writes them, under **Files for a hub** on the run's page, and unzip
+   the download into the hub's `model-output` folder. The hub also needs
+   `model-metadata/<team>-<model>.yml` for each model, in its own fields.
+   The files hold horizons 0 to 3, 23 quantiles and FluSight's column
+   names; a hub that asks for others cannot take them. The locations are
+   written as your file has them, so upload the hub's own codes. FluBNF does
+   not check a hub's rounds, targets or locations (FluSight's aside, on its
+   own path): run the hub's validation first.
 
 More on own data: the README's
 [What it forecasts](../README.md#what-it-forecasts-from-what-data), the

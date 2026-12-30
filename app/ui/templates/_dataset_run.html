@@ -27,22 +27,25 @@
 </div>
 
 {# the same forecasts under a hub's names (app/core/hub_export.py): the
-   team and target typed once and kept, then one zip in the layout of a
-   hub's model-output folder. The fields stay open until both are typed,
-   then fold behind Change #}
-{% if exports %}
+   team, model and target typed once and kept, then one zip in the layout
+   of a hub's model-output folder. The fields stay open until all are
+   typed, then fold behind Change #}
+{% if hub_names.models %}
 {% macro hub_form() %}<form method="post" action="/runs/{{ run_id }}/hub-names" class="row out-hubform">
   <div>{{ tips.label("Team", "hub-team", "The team part of the hub's file names: 1 to 16 letters, digits, _ or +, no hyphens.", for_="hub-team") }}
    <input type="text" id="hub-team" name="team" value="{{ hub_names.team }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
-  <div class="out-hubtarget">{{ tips.label("Target", "hub-target", "The target's name exactly as the hub writes it, for example wk inc covid hosp.", for_="hub-target") }}
+  {% for id, name in hub_names.models.items() %}<div>{{ tips.label("Model" if hub_names.models | length == 1 else "Model for " ~ id, "hub-model-" ~ loop.index, "The model part, as in the hub's model-metadata file: 1 to 16 letters, digits, _ or +, no hyphens.", for_="hub-model-" ~ loop.index) }}
+   <input type="hidden" name="model_id" value="{{ id }}"><input type="text" id="hub-model-{{ loop.index }}" name="model" value="{{ name }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
+  {% endfor %}<div class="out-hubtarget">{{ tips.label("Target", "hub-target", "The target's name exactly as the hub writes it, for example wk inc covid hosp.", for_="hub-target") }}
    <input type="text" id="hub-target" name="target" value="{{ hub_names.target }}" required maxlength="100" autocomplete="off" spellcheck="false"></div>
   <button type="submit"{% if not hub_names.ready %} class="gold"{% else %} class="quiet"{% endif %}>Save names</button>
  </form>{% endmacro %}
 <div class="card" id="ds-hub">
  {% set hub_dl %}{% if hub_names.ready %}<a class="btn gold" href="/runs/{{ run_id }}/hub-files" download>{{ tips.icon("download") }} Download for the hub (.zip)</a>{% endif %}{% endset %}
- {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">Locations are written as your file has them, so they must be the hub's own. The hub's rounds, targets and locations are not checked here: run its validation before you submit.</span>{% endcall %}
+ {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take horizons 0 to 3, 23 quantiles and FluSight's column names. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">The hub's rounds, targets and locations are not checked here: run its validation before you submit.</span>{% endcall %}
  {% if hub_names.ready %}
  <ul class="out-hubfiles" aria-label="Files in the zip">{% for f in hub_names.files %}<li><code>{{ fr.fname(f) }}</code></li>{% endfor %}</ul>
+ <p class="hint">The hub also needs a model-metadata file for each.</p>
  {% call tips.fold("Change names", id="ds-hub-names", after=tips.tag(hub_names.target)) %}{{ hub_form() }}{% endcall %}
  {% else %}{{ hub_form() }}{% endif %}
 </div>

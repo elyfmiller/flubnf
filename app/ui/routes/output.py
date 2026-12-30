@@ -1444,7 +1444,7 @@ def _own_run(run_id: str):
     with export files; None for any other id."""
     import json as _json
     from app.core import custom_run
-    if not re.fullmatch(r"[\w-]+", run_id or ""):
+    if not re.fullmatch(r"[\w-]{1,80}", run_id or ""):
         return None
     w = _run_folder(run_id)
     try:
@@ -1456,17 +1456,22 @@ def _own_run(run_id: str):
 
 
 @router.post("/runs/{run_id}/hub-names")
-def run_hub_names(run_id: str, team: str = Form(""), target: str = Form("")):
-    """Keep the team and target a hub knows your forecasts by
+def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
+                  model_id: list[str] = Form([]),
+                  model: list[str] = Form([])):
+    """Keep the team, models and target a hub knows your forecasts by
     (app/core/hub_export.py), then the run's page, whose Files for a hub
-    offers the zip under them."""
+    offers the zip under them. ``model_id`` and ``model`` are pairs: one of
+    this run's exports and the name typed for it."""
     from fastapi.responses import RedirectResponse
     from app.core import hub_export
     run = _own_run(run_id)
     if run is None:
         return RedirectResponse("/output?tab=own", status_code=303)
+    mine = {e["model"] for e in hub_export.exports(run[0])}
     try:
-        hub_export.remember(team, target, run[1])
+        hub_export.remember(team, target, run[1], {
+            k: v for k, v in zip(model_id, model) if k in mine})
     except hub_export.HubNameError as e:
         shared._flash(str(e), "warn")
     except OSError as e:
@@ -1477,8 +1482,8 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form("")):
 
 @router.get("/runs/{run_id}/hub-files")
 def run_hub_files(request: Request, run_id: str):
-    """A run on your own data as a hub's files: one zip, under the team and
-    target kept for its dataset."""
+    """A run on your own data as a hub's files: one zip, under the names
+    kept for it."""
     from fastapi.responses import Response
     from app.core import hub_export
     run = _own_run(run_id)

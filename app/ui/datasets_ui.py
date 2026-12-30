@@ -1312,7 +1312,8 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
             # the names a hub knows the files by, and the files the zip
             # holds once both are typed
             "hub_names": {**hub, "ready": ready, "files": [
-                n for n, _ in hub_export.files(workroot, hub["team"])]
+                n for n, _ in hub_export.files(workroot, hub["team"],
+                                               hub["models"])]
                 if ready else []},
             "fans_json": templating._script_json({
                 "models": models_to_canonical(

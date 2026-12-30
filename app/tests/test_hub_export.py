@@ -112,7 +112,8 @@ def test_a_flusight_file_made_this_way_passes_the_hubs_checks(tmp_path):
     dataset keyed by its location codes."""
     rid, w = _run(_file(HUB, ["04", "06", "US"], target="wk inc flu hosp"))
     assert HX.names("Kids", w) == {
-        "team": "", "target": "wk inc flu hosp"}     # the file's own
+        "team": "", "target": "wk inc flu hosp",     # the file's own
+        "models": {"FluBNF-Groundhog": "Groundhog"}}
     client.post(f"/runs/{rid}/hub-names", data={
         "team": "Some_Lab", "target": "wk inc flu hosp"})
     ((name, data),) = _zip(client.get(f"/runs/{rid}/hub-files")).items()
@@ -126,7 +127,8 @@ def test_the_team_is_typed_once_and_the_target_once_per_dataset():
     rid, w = _run(_file(PLAIN, ["A", "B"]), "One")
     client.post(f"/runs/{rid}/hub-names", data={"team": "Lab", "target": "t1"})
     two, w2 = _run(_file(PLAIN, ["C", "D"]), "Two")
-    assert HX.names("Two", w2) == {"team": "Lab", "target": ""}
+    assert HX.names("Two", w2)["team"] == "Lab"
+    assert HX.names("Two", w2)["target"] == ""
     page = client.get(f"/runs/{two}").text
     assert 'name="team" value="Lab"' in page and "/hub-files" not in page
     client.post(f"/runs/{two}/hub-names", data={"team": "Lab", "target": "t2"})
@@ -166,9 +168,71 @@ def test_a_damaged_memory_asks_again():
                  '{"team": "My Lab", "targets": {"d": 3}}'):
         HX._path().write_text(text)
         got = HX.names("d", runs_mod.APP_STATE / "none")
-        assert got == {"team": "", "target": ""}, text
-    assert HX.remember("Lab", "t", "d") == {"team": "Lab", "target": "t"}
-    assert json.loads(HX._path().read_text())["targets"] == {"d": "t"}
+        assert got == {"team": "", "target": "", "models": {}}, text
+    assert HX.remember("Lab", " wk\u00a0inc\t rsv  hosp ", "d") == {
+        "team": "Lab", "target": "wk inc rsv hosp", "models": {}}
+    assert json.loads(HX._path().read_text())["targets"] == {
+        "d": "wk inc rsv hosp"}
+
+
+def test_a_model_goes_by_the_name_typed_for_it():
+    """A team's model is registered under its own name: typed once, kept for
+    every later run, and a run with changed settings has its own."""
+    rid, w = _run(_file(PLAIN, ["A", "B"]))
+    GH = "FluBNF-Groundhog"
+    page = client.get(f"/runs/{rid}").text
+    assert f'name="model_id" value="{GH}"' in page
+    assert 'name="model" value="Groundhog"' in page
+    form = {"team": "Lab", "target": "t", "model_id": [GH, "Other"],
+            "model": ["analog_v2", "x"]}
+    client.post(f"/runs/{rid}/hub-names", data=form)
+    r = client.get(f"/runs/{rid}/hub-files")
+    assert list(_zip(r)) == ["Lab-analog_v2/2026-12-26-Lab-analog_v2.csv"]
+    assert json.loads(HX._path().read_text())["models"] == {GH: "analog_v2"}
+    # the same bytes at any later download
+    assert client.get(f"/runs/{rid}/hub-files").content == r.content
+    # a name no hub takes: the ones kept stay
+    for bad in ("My model", "a-b", "", "m" * 17, "v2\nx"):
+        r = client.post(f"/runs/{rid}/hub-names",
+                        data={**form, "model_id": GH, "model": bad})
+        assert "A model name is 1 to 16" in r.text, bad
+        assert HX.names("Kids", w)["models"] == {GH: "analog_v2"}
+    # changed settings: another export, so another name
+    (e,) = CR.export_files(w)
+    both = w / "export" / f"{GH}-modified"
+    both.mkdir()
+    (both / f"2026-12-26-{GH}-modified.csv").write_bytes(
+        open(e["path"], "rb").read())
+    assert HX.names("Kids", w)["models"] == {
+        GH: "analog_v2", f"{GH}-modified": "Groundhog_mod"}
+    r = client.post(f"/runs/{rid}/hub-names", data={
+        **form, "model_id": [GH, f"{GH}-modified"], "model": ["a", "a"]})
+    assert "Two models cannot have one name" in r.text
+
+
+def test_a_target_typed_here_is_the_one_written():
+    rid, w = _run(_file(HUB, ["04", "06"], target="wk inc flu hosp"))
+    client.post(f"/runs/{rid}/hub-names", data={
+        "team": "Lab", "target": "wk inc covid hosp"})
+    assert HX.names("Kids", w)["target"] == "wk inc covid hosp"
+    ((_, data),) = _zip(client.get(f"/runs/{rid}/hub-files")).items()
+    rows = csv.DictReader(io.StringIO(data.decode()))
+    assert {r["target"] for r in rows} == {"wk inc covid hosp"}
+
+
+def test_odd_ids_and_folders_are_no_error_page():
+    rid, w = _run(_file(PLAIN, ["A", "B"]))
+    client.post(f"/runs/{rid}/hub-names", data={"team": "Lab", "target": "t"})
+    # a folder this console never writes
+    (w / "export" / "Other-Model").mkdir()
+    (w / "export" / "Other-Model" / "2026-12-26-x.csv").write_text("a\n1\n")
+    assert client.get(f"/runs/{rid}").status_code == 200
+    assert len(_zip(client.get(f"/runs/{rid}/hub-files"))) == 1
+    assert client.get(f"/runs/{'x' * 300}/hub-files").status_code == 404
+    # a team edited by hand to end in a line break
+    HX._path().write_text(json.dumps({"team": "Lab\n",
+                                      "targets": {"Kids": "t"}}))
+    assert client.get(f"/runs/{rid}/hub-files").status_code == 409
 
 
 def test_the_download_is_logged():

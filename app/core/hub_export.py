@@ -13,12 +13,14 @@ other cell is copied as text, so a forecast cannot change on the way out.
 
 The names follow the rule hubValidations checks (hubcheck's file_name):
 letters, digits, "_" and "+", at most 16 characters each, and no "-". The
-team is typed once; the target is kept per dataset name, so next week's
-upload under the same name keeps it, and is the file's own when the upload
-had a target column. Both are in app/state/hub_names.json.
+team and a name for each model are typed once, the models' starting as
+MODELS; the target is kept per dataset name, so next week's upload under
+the same name keeps it, and is the file's own when the upload had a target
+column. All are in app/state/hub_names.json.
 
-Nothing here knows the hub: which locations, dates and targets it accepts
-is its own validation's to say.
+Nothing here knows the hub: which locations, dates, targets and models it
+accepts is its own validation's to say. A hub takes a file only when it
+holds model-metadata/<team>-<model>.yml.
 """
 from __future__ import annotations
 
@@ -34,8 +36,9 @@ from app.core.knobs import MODIFIED_SUFFIX
 
 #: the memory's file, under runs.APP_STATE (read at call time)
 NAME = "hub_names.json"
-#: an export's model id -> the model part of a hub's file name; a run with
-#: changed model settings adds MODIFIED ("-" is not allowed there)
+#: an export's model id -> the model part of a hub's file name until
+#: another is typed; a run with changed model settings adds MODIFIED ("-" is
+#: not allowed there)
 MODELS = {i: i.removeprefix("FluBNF-").removesuffix("-PF")
           for i in custom_run.EXPORT_IDS.values()}
 MODIFIED = "_mod"
@@ -73,25 +76,48 @@ def own_target(workroot: Path) -> str:
     return ""
 
 
+def exports(workroot: Path) -> list:
+    """A run's exports under a model id this console writes."""
+    return [e for e in custom_run.export_files(workroot)
+            if e["model"].removesuffix(MODIFIED_SUFFIX) in MODELS]
+
+
 def names(ds_name: str, workroot: Path) -> dict:
-    """{"team", "target"} for a run on the dataset named ``ds_name``: what
-    was typed last, the target else the upload's own; "" for one still to
-    be typed."""
+    """{"team", "target", "models"} for a run on the dataset named
+    ``ds_name``: what was typed last, the target else the upload's own; ""
+    for one still to be typed. ``models`` is {export's model id: name}, the
+    typed name else model_abbr's."""
     had = _load()
     team, targets = had.get("team"), had.get("targets")
+    typed = had.get("models") if isinstance(had.get("models"), dict) else {}
     target = (targets.get(ds_name) if isinstance(targets, dict) else None) \
         or own_target(workroot)
-    team = team if isinstance(team, str) and _ABBR.match(team) else ""
-    return {"team": team, "target": target if isinstance(target, str) else ""}
+    models = {}
+    for e in exports(workroot):
+        m = typed.get(e["model"])
+        models[e["model"]] = m if _legal(m) else model_abbr(e["model"])
+    return {"team": team if _legal(team) else "",
+            "target": target if isinstance(target, str) else "",
+            "models": models}
 
 
-def check(team: str, target: str) -> str:
+def _legal(name) -> bool:
+    return isinstance(name, str) and bool(_ABBR.fullmatch(name))
+
+
+def check(team: str, target: str, models: dict | None = None) -> str:
     """Why a hub could not take these names, or ''."""
     if not team:
         return "Type your team's name as the hub has it."
-    if not _ABBR.match(team):
+    if not _legal(team):
         return ("A team name is 1 to 16 letters, digits, _ or +, with no "
                 "spaces or hyphens.")
+    models = list((models or {}).values())
+    if not all(_legal(m) for m in models):
+        return ("A model name is 1 to 16 letters, digits, _ or +, with no "
+                "spaces or hyphens.")
+    if len(set(models)) < len(models):
+        return "Two models cannot have one name."
     if not target:
         return "Type the target as the hub writes it."
     if len(target) > TARGET_MAX or not target.isprintable():
@@ -99,17 +125,21 @@ def check(team: str, target: str) -> str:
     return ""
 
 
-def remember(team: str, target: str, ds_name: str) -> dict:
+def remember(team: str, target: str, ds_name: str,
+             models: dict | None = None) -> dict:
     """Keep the names for the next runs; HubNameError on ones no hub
-    takes. The stored names, spaces trimmed."""
+    takes. The stored names, spaces trimmed and runs of white space one
+    space. ``models`` is names()'s, and may name some of them only."""
     import os
-    team, target = str(team or "").strip(), str(target or "").strip()
-    why = check(team, target)
+    team, target = str(team or "").strip(), " ".join(str(target or "").split())
+    models = {k: str(v or "").strip() for k, v in (models or {}).items()}
+    why = check(team, target, models)
     if why:
         raise HubNameError(why)
     had = _load()
-    targets = had.get("targets")
+    targets, named = had.get("targets"), had.get("models")
     kept = {**had, "team": team,
+            "models": {**(named if isinstance(named, dict) else {}), **models},
             "targets": {**(targets if isinstance(targets, dict) else {}),
                         str(ds_name): target}}
     p = _path()
@@ -118,22 +148,23 @@ def remember(team: str, target: str, ds_name: str) -> dict:
     tmp.write_text(json.dumps(kept, ensure_ascii=False, sort_keys=True),
                    encoding="utf-8")
     os.replace(tmp, p)
-    return {"team": team, "target": target}
+    return {"team": team, "target": target, "models": models}
 
 
 def model_abbr(model_id: str) -> str:
-    """The model part of a hub's file name for an export's model id."""
+    """The model part of a hub's file name for an export's model id, until
+    one is typed."""
     base = model_id.removesuffix(MODIFIED_SUFFIX)
     return MODELS[base] + (MODIFIED if base != model_id else "")
 
 
-def files(workroot: Path, team: str) -> list:
+def files(workroot: Path, team: str, models: dict | None = None) -> list:
     """[(the path in the zip, the export's path)] of a run, in its exports'
     order."""
     out = []
-    for e in custom_run.export_files(workroot):
+    for e in exports(workroot):
         ref = e["name"][:10]                       # <reference date>-<model>
-        who = f"{team}-{model_abbr(e['model'])}"
+        who = f"{team}-{(models or {}).get(e['model']) or model_abbr(e['model'])}"
         out.append((f"{who}/{ref}-{who}.csv", Path(e["path"])))
     return out
 
@@ -153,18 +184,24 @@ def hub_csv(path: Path, target: str) -> bytes:
     return out.getvalue().encode("utf-8")
 
 
-def bundle(workroot: Path, team: str, target: str) -> tuple:
-    """(file name, bytes) of a run's zip. HubNameError with names no hub
-    takes, FileNotFoundError for a run with no exports."""
-    why = check(team, target)
+def bundle(workroot: Path, team: str, target: str,
+           models: dict | None = None) -> tuple:
+    """(file name, bytes) of a run's zip, the same bytes every time.
+    HubNameError with names no hub takes, FileNotFoundError for a run with
+    no exports."""
+    why = check(team, target, models)
     if why:
         raise HubNameError(why)
-    listed = files(workroot, team)
+    listed = files(workroot, team, models)
     if not listed:
         raise FileNotFoundError("This run wrote no export files.")
+    ref = listed[0][0].split("/", 1)[1][:10]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, path in listed:
-            z.writestr(name, hub_csv(path, target))
-    ref = listed[0][0].split("/", 1)[1][:10]
+            # dated the reference date, not the download
+            entry = zipfile.ZipInfo(name, (*map(int, ref.split("-")), 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            entry.external_attr = 0o644 << 16
+            z.writestr(entry, hub_csv(path, target))
     return f"{ref}-{team}.zip", buf.getvalue()
