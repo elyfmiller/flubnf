@@ -116,6 +116,7 @@ def test_an_open_window_counts_down_and_is_urgent_in_its_last_12_hours(
             '<p class="uk-run-sub out-round">', 1)[1].split("</p>", 1)[0]
         assert st["left"] in line
         assert ('class="out-urgent"' in line) == marked == ("<svg" in line)
+        assert ('<span class="uk-sr">closes soon:</span>' in line) == marked
     assert O._time_left(dt.datetime(2026, 1, 1, 1, tzinfo=utc),
                         dt.datetime(2026, 1, 1, 0, 20, tzinfo=utc)) \
         == "40 min left"

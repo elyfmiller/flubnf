@@ -126,6 +126,7 @@ def test_the_forecast_page_marks_a_rounds_last_hours(monkeypatch):
         html = client.get("/forecast").text
         mark = html.split('id="fc-urgent"', 1)[1].split(">", 1)[0]
         assert ("hidden" in mark) is hidden
+        assert '<span class="uk-sr">closes soon</span></span></p>' in html
 
 
 def test_the_latest_run_warns_itself_when_there_are_no_fans(state):
