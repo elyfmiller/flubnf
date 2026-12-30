@@ -414,7 +414,7 @@ def narrow_filter(samples: dict, extra) -> tuple:
     1, the default, the samples come back as they are."""
     from app.core import knobs as _knobs
     k = _knobs.value_of(extra, "pf.narrow")
-    k = OR.K_PRODUCTION if k is None else float(k)
+    k = OR.FILTER_K if k is None else float(k)
     if not 0.0 < k <= 1.0:
         raise ValueError(f"pf.narrow must lie in (0, 1], got {k}")
     if k == 1.0:
@@ -425,7 +425,7 @@ def narrow_filter(samples: dict, extra) -> tuple:
 
 
 def write_not_applied(out_dir, asof: str, reason: str,
-                      narrow_k: float = OR.K_PRODUCTION) -> Path:
+                      narrow_k: float = OR.FILTER_K) -> Path:
     """The provenance of a week that ran the plain filter (the research
     configuration): the step was not applied, and the file says so.
     "member" names the step's member, which this week does not hold;

@@ -30,7 +30,7 @@ def settings_reference() -> list:
     from app.core import knobs as K
     groups = []
     # the settings only a run without the Oracle step has, at the end of
-    # their group: no FluSight form shows them, a form for your data does
+    # their group: no form shows them
     plain = {g["id"]: [r for r in g["rows"]
                        if K.BY_KEY[r["key"]].stage == "plain"]
              for g in K.panel("forecast", oracle_step=False)["groups"]}

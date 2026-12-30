@@ -31,7 +31,7 @@ WEEK = "2024-01-06"
 
 
 def _keys(kind, scope="forecast"):
-    p = DU.dataset_panel(forms._knob_panel("forecast", oracle_step=False),
+    p = DU.dataset_panel(forms._knob_panel("forecast"),
                          kind=kind, where=scope)
     # a "later" row is not drawn and is refused changed on every form
     return [r["key"] for g in p["groups"] for r in g["rows"]
@@ -64,15 +64,16 @@ def test_every_setting_a_dataset_form_shows_is_read_by_its_runs(kind, scope):
     assert not any(read(k) for k in CR.UNREAD)
 
 
-def test_the_filters_own_narrowing_is_on_both_forms_and_travels(monkeypatch):
-    """pf.narrow on the run form and the replay form, and in the spec a run
-    starts with."""
+def test_the_filters_own_narrowing_is_on_no_form(monkeypatch):
+    """pf.narrow can only narrow, and scored worse at every value tried: no
+    form offers it. A run given it still takes it (a record run again)."""
     ds = stored()
     page = client.get(f"/forecast?source={ds.id}").text
-    assert 'name="knob.pf.narrow"' in page
-    assert "knob.oracle.narrow" not in page
+    assert "knob.pf.narrow" not in page and "knob.oracle" not in page
     page = client.get(f"/retro?tab=own&dataset={ds.id}").text
-    assert 'name="knob.pf.narrow"' in page and "knob.oracle" not in page
+    assert "knob.pf.narrow" not in page and "knob.oracle" not in page
+    for page in ("/forecast", "/retro"):
+        assert "knob.pf.narrow" not in client.get(page).text
     ran = []
     monkeypatch.setattr(DU, "run_worker", lambda spec, *a, **k: ran.append(
         spec))
