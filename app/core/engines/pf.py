@@ -979,7 +979,10 @@ def prepare(spec, workroot: Path) -> list:
     workroot = Path(workroot).resolve()
     workroot.mkdir(parents=True, exist_ok=True)
     conf_safe_path(workroot)
-    bng_conf = conf_safe_path(BNG)
+    # The file itself where BNG is a link to it (conda puts one on PATH):
+    # PyBNF looks for BioNetGen's modules beside the path it is given.
+    bng_conf = conf_safe_path(
+        os.path.realpath(BNG) if os.path.islink(BNG) else BNG)
     if not perl_available():
         raise RuntimeError(perl_missing_message())
     # Here, not only in the console, so retro, the CLI and research runs

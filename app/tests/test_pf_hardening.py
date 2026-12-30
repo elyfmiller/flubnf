@@ -201,6 +201,34 @@ def test_a_location_that_fails_mid_replicate_leaves_no_partial_cells(
     assert "netgen failed" in failures["Flaky"]
 
 
+def _bng_command(root: Path) -> str:
+    """The bng_command line of the one pf.conf under ``root``."""
+    (conf,) = root.glob("*/pf.conf")
+    (line,) = [ln for ln in conf.read_text().splitlines()
+               if ln.startswith("bng_command")]
+    return line.split("=", 1)[1].strip()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="making a link needs a right "
+                    "Windows does not give by default")
+def test_the_engine_gets_the_file_a_linked_bng2_points_at(monkeypatch,
+                                                          tmp_path):
+    """conda puts a link to BNG2.pl in its bin folder. PyBNF sets BNGPATH
+    to the folder of the path in the conf, so the link's own folder, which
+    holds no Perl2, failed every fit."""
+    real = tmp_path / "share" / "bionetgen" / "BNG2.pl"
+    real.parent.mkdir(parents=True)
+    real.write_text("#!/usr/bin/perl\n")
+    (tmp_path / "bin").mkdir()
+    link = tmp_path / "bin" / "BNG2.pl"
+    link.symlink_to(Path("..") / "share" / "bionetgen" / "BNG2.pl")
+    _prep_env(monkeypatch, tmp_path, lambda loc, *a, **kw: _State())
+    for given, where in ((link, "linked"), (real, "plain")):
+        monkeypatch.setattr("flubnf.settings.BNG", given)
+        pf.prepare(_spec(["Alaska"], replicates=1), tmp_path / where)
+        assert _bng_command(tmp_path / where) == os.path.realpath(real)
+
+
 def test_every_location_failing_prepare_still_raises_loudly(monkeypatch,
                                                             tmp_path):
     def resolve(loc, **kw):
