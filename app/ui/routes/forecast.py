@@ -901,9 +901,17 @@ def run_page(request: Request, run_id: str):
     except (ValueError, TypeError):
         _sd = {}
     _sd = _sd if isinstance(_sd, dict) else {}
-    # what the run recorded about its own limits (a live run: nothing yet)
+    # what the run recorded about its own limits (a live run: nothing yet;
+    # a damaged record: no list, as for a run that kept none)
     from app.core.coverage import to_check
-    checks = to_check(o, str(_sd.get("engine") or "all"))
+    try:
+        checks = to_check(o, str(_sd.get("engine") or "all"))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        checks = None
+    if checks:
+        # a run that ended early, or lost its rescale's record, may have
+        # had more to say
+        checks["partial"] = status != "ok" or bool(o.get("rescale_error"))
     hub_live = bool(spec_json) and not dsx and not is_research(spec_json) \
         and _spec_mode(_sd) == "realtime"
     # the header shows the run's own source: its dataset's, or the hub; a

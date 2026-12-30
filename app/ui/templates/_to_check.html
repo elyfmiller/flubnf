@@ -11,10 +11,12 @@
   <li><b>{{ loc }}</b> <span>{{ who.get(m) or model_name(m) }}: {{ why }}</span></li>{% endfor %}
  </ul>{% endmacro %}
 <div class="card" id="run-tocheck">
- {{ tips.heading("Things to check", "run-check", "Where a limit or the newest report changed a forecast a lot, or a limit was not applied. Look at these before you use the files.",
-                 after=tips.badge("warn", to_check.n ~ " " ~ place ~ ("" if to_check.n == 1 else "s")) if to_check.n else tips.badge("ok", "nothing marked")) }}
+ {% set mark %}{% if to_check.n %}{{ tips.badge("warn" if to_check.warn else "neutral", to_check.n ~ " " ~ place ~ ("" if to_check.n == 1 else "s")) }}{% elif not to_check.partial %}{{ tips.badge("ok", "nothing marked") }}{% endif %}{% endset %}
+ {{ tips.heading("Things to check", "run-check", after=mark) }}
+ {% if to_check.partial %}<p class="hint">This run {{ "did not finish" if status != "ok" else "lost one of its records" }}, so there may be more to check than it says here.</p>{% endif %}
  {% for g in to_check.groups %}
- {{ tips.heading(g.what, level=3, cls="fc-sub", after=tips.badge("neutral", g.rows | length)) }}
+ {{ tips.heading(g.what, level=3, cls="fc-sub") }}
+ <p class="hint">{{ g.means }}</p>
  {% set short = 5 if (g.rows | length) > 6 else (g.rows | length) %}
  {{ rows(g.rows[:short]) }}
  {% if g.rows[short:] %}{% call tips.fold((g.rows | length - short) ~ " more", id="run-check-" ~ g.key) %}{{ rows(g.rows[short:]) }}{% endcall %}{% endif %}

@@ -118,14 +118,32 @@ def cap_notes(outcome: dict, member: str) -> dict:
     return out
 
 
-#: the run page's list, in its order: each kind's heading, and the marks of
-#: the cap's record (tailcap.FLAGS) that put a location under it. A location
-#: is under the first that fits, with everything its record says
-CHECKS = (("no_limit", "Limit not applied", ("no_level",)),
-          ("thin", "Most of the upper range cut", ("thin_upper",)),
-          ("over", "Still at or over the cap's limit",
-           ("floor_bound", "median_over_limit", "median_not_positive")),
-          ("moved", "Rescaled far to meet the newest report", ()))
+#: the run page's list, in its order: each kind's heading, what it means for
+#: a reader, and the marks of the cap's record (tailcap.FLAGS) that put a
+#: location under it. A location is under the first that fits, with
+#: everything its record says
+CHECKS = (
+    ("no_limit", "Limit not applied",
+     "A setting that caps the high end found nothing to work from, so the "
+     "forecast is as the model gave it.", ("no_level",)),
+    ("thin", "Most of the upper range cut",
+     "The upper-tail cap left little above the middle of the forecast, so "
+     "it may be too sure of itself.", ("thin_upper",)),
+    ("over", "Still at or over the cap's limit",
+     "The middle of the forecast is so high, or the cap so held back, that "
+     "the high end stays over the limit.",
+     ("floor_bound", "median_over_limit", "median_not_positive")),
+    ("moved", "Rescaled far to meet the newest report",
+     "The newest report and the model's own estimate for that week "
+     "disagree, and the forecast starts from the report. It may be a "
+     "partial one.", ()))
+
+
+def _k_word(k: float) -> str:
+    """An exponent under 1 in a list of them; never "1" or "0", which would
+    say the cap did nothing, or left nothing."""
+    return ("under 0.001" if k < 0.001 else f"{k:.2g}" if k < 0.1
+            else f"{min(k, 0.99):.2f}")
 
 
 def to_check(outcome: dict, engine: str = "all") -> dict | None:
@@ -133,9 +151,11 @@ def to_check(outcome: dict, engine: str = "all") -> dict | None:
     using its forecasts, over all its locations and the models it was a run
     of (`engine`: a run of one model reads the other for its pages only):
 
-    {"n": locations listed, "groups": [{"key", "what", "rows": [(member,
-     location, why)]}] in CHECKS' order, without the empty ones, the farthest
-     cut or moved first; "pulled": [{"member", "of": locations, "rows":
+    {"n": locations listed, "warn": whether a limit is behind one of them
+     (a far rescale alone is common where counts are small), "groups":
+     [{"key", "what", "means", "rows": [(member, location, why)]}] in
+     CHECKS' order, without the empty ones, the farthest cut or moved
+     first; "pulled": [{"member", "of": locations, "rows":
      [(location, exponent in words)], the smallest exponent first}], every
      location the cap's shrink form narrowed}.
 
@@ -167,10 +187,10 @@ def to_check(outcome: dict, engine: str = "all") -> dict | None:
             notes = tailcap.flag_notes(by[m][loc], mode)
             if loc in (skipped.get(m) or ()):
                 skipped[m].remove(loc)
-                notes = {"no_level": NO_CEILING, **{
-                    f: (f"{NO_CEILING}; {why}" if f == "no_level" else why)
-                    for f, why in notes.items()}}
-            key = next((k for k, _, marks in CHECKS
+                was = notes.get("no_level")
+                notes["no_level"] = f"{was}; {NO_CEILING}" if was \
+                    else NO_CEILING
+            key = next((k for k, *_, marks in CHECKS
                         if any(f in notes for f in marks)), None)
             if key:
                 rows[key].append((m, loc, "; ".join(notes.values())))
@@ -178,7 +198,7 @@ def to_check(outcome: dict, engine: str = "all") -> dict | None:
                     if r.get("k") is not None and float(r["k"]) < 1)
         if ks:                      # (never "1", which is no pull at all)
             pulled.append({"member": m, "of": len(by[m]), "rows": [
-                (loc, f"{min(k, 0.99):.2g}") for k, loc in ks]})
+                (loc, _k_word(k)) for k, loc in ks]})
     for m in members(skipped):
         rows["no_limit"] += [(m, loc, NO_CEILING) for loc in skipped[m]]
     k_of = {(m, loc): float(r.get("k") or 0)
@@ -188,8 +208,10 @@ def to_check(outcome: dict, engine: str = "all") -> dict | None:
         rows["moved"] += [(m, loc, rescale.words(e))
                           for loc, e in rescale.outside(moved[m])]
     return {"n": len({loc for rs in rows.values() for _, loc, _ in rs}),
-            "groups": [{"key": k, "what": what, "rows": rows[k]}
-                       for k, what, _ in CHECKS if rows[k]],
+            "warn": any(rs for k, rs in rows.items() if k != "moved"),
+            "groups": [{"key": k, "what": what, "means": means,
+                        "rows": rows[k]}
+                       for k, what, means, _ in CHECKS if rows[k]],
             "pulled": pulled}
 
 

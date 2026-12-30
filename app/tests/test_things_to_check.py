@@ -122,6 +122,7 @@ def test_each_location_is_under_one_kind_with_all_that_was_recorded():
         "Guam": _cap(0.0, 1.0, None, no_level=[]),
         "Iowa": _cap(3.0, 0.5, 3, floor_bound=[3]),
         "Ohio": _cap(3.0, 1.0, None, median_over_limit=[1]),
+        "Texas": _cap(3.0, 1.0, None, median_not_positive=[0]),
         "Utah": _cap(3.0, 1.0, None)}}},
         "tail_hist": {"unapplied": {PF: ["Guam", "Utah", "Maine"],
                                     GH: ["Utah"]}}}
@@ -130,17 +131,17 @@ def test_each_location_is_under_one_kind_with_all_that_was_recorded():
     assert _rows(got, "no_limit") == [(PF, "Guam"), (PF, "Utah"),
                                       (PF, "Maine"), (GH, "Utah")]
     assert _rows(got, "thin") == [(PF, "Alaska")]
-    assert _rows(got, "over") == [(PF, "Iowa"), (PF, "Ohio")]
-    assert got["n"] == 6
+    assert _rows(got, "over") == [(PF, "Iowa"), (PF, "Ohio"), (PF, "Texas")]
+    assert got["n"] == 7
     why = {(m, loc): w for g in got["groups"] for m, loc, w in g["rows"]}
     assert why[PF, "Guam"] == (
-        coverage.NO_CEILING + "; its recent level is 0, so the cap has no "
-        "limit for it")
+        "its recent level is 0, so the cap has no limit for it; "
+        + coverage.NO_CEILING)
     assert why[PF, "Utah"] == why[PF, "Maine"] == coverage.NO_CEILING
     assert "range above horizon 3" in why[PF, "Alaska"] \
         and "median is at or over" in why[PF, "Alaska"]
     # the file's own notes, on Output, say the same
-    for loc in ("Alaska", "Iowa", "Ohio", "Utah", "Maine"):
+    for loc in ("Alaska", "Guam", "Iowa", "Ohio", "Texas", "Utah", "Maine"):
         assert coverage.cap_notes(cap, PF)[loc] == why[PF, loc]
 
 
@@ -161,10 +162,24 @@ def test_the_clip_form_has_no_exponent_to_list():
     {"tail_cap": {"n": 10.0, "mode": "shrink", "recent_weeks": 3,
                   "cells": {PF: 200}}},
     {"tail_hist": {"level": 0.99, "cells": {PF: 2}}},
-    {"rescale": {"by_location": {PF: {}}}}])
+    {"rescale": {"by_location": {PF: {}}}},
+    # damaged: the page still opens
+    {"tail_cap": {"mode": "shrink", "by_location": {
+        PF: {"Ohio": {"k": 0.5, "flags": ["thin_upper"]}}}}}])
 def test_a_run_without_the_records_has_no_list(outcome, page):
-    assert coverage.to_check(outcome) is None
     assert "Things to check" not in page(outcome)
+
+
+def test_every_mark_of_the_cap_has_a_kind():
+    from flubnf.tailcap import FLAGS
+    marks = [f for *_, fs in coverage.CHECKS for f in fs]
+    assert sorted(marks) == sorted(FLAGS)
+
+
+def test_an_exponent_is_never_said_as_all_or_nothing():
+    assert [coverage._k_word(k) for k in
+            (0.9999, 0.4, 0.1, 0.0123, 0.001, 0.00001)] == [
+        "0.99", "0.40", "0.10", "0.012", "0.001", "under 0.001"]
 
 
 def test_the_records_are_only_read():
@@ -181,8 +196,10 @@ def test_the_page_of_the_1107_round_lists_delaware(page):
     text = page(B8C42F)
     card = _card(text)
     assert card.startswith("Things to check") and "3 locations" in card
-    assert ("Most of the upper range cut 4 Delaware Oracle SIHRS: the limit "
+    assert ("may be too sure of itself. Delaware Oracle SIHRS: the limit "
             "of 230 cuts most of the range") in card
+    assert "Most of the upper range cut The upper-tail cap left" in card
+    assert "uk-badge--warn" in text.split('id="run-tocheck"')[1][:900]
     assert "Idaho Oracle SIHRS: the limit of 293" in card
     assert "Delaware Groundhog: the limit of 230" in card
     assert ("Narrowed by the upper-tail cap Oracle SIHRS: 4 of 5 Groundhog: "
@@ -196,8 +213,10 @@ def test_the_page_of_the_1114_week_lists_idaho_and_folds_a_long_list(page):
     far = [loc for loc, _ in rescale.outside(
         _rescaled()["rescale"]["by_location"][PF])]
     assert len(far) == 7 and f"{len(far)} locations" in card
-    assert ("Rescaled far to meet the newest report 7 Idaho Oracle SIHRS: "
+    assert ("It may be a partial one. Idaho Oracle SIHRS: "
             "multiplied by 0.47: the newest report is 17") in card
+    # common where counts are small: said, and not as a warning
+    assert "uk-badge--neutral" in text.split('id="run-tocheck"')[1][:900]
     first, rest = card.split("2 more")
     assert [x for x in far if f"{x} Oracle" in first] == far[:5]
     assert [x for x in far if f"{x} Oracle" in rest] == far[5:]
@@ -233,8 +252,13 @@ def test_nothing_marked_is_said_only_of_a_run_with_the_records(page):
     fine = {"tail_cap": {"mode": "shrink", "by_location": {
         PF: {"Hawaii": _cap(47.0, 1.0, None)}}}}
     assert "nothing marked" in _card(page(fine))
-    assert "Things to check" not in page(fine, status="running")
-    assert "Things to check" in page(fine, status="error")
+    # nor of one that ended early, or lost a record
+    for got, why in ((page(fine, status="error"), "did not finish"),
+                     (page({**fine, "rescale_error": "no fits"}),
+                      "lost one of its records")):
+        assert "nothing marked" not in _card(got)
+        assert f"This run {why}, so there may be more to check" in _card(got)
+    assert "there may be more" not in _card(page(fine))
 
 
 def test_a_run_of_one_model_shows_that_model_alone(page):
