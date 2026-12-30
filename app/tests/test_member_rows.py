@@ -290,6 +290,13 @@ def test_the_ticks_tell_the_page(started, monkeypatch, tmp_path):  # noqa: F811
     page = _dataset(monkeypatch, tmp_path)
     assert re.search(r'<input type="checkbox" name="flusurv" value="1" '
                      r'id="fc-flusurv"', page)
+    # an option names its Donors line, hidden with it; a model's tick does
+    # not, whose line is hidden while it is off
+    for html, ticks in ((page, ["fc-flusurv"]), (_hub(), ["fc-step", "fc-bank"])):
+        assert re.findall(r'<input type="checkbox"[^>]*id="([\w-]+)"[^>]*'
+                          r'aria-describedby="fc-donors-\d"', html) == ticks
+        assert set(re.findall(r'aria-describedby="(fc-donors-\d)"', html)) \
+            <= set(re.findall(r'<p class="fc-under" id="([\w-]+)"', html))
     for html in (page, _hub()):
         assert re.search(r'name="engine" id="model-pick" value="\w+" '
                          r'autocomplete="off"', html)
