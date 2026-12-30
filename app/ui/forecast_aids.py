@@ -544,7 +544,7 @@ def last_run_values(ledger_rows: list) -> dict | None:
         full = {f.name: f.default for f in dataclasses.fields(RunSpec)
                 if f.default is not dataclasses.MISSING}
         full.update(spec)
-        table = K.effective(full)
+        table = K.recorded(full)
     except Exception:
         table = []
     reg = {k.key: k for k in K.REGISTRY}

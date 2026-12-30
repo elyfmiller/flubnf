@@ -432,9 +432,13 @@ def test_a_resume_refuses_to_mix_the_groundhog_forms(tmp_path, monkeypatch):
     monkeypatch.setattr(retro, "season_vintages", lambda s: [W1])
     retro.run_season(root2, "2098-99", ["Ohio"], width=1, engine="analogue")
     monkeypatch.setattr(retro, "season_vintages", lambda s: [W1, W2])
+
+    def pooled(asof, i, vintages):
+        return {}
+    pooled.__name__ = meta["settings"]["week_extra"]     # the same donors
     with pytest.raises(_retro.GroundhogFormMismatch, match="own_share 0.5"):
         retro.run_season(root2, "2098-99", ["Ohio"], width=1, engine="analogue",
-                         week_extra=lambda a, i, v: {})
+                         week_extra=pooled)
 
 
 # --- the research anchor options (prereg 0815e4709ab06b2f) ------------------

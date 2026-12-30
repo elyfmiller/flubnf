@@ -512,6 +512,8 @@ def test_no_engine_records_no_build_and_older_rows_show_none(tmp_path,
 
 # ------------------------------------------------------------- retrospective
 SEASON, W1, W2 = "2098-99", "2098-11-07", "2098-11-14"
+#: the calendar model's form a replay runs and records today
+FORM = retro.an_engine.shipped_local_pools()
 
 
 def _fake_pf_season(monkeypatch):
@@ -689,6 +691,7 @@ def test_a_season_with_no_recorded_build_resumes_as_before(
     (root / "weeks" / W1 / retro.SAMPLES_JSON).write_text("{}")
     retro.write_meta(root, {"season": SEASON, "status": "stopped",
                             "settings": {"season": SEASON, "engine": "pf",
+                                         "groundhog_local_pools": FORM,
                                          "locations": ["Ohio"]}})
     retro.run_season(root, SEASON, ["Ohio"], width=1)
     meta = retro.read_meta(root)
@@ -728,6 +731,7 @@ def test_the_retro_route_refuses_a_resume_on_another_build(tmp_path,
     retro.write_meta(root, {"season": SEASON, "status": "stopped",
                             "settings": {"season": SEASON, "engine": "pf",
                                          "scope": "panel6", "locations": six,
+                                         "groundhog_local_pools": FORM,
                                          "engine_build": EB.record(PROD)}})
     monkeypatch.setattr(RS, "_weeks_done", lambda p: 1)
     monkeypatch.setattr(EB, "engine_build", lambda path=None: dict(OTHER))

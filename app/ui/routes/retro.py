@@ -595,6 +595,16 @@ def _retro_bg(season: str, locations: list, width: int,
                 pass
 
 
+def _replay_week_extra(nd: dict):
+    """The week_extra a replay of the form's model settings `nd` runs; with
+    none that travel in a week, the shipped preset (run_season's default)."""
+    from app.core import knobs as _knobs
+    from app.core.engines import analogue as _an
+    pick = _knobs.aux_choice(nd, _an.SHIPPED_AUX)
+    return _knobs.retro_week_extra(
+        _an.aux_preset(pick) if pick else _an.bare_analogue, nd)
+
+
 #: the Settings form as last posted (this console session): the page shows
 #: it again, so a refusal or a run never resets every choice; "ms_refused"
 #: (one-shot) opens the Model settings panel on its own refusal
@@ -891,7 +901,6 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                 "Nothing was started. Start the replay again once the "
                 "delete is done.")
         existing = retro_seasons._weeks_done(live)
-        legacy_resume = False
         from app.core import missing as _missing
         if mode == "resume" and existing:
             # one configuration per tree: completed weeks were built with
@@ -899,8 +908,6 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
             # particles and replicates); a different set starts over
             prior = (retro.read_meta(live) or {}).get("settings") or {}
             had = _knobs.legacy_settings_knobs(prior)
-            # a pre-registry tree resumes as it was, never re-recorded
-            legacy_resume = bool(prior) and "knobs" not in prior
             # what this run asks for, as asked (the refusal says it; the
             # rule popped below is still the user's choice)
             asked = dict(nd)
@@ -911,19 +918,6 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                                _missing.ZERO_ANCHOR_LEGACY)
                     == _missing.ZERO_ANCHOR_LEGACY):
                 nd.pop(_missing.ZERO_ANCHOR_KEY, None)
-            if (_knobs.settings_digest(had)
-                    != _knobs.settings_digest(_knobs.jsonable(nd))):
-                return _refused(
-                    f"Not started: {season} has {existing} week"
-                    f"{'' if existing == 1 else 's'} with other model "
-                    "settings.",
-                    "They were replayed with "
-                    f"{_settings_words(had, side='recorded')}; this run "
-                    f"asks for {_settings_words(asked, side='asked')}. "
-                    "Resuming "
-                    "would mix two "
-                    "configurations in one season. Archive or discard the "
-                    "existing results to run it.")
             # never resume a tree with the other engine preset (weeks would be
             # skipped as done or mislabeled); the record says what ran
             was = str((retro.read_meta(live) or {}).get("settings", {})
@@ -936,6 +930,48 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                     f"The {retro_engine_label(engine)} preset cannot "
                     "resume them. Archive or discard the existing results "
                     "to run it.")
+            # nor the other way of the Oracle step, other donors or another
+            # form of drawing on them; asked in run_season's order, so both
+            # give the one reason
+            step = (retro.stored_oracle_step(live, prior)
+                    if retro.pf_ran(engine) else None)
+            mixed = retro.member_change(
+                live, prior, engine, _replay_week_extra(nd), nd)
+            if mixed:
+                # a command only where it would be taken: no command runs
+                # another form
+                flags = ("" if retro.groundhog_form_change(
+                             prior, retro.replayed_form(prior))
+                         else retro.command_line_flags(prior, step))
+                return _refused(
+                    f"Not started: {season} has {existing} week"
+                    f"{'' if existing == 1 else 's'} {mixed[1]}.",
+                    "Resuming would mix two models in one season. "
+                    + (f"Finish it from the command line, flubnf retro run "
+                       f"{season} {flags}, or archive or discard the "
+                       "existing results to run it." if flags else
+                       "Archive or discard the existing results to run it."))
+            # nor another model setting, by value (retro.settings_change)
+            moved = retro.settings_change(prior, _knobs.jsonable(nd), engine,
+                                          step)
+            if moved and moved[0] == "default":
+                return _refused(
+                    f"Not started: {season} has {existing} week"
+                    f"{'' if existing == 1 else 's'} {moved[1]}.",
+                    "Set the value they ran at to resume them, or archive "
+                    "or discard the existing results to run it.")
+            if moved:
+                return _refused(
+                    f"Not started: {season} has {existing} week"
+                    f"{'' if existing == 1 else 's'} with other model "
+                    "settings.",
+                    "They were replayed with "
+                    f"{_settings_words(had, side='recorded')}; this run "
+                    f"asks for {_settings_words(asked, side='asked')}. "
+                    "Resuming "
+                    "would mix two "
+                    "configurations in one season. Archive or discard the "
+                    "existing results to run it.")
             # nor with another location scope (the rule lives in
             # retro.run_season, so the CLI refuses it too; checked here
             # first so the refusal comes before anything is claimed)
@@ -1070,21 +1106,15 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
     # recorded settings the location list alone cannot say
     rsettings = {"scope": locations, "engine": engine,
                  "national": bool(fit_national)}
-    wx = None
+    # run_season records the knobs (on a resume, the record its weeks were
+    # stored under); those that travel in each week's extra
+    # (not particles, replicates, same-day) ride in week_extra
     if nd:
-        # run_season records the knobs; those that travel in each week's
-        # extra (not particles, replicates, same-day) ride in week_extra
-        if not legacy_resume:
-            rsettings["knobs"] = _knobs.jsonable(nd)
-        if set(nd) - _knobs.RETRO_ARG_KEYS:
-            from app.core.engines import analogue as _an
-            pick = _knobs.aux_choice(nd, _an.SHIPPED_AUX)
-            base = _an.aux_preset(pick) if pick else _an.bare_analogue
-            wx = _knobs.retro_week_extra(base, nd)
+        rsettings["knobs"] = _knobs.jsonable(nd)
     # knob keywords only when set: a shipped replay's call is as before
     kx = {}
-    if wx is not None:
-        kx["week_extra"] = wx
+    if set(nd) - _knobs.RETRO_ARG_KEYS:
+        kx["week_extra"] = _replay_week_extra(nd)
     if nd.get("run.drop_same_day"):
         kx["drop_same_day"] = True
     background.add_task(_retro_bg, season, names, width, replicates, particles,

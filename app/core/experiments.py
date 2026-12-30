@@ -82,8 +82,13 @@ SUMMARY_VERSION = 1
 FIELDS = ("model", "season", "size", "oracle")
 REQUIRED = ("model", "season")
 DEFAULT_SIZE = "smoke"
-#: the models whose experiments run the Oracle step unless told not to
+#: the models whose experiments run the Oracle step unless told not to: the
+#: default of the form and the terminal (asked)
 ORACLE_ON_BY_DEFAULT = ("sihrs",)
+#: what an experiment.json with no "oracle" says: the step ran for these.
+#: Every file written before 2026-12-30 left out the default of its day, so
+#: this never changes, whatever ORACLE_ON_BY_DEFAULT becomes
+ORACLE_ON_WHEN_MISSING = ("sihrs",)
 #: a season's name, as retro.available_seasons writes it: the id puts it
 #: in a folder name
 _SEASON_RE = re.compile(r"[0-9]{4}-[0-9]{2}")
@@ -172,12 +177,22 @@ def validate(raw: object) -> list[dict]:
 
 
 def _resolved(settings: Mapping) -> dict:
-    """The four settings with the defaults filled in."""
+    """The four settings with the defaults filled in; the Oracle step a
+    stored file leaves out as ORACLE_ON_WHEN_MISSING says."""
     out = {"model": settings["model"], "season": settings["season"],
            "size": settings.get("size", DEFAULT_SIZE)}
     out["oracle"] = settings.get("oracle",
-                                 out["model"] in ORACLE_ON_BY_DEFAULT)
+                                 out["model"] in ORACLE_ON_WHEN_MISSING)
     return out
+
+
+def asked(raw):
+    """A start's settings as the form or the terminal sent them, the Oracle
+    step they left out at its default there (ORACLE_ON_BY_DEFAULT)."""
+    if (isinstance(raw, Mapping) and "oracle" not in raw
+            and isinstance(raw.get("model"), str)):
+        return {**raw, "oracle": raw["model"] in ORACLE_ON_BY_DEFAULT}
+    return raw
 
 
 def read(source: Path | Mapping) -> dict:
@@ -200,12 +215,11 @@ def read(source: Path | Mapping) -> dict:
 
 
 def settings_text(settings: Mapping) -> str:
-    """experiment.json's text: the keys that differ from their defaults,
-    in the house JSON style."""
+    """experiment.json's text, in the house JSON style: the model, the
+    season and the Oracle step, and the size when it is not the default."""
     s = _resolved(settings)
-    defaults = _resolved({"model": s["model"], "season": s["season"]})
     return json.dumps({k: v for k, v in s.items()
-                       if k in REQUIRED or v != defaults[k]},
+                       if k != "size" or v != DEFAULT_SIZE},
                       indent=1, sort_keys=True) + "\n"
 
 
@@ -492,11 +506,12 @@ def _week_extra(p: Mapping, cancelled: Callable[[], bool] | None = None):
     refused, MODEL_CHANGED, before anything of it is prepared."""
     from app.core import retro
     from app.core.engines import analogue as an
+    from app.core.knobs import wrap_week_extra
     base = an.aux_preset(an.SHIPPED_AUX)
     ref, fp = p["model"], p["model_fingerprint"]
     add = {"model": ref} if p["oracle"] else {"model": ref, "oracle": "none"}
 
-    def week_extra(asof, i, vintages):
+    def asked(asof, i, vintages):
         if cancelled and cancelled():
             raise retro.SeasonStopped("stop requested")
         now = library.resolve(ref)["fingerprint"]
@@ -505,11 +520,11 @@ def _week_extra(p: Mapping, cancelled: Callable[[], bool] | None = None):
                 "MODEL_CHANGED", f"{ref} is {library.short(now)} now, and "
                 f"this experiment started with {library.short(fp)}: {asof} "
                 "is not fitted"))
-        return {**base(asof, i, vintages), **add}
-    week_extra.__name__ = (base.__name__
-                           + ("" if p["oracle"] else "+oracle:none"))
-    week_extra.local_pools = base.local_pools
-    return week_extra
+        return base(asof, i, vintages)
+    asked.local_pools, asked.oracle = base.local_pools, base.oracle
+    return wrap_week_extra(
+        asked, base.__name__ + ("" if p["oracle"] else "+oracle:none"),
+        lambda d: {**d, **add}, oracle=None if p["oracle"] else "none")
 
 
 def preflight(settings: Path | Mapping, *, retro_root: Path) -> dict:

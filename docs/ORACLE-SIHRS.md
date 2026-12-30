@@ -186,6 +186,9 @@ model tile, not a toggle, not on the site.
 
     flubnf retro 2026-27 --oracle none          a replay storing the plain filter under pf
 
+Such a replay is finished with the same command: a resume that would take
+the step for its remaining weeks is refused, and the other way round.
+
 For a console run, the run route accepts the field `oracle=none` (not on
 the Forecast form; the re-run route passes what the ledger row recorded).
 Under it the filter's own samples are stored as `pf`, the Oracle SIHRS
@@ -235,9 +238,12 @@ from the stored samples and no refit, into a NEW root:
 
     flubnf oracle backfill 2025-26 --source <season root> --out <new root>
 
-The destination may not be the source, inside it, inside the repository's
-app/state (the sealed and live trees) or a non-empty tree (unless
-`--force`). Each week is read through the storage boundary and written
+The source's `pf` must be the plain filter: a root with a week that took
+the step is refused, `--force` or not. A week's oracle.json says so; for a
+week without one, the root's run record does, or a `pf_filter` in its
+samples. The destination may not be the source, inside it, inside the
+repository's app/state (the sealed and live trees) or a non-empty tree
+(unless `--force`). Each week is read through the storage boundary and written
 back through it: `pf` the member, `pf_filter` the source's pf verbatim,
 `analogue` verbatim, the sidecar, oracle.json (with the source file's
 sha256 folded in) and the pool. Keeping `pf_filter` (the default,

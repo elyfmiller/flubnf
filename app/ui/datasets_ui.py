@@ -1369,7 +1369,7 @@ def _flusurv_extra() -> dict:
 def _start_run(request, background, ds_id, forecast_date, locations, engine,
                mode, flusurv, weeks_to_drop, replicates, particles,
                season_start, drop_same_day, knobs_json, knob_fields=None):
-    from app.core.runs import RunSpec, spec_settings
+    from app.core.runs import RunSpec, starting_settings
     ds = get_dataset(ds_id)
     if ds is None:
         shared._flash("Not run: that dataset no longer exists.", "warn")
@@ -1494,7 +1494,7 @@ def _start_run(request, background, ds_id, forecast_date, locations, engine,
     ui_state._status["workroot"] = None
     ui_state._status["expected_total"] = (len(groups) * spec.replicates
                                           if engine in ("all", "pf") else None)
-    ui_state._status["settings"] = spec_settings(spec)
+    ui_state._status["settings"] = starting_settings(spec)
     background.add_task(run_worker, spec)
     return RedirectResponse(here + "#results", status_code=303)
 
@@ -1531,7 +1531,7 @@ def run_worker(spec) -> None:
     try:
         ref = (spec.extra or {}).get("dataset") or {}
         from app.core import custom_run
-        from app.core.runs import Ledger, lease_workroot, spec_settings
+        from app.core.runs import Ledger, lease_workroot, starting_settings
         ledger = Ledger()
         guard = pipeline._sleep_guard()
         if not ui_state._status.get("started_utc"):
@@ -1539,7 +1539,7 @@ def run_worker(spec) -> None:
         ui_state._status["run_label"] = (
             f"{spec.forecast_date} · {ref.get('name', '')}"
             f" · {len(spec.locations)} group{'s' if len(spec.locations) != 1 else ''}")
-        ui_state._status["settings"] = spec_settings(spec)
+        ui_state._status["settings"] = starting_settings(spec)
         ui_state._status["dataset_id"] = ref.get("id")
         ds = _D().from_spec(spec)
         run_id = ledger.open_run(
