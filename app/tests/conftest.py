@@ -171,6 +171,24 @@ def _the_flusight_source(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _hub_names_recorded(monkeypatch, request):
+    """The tests' install has the registered names on record, whatever
+    state folder a test makes for itself; the record's own tests
+    (test_install_ids.py) ask for the real reading."""
+    from app.core import install_ids, submit
+    if "real_install_ids" not in request.fixturenames:
+        monkeypatch.setattr(install_ids, "read", lambda: {
+            "team": submit.HUB_IDS["team"],
+            "models": dict(submit.HUB_IDS["models"])})
+
+
+@pytest.fixture
+def real_install_ids():
+    """The names as the test's own state folder has them (opt-in; see
+    _hub_names_recorded)."""
+
+
+@pytest.fixture(autouse=True)
 def _no_map_card_warm(monkeypatch):
     """No season's map-card warm (retro_prep, after a results job) runs in
     the background and outlives its test; the warm's own tests turn it

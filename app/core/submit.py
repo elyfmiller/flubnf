@@ -63,13 +63,21 @@ TEAM_ABBR = "NAU_PyBNF"
 #: submissions, nothing blended
 MODEL_ABBR = {"pf": "OracleSIHRS", "analogue": "GroundHogCGR"}
 
-#: FluBNF's own team name: its export files' (own data, and the filter
-#: without the Oracle step), which no hub registers
+#: the names of the registration above, as an install's record holds them
+#: (app/core/install_ids.py): what every version before the record wrote
+HUB_IDS = {"team": TEAM_ABBR, "models": MODEL_ABBR}
+
+#: FluBNF's own team name: its export files' (own data, the filter without
+#: the Oracle step, and every file of an install with no hub names of its
+#: own), which no hub registers
 OWN_TEAM = "FluBNF"
 #: the filter without the Oracle step, as a member of a run's files
 #: (file_member): it writes an export, never a hub-named file
 PLAIN = "pf_filter"
 PLAIN_ID = f"{OWN_TEAM}-SIHRS"
+#: member -> its export's name
+OWN_IDS = {**{m: f"{OWN_TEAM}-{name}" for m, name in zip(
+    MODEL_ABBR, ("OracleSIHRS", "Groundhog"))}, PLAIN: PLAIN_ID}
 #: ends an export's name when the run's model settings were changed: "-" is
 #: not allowed in a hubverse model name (hubcheck's file_name)
 MODIFIED_EXPORT = "_mod"
@@ -92,15 +100,27 @@ LEGACY_DIRS = {
 
 
 def hub_model_id(model: str) -> str:
-    """`<team_abbr>-<model_abbr>`: the hub's model identity, which is also
-    the model-output directory name and the tail of every file name in it."""
-    try:
-        return f"{TEAM_ABBR}-{MODEL_ABBR[model]}"
-    except KeyError:
+    """`<team>-<model>`: the hub's model identity, which is also the
+    model-output directory name and the tail of every file name in it, by
+    this install's own names (install_ids.read). An install with none has
+    FluBNF's own (OWN_IDS), which only exports carry (exported)."""
+    from app.core import install_ids
+    if model not in MODEL_ABBR:
         raise ValueError(
             f"unregistered model {model!r}: hub identity comes from "
             f"model-metadata/, and the registered keys are "
-            f"{sorted(MODEL_ABBR)}") from None
+            f"{sorted(MODEL_ABBR)}")
+    ids = install_ids.read()
+    return (f"{ids['team']}-{ids['models'][model]}" if ids
+            else OWN_IDS[model])
+
+
+def exported(member: str) -> bool:
+    """Whether a member's file is an export, under FluBNF's own name and
+    never in submission/: the filter without the Oracle step (PLAIN), and
+    every member on an install with no hub names (install_ids.read)."""
+    from app.core import install_ids
+    return member == PLAIN or install_ids.read() is None
 
 
 def file_member(model: str, outcome: dict) -> str:
@@ -122,9 +142,9 @@ def file_member(model: str, outcome: dict) -> str:
 def file_id(member: str, suffix: str = "") -> str:
     """The folder a member's file goes in, and the tail of its name:
     hub_model_id's with a modified run's `suffix` (knobs.MODIFIED_SUFFIX);
-    for PLAIN, FluBNF's own, a hubverse name either way."""
-    if member == PLAIN:
-        return PLAIN_ID + (MODIFIED_EXPORT if suffix else "")
+    for an export (exported), FluBNF's own, a hubverse name either way."""
+    if exported(member):
+        return OWN_IDS[member] + (MODIFIED_EXPORT if suffix else "")
     return hub_model_id(member) + str(suffix or "")
 
 
@@ -350,8 +370,8 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
     """One hub-format CSV per model (identity is the PATH, rule above).
 
     `model` is a MODEL_ABBR key (never a free-text name), or PLAIN for the
-    filter without the Oracle step, whose file is an export under FluBNF's
-    own name (PLAIN_ID, MODIFIED_EXPORT for a `suffix`); `asof` is the
+    filter without the Oracle step; an export (exported) goes under FluBNF's
+    own name (OWN_IDS, MODIFIED_EXPORT for a `suffix`); `asof` is the
     as-of the rows were built from. A name/`reference_date` mismatch is
     fatal here, before the hub rejects it. `suffix` (knobs.MODIFIED_SUFFIX
     for a run with modified model settings) makes the directory and file
@@ -403,7 +423,7 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
         raise ValueError("submission rows carry no reference_date column; "
                          "the file name could not be checked against them")
     model_id = file_id(model, suffix)
-    hub_named = not suffix and model != PLAIN
+    hub_named = not suffix and not exported(model)
     ref = str(hub_reference_date(asof).date())
     in_rows = sorted({str(v) for v in df["reference_date"]})
     if in_rows != [ref]:

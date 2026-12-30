@@ -1352,6 +1352,8 @@ def output_page(request: Request, tab: str = ""):
     return templates.TemplateResponse(request, "output.html", {
         **_source.page(_source.HUB), "active": "Output", "rid": rid,
         "own_view": False, "dates": dates,
+        # the names this install's hub files carry (None: exports only)
+        "hub_ids": _ids(),
         # the past weeks the picker offers, newest first: those whose
         # archive holds a report (a run whose report failed is archived
         # without one) and those with no archive folder whose run
@@ -1382,6 +1384,57 @@ def output_page(request: Request, tab: str = ""):
                         if has_report else None),
         "report_mod": report_mod,
         "stamp": stamp, "server_now": server_now})
+
+
+def has_hub_names() -> bool:
+    """Whether this install's hub files have names (install_ids.read)."""
+    from app.core import install_ids
+    return install_ids.read() is not None
+
+
+def _ids() -> dict:
+    """The Output page's Hub names card (app/core/install_ids.py): the names
+    this install's hub files carry, whether they can still be changed, what
+    the form's fields hold and, with none, the newest run whose files are
+    exports."""
+    from app.core import install_ids
+    from app.core.runs import HUB_MEMBER_NAMES, Ledger
+    from app.core.submit import MODEL_ABBR
+    ids = install_ids.read() or {}
+    latest = "" if ids else next(
+        (r["run_id"] for r in Ledger().rows(200)
+         if (o := _outcome_of(r)).get("exports") and not o.get("dataset_id")),
+        "")
+    return {"team": ids.get("team", ""),
+            "models": {m: (HUB_MEMBER_NAMES[m],
+                           (ids.get("models") or {}).get(m, ""))
+                       for m in MODEL_ABBR},
+            "entered": bool(ids), "latest": latest, "damaged": install_ids.damaged(),
+            "open": install_ids.can_enter()}
+
+
+@router.post("/output/hub-names")
+def output_hub_names(team: str = Form(""), member: list[str] = Form([]),
+                     model: list[str] = Form([])):
+    """Record the team and model names this install's hub files carry
+    (install_ids.enter), then Output. ``member`` and ``model`` are pairs: a
+    submit.MODEL_ABBR key and the name typed for it. Refused while a run
+    writes: its files would be under two names."""
+    from fastapi.responses import RedirectResponse
+    from app.core import install_ids
+    try:
+        if _status.get("running"):
+            raise install_ids.IdsError(
+                "A run is in progress: save the names once it ends.")
+        install_ids.enter(team, dict(zip(member, model)))
+        shared._flash("Hub names saved. Runs from now on write hub files.",
+                      "ok")
+    except install_ids.IdsError as e:
+        shared._flash(str(e), "warn")
+    except OSError as e:
+        shared._flash("The names could not be saved.", "error",
+                      detail=f"{type(e).__name__}: {e}")
+    return RedirectResponse("/output?tab=hub", status_code=303)
 
 
 def _datasets_stored() -> bool:
@@ -1750,7 +1803,8 @@ def output_report(request: Request, date: str = ""):
 def _weekly_report_name(date: str, suffix: str = "", run_id: str = "") -> str:
     """Saved weekly report name (every run writes report.html). An as-of
     date names it by its hub reference date, as the submission CSVs are
-    (2026-09-26 -> 2026-10-03-NAU_PyBNF-weekly-report.html), so a report
+    (2026-09-26 -> 2026-10-03-<team>-weekly-report.html, the install's
+    own team or, with none, FluBNF: app/core/install_ids.py), so a report
     sorts beside the files it describes; `suffix` is its files' own
     (_report_suffix: -modified). `run_id` is a run's own (_report_tag):
     every run's report carries it, so two runs of a week never save under
@@ -1761,7 +1815,10 @@ def _weekly_report_name(date: str, suffix: str = "", run_id: str = "") -> str:
         ref = _reference_date(date)
         if ref:
             tag = f"-{run_id}" if run_id else ""
-            return f"{ref}-NAU_PyBNF-weekly-report{tag}{suffix}.html"
+            from app.core import install_ids
+            from app.core.submit import OWN_TEAM
+            team = (install_ids.read() or {}).get("team") or OWN_TEAM
+            return f"{ref}-{team}-weekly-report{tag}{suffix}.html"
     return f"FluBNF-weekly-report-{date}.html" if date \
         else "FluBNF-weekly-report.html"
 

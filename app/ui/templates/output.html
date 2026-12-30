@@ -130,6 +130,23 @@
 <span class="uk-tt-line">The hub takes files from Sunday to Wednesday before the {{ tips.term("reference-date", "reference date") }}, until 11 PM Eastern. FluBNF only writes them; you upload them yourself.</span>
 {% endset %}
 {{ tips.heading("Output", "out-files", about, level=1, rich=True, tip_label="the submission files", cls="out-title") }}
+{# the names this install's hub files carry (app/core/install_ids.py). With
+   none, a run writes export files, which its own page lists; once a file
+   carries them they stay, and the card says no more than what they are #}
+{% macro ids_form() %}<form method="post" action="/output/hub-names" class="row out-hubform">
+  <div>{{ tips.label("Team", "ids-team", "The team part of the hub's file names: 1 to 16 letters, digits, _ or +, no hyphens.", for_="ids-team") }}
+   <input type="text" id="ids-team" name="team" value="{{ hub_ids.team }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
+  {% for key, (label, name) in hub_ids.models.items() %}<div>{{ tips.label("Model for " ~ label, "ids-" ~ key, "The model part, as in the hub's model-metadata file: 1 to 16 letters, digits, _ or +, no hyphens.", for_="ids-" ~ key) }}
+   <input type="hidden" name="member" value="{{ key }}"><input type="text" id="ids-{{ key }}" name="model" value="{{ name }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
+  {% endfor %}<button type="submit" class="quiet">Save</button>
+ </form>{% endmacro %}
+{% if hub_ids.open %}
+<div class="card" id="hub-ids">
+ {% call tips.heading("Hub names", "out-ids", rich=True, tip_label="hub names", after=tips.tag("none yet: FluSight runs write export files only") if not hub_ids.entered else "") %}<span class="uk-tt-line">A hub knows your files by your team's name and a name for each model, as you registered them there.</span><span class="uk-tt-line">Until they are saved here, a FluSight run writes export files instead, listed on its own page.</span><span class="uk-tt-line">They can be changed until a file carries them.</span>{% endcall %}
+ {% if hub_ids.damaged %}{{ tips.alert("warn", "Type them again.", title="The saved names could not be read.", id="ids-damaged", live="") }}{% endif %}
+ {% if hub_ids.entered %}{% call tips.fold("Change names", id="ids-change", after=tips.tag(hub_ids.team)) %}{{ ids_form() }}{% endcall %}{% else %}{{ ids_form() }}{% endif %}
+</div>
+{% endif %}
 {% if rid or archive_dates %}
 {# the weekly report: the latest run's at the right of the title, an
    earlier week's from the picker. The buttons name the run whose report
@@ -178,7 +195,12 @@
  {% endif %}
 </div>
 {% endif %}
-{% if not dates %}
+{% if not dates and hub_ids.latest %}
+{# a run was made, and with no hub names its files are exports: they are on
+   its own page #}
+{% set to_run %}<a class="btn quiet" href="/runs/{{ hub_ids.latest }}#run-exports">Open the latest run's export files</a>{% endset %}
+<div class="card">{{ tips.empty("No hub files yet", "folder", action=to_run, id="out-empty") }}</div>
+{% elif not dates %}
 <div class="card">{{ tips.empty("No forecasts yet", "clock", action='<a class="btn gold" href="/forecast">Run a forecast</a>' | safe, id="out-empty") }}</div>
 {% endif %}
 {# full cards for the rounds that matter now: one open or coming, one a

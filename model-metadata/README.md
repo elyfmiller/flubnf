@@ -44,6 +44,13 @@ cannot depend on reading these files at run time).
 written and the retired identities together are exactly the registered
 cards, so the two cannot drift apart.
 
+Those constants are this team's registration, not every install's names. An
+install keeps the team and model names its hub files carry in its own state
+folder ([`app/core/install_ids.py`](../app/core/install_ids.py)): one that
+already holds files under this team's names goes on with them, and any other
+writes export files only, named `FluBNF-...`, until a team types its own names
+under **Hub names** on Output.
+
 Joining the hub as a new team is the metadata pull request itself: both
 cards added to `model-metadata/` of cdcepi/FluSight-forecast-hub before the
 first `model-output/NAU_PyBNF-<model>/` file. The hub's READMEs name no

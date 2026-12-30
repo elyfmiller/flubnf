@@ -20,7 +20,8 @@ import sys
 from pathlib import Path
 
 from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
-                           RunSpec, lease_workroot, oracle_applied, pf_member_name,
+                           RunSpec, is_modified, lease_workroot,
+                           oracle_applied, pf_member_name,
                            report_settings, score_note, settings_html,
                            starting_settings, version_pairs)
 from app.ui import run_marker, state, versions
@@ -665,7 +666,8 @@ def _run_all(spec: RunSpec) -> None:
     from app.core.engines import analogue as an_engine
     from app.core.engines import pf as pf_engine
     from app.core.custom_run import EXPORT_DIR
-    from app.core.submit import (PLAIN, file_id, file_member, quantile_rows,
+    from app.core.submit import (exported, file_id, file_member,
+                                 quantile_rows,
                                  rows_from_quantiles, write_submission)
 
     import time as _time
@@ -1151,6 +1153,8 @@ def _run_all(spec: RunSpec) -> None:
         # the non-hub name (<hub id>-modified), so it can never pass for the
         # registered model; the app exports, the operator submits
         _suffix = "" if _knobs.hub_names(spec) else _knobs.MODIFIED_SUFFIX
+        # model -> the name its file goes under (submit.file_id)
+        _fids: dict = {}
 
         def _withhold(reason: str) -> None:
             # one outcome key, every withheld file named in it
@@ -1355,8 +1359,13 @@ def _run_all(spec: RunSpec) -> None:
                           "that it applied the Oracle step; no file under "
                           "its name")
                 continue
-            _own = member == PLAIN
-            fid = file_id(member, _suffix)
+            # so does every model on an install with no hub names of its own
+            _own = exported(member)
+            # an export's name says that settings were changed, whatever the
+            # override asks for: that is about the hub names it never has
+            _end = (_knobs.MODIFIED_SUFFIX if _own and is_modified(spec)
+                    else "" if _own else _suffix)
+            fid = _fids[model] = file_id(member, _end)
             # contained per model: a writer refusal (rows the hub would
             # bounce) costs that file, never the run; recorded for the run page
             # a location whose rows alone fail the checks is dropped and
@@ -1375,7 +1384,7 @@ def _run_all(spec: RunSpec) -> None:
                     fid] = str(write_submission(
                         rows, member, spec.forecast_date,
                         workroot / (EXPORT_DIR if _own else "submission"),
-                        **({"suffix": _suffix} if _suffix else {}),
+                        **({"suffix": _end} if _end else {}),
                         dropped=_dropped, partial=_partial, flat=_flat,
                         cut=_cut))
             except Exception as e:
@@ -1409,8 +1418,8 @@ def _run_all(spec: RunSpec) -> None:
             from app.core.optional_outputs import notes as _opt_notes
             outcome["optional_rows"] = {
                 k: v for k, v in _opt_notes(
-                    {file_id(file_member(m, outcome) or m, _suffix): c
-                     for m, c in _opt_counts.items()}, _m1, _pmf).items()
+                    {_fids[m]: c for m, c in _opt_counts.items()
+                     if m in _fids}, _m1, _pmf).items()
                 if k in {**subs, **outcome.get("exports", {})}}
         # 5. retrospective scoring (once truth exists); contained, like 5b
         _phase_mark("scoring")

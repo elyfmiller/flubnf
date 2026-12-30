@@ -1,0 +1,287 @@
+"""The team and model names this install's hub files carry
+(app/core/install_ids.py): an install that has written hub files keeps their
+names with nothing to do; one that has none writes exports only, until a
+team's names are typed on Output."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.core.runs as runs_mod
+from app.core import archive_record, install_ids, submit
+from app.ui import server as srv
+from app.ui import shared as ui_shared
+
+from test_member_containment import LOCS, _run                # noqa: E402
+from test_oracle_step import console, hubfiles                # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("real_install_ids")
+
+client = TestClient(srv.app, follow_redirects=False)
+TODAY = {"pf": "NAU_PyBNF-OracleSIHRS", "analogue": "NAU_PyBNF-GroundHogCGR"}
+
+
+@pytest.fixture()
+def state(tmp_path, monkeypatch):
+    monkeypatch.setattr(runs_mod, "APP_STATE", tmp_path)
+    ui_shared._invalidate_scans()
+    yield tmp_path
+    ui_shared._invalidate_scans()
+
+
+def _names() -> dict:
+    return {m: submit.hub_model_id(m) for m in submit.MODEL_ABBR}
+
+
+def _file(state: Path, folder: str, under="workroots/20261125T205457-e27e6e"):
+    d = state / under / "submission" / folder
+    d.mkdir(parents=True)
+    (d / f"2026-11-28-{folder}.csv").write_text("location\n")
+
+
+def _ledger(state: Path, outcome: dict):
+    con = sqlite3.connect(state / "ledger.sqlite")
+    con.execute("create table runs (run_id text, outcome_json text)")
+    con.execute("insert into runs values ('r', ?)", (json.dumps(outcome),))
+    con.commit()
+    con.close()
+
+
+# ------------------------------------------------- an install that has files
+
+@pytest.mark.parametrize("held", ["run", "modified", "archive", "ledger"])
+def test_an_install_with_stored_files_keeps_todays_names(state, held):
+    if held == "run":
+        _file(state, TODAY["pf"])
+    elif held == "modified":
+        _file(state, TODAY["analogue"] + "-modified")
+    elif held == "archive":
+        _file(state, TODAY["analogue"], "archive/2026-11-21")
+    else:                       # its folders deleted under Storage
+        _ledger(state, {"submissions": {TODAY["pf"]: "gone.csv"}})
+    # before anything is written, and after the first start
+    assert _names() == TODAY and not (state / install_ids.NAME).exists()
+    assert install_ids.ensure() == install_ids.read()
+    rec = json.loads((state / install_ids.NAME).read_text())
+    assert rec["team"] == "NAU_PyBNF" and rec["from"] == install_ids.STORED
+    assert _names() == TODAY
+    # and they stay
+    assert not install_ids.can_enter()
+    with pytest.raises(install_ids.IdsError):
+        install_ids.enter("Other", {"pf": "A", "analogue": "B"})
+    assert _names() == TODAY
+
+
+def test_the_console_records_them_as_it_starts(tmp_path):
+    """A console of its own, started on a state folder from before the
+    record."""
+    _file(tmp_path, TODAY["pf"])
+    code = ("import time, pathlib, app.ui.server\n"
+            f"p = pathlib.Path({str(tmp_path / install_ids.NAME)!r})\n"
+            "for _ in range(600):\n"
+            "    if p.is_file(): break\n"
+            "    time.sleep(0.05)\n"
+            "print(p.read_text())")
+    got = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True,
+        cwd=Path(__file__).parents[2], timeout=120,
+        env={**os.environ, "FLUBNF_STATE_DIR": str(tmp_path)})
+    assert json.loads(got.stdout)["from"] == install_ids.STORED, got.stderr
+
+
+# ------------------------------------------------------------ a fresh install
+
+def test_a_fresh_install_has_no_hub_names(state):
+    assert install_ids.ensure() is None and install_ids.read() is None
+    assert not (state / install_ids.NAME).exists()
+    assert not install_ids.damaged() and install_ids.can_enter()
+    assert _names() == {"pf": "FluBNF-OracleSIHRS",
+                        "analogue": "FluBNF-Groundhog"}
+    # retired folders and other teams' files are not its own
+    _file(state, "NAU-PF-SIHRS")
+    _file(state, "Other-Model", "archive/2026-11-21")
+    install_ids._READ.clear()
+    assert install_ids.read() is None
+
+
+@pytest.mark.parametrize("held", [
+    "", "{", "[]", "null", '{"team": "NAU_PyBNF"}',
+    '{"team": "NAU_PyBNF", "models": {"pf": "OracleSIHRS"}}',
+    '{"team": "NAU PyBNF", "models": {"pf": "A", "analogue": "B"}}'])
+def test_a_damaged_record_names_nothing_and_is_kept(state, held):
+    """Never a guess: exports only, and Output says why."""
+    _file(state, TODAY["pf"])
+    p = state / install_ids.NAME
+    p.write_text(held)
+    assert install_ids.read() is None and install_ids.damaged()
+    assert install_ids.ensure() is None and p.read_text() == held
+    page = client.get("/output?tab=hub").text
+    assert "The saved names could not be read." in page
+
+
+@pytest.mark.parametrize("team, pf, an, says", [
+    ("", "A", "B", "Type your team's name"),
+    ("My-Lab", "A", "B", "no spaces or hyphens"),
+    ("My Lab", "A", "B", "no spaces or hyphens"),
+    ("Lab", "", "B", "Type your model's name"),
+    ("Lab", "A" * 17, "B", "1 to 16"),
+    ("Lab", "Sihrs", "SIHRS", "Two models cannot have one name"),
+    ("flubnf", "A", "B", "export files are called")])
+def test_names_no_hub_takes_are_refused(state, team, pf, an, says):
+    with pytest.raises(install_ids.IdsError, match=says):
+        install_ids.enter(team, {"pf": pf, "analogue": an})
+    assert not (state / install_ids.NAME).exists()
+
+
+def test_names_can_change_until_a_file_carries_them(state):
+    install_ids.enter(" Lab ", {"pf": "Mech", "analogue": "Hist"})
+    assert _names() == {"pf": "Lab-Mech", "analogue": "Lab-Hist"}
+    install_ids.enter("Lab", {"pf": "Mech2", "analogue": "Hist"})
+    assert _names()["pf"] == "Lab-Mech2"
+    _file(state, "Lab-Hist")
+    assert not install_ids.can_enter()
+    with pytest.raises(install_ids.IdsError, match="so they stay"):
+        install_ids.enter("Lab", {"pf": "Mech3", "analogue": "Hist"})
+    assert 'id="hub-ids"' not in client.get("/output?tab=hub").text
+
+
+# ------------------------------------------------------------------- the page
+
+def _type(team, *names):
+    """The form as the page sends it."""
+    return client.post("/output/hub-names", data={
+        "team": team, "member": list(TODAY), "model": list(names)})
+
+
+def test_the_names_are_typed_on_output(state):
+    page = client.get("/output?tab=hub").text
+    assert 'id="hub-ids"' in page and 'action="/output/hub-names"' in page
+    r = _type("Lab", "Mech", "Hist")
+    assert r.status_code == 303 and r.headers["location"] == "/output?tab=hub"
+    assert _names() == {"pf": "Lab-Mech", "analogue": "Lab-Hist"}
+    page = client.get("/output?tab=hub").text
+    assert "Hub names saved." in page and 'value="Mech"' in page
+    # a refused one says why and changes nothing
+    _type("a b", "Mech", "Hist")
+    assert "no spaces or hyphens" in client.get("/output?tab=hub").text
+    assert _names()["pf"] == "Lab-Mech"
+
+
+def test_output_leads_to_a_runs_exports_until_there_are_names(console):  # noqa: F811
+    empty = "No forecasts yet"
+    assert empty in client.get("/output?tab=hub").text
+    _r, _o, w = _run()
+    page = client.get("/output?tab=hub").text
+    assert empty not in page and "No hub files yet" in page
+    assert f'href="/runs/{w.name}#run-exports"' in page
+
+
+def test_the_names_wait_for_a_run_to_end(state, monkeypatch):
+    from app.ui.state import _status
+    monkeypatch.setitem(_status, "running", "20980103T000000-abcdef")
+    _type("Lab", "Mech", "Hist")
+    assert install_ids.read() is None
+
+
+def test_your_data_page_does_not_ask_for_them(state):
+    assert 'id="hub-ids"' not in client.get("/output?tab=own").text
+
+
+# ---------------------------------------------------------------------- a run
+
+def _files(w: Path, sub: str) -> dict:
+    return {p.parent.name: p for p in w.glob(f"{sub}/*/*.csv")}
+
+
+@pytest.mark.parametrize("extra, own", [
+    ({}, {"FluBNF-OracleSIHRS", "FluBNF-Groundhog"}),
+    ({"oracle": "none"}, {"FluBNF-SIHRS", "FluBNF-Groundhog"}),
+    ({"knobs": {"groundhog.bandwidth": 3}},
+     {"FluBNF-OracleSIHRS_mod", "FluBNF-Groundhog_mod"}),
+    # the override is about hub names, which these files never have
+    ({"knobs": {"groundhog.bandwidth": 3}, "override": True},
+     {"FluBNF-OracleSIHRS_mod", "FluBNF-Groundhog_mod"})])
+def test_a_run_on_a_fresh_install_writes_exports_only(console, extra, own,  # noqa: F811
+                                                      monkeypatch):
+    if extra.pop("override", False):
+        from app.core import knobs
+        monkeypatch.setattr(knobs, "hub_names", lambda spec: True)
+    assert install_ids.read() is None
+    row, out, w = _run(**extra)
+    assert row["status"] == "ok" and not out["submissions"]
+    assert not (w / "submission").exists()
+    assert set(out["exports"]) == set(_files(w, "export")) == own
+    assert "submission_errors" not in out and "export_errors" not in out
+    assert archive_record.run_complete(out, row["spec"], w)
+    page = client.get(f"/runs/{w.name}").text
+    for name in own:
+        assert name in page
+    assert 'id="run-exports"' in page and "No submission files" not in page
+    assert "NAU_PyBNF" not in " ".join(
+        str(p) for p in runs_mod.APP_STATE.rglob("*"))
+
+
+def test_a_run_writes_the_same_files_under_any_name(console):  # noqa: F811
+    """What is written does not depend on whose name it is under: the rows
+    of a fresh install's exports, of a team's hub files and of today's are
+    the same, column for column."""
+    import pandas as pd
+
+    def rows(w, sub):
+        return {k.split("-")[1]: pd.read_csv(p, dtype=str)
+                for k, p in _files(w, sub).items()}
+    _r, _o, fresh = _run()
+    install_ids.enter("Lab", {"pf": "Mech", "analogue": "Hist"})
+    _r, out, lab = _run()
+    assert set(out["submissions"]) == {"Lab-Mech", "Lab-Hist"}
+    assert "exports" not in out
+    a, b = rows(fresh, "export"), rows(lab, "submission")
+    for one, two in (("OracleSIHRS", "Mech"), ("Groundhog", "Hist")):
+        pd.testing.assert_frame_equal(a[one], b[two])
+        assert set(a[one].location) and len(a[one])
+    # Output lists the team's files, each checked under its own name
+    page = client.get("/output?tab=hub").text
+    assert "Lab-Mech" in page and "Lab-Hist" in page
+    assert "name is not a hub name" not in page
+    from app.ui.routes import output
+    assert output._weekly_report_name("2026-09-26") == \
+        "2026-10-03-Lab-weekly-report.html"
+
+
+def test_the_report_of_an_install_with_no_names_is_flubnfs(state):
+    from app.ui.routes import output
+    assert output._weekly_report_name("2026-09-26") == \
+        "2026-10-03-FluBNF-weekly-report.html"
+    _file(state, TODAY["pf"])
+    install_ids._READ.clear()
+    assert output._weekly_report_name("2026-09-26") == \
+        "2026-10-03-NAU_PyBNF-weekly-report.html"
+
+
+def test_the_hub_name_override_is_offered_only_where_there_are_names(state):
+    page = client.get("/forecast?tab=hub").text
+    assert 'name="submit_modified"' not in page
+    _file(state, TODAY["pf"])
+    install_ids._READ.clear()
+    assert 'name="submit_modified"' in client.get("/forecast?tab=hub").text
+
+
+def test_the_registered_names_are_hub_names():
+    """submit.HUB_IDS is what model-metadata/ registers
+    (test_submit_join.py) and what the record writes for an install that
+    has such files; the export names are never among them."""
+    assert not install_ids.why_not(submit.HUB_IDS["team"],
+                                   submit.HUB_IDS["models"])
+    assert set(submit.OWN_IDS) == {*submit.MODEL_ABBR, submit.PLAIN}
+    for mid in submit.OWN_IDS.values():
+        team, model = mid.split("-")
+        assert team == submit.OWN_TEAM and len(model) <= 16
+        assert len(model + submit.MODIFIED_EXPORT) <= 16
+    assert LOCS

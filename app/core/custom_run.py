@@ -44,7 +44,7 @@ from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
 
 #: member key -> exported model id (never a registered NAU_PyBNF identity);
 #: a hubverse name, as is export_id's for a run with changed settings
-EXPORT_IDS = {"analogue": f"{SB.OWN_TEAM}-Groundhog", "pf": SB.PLAIN_ID}
+EXPORT_IDS = {"analogue": SB.OWN_IDS["analogue"], "pf": SB.PLAIN_ID}
 #: what earlier versions called them -> the member; read, never written
 EARLIER_IDS = {"FluBNF-SIHRS-PF": "pf"}
 #: member key -> what pages call it on custom data ("Groundhog (own data)":

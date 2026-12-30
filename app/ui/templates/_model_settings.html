@@ -63,7 +63,7 @@
    override says how a modified run's files will be named; nothing while
    every setting is at its default (model_settings.js keeps it live) #}
 {% set ns = namespace(n=0) %}{% for g in kp.groups %}{% set ns.n = ns.n + (g.rows | rejectattr("later") | selectattr("changed") | list | length) %}{% endfor %}
-{% set word = (ns.n ~ " changed" ~ ((" · hub names" if form and form.submit_modified else " · non-hub names") if kp.override else "")) if kp.modified else "" %}
+{% set word = (ns.n ~ " changed" ~ ((" · hub names" if form and form.submit_modified else " · non-hub names") if kp.override and has_hub_names() else "")) if kp.modified else "" %}
 {# and under it, the changed settings with their values ("Oracle blend
    weight 0.25 · ..."), each as its row shows it (a choice by its words):
    what its control holds (r.held, knobs._held). A row is "changed" as
@@ -104,9 +104,10 @@
   </fieldset>
  </details>
  {% endif %}{% endfor %}
- {% if kp.override %}
+ {% if kp.override and has_hub_names() %}
  {# the override: shown once a value is changed; its reason once ticked
-    (the reason is then required) #}
+    (the reason is then required). An install with no hub names of its own
+    has none to export under (app/core/install_ids.py) #}
  <div class="ms-override" id="{{ px }}ms-override"{% if not kp.modified %} hidden{% endif %}>
   <div class="lblrow"><label class="ck" for="{{ px }}ms-ovr"><input type="checkbox" name="submit_modified"
     value="1" id="{{ px }}ms-ovr"{% if form and form.submit_modified %} checked{% endif %}>
