@@ -647,3 +647,25 @@ def test_an_unreadable_target_file_is_said_not_taken_for_no_data(hub):
     (clone / LIVE).write_text("when,location,value\n")
     with pytest.raises(data.DataSourceError, match="could not be read"):
         data.observed_source(W1, "realtime")
+
+
+@pytest.mark.parametrize("sparse", [True, False])
+def test_a_new_file_an_interrupted_update_already_wrote_is_not_in_the_way(
+        hub, sparse):
+    """The hub's new file is on disk, untracked, with the hub's own bytes:
+    a fast-forward stopped part way left it. Update data goes through, with
+    and without an edit to discard; other bytes there still refuse. A
+    full clone's git is the one that refuses such a file by itself."""
+    src, clone = hub
+    if not sparse:
+        git(clone, "sparse-checkout", "disable")
+    _week(src, W0, W1)
+    new = f"{ARCH}/target-hospital-admissions_{W1}.csv"
+    (clone / new).write_text(_rows(W0, W1))
+    (clone / LIVE).write_text("edited\n")
+    notice, kind = _press()
+    assert kind != "error", notice
+    assert (clone / new).read_text() == _rows(W0, W1)
+    assert (clone / LIVE).read_text() == _rows(W0, W1)
+    assert git(clone, "status", "--porcelain").strip() == ""
+    assert git(clone, "rev-parse", "HEAD") == git(src, "rev-parse", "HEAD")

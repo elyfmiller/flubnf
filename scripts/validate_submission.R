@@ -201,6 +201,10 @@ for (w in names(v)) {
   }
 }
 
+if (n_checks == 0L) {
+  cat("RED: hubValidations returned no checks, so nothing was checked.\n")
+  return(1L)
+}
 renamed <- !identical(check_name, fname)
 what <- if (renamed) sprintf("%s, checked as %s,", fname, check_name) else fname
 if (length(bad) == 0) {

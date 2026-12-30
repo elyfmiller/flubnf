@@ -542,3 +542,12 @@ def test_the_pipeline_records_a_location_without_every_horizon(
     assert not O._file_complete(row, OR, out["submissions"][OR],
                                 row["spec"])
     assert w.name == row["run_id"]
+
+
+def test_a_record_without_the_oracle_key_is_not_incomplete_for_it(root):
+    locs = ["Ohio", "Utah", "US"]
+    a = _run(root, locs, {OR: locs, GH: locs})
+    spec = Ledger().row(a.name)["spec"]
+    assert AR.run_complete({}, spec, a) is True
+    assert AR.run_complete({"oracle": "none"}, spec, a) is False
+    assert AR.run_complete({"oracle": ""}, spec, a) is False

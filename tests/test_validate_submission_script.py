@@ -42,6 +42,7 @@ STUB = '''validate_submission <- function(hub_path, file_path,
   if (!nzchar(cls)) cls <- "check_success"
   chk <- structure(class = c(cls, "message", "condition"),
                    list(message = "a check"))
+  if (nzchar(Sys.getenv("STUB_EMPTY"))) return(list())
   list(one = list(the_check = chk))
 }
 '''
@@ -120,7 +121,7 @@ def _state(hub: Path) -> tuple:
             if (hub / ".git" / "info" / "sparse-checkout").exists() else "")
 
 
-def _run(tmp_path, rlib, name, hub, *flags, fail="", cmd=None):
+def _run(tmp_path, rlib, name, hub, *flags, fail="", cmd=None, empty=""):
     """(exit code, printed text, the hub folder the check was given)."""
     f = tmp_path / "file" / name
     f.parent.mkdir(exist_ok=True)
@@ -130,7 +131,8 @@ def _run(tmp_path, rlib, name, hub, *flags, fail="", cmd=None):
     r = subprocess.run([*(cmd or [RSCRIPT, str(SCRIPT)]), str(f), str(hub),
                         *flags], capture_output=True, text=True,
                        env={**os.environ, "FLUBNF_RLIB": str(rlib),
-                            "STUB_OUT": str(out), "STUB_FAIL": fail})
+                            "STUB_OUT": str(out), "STUB_FAIL": fail,
+                            "STUB_EMPTY": empty})
     assert f.exists(), "the submission file itself is never renamed"
     return r.returncode, r.stdout, out
 
@@ -316,3 +318,10 @@ def test_the_python_wrapper_passes_the_options_on(tmp_path, rlib, hub):
     code, text, _ = _run(tmp_path, rlib, MODIFIED, hub, "--as-hub-name",
                          cmd=[sys.executable, str(WRAPPER)])
     assert code == 0 and f"checked as {HUB_NAME}" in text
+
+
+@needs_r
+def test_no_checks_at_all_is_red(tmp_path, rlib, hub):
+    code, text, _ = _run(tmp_path, rlib, HUB_NAME, hub, empty="1")
+    assert code == 1 and "RED: hubValidations returned no checks" in text
+    assert "GREEN" not in text

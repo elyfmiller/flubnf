@@ -1070,6 +1070,11 @@ def _pull_hub() -> tuple:
         seen = _survey()
         if seen["dirty"]:
             _restore(seen, notes)
+        # the hub's new files that an interrupted fast-forward already
+        # wrote, which git refuses to write over in a full clone (in the
+        # sparse one the setup makes it takes them): it writes them again
+        for p in seen["written"]:
+            (HUB / p).unlink(missing_ok=True)
         # --no-stat: the closing diffstat reads every changed file of the
         # whole hub, which a partial clone fetches one by one
         m = _git(["merge", "--ff-only", "--no-stat", "FETCH_HEAD"],
@@ -1250,7 +1255,8 @@ def _survey() -> dict:
     Staged differences never refuse. Returns {"discard": the edits under
     HUB_DIRS a restore discards (named in the notice), "staged": whether
     the index differs from HEAD, "dirty": whether the index or the files
-    differ from HEAD (a restore is needed)}."""
+    differ from HEAD (a restore is needed), "written": the untracked files
+    that already are FETCH_HEAD's version of a file HEAD does not have}."""
     for a, b in (("HEAD", "FETCH_HEAD"), ("FETCH_HEAD", "HEAD")):
         r = _git(["merge-base", "--is-ancestor", a, b], timeout=60)
         if r.returncode == 0:
@@ -1326,6 +1332,9 @@ def _survey() -> dict:
     if staged.returncode not in (0, 1):
         _checked(staged, "the clone's index")
     return {"discard": gone, "staged": staged.returncode == 1,
+            "written": [p for p in untracked
+                        if p in new and p not in head
+                        and disk.get(p) == new[p]],
             "dirty": dirty.returncode == 1 or bool(gone)}
 
 

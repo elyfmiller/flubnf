@@ -111,6 +111,26 @@ jobs:
             --platform win_amd64 --only-binary=:all: --python-version 3.12 \
             -r "$RUNNER_TEMP/engine-pins.txt"
 
+  # scripts/validate_submission.R against a stand-in for hubValidations:
+  # the other jobs have no R with cli, so they skip these tests
+  validator-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends r-base-core r-cran-cli
+      - run: pip install -e ".[dev]"
+      - name: the validator script's tests, none skipped
+        run: |
+          set -o pipefail
+          pytest tests/test_validate_submission_script.py -ra -o addopts="" | tee pytest.out
+          if grep -q "SKIPPED" pytest.out; then
+            echo "::error::a test of the validator script was skipped: R or cli is missing"
+            exit 1
+          fi
+
   # Required, like the ubuntu job: a red Windows leg fails the run.
   test-windows:
     name: "test-windows"

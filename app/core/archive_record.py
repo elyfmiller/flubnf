@@ -260,8 +260,10 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     from app.core.runs import oracle_applied
     from app.core.submit import hub_model_id
     o = outcome if isinstance(outcome, dict) else {}
+    # a record that does not say ("oracle" absent: from before the step was
+    # recorded) is not held incomplete for it
     if status not in ("ok", "partial") or o.get("submission_withheld") \
-            or not oracle_applied(o.get("oracle")):
+            or ("oracle" in o and not oracle_applied(o["oracle"])):
         return False
     files = sorted(Path(folder).glob("submission/*/*.csv"))
     if not {hub_model_id(m) for m in MEMBERS} <= members_of(folder):

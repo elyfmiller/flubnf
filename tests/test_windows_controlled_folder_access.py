@@ -648,7 +648,8 @@ def test_the_windows_doc_puts_the_engine_where_the_launcher_does():
 def test_the_windows_doc_describes_ci_as_the_workflow_runs_it():
     """The Windows jobs are required: the workflow has no continue-on-error,
     so the doc neither mentions it nor promises to promote the jobs later,
-    and it quotes each job's fuse as the workflow sets it."""
+    and it quotes each job's fuse as the workflow sets it (the validator
+    script's job aside: it needs R, on Ubuntu, and nothing of Windows)."""
     assert "continue-on-error" not in WORKFLOW, (
         "a job may fail without failing the run now, so 'Windows CI is "
         "required' in docs/WINDOWS.md is no longer true")
@@ -656,8 +657,11 @@ def test_the_windows_doc_describes_ci_as_the_workflow_runs_it():
     bullet = DOC[DOC.index("- **Windows CI is required.**"):]
     bullet = " ".join(bullet[:bullet.index("\n- **", 1)].split())
     assert "promoted to required" not in bullet
-    fuses = re.findall(r"^    timeout-minutes: (\d+)", WORKFLOW, re.MULTILINE)
-    assert len(fuses) == 6, fuses
+    jobs = dict(re.findall(r"^  ([\w-]+):\n(?:    .*\n)*?    timeout-minutes: "
+                           r"(\d+)", WORKFLOW, re.MULTILINE))
+    assert jobs.pop("validator-script")
+    fuses = list(jobs.values())
+    assert len(fuses) == 6, jobs
     for minutes in fuses:
         assert re.search(rf"\b{minutes}\b", bullet), (
             f"the workflow gives a job {minutes} minutes and the doc does "
