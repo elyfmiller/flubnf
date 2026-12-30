@@ -135,6 +135,7 @@
    {# the per-state choices for that week's zeros, collapses and gaps
       (app/core/reported.py box_rows; recorded with the run) #}
    {% if data_issues and not dataset %}{% import "_data_issues.html" as di %}{{ di.box(data_issues, data_issues_sha, hidden=(anchor_week != data_issues.week)) }}{% endif %}
+   {% if data_confirm and not dataset %}{% import "_data_issues.html" as di %}{{ di.confirm(data_confirm, hidden=(anchor_week != data_confirm.week)) }}{% endif %}
    {% if vintage_dates %}
    <select id="vintage-pick" aria-label="{{ "Pick a week" if dataset else "Pick an archived week" }}">
     <option value="">{{ "or pick a week" if dataset else "or pick an archived week" }} ({{ vintage_dates|length }})</option>
@@ -266,8 +267,10 @@
         if (fw && fwk) fw.hidden = a !== JSON.parse(fwk.textContent || '""');
         // the Data issues box belongs to that week too; disabled, it
         // posts nothing (the run then takes each state's recommendation)
-        var di = document.getElementById('data-issues');
-        if (di) { di.hidden = a !== di.dataset.week; di.disabled = di.hidden; }
+        ['data-issues', 'data-confirm'].forEach(function (id) {
+          var di = document.getElementById(id);
+          if (di) { di.hidden = a !== di.dataset.week; di.disabled = di.hidden; }
+        });
       }
       // the settings panel follows the date (its Season start default is
       // August 1 of the forecast's season); a scripted date change fires

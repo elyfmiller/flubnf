@@ -487,8 +487,9 @@ def test_update_data_message_carries_the_check(tmp_path, monkeypatch):
     ui_state._status.pop("flash", None)
     client.post("/data/pull", follow_redirects=False)
     flash = ui_state._status.get("flash") or ""
-    # one short clause, a count: the Data tab's card names the states
-    assert flash == f"Up to date · data through {NEW} · 1 state not reported"
+    # counts in short clauses: the Data tab's card names the states
+    assert flash == (f"Up to date · data through {NEW} · 1 value gone · "
+                     "1 state not reported")
     assert "Utah" not in flash
     # a newest week reading 0 is one clause too, again a count
     ui_state._status.pop("flash", None)

@@ -368,6 +368,7 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         "vintage_dates": vintage_dates, "anchor_note": anchor_note,
         "newest_report": newest_report, "anchor_week": _anchor or "",
         "data_issues": data_issues, "data_issues_sha": data_issues_sha,
+        "data_confirm": _data_confirm(newest_report),
         "data_trims": _trims_mark(_box_settings(form)),
         "live_only": live_only, "live_running": running,
         # no hub clone: every run reads its data, so the page says so
@@ -463,6 +464,36 @@ def _data_issues_context(rep, form) -> tuple:
     return ({"week": rep.week, "rows": rows, "prior": prior,
              "all_options": all_options, "fell_fact": _rep.FELL_FACT},
             _source_sha(rep.week))
+
+
+def _data_confirm(rep) -> dict | None:
+    """What a run on the newest week asks the forecaster to confirm first
+    (reported.Report.confirm), for the page: {"week", "words", "mark"}, the
+    mark what its Run anyway box posts (gap._confirm); None for nothing."""
+    words = rep.confirm if rep is not None else ""
+    if not words:
+        return None
+    from app.core import target_file as _tf
+    return {"week": rep.week, "words": words,
+            "mark": _tf.mark(_source_sha(rep.week), words)}
+
+
+def _confirmed(forecast_date: str, newest, nd: dict, posted: str) -> tuple:
+    """(the run's record of what was confirmed, or None; a refusal or "")
+    for a run on the newest week; (None, "") on any other. `posted` is the
+    Run anyway box's mark: one for another file or reason does not count,
+    and the page the refusal returns to shows the box as it stands now."""
+    if not newest or forecast_date != newest:
+        return None, ""
+    ask = _data_confirm(data_routes._newest_report(dict(nd)))
+    if ask is None:
+        return None, ""
+    if posted != ask["mark"]:
+        w = ask["words"]
+        return None, (f"{w[0].lower() + w[1:]}. To go on, tick Run anyway "
+                      "on the Forecast tab.")
+    return {"week": ask["week"], "source_sha256": _source_sha(ask["week"]),
+            "words": ask["words"]}, ""
 
 
 def _names_of(fips) -> list:
@@ -589,8 +620,10 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
             entry["from_week"] = g.reported[-1][0]
         elif choice == "carry":
             # the week the engines' own walk forecasts from, as the box
-            # offered it ("From 10-10"); "" when the walk found none
-            entry["from_week"] = g.from_week or ""
+            # offered it ("From 10-10"); "" when the walk found none, no
+            # key when it failed
+            if g.action != "unknown":
+                entry["from_week"] = g.from_week or ""
         states[g.location] = entry
     omitted = {l for l, st in states.items() if st["choice"] == "omit"}
     kept = [l for l in locs if l not in omitted]
@@ -1055,6 +1088,12 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
         _dc = _x.get("data_choices")
         if isinstance(_dc, dict) and _dc:
             _cx["data_choices"] = _dc
+        # what was confirmed of the data: it stands while the file and the
+        # reason do (_confirmed)
+        from app.core import target_file as _tf
+        _sure = _tf.confirmed(_x)
+        if _sure:
+            _cx[_tf.KEY] = _sure
     except ValueError:
         _flash("Not re-run: its recorded model settings are unreadable.",
                "warn")
@@ -1116,7 +1155,9 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
                       knob_fields={},
                       knobs=(_json.dumps(_rec) if _rec else ""),
                       submit_modified="", modified_reason="",
-                      gap_fields={},
+                      gap_fields=({"_confirm": _tf.mark(
+                          str(_sure.get("source_sha256") or ""),
+                          str(_sure.get("words") or ""))} if _sure else {}),
                       data_choices=(_json.dumps(_cx["data_choices"])
                                     if _cx.get("data_choices") else ""),
                       # a re-run leaves the Forecast form as it was
@@ -1625,7 +1666,7 @@ def run_models(request: Request,
                "warn")
         return _back(request, "/forecast")
     try:
-        state.data_mod.observed_source(
+        _src, _ = state.data_mod.observed_source(
             forecast_date,
             "realtime" if forecast_date == newest else "vintage")
     except Exception as _src_err:
@@ -1675,6 +1716,17 @@ def run_models(request: Request,
         else:
             _flash(f"Not run: no archived data for {forecast_date}; the "
                    f"archive starts at {near}.", "warn")
+        return _back(request, "/forecast")
+    # a file no run may read (a check that fails is said on the newest
+    # week, where it asks for a confirmation: _confirmed)
+    from app.core import target_file as _tf
+    try:
+        bad = _tf.refusal(_src)
+    except Exception:
+        bad = ""
+    if bad:
+        _flash(f"Not run: the hub's target file cannot be used: {bad}.",
+               "warn", detail=_tf.ADVICE)
         return _back(request, "/forecast")
     # model settings, validated BEFORE the engine is claimed: a refusal
     # starts nothing. The legacy fields (season start, weeks to drop,
@@ -1733,6 +1785,15 @@ def run_models(request: Request,
         return _back(request, "/forecast")
     if _dc:
         extra["data_choices"] = _dc
+    _sure, _why = _confirmed(
+        forecast_date, newest, nd,
+        str((gap_fields or {}).get("_confirm") or "")
+        if isinstance(gap_fields, dict) else "")
+    if _why:
+        _flash(f"Not run: {_why}", "warn")
+        return _back(request, "/forecast")
+    if _sure:
+        extra[_tf.KEY] = _sure
     if not locs_list:
         _flash("Not run: every selected location is left out in Data "
                "issues.", "warn")

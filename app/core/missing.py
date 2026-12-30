@@ -97,7 +97,7 @@ ZERO_ANCHOR_NOTE = "zero-anchor"
 
 CHOICES_KEY = "data_choices"
 #: a state whose newest week reads 0: the Groundhog's rule for it (the
-#: Oracle SIHRS keeps the 0), or both models from the week before, or out
+#: Liu-West filter keeps the 0), or both models from the week before, or out
 ZERO_CHOICES = ZERO_ANCHOR_RULES + ("set_aside", "omit")
 #: a state whose newest week collapsed (under PARTIAL_SHARE of a week of
 #: PARTIAL_FLOOR or more)
@@ -171,7 +171,7 @@ def followed_line(states: Mapping) -> str:
         return ""
     n = len(states)
     yes = sum(bool(st.get("followed")) for st in flagged)
-    changed = n - yes
+    changed = len(flagged) - yes
     return (f"{n} state{'s' if n != 1 else ''}, {yes} recommended, "
             f"{changed} changed")
 

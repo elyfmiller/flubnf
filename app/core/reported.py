@@ -31,14 +31,19 @@ not restated here: the Groundhog's own walk (app/core/engines/analogue.py
 _walk, MAX_ANCHOR_LAG, which the particle filter shares) is run over the
 gap locations with the form's own trims and missing-data settings, so the
 box says what the run will do. A run that drops its newest weeks is judged
-on the newest week it uses. (Not listed: with a week dropped, a state that
+on the newest week it uses.
+
+A file no run may read (app/core/target_file.py) is said as such, and a check
+that fails says so (Report.error): neither reads as a clean week, and a run on
+a failed check asks for a confirmation first (Report.confirm). (Not listed: with a week dropped, a state that
 reported the newest week but not the one before it. Both models forecast it
 from the week before that, and the run's page says so.)
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
@@ -46,6 +51,7 @@ from typing import Optional
 import pandas as pd
 
 from app.core import missing as MS
+from app.core import target_file as TF
 from app.core import ttlcache
 
 #: newest weeks kept with each gap (the wording and the recorded choice)
@@ -95,7 +101,8 @@ class Gap:
     #: the newest reported weeks, oldest first, (ISO week, value); for a
     #: zero or collapsed week the newest one IS that week
     reported: list = field(default_factory=list)
-    action: str = "skip"           # "forecast" | "no_groundhog" | "skip"
+    #: "forecast" | "no_groundhog" | "skip" | "unknown" (the walk failed)
+    action: str = "skip"
     from_week: str = ""            # the week a run forecasts from
     why: str = ""                  # the engine's own note, when it made one
 
@@ -190,6 +197,8 @@ class Gap:
             return f"forecast from {self.from_week}"
         if self.action == "no_groundhog":
             return "no Groundhog forecast"
+        if self.action == "unknown":
+            return "what a run does could not be worked out"
         return "skipped"
 
 
@@ -247,6 +256,30 @@ class Report:
     #: states whose newest week fell below MS.FELL_SHARE of the one before
     #: without collapsing: no gap, so not in the lines above the box
     fell: list = field(default_factory=list)
+    #: why nothing is known of the week's reporting ("" when it was
+    #: checked): no run may read the file (`refused`), or the check failed
+    error: str = ""
+    refused: bool = False
+    #: how many values the hub's earlier file held and this one lacks, and a
+    #: sentence naming where (target_file.lost)
+    lost: int = 0
+    lost_words: str = ""
+
+    @property
+    def problem(self) -> str:
+        """The sentence shown instead of the counts when the week was not
+        checked; "" when it was."""
+        if not self.error:
+            return ""
+        return (f"The hub's target file cannot be used: {self.error}"
+                if self.refused else
+                f"Could not check which states reported: {self.error}")
+
+    @property
+    def confirm(self) -> str:
+        """What a real-time run asks the forecaster to confirm first; "" for
+        nothing, and for a file no run may read."""
+        return "" if self.refused else self.problem or self.lost_words
 
     @property
     def max_lag(self) -> int:
@@ -269,12 +302,13 @@ class Report:
     @property
     def complete(self) -> bool:
         """Every jurisdiction has a row with a value."""
-        return not self.unreported
+        return not self.unreported and not self.error
 
     @property
     def clean(self) -> bool:
-        """Complete, and no newest week reads 0 or collapsed."""
-        return not self.gaps
+        """Complete, no newest week reads 0 or collapsed, and no earlier
+        value is gone."""
+        return not (self.gaps or self.error or self.lost)
 
     def _counts(self) -> list:
         """'2 not reported', '5 read 0', '1 collapsed', as they apply."""
@@ -286,6 +320,9 @@ class Report:
             bits.append(f"{len(self.zeros)} read{'s' if len(self.zeros) == 1 else ''} 0")
         if self.collapsed:
             bits.append(f"{len(self.collapsed)} collapsed")
+        if self.lost:
+            bits.append(f"{self.lost:,} earlier value"
+                        f"{'s' if self.lost != 1 else ''} gone")
         return bits
 
     def line(self) -> str:
@@ -301,7 +338,10 @@ class Report:
 
     def short(self) -> str:
         """The Forecast tab's line: 'All 53 reported', 'All 53 reported · 5
-        read 0', '51 of 53 reported · 2 not reported · 1 collapsed'."""
+        read 0', '51 of 53 reported · 2 not reported · 1 collapsed'; the
+        `problem` alone when the week was not checked."""
+        if self.error:
+            return self.problem
         n = self.expected - len(self.unreported)
         head = (f"All {self.expected} reported" if n == self.expected
                 else f"{n} of {self.expected} reported")
@@ -312,6 +352,10 @@ class Report:
         recommendation): 'No row: Nebraska, Utah. Forecast from
         2026-09-26.', '0 after 40, 40, 40: Ohio. Recommended: set aside
         (looks like a missed report).'"""
+        if self.error:
+            return [f"No run can read it. {TF.ADVICE}" if self.refused else
+                    "A real-time run asks you to confirm first, and records "
+                    "that the check did not run."]
         groups: dict = {}
         for g in self.gaps:
             if g.unreported:
@@ -330,7 +374,10 @@ class Report:
         for (what, then), locs in groups.items():
             out.append(f"{what[0].upper() + what[1:]}: {', '.join(locs)}. "
                        f"{then}.")
-        if not self.clean:
+        if self.lost:
+            out.append(f"{self.lost_words}. A real-time run asks you to "
+                       "confirm first.")
+        if self.gaps:
             out.append("Each is chosen per state in Data issues on the "
                        "Forecast tab and recorded with the run.")
         if self.zeros:
@@ -420,6 +467,15 @@ def _actions(gaps: list, week: str, zero_rule: str, weeks_to_drop: int = 0,
             g.why = f"its newest reported week, {adate}, reads 0"
 
 
+class _WalkFailed(Exception):
+    """The week was checked, but not what a run does with its gaps
+    (`report`, each action "unknown"): raised, so it is not kept."""
+
+    def __init__(self, report: Report):
+        super().__init__()
+        self.report = report
+
+
 @ttlcache.ttl_cache(ttl_s=300.0)
 def _check_cached(path: str, mtime_ns: int, size: int, kind: str,
                   week: str, loc_path: str, zero_rule: str,
@@ -436,40 +492,60 @@ def _check_cached(path: str, mtime_ns: int, size: int, kind: str,
     t["date"] = pd.to_datetime(t["date"].astype(str).str[:10])
     t["value"] = pd.to_numeric(t["value"], errors="coerce")
     gaps, fell = _classify(t, names, week, weeks_to_drop, drop_same_day)
-    if gaps:
-        _actions(gaps, week, zero_rule, weeks_to_drop, drop_same_day,
-                 partial_rule)
     for g in fell:                 # its newest week is reported and kept
         g.action, g.from_week = "forecast", g.reported[-1][0]
-    return Report(week=week, kind=kind, expected=len(names), gaps=gaps,
-                  fell=fell)
+    rep = Report(week=week, kind=kind, expected=len(names), gaps=gaps,
+                 fell=fell)
+    if gaps:
+        try:
+            _actions(gaps, week, zero_rule, weeks_to_drop, drop_same_day,
+                     partial_rule)
+        except Exception as e:
+            from app.core.data import _short_reason
+            for g in gaps:
+                g.action, g.from_week = "unknown", ""
+                g.why = _short_reason(e)
+            raise _WalkFailed(rep) from e
+    return rep
 
 
 def check(zero_rule: str = MS.TRAILING_ZERO, week: Optional[str] = None,
           weeks_to_drop: int = 0, drop_same_day: bool = False,
           partial_rule: str = "") -> Optional[Report]:
     """The newest week's report (or `week`'s, from the file a run anchored
-    there reads), or None when there is no hub data (or it cannot be
-    read). `zero_rule` is the "Newest weeks reading 0" setting a run would
+    there reads), or None when there is no hub data; a report with an
+    `error` when the file is refused or the check fails. `zero_rule` is the "Newest weeks reading 0" setting a run would
     use ("keep", the shipped default, or "missing"), `partial_rule` its
     "Collapsed newest week" setting, `weeks_to_drop` and `drop_same_day`
     its two trims: they move the week a state is forecast from."""
     from app.core import data as D
-    from app.core.engines import analogue as AE
+    kind = ""
     try:
         newest = D.newest_week()
         week = week or newest
         if not week:
             return None
-        path, kind = D.observed_source(
-            week, "realtime" if week == newest else "vintage")
+        try:
+            path, kind = D.observed_source(
+                week, "realtime" if week == newest else "vintage")
+        except FileNotFoundError:
+            return None
+        why = TF.refusal(path)
+        if why:
+            return Report(week, kind, 0, error=why, refused=True)
+        from app.core.engines import analogue as AE
         st = Path(path).stat()
-        return _check_cached(str(path), st.st_mtime_ns, st.st_size, kind,
-                             week, str(AE.LOCATIONS), str(zero_rule or ""),
-                             int(weeks_to_drop or 0), bool(drop_same_day),
-                             str(partial_rule or ""))
-    except Exception:
-        return None
+        try:
+            rep = _check_cached(str(path), st.st_mtime_ns, st.st_size, kind,
+                                week, str(AE.LOCATIONS), str(zero_rule or ""),
+                                int(weeks_to_drop or 0), bool(drop_same_day),
+                                str(partial_rule or ""))
+        except _WalkFailed as e:
+            rep = e.report
+        n, words = TF.lost(path, week) if week == newest else (0, "")
+        return replace(rep, lost=n, lost_words=words) if n else rep
+    except Exception as e:
+        return Report(week or "", kind, 0, error=D._short_reason(e))
 
 
 # --- the Forecast tab's Data issues box -----------------------------------------------

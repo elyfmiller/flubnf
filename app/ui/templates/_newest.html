@@ -16,7 +16,8 @@
    row(r): the Data tab's "Newest week" value: the mark and the head, each
    count in quiet words ("5 read 0"), and a toggletip naming each location,
    whose pointer to Data issues is a link to the Forecast tab. Clean, the
-   head says it all ("All 53 reported"). #}
+   head says it all ("All 53 reported"). A week that was not checked shows
+   why in place of the head (reported.Report.problem). #}
 {% import "_tips.html" as tips %}
 
 {# the mark: a warning icon whose name says complete with issues, or
@@ -24,7 +25,7 @@
    it says "All 53 reported" #}
 {% macro mark(r) -%}
 {%- if not r.clean -%}
-<span class="ncmark warn" role="img" aria-label="{{ 'Complete, with issues' if r.complete else 'Incomplete' }}">{{ tips.icon("warning") }}</span>
+<span class="ncmark warn" role="img" aria-label="{{ 'Not checked' if r.error else 'Complete, with issues' if r.complete else 'Incomplete' }}">{{ tips.icon("warning") }}</span>
 {%- endif -%}
 {%- endmacro %}
 
@@ -33,7 +34,7 @@
    a link to the Forecast tab (a toggletip may hold links, a tooltip not) #}
 {% macro lines(r, link=False) -%}
 {% for d in r.details() %}{% if link and d.startswith("Each is chosen per state in Data issues on the Forecast tab") %}<span class="ncline uk-tt-line">Each is chosen per state in <a href="/forecast#data-issues">Data issues on the Forecast tab</a> and recorded with the run.</span>{% else %}<span class="ncline{% if link %} uk-tt-line{% endif %}">{{ d }}</span>{% endif %}{% endfor %}
-{% if not r.complete %}<span class="ncline{% if link %} uk-tt-line{% endif %}">Runs do this themselves: up to {{ r.max_lag }} unreported weeks, the forecast starts from the latest reported week and keeps the hub's horizons; beyond that the location is skipped.</span>{% endif %}
+{% if r.unreported %}<span class="ncline{% if link %} uk-tt-line{% endif %}">Runs do this themselves: up to {{ r.max_lag }} unreported weeks, the forecast starts from the latest reported week and keeps the hub's horizons; beyond that the location is skipped.</span>{% endif %}
 {%- endmacro %}
 
 {% macro check(r, short=False, hidden=False, head_only=False, tip=True) -%}
