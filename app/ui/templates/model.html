@@ -190,6 +190,9 @@
       setting; Replicates starts at the registered count) and leaves the
       Forecast form as it was (routes/forecast.RUN_ORIGINS) #}
    <input type="hidden" name="origin" value="quick">
+   {# no hub folder: the past weeks that ship with FluBNF run, in Vintage
+      (routes/forecast.run_models) #}
+   {% if example_weeks is defined and example_weeks %}<input type="hidden" name="mode" value="vintage">{% endif %}
    {{ tips.meta(["Registered settings; " ~ ("files take the hub names" if has_hub_names() else "export files only") ~ reps_note ~ "."], label="Settings") }}
    <input type="hidden" name="weeks_to_drop" value="0">
    <input type="hidden" name="weeks_to_nowcast" value="0">

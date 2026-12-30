@@ -435,6 +435,9 @@ details.uk-fold[open] > summary::before{transform:rotate(45deg)}
 .uk-seg > :not(:first-child){border-left:1px solid var(--field-line)}
 .uk-seg > button:hover,.uk-seg > a:hover{background:var(--bg);
   text-decoration:none}
+/* a choice that cannot be made here: muted, as any disabled control */
+.uk-seg > button[disabled],.uk-seg > button[disabled]:hover{
+  background:transparent;color:var(--mut);cursor:not-allowed}
 .uk-seg > button:focus-visible,.uk-seg > a:focus-visible{
   outline:var(--focus-w,2px) solid var(--gold);outline-offset:-3px}
 .uk-seg > button[aria-pressed="true"],.uk-seg > [aria-current],

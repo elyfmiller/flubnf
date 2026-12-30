@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import flubnf.settings as fs                          # noqa: E402
 from app.core import data as data_mod                 # noqa: E402
+from app.core import datasets                         # noqa: E402
 from app.core import runs                             # noqa: E402
 from app.core.knobs import MEMBERS                    # noqa: E402
 from app.ui import pipeline                           # noqa: E402
@@ -23,6 +24,9 @@ from app.ui import state as ui_state                  # noqa: E402
 from app.ui import templating                         # noqa: E402
 from flubnf import vintages as shipped                # noqa: E402
 
+import served_dom as SD                               # noqa: E402
+
+needs_js = pytest.mark.skipif(not SD.HAVE_JS, reason="no JavaScript engine")
 client = TestClient(srv.app)
 WEEK = "2025-12-20"
 
@@ -99,11 +103,87 @@ def test_the_page_opens_on_the_weeks_that_run(nohub):
     assert (f"Until then, you can try the {len(shipped.weeks())} past weeks "
             "that come with FluBNF.") in alert
     assert 'id="mode-field" value="vintage"' in page
-    assert re.search(r'data-mode="realtime" aria-pressed="false" disabled',
-                     page)
+    # off, and the alert says why
+    assert re.search(r'data-mode="realtime" aria-pressed="false" disabled '
+                     r'aria-describedby="fc-hub-missing"', page)
     pick = page.split('id="vintage-pick"', 1)[1].split("</select>", 1)[0]
     assert sorted(re.findall(r'<option value="([\d-]+)"', pick)) == \
         shipped.weeks()
+
+
+@needs_js
+@pytest.mark.parametrize("hub", [False, True])
+def test_the_pages_script_keeps_the_mode_that_runs(nohub, tmp_path, hub):
+    """Without a hub the script posts Vintage whatever mode this browser
+    last used, and leaves that memory as it was; with one it follows it."""
+    if hub:
+        (nohub / "auxiliary-data").mkdir(parents=True)
+    page = client.get("/forecast?tab=hub").text
+    inline = [s for s in re.findall(r"<script>(.*?)</script>", page, re.S)
+              if "'fcmode'" in s and "setMode" in s]
+    assert len(inline) == 1
+    (tmp_path / "inline.js").write_text(inline[0], encoding="utf-8")
+    got = SD.run(tmp_path, page, [tmp_path / "inline.js"], """
+      function mode() { return document.getElementById("mode-field").value; }
+      var out = [mode(), KEPT.fcmode];
+      document.querySelector('[data-mode="vintage"]').fire("click");
+      out.push(mode(), KEPT.fcmode);
+      return out;""", prelude="""
+      var KEPT = {fcmode: "realtime"};
+      var localStorage = {
+        getItem: function (k) { return KEPT[k] || null; },
+        setItem: function (k, v) { KEPT[k] = v; }};
+      function CustomEvent(type, init) {
+        this.type = type; this.detail = (init || {}).detail; }""")
+    assert got == (["realtime", "realtime", "vintage", "vintage"] if hub
+                   else ["vintage", "realtime", "vintage", "realtime"])
+
+
+def test_a_quick_run_is_of_a_shipped_week(started, nohub):
+    """A model page's Quick run opens on a week that runs and posts the
+    mode that runs it; with a hub it posts no mode, as before."""
+    page = client.get("/model/analogue").text
+    form = page.split('class="md-form"', 1)[1].split("</form>", 1)[0]
+    fields = dict(re.findall(r'<input[^>]* name="([a-z_]+)"[^>]*? value="'
+                             r'([^"]*)"', form))
+    assert fields["forecast_date"] in shipped.weeks()
+    assert fields["mode"] == "vintage"
+    _post(**fields)
+    assert started and started[-1].forecast_date == fields["forecast_date"]
+    (nohub / "auxiliary-data").mkdir(parents=True)
+    page = client.get("/model/analogue").text
+    form = page.split('class="md-form"', 1)[1].split("</form>", 1)[0]
+    assert 'name="mode"' not in form
+
+
+def test_the_form_for_your_own_data_is_as_it_was(nohub, monkeypatch,
+                                                 tmp_path):
+    """A dataset needs no hub: its form keeps both modes and is not told
+    of the FluSight weeks."""
+    monkeypatch.setattr(datasets, "ROOT", tmp_path / "datasets")
+    raw = (Path(__file__).parent / "fixtures"
+           / "grouped-template-population-head.csv").read_bytes()
+    r = client.post("/data/datasets",
+                    files={"file": ("kids.csv", raw, "text/csv")},
+                    data={"name": "Kids", "kind": "count"},
+                    follow_redirects=False)
+    ds = r.headers["location"].split("source=")[1].split("#")[0]
+    page = client.get(f"/forecast?source={ds}").text
+    assert 'id="mode-field" value="realtime"' in page
+    assert not re.search(r'data-mode="realtime"[^>]* disabled', page)
+    assert "EXAMPLES = 0" in page and "past weeks that come" not in page
+
+
+def test_home_and_data_say_the_weeks_can_be_run(nohub):
+    n = len(shipped.weeks())
+    home, data = "/?tab=hub", "/data?tab=hub"
+    assert (f"The {n} past weeks that come with FluBNF run without it."
+            in client.get(home).text)
+    assert (f"Until then, Forecast can run the {n} past weeks that come "
+            "with FluBNF.") in client.get(data).text
+    nohub.mkdir()
+    for page in (home, data):
+        assert "past weeks that come with" not in client.get(page).text
 
 
 @pytest.mark.parametrize("left", ["empty", "folder", "sparse", "clone"])

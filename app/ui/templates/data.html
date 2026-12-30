@@ -23,7 +23,7 @@
   {# no clone: nothing on this page fetches one (Update data pulls an
      existing clone), so the line names the setup step that does #}
   {% if hub_missing %}
-  {{ tips.alert("warn", "No FluSight data: " ~ hub_missing ~ ". To fetch it, " ~ hub_setup_hint() ~ ".", id="hub-missing", live="") }}
+  {{ tips.alert("warn", "No FluSight data: " ~ hub_missing ~ ". To fetch it, " ~ hub_setup_hint() ~ "." ~ (" Until then, Forecast can run the " ~ (example_weeks | length) ~ " past weeks that come with FluBNF." if example_weeks is defined and example_weeks else ""), id="hub-missing", live="") }}
   {% elif live_problem %}
   {# the target file is there but cannot be read: not "no data yet"
      (app.core.data.live_read_problem); a run reads the archive's week
