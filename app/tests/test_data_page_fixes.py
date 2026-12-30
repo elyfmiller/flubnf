@@ -39,7 +39,7 @@ const ctx = {
              getElementById: id => (els[id] = els[id] ||
                {classList: {toggle() {}}, setAttribute() {}, onclick: null})},
   getComputedStyle: () => ({getPropertyValue: v => v, fontSize: '16px'}),
-  FluCharts: {react: (el, traces, layout) => drawn.push({
+  FluCharts: {broken: t => t, react: (el, traces, layout) => drawn.push({
     title: layout.title.text,
     traces: traces.map(t => ({name: t.name,
                               color: t.line ? t.line.color : null}))})},
