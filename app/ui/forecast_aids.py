@@ -268,8 +268,9 @@ def _grid_levels(workroot) -> dict:
     """A hub run's 95% ranges from its weekly report's bundle: the "All
     locations" grid (report_grid, bundle version 8) keeps each model's own
     forecast at 2.5% and 97.5%, the same forecast results.json keeps at
-    10% to 90% (before the upper-tail cap; the submitted file is after
-    it). National keyed "US"; {} without a grid."""
+    10% to 90% (before the upper-tail cap; written_fans then draws the
+    run's files, which are after it). National keyed "US"; {} without a
+    grid."""
     from app.core import report_grid, report_v2
     try:
         bundle = json.loads((Path(workroot) / report_v2.BUNDLE_NAME)
