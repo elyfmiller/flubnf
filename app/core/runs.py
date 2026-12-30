@@ -276,7 +276,8 @@ def dataset_settings(d: dict) -> list:
     if engine in ("all", "analogue"):
         from app.core.custom_run import analogue_donors
         pairs.append((GROUNDHOG_OWN_DATA, analogue_donors(extra)))
-    mk = model_settings_label(d)
+    from app.core.custom_run import KNOB_NOTES
+    mk = model_settings_label(d, notes=KNOB_NOTES)
     if mk:
         pairs.append(("model settings", mk))
     pairs.append(("output", "export files under non-hub names; never "
@@ -290,11 +291,12 @@ OWN_ROW_KNOBS = frozenset({"pf.particles", "pf.replicates", "run.season_start",
                            "run.weeks_to_drop", "run.drop_same_day"})
 
 
-def model_settings_label(spec) -> str:
+def model_settings_label(spec, notes=None) -> str:
     """'' for a shipped (or pre-registry) spec; else the changed values in
     words, e.g. 'Oracle blend weight 0.25 (default 0.5)', less those with
     a settings row of their own (knobs.words). How the files were named is
-    files_label; the reason and the digest are the run page's.
+    files_label; the reason and the digest are the run page's. `notes`:
+    what the run's kind says of a knob instead of its default (knobs.words).
     Lazy import: app.core.knobs imports this module."""
     from app.core import knobs as K
     # the optional-output knobs change no model (spec_settings names them)
@@ -302,7 +304,8 @@ def model_settings_label(spec) -> str:
     if not rec:
         return ""
     try:
-        return K.words(K.from_record(rec), skip=OWN_ROW_KNOBS) or "modified"
+        return K.words(K.from_record(rec), skip=OWN_ROW_KNOBS,
+                       notes=notes) or "modified"
     except Exception:
         return "modified (unreadable record)"
 

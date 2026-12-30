@@ -54,6 +54,22 @@ FIVE = ("0.1", "0.25", "0.5", "0.75", "0.9")
 #: Stop button touches it; the PF polls it too)
 STOP = "STOP"
 
+#: model settings neither a dataset run nor a dataset replay reads: the upper
+#: tail's limits are FluSight's (its history by state). Runs stored before
+#: they were refused may carry one, recorded and not applied.
+UNREAD = ("output.tail_cap", "output.tail_mode", "output.tail_level",
+          "output.tail_hist")
+#: settings of the donor weighting FluSight runs use. A dataset run draws
+#: donors from every group together, unweighted, so their defaults are not
+#: what it runs and a changed one would switch on that half alone.
+POOLED = ("groundhog.own_share", "groundhog.kernel_sd", "groundhog.stage_sd",
+          "groundhog.trend_sd")
+#: what a stored run or replay that carries one says after its value. The
+#: weight and the kernel acted, but FluSight's default for them (0.5, 1) is
+#: not a dataset run's: with neither set it uses none.
+KNOB_NOTES = {**dict.fromkeys(UNREAD, "recorded, not applied"),
+              **dict.fromkeys(POOLED[:2], "none by default on your data")}
+
 
 class Stopped(Exception):
     pass

@@ -260,9 +260,9 @@ DATASET = [
     ({"pf.jitter": "0.150"}, "all", ""),
     ({"pf.particles": "2000"}, "analogue", ""),
     ({"pf.particles": "2000"}, "pf", "1 changed"),
-    # no bank row on a dataset: the script never turns the weights off
-    ({"groundhog.aux": "none", "groundhog.own_share": "0.25"}, "all",
-     "1 changed"),
+    # a bank or a weight remembered from before a dataset's form lost them
+    ({"groundhog.aux": "none", "groundhog.own_share": "0.25",
+      "groundhog.bandwidth": "3"}, "all", "1 changed"),
 ]
 
 
