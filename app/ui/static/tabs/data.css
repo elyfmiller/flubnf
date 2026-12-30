@@ -125,4 +125,4 @@ table.dstable{width:100%}
 /* the donor model's count under the check's outcome line, in quiet words */
 .dt-ghnote{margin:.35rem 0 0;color:var(--mut);font-size:.92em}
 /* the way back to the form the upload box was opened from */
-.dt-back{margin:.1rem 0 .6rem;font-size:.92rem}
+.dt-back,.dt-next{margin:.1rem 0 .6rem;font-size:.92rem}

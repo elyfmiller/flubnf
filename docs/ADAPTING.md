@@ -26,6 +26,10 @@ in the console does it today.
    the file, stores nothing, and lists what it read and what it refused.
 3. Store it from the check, then forecast a week on the Forecast tab, or
    replay its weeks on the Retrospective tab.
+   Each week, **Next file** on the dataset's row on the Data tab opens the
+   upload box with its name. The console says which weeks the new file adds
+   and how many earlier values it changes, and keeps the file before under
+   **Earlier files**.
 4. To submit to a hub, type your team, your model and the target, as the
    hub writes them, under **Files for a hub** on the run's page, and unzip
    the download into the hub's `model-output` folder. The hub also needs

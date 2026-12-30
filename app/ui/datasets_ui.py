@@ -108,13 +108,77 @@ def get_dataset(ds_id):
         return None
 
 
+def earlier_files(items) -> set:
+    """The ids, among stored datasets newest first (list_datasets), that a
+    newer upload has under the same name: last week's file, once this
+    week's is stored. Nothing is merged or removed; the pages show the
+    newest first and mark the others."""
+    seen, out = set(), set()
+    for ds in items:
+        (out.add(ds.id) if ds.name in seen else seen.add(ds.name))
+    return out
+
+
+def stored_when(ds) -> str:
+    """When a dataset was stored, in this computer's time: '12-22 14:03'."""
+    import calendar
+    try:
+        made = calendar.timegm(time.strptime(str(ds.meta.get("created")),
+                                             "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return ""
+    return time.strftime("%m-%d %H:%M", time.localtime(made))
+
+
+def what_changed(old, new) -> tuple:
+    """(line, warnings) comparing a dataset's file with the one before it
+    under the same name, on their final data: the weeks added, the values
+    revised, and, as warnings, what the new file no longer holds and a
+    change of kind."""
+    a, b = old.truth(), new.truth()
+    wa, wb = {d for _, d in a}, {d for _, d in b}
+
+    def n(k, word):
+        return f"{k:,} {word}{'' if k == 1 else 's'}"
+    added, gone = sorted(wb - wa), sorted(wa - wb)
+    lost = [g for g in old.groups if g not in set(new.groups)]
+    joined = [g for g in new.groups if g not in set(old.groups)]
+    revised = sum(1 for k in a.keys() & b.keys() if a[k] != b[k])
+    said = []
+    if added:
+        said.append(n(len(added), "new week") + (
+            f" ({added[0]})" if len(added) == 1
+            else f" ({added[0]} to {added[-1]})"))
+    if joined:
+        said.append(n(len(joined), "new group"))
+    said.append(n(revised, "earlier value") + " changed" if revised
+                else "no earlier value changed")
+    warn = []
+    if gone:
+        warn.append(f"The file before held {n(len(gone), 'week')} this one "
+                    f"does not ({gone[0]}"
+                    + (f" to {gone[-1]})." if len(gone) > 1 else ")."))
+    if lost:
+        warn.append("Groups the file before held and this one does not: "
+                    + ", ".join(lost[:5])
+                    + (f" and {len(lost) - 5} more." if len(lost) > 5
+                       else "."))
+    if old.kind != new.kind:
+        words = {"count": "counts", "rate": "rates"}
+        warn.append(f"Read as {words.get(new.kind, new.kind)}; the file "
+                    f"before was {words.get(old.kind, old.kind)}.")
+    return "Since the file before: " + ", ".join(said) + ".", warn
+
+
 def dataset_rows() -> list:
-    """The Data tab's list: one row per stored dataset."""
+    """The Data tab's list: one row per stored dataset; "earlier" is when
+    a file was stored that a newer one of the same name follows, else ''."""
     out = []
     try:
         items = _D().list_datasets()
     except Exception:
         return out
+    earlier = earlier_files(items)
     for ds in items:
         m = ds.meta
         try:
@@ -130,6 +194,8 @@ def dataset_rows() -> list:
             "national": ds.national_group, "pf": ds.pf_eligible,
             "format": m.get("format"), "target": m.get("target"),
             "warnings": m.get("warnings") or [],
+            "earlier": (stored_when(ds) or "earlier")
+            if ds.id in earlier else "",
             "busy": busy_with(ds.id)})
     return out
 
@@ -141,10 +207,14 @@ def max_mb() -> int:
 def choices() -> list:
     """(id, name) for the data-source selectors; [] without datasets. A
     dataset whose files are incomplete is left out (the Data tab's list
-    keeps it, with its Delete)."""
+    keeps it, with its Delete). A file a newer one of its name follows
+    says so, after the newest of every name."""
     try:
-        return [(ds.id, ds.name) for ds in _D().list_datasets()
-                if not damaged(ds)]
+        items = [ds for ds in _D().list_datasets() if not damaged(ds)]
+        earlier = earlier_files(items)
+        return ([(ds.id, ds.name) for ds in items if ds.id not in earlier]
+                + [(ds.id, f"{ds.name} (earlier file, {stored_when(ds)})")
+                   for ds in items if ds.id in earlier])
     except Exception:
         return []
 
@@ -600,6 +670,15 @@ async def upload(request: Request):
         warn.append(moved)
     done = (f"This file is already stored as {ds.name}: {counts}" if again
             else f"Stored the dataset {ds.name}: {counts}")
+    # the same name as a stored dataset: this week's file after last week's
+    since = ""
+    prev = None if again else next(
+        (d for d in await run_in_threadpool(D.list_datasets)
+         if d.name == ds.name and d.id != ds.id and not damaged(d)), None)
+    if prev is not None:
+        since, lost = await run_in_threadpool(what_changed, prev, ds)
+        done += " " + since
+        warn = lost + warn
     snaps = ""
     if ds.meta.get("snapshot_files"):
         vs = ds.vintages()
@@ -616,6 +695,7 @@ async def upload(request: Request):
     # the counts on the line; the snapshots and any warnings in its tip
     shared._flash((f"This file is already stored as {ds.name}: {counts}"
                    if again else f"Stored {ds.name}: {counts}")
+                  + (f" {since}" if since else "")
                   + (f" {len(warn)} warning{'' if len(warn) == 1 else 's'}."
                      if warn else ""),
                   "warn" if warn else "ok",
@@ -1355,7 +1435,7 @@ def storage_rows(workroots: list) -> list:
         items = _D().list_datasets()
     except Exception:
         return []
-    out = []
+    out, earlier = [], earlier_files(items)
     for ds in items:
         own = storage_routes._tree_size(str(ds.path))
         rep = storage_routes._tree_size(str(CX.replay_root(ds)))
@@ -1379,6 +1459,7 @@ def storage_rows(workroots: list) -> list:
             goes.append(f"its {n_run} run workroot"
                         f"{'' if n_run == 1 else 's'}")
         out.append({"id": ds.id, "name": ds.name, "own_bytes": own,
+                    "earlier": stored_when(ds) if ds.id in earlier else "",
                     "bytes": own + run_b,
                     "size_h": retro.human_bytes(own + run_b),
                     "data_h": retro.human_bytes(own - rep),
