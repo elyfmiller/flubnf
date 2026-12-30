@@ -56,7 +56,8 @@ FLOOR_APPLIED = "applied"
 FLOOR_FROM_RESUME = ("applied to the weeks stored from a resume on; the "
                      "weeks stored before it are unfloored")
 #: what the settings list says for a record without the key
-FLOOR_NOT_RECORDED = "not applied (stored before replays applied it)"
+FLOOR_NOT_RECORDED = ("not applied to the stored forecasts (stored before "
+                      "replays applied it)")
 
 
 class ResumeMismatch(ValueError):
@@ -362,6 +363,26 @@ def settings_summary(meta: dict) -> list:
     pairs.append(("flagged weeks",
                   MS.replay_count((meta or {}).get("data_flags"))))
     return [(k, v) for k, v in pairs if v not in ("", None)]
+
+
+def filter_note(meta: dict, narrowed: bool = False) -> str:
+    """How the Liu-West filter's scores beside the member's were made, for
+    the season page: where its output floor acts (retro_store.
+    filter_quantiles), and, in a replay with spread narrowing (`narrowed`),
+    which of its two figures to compare."""
+    from app.core.oracle import FILTER_NAME, MEMBER_NAME
+    s = (meta or {}).get("settings")
+    floor = s.get("output_floor") if isinstance(s, dict) else None
+    said = (f"The {FILTER_NAME} is scored from its stored quantiles, with "
+            f"the output floor on them. The {MEMBER_NAME} "
+            + ("had the floor on its forecasting sample."
+               if floor == FLOOR_APPLIED else
+               "was stored without it, in all of the weeks or some."))
+    if narrowed:
+        said += (f" This replay narrowed the {MEMBER_NAME}, so compare it "
+                 "with the filter's figure \u201cwith the same "
+                 "narrowing\u201d.")
+    return said
 
 
 def season_knobs(meta: dict) -> dict:

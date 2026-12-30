@@ -68,6 +68,8 @@ BANK_DIRNAME = "oracle_bank"
 FILTER_RECORD_NAME = "pf_filter.json.gz"
 
 MEMBER_NAME = "Oracle SIHRS"
+#: ...and of the forecast it is given, which a run without the step keeps
+FILTER_NAME = "Liu-West filter"
 
 
 def wanted(extra) -> bool:
@@ -404,13 +406,37 @@ def write_provenance(out_dir, prov: dict) -> Path:
     return fp
 
 
-def write_not_applied(out_dir, asof: str, reason: str) -> Path:
+def narrow_filter(samples: dict, extra) -> tuple:
+    """(samples, k): the Liu-West filter's own forecast narrowed by the
+    setting pf.narrow, for a run without the Oracle step (which narrows its
+    own member, by oracle.narrow). Each forecast horizon is scaled about its
+    median, as the step does it; the origin block is the data and stays. At
+    1, the default, the samples come back as they are."""
+    from app.core import knobs as _knobs
+    k = _knobs.value_of(extra, "pf.narrow")
+    k = OR.K_PRODUCTION if k is None else float(k)
+    if not 0.0 < k <= 1.0:
+        raise ValueError(f"pf.narrow must lie in (0, 1], got {k}")
+    if k == 1.0:
+        return samples, k
+    return {loc: {h: (OR.narrow(v, k).tolist() if h in hz.HORIZONS else v)
+                  for h, v in by_h.items()}
+            for loc, by_h in samples.items()}, k
+
+
+def write_not_applied(out_dir, asof: str, reason: str,
+                      narrow_k: float = OR.K_PRODUCTION) -> Path:
     """The provenance of a week that ran the plain filter (the research
-    configuration): the step was not applied, and the file says so."""
+    configuration): the step was not applied, and the file says so.
+    "member" names the step's member, which this week does not hold;
+    "filed_as" names what it does. `narrow_k`: what narrow_filter used."""
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     return write_provenance(out_dir, {
         "written_by": "app.core.oracle.write_not_applied", "utc": _utc(),
         "member": MEMBER_NAME, "applied": False, "asof": asof, "reason": reason,
+        "filed_as": FILTER_NAME,
+        "narrowing": {"k": float(narrow_k), "applied": narrow_k != 1.0,
+                      "source": "app.core.oracle:narrow_filter"},
         "prereg_sha256": OR.PREREG_SHA256,
         "b2_sha256": OR.B2_SHA256, "addendum_a2_sha256": OR.ADDENDUM_A2_SHA256,
         "addendum_a3_sha256": OR.ADDENDUM_A3_SHA256,

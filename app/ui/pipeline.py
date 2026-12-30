@@ -944,9 +944,12 @@ def _run_all(spec: RunSpec) -> None:
                 # (the phase the record's write had, kept in its place)
                 _phase_mark("keeping the filter's own forecasting sample")
             else:
+                pf_samples, _k = oracle_mod.narrow_filter(pf_samples,
+                                                          spec.extra)
                 oracle_mod.write_not_applied(
                     workroot, spec.forecast_date,
-                    "the run asked for the plain filter (oracle = none)")
+                    "the run asked for the plain filter (oracle = none)",
+                    narrow_k=_k)
                 outcome["oracle"] = "none"
             try:
                 params["pf"] = _harvest_params(workroot)

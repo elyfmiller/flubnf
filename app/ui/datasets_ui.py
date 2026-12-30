@@ -1262,7 +1262,8 @@ def forecast_page(request: Request, ds):
             forms._knob_panel("forecast", form,
                               season_auto=forms._season_auto(
                                   form.get("forecast_date", ""), anchor),
-                              engine=_shown_engine(form, view)),
+                              engine=_shown_engine(form, view),
+                              oracle_step=False),
             kind=ds.kind),
         "elapsed0": shared._console_elapsed(),
         "series_json": templating._script_json(series),
@@ -1974,7 +1975,7 @@ def retro_context(selected: str = "") -> dict:
     if stored:
         stored = {"text": _whole_dates(stored["text"]),
                   "warnings": [_whole_dates(w) for w in stored["warnings"]]}
-    panel = (dataset_panel(forms._knob_panel("forecast"),
+    panel = (dataset_panel(forms._knob_panel("forecast", oracle_step=False),
                            where="replay", prefix="dsr-",
                            engine="dsr-engine") if view else None)
     return {"dataset_replay": {"datasets": _named(items),

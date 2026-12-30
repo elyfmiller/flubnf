@@ -129,6 +129,14 @@ def retro_cmd(
                         legacy={"replicates": replicates})
     except _K.KnobError as e:
         raise typer.BadParameter(str(e)) from None
+    # a setting of the other way of the Oracle step changes nothing here:
+    # said, never dropped without a word
+    idle = [_K.BY_KEY[k].label for k in pairs if k in _K.BY_KEY
+            and not _K.applies(_K.BY_KEY[k], _K.BOTH, oracle != "none")]
+    if idle:
+        typer.echo(f"not used by this replay: {', '.join(idle)} ("
+                   + ("only with the Oracle step on" if oracle == "none"
+                      else "only with --oracle none") + ")")
     replicates = int(nd.get("pf.replicates", 3))
     particles = int(nd.get("pf.particles", 10_000))
     width = _pf.resolve_width(width)

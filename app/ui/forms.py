@@ -150,7 +150,8 @@ def _season_auto(*days) -> set:
 
 
 def _knob_panel(scope: str, form: dict | None = None,
-                season_auto=(), engine=None) -> dict | None:
+                season_auto=(), engine=None,
+                oracle_step: bool = True) -> dict | None:
     """The Model settings panel's context (knobs.panel) with the values a
     form last held: the knob fields, then the older field names. None
     (no panel) if the registry cannot be read, so a page still renders.
@@ -160,7 +161,7 @@ def _knob_panel(scope: str, form: dict | None = None,
     them is the default, not a change, so it neither marks the panel
     modified nor survives as a typed value. `engine`: what the page's
     model select holds as it draws (knobs.panel: a console engine or a
-    member set; None: both members), so
+    member set; None: both members; `oracle_step` as there), so
     the rows the page hides for it count as no change, as its script
     counts them. The panel renders open only
     after a refusal over its settings (form["ms_refused"]: the refusal's
@@ -179,7 +180,7 @@ def _knob_panel(scope: str, form: dict | None = None,
     if vals.get("run.season_start") in set(season_auto or ()):
         del vals["run.season_start"]
     try:
-        p = _knobs.panel(scope, vals, engine)
+        p = _knobs.panel(scope, vals, engine, oracle_step)
     except Exception:
         return None
     why = form.get("ms_refused")

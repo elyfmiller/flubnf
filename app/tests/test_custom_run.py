@@ -293,6 +293,40 @@ def test_pf_runs_plain_on_an_eligible_dataset(tmp_path, monkeypatch):
     assert (pf.value == pf.value.round()).all()             # whole counts
 
 
+def _width(q: dict) -> float:
+    return q[0.975] - q[0.025]
+
+
+def test_the_filters_narrowing_acts_on_a_run_of_your_own_data(tmp_path,
+                                                              monkeypatch):
+    """pf.narrow: the filter's file is narrower about the same median; the
+    other model's file does not move, and the run's record says so."""
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    res = {}
+    for name, extra in (("a", {}), ("b", {"knobs": {"pf.narrow": 0.5}})):
+        (tmp_path / name).mkdir()
+        o, _ = CR.run(spec_for(ds, engine="all", extra=extra), ds,
+                      tmp_path / name, pf_state="ready")
+        assert ("knobs" in o) is bool(extra)
+        # a modified run's files say so in their names
+        assert all(m.endswith("-modified") is bool(extra)
+                   for m in o["exports"])
+        res[name] = {m.replace("-modified", ""): pd.read_csv(f)
+                     for m, f in o["exports"].items()}
+    a, b = res["a"], res["b"]
+    other, pf = "FluBNF-Groundhog", "FluBNF-SIHRS-PF"
+    pd.testing.assert_frame_equal(a[other], b[other])
+    key = [c for c in a[pf].columns if c != "value"]
+    m = a[pf].merge(b[pf], on=key, suffixes=("_a", "_b"))
+    assert len(m) == len(a[pf])
+    lvl = m.output_type_id.astype(float)
+    assert (m.value_b <= m.value_a)[lvl > 0.5].all()
+    assert (m.value_b >= m.value_a)[lvl < 0.5].all()
+    assert (m.value_b != m.value_a).any()
+    assert ((m.value_a - m.value_b).abs()[lvl == 0.5] <= 1).all()
+
+
 def test_pf_is_skipped_without_a_population_or_engine(tmp_path, monkeypatch):
     ds = D.ingest(grouped_bytes(pop=False), "nopop", kind="count")
     _fake_pf(monkeypatch, ds.groups)

@@ -409,7 +409,47 @@ def test_run_week_with_oracle_none_stores_the_plain_filter(hubfiles, tmp_path, m
     assert set(out) == {"asof", "pf", "analogue"} and out["pf"] == want
     prov = oracle_mod.read_provenance(root / "weeks" / ASOF)
     assert prov["applied"] is False and "oracle = none" in prov["reason"]
+    # what the week holds, beside the name of the member it does not
+    assert prov["filed_as"] == oracle_mod.FILTER_NAME != prov["member"]
+    assert prov["narrowing"]["applied"] is False and prov["narrowing"]["k"] == 1.0
     assert not (root / "weeks" / ASOF / oracle_mod.BANK_DIRNAME).exists()
+
+
+def test_the_plain_filter_narrows_by_its_own_setting(hubfiles, tmp_path, monkeypatch):
+    """pf.narrow, without the Oracle step: each forecast horizon about its
+    median before the floor, the origin block as it is, and oracle.json
+    says so."""
+    from app.core import knobs as K
+    from app.core.floor import floor_samples
+    raw = _samples(("Ohio",))
+    _stub_retro(monkeypatch, raw)
+    root = tmp_path / "2097-98"
+    wx = K.retro_week_extra(lambda *a: {"oracle": "none"}, {"pf.narrow": 0.7})
+    x = wx(ASOF, 0, [ASOF])
+    assert x["oracle"] == "none" and x["knobs"] == {"pf.narrow": 0.7}
+    out = retro.run_week(root, "2097-98", ASOF, ["Ohio"], width=1, extra=x)
+    want = {h: (OR.narrow(v, 0.7).tolist() if h in hz.HORIZONS else v)
+            for h, v in raw["Ohio"].items()}
+    assert out["pf"]["Ohio"] == floor_samples(want, "Ohio", ASOF)
+    assert set(raw["Ohio"]) > set(hz.HORIZONS)            # the origin block
+    prov = oracle_mod.read_provenance(root / "weeks" / ASOF)
+    assert prov["applied"] is False
+    assert prov["narrowing"]["applied"] and prov["narrowing"]["k"] == 0.7
+
+
+@pytest.mark.parametrize("k", [0, -1, 1.2])
+def test_a_narrowing_out_of_range_is_refused(k):
+    with pytest.raises(ValueError, match="pf.narrow"):
+        oracle_mod.narrow_filter({}, {"knobs": {"pf.narrow": k}})
+
+
+def test_the_step_ignores_the_plain_filters_setting(hubfiles, tmp_path, monkeypatch):
+    raw = _samples(("Ohio",))
+    _stub_retro(monkeypatch, raw)
+    a, b = (retro.run_week(tmp_path / d / "2097-98", "2097-98", ASOF, ["Ohio"],
+                           width=1, extra=x)
+            for d, x in (("a", None), ("b", {"knobs": {"pf.narrow": 0.7}})))
+    assert a["pf"] == b["pf"]
 
 
 def test_run_season_records_the_oracle_setting(tmp_path, monkeypatch):
@@ -615,6 +655,30 @@ def test_oracle_none_is_a_research_run_with_its_file_withheld(console):
     assert prov["applied"] is False
     assert not (w / oracle_mod.FILTER_RECORD_NAME).exists()
     assert "submission withheld" in ui_shared._outcome_chips(json.dumps(outcome))
+
+
+def test_a_console_run_of_the_plain_filter_takes_its_narrowing(console,
+                                                               monkeypatch):
+    srv, raw = console
+    kept = {}
+    from app.core import floor as FL
+    real = FL.floor_samples
+
+    def floor_samples(s, loc, *a, **k):
+        kept[loc] = s
+        return real(s, loc, *a, **k)
+    monkeypatch.setattr(FL, "floor_samples", floor_samples)
+    from app.core.runs import APP_STATE, Ledger
+    spec = RunSpec(engine="all", forecast_date=ASOF, locations=["Ohio", "Utah"],
+                   replicates=1,
+                   extra={**ui_forecast._run_extra(2, "vintage", None, "none"),
+                          "knobs": {"pf.narrow": 0.7}})
+    ui_pipeline._run_all(spec)
+    row = next(iter(Ledger().rows(5)))
+    prov = oracle_mod.read_provenance(APP_STATE / "workroots" / row["run_id"])
+    assert prov["narrowing"]["applied"] and prov["narrowing"]["k"] == 0.7
+    for h in hz.HORIZONS:
+        assert kept["Ohio"][h] == OR.narrow(raw["Ohio"][h], 0.7).tolist()
 
 
 def test_run_extra_carries_the_switch_and_refuses_anything_else():

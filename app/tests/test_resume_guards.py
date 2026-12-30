@@ -397,7 +397,9 @@ def test_a_stop_from_an_earlier_replay_does_not_end_this_one(season,
 
 def test_todays_defaults_are_the_ones_an_older_record_is_read_by():
     assert K.replay_differences({}, {}) == []
-    assert set(K.replay_defaults()) <= set(K.DEFAULTS_BEFORE_TABLES)
+    # a setting that came later is in no older record: it reads its own
+    assert set(K.replay_defaults()) - set(K.DEFAULTS_BEFORE_TABLES) == {
+        "pf.narrow"}
 
 
 # ------------------------------------------------- the fits a stop leaves

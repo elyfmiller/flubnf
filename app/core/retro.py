@@ -63,7 +63,9 @@ from app.core.runs import RunSpec, oracle_applied     # noqa: E402
 # the samples store moved to app/core/retro_store.py; re-exported so
 # `retro.X` keeps working
 from app.core.retro_store import (  # noqa: F401
-    FILTER_MEMBER, QUANTILES_NAME, filter_quantiles, SAMPLES_GZ, SAMPLES_JSON, _week_dir, compress_samples_file,
+    FILTER_MEMBER, NARROWED_MEMBER, QUANTILES_NAME, filter_quantiles,
+    narrowed_filter_quantiles, SAMPLES_GZ, SAMPLES_JSON, _week_dir,
+    compress_samples_file,
     member_quantiles, read_samples, read_week_quantiles, read_week_samples,
     samples_file, season_sample_files, week_done, week_member_quantiles,
     week_samples_path, write_week_quantiles, write_week_samples,
@@ -74,9 +76,10 @@ from app.core.retro_settings import (  # noqa: F401
     FLOOR_NOT_RECORDED, SCOPE_LABELS, EngineBuildChanged,
     EngineBuildMismatch, KnobsMismatch, LocationsMismatch, ResumeMismatch,
     STEP_MIXED, _build_label, command_line_flags, donor_change, donor_names,
-    engine_build_change, engine_label, engine_preset_change, location_scope,
-    location_scope_change, oracle_step_change, pf_ran, resume_form_fields,
-    season_knobs, settings_change, settings_summary, stored_oracle_step)
+    engine_build_change, engine_label, engine_preset_change, filter_note,
+    location_scope, location_scope_change, oracle_step_change, pf_ran,
+    resume_form_fields, season_knobs, settings_change, settings_summary,
+    stored_oracle_step)
 # archived runs moved to app/core/retro_archive.py
 from app.core.retro_archive import (  # noqa: F401
     ARCHIVE_SEP, _STAMP_RE, _SUMMARY_CACHE, _SUMMARY_CACHE_MAX, archive_dir,
@@ -964,9 +967,10 @@ def run_week(root: Path, season: str, asof: str, locations: list,
             weeks_to_drop=int(spec.weeks_to_drop or 0),
             drop_same_day=bool(drop_same_day))
     else:
+        member, narrow_k = oracle_mod.narrow_filter(pf_samples, extra)
         oracle_mod.write_not_applied(
-            wd, asof, "the replay asked for the plain filter (oracle = none)")
-        member = pf_samples
+            wd, asof, "the replay asked for the plain filter (oracle = none)",
+            narrow_k=narrow_k)
     # the output floor after the Oracle step, as the console applies it
     # (app/core/floor.py, the default rate): the stored week is what a
     # submission would carry, never a point mass
@@ -1405,14 +1409,20 @@ def scores_version(df) -> int:
 def filter_scores_missing(root: Path, df) -> bool:
     """Whether a live root's scores lack the Liu-West filter alone although
     its newest week's oracle.json carries it (scores written before the
-    filter was scored): then the root is rescored once. A sealed or
-    imported root without oracle.json never asks for it."""
+    filter was scored), or lack its narrowed form although that week was
+    narrowed: then the root is rescored once. A sealed or imported root
+    without oracle.json never asks for it."""
     if df is None or not len(df) or "model" not in getattr(df, "columns", ()):
         return False
-    if FILTER_MEMBER in set(df["model"].unique()):
+    have = set(df["model"].unique())
+    want = {FILTER_MEMBER: filter_quantiles,
+            NARROWED_MEMBER: narrowed_filter_quantiles}
+    if have >= set(want):
         return False
     weeks = season_sample_files(Path(root))
-    return bool(weeks) and filter_quantiles(weeks[-1].parent) is not None
+    return bool(weeks) and any(
+        read(weeks[-1].parent) is not None
+        for m, read in want.items() if m not in have)
 
 
 def scores_frame_current(df) -> bool:
@@ -1438,6 +1448,8 @@ def score_season(root: Path, season: str, week_cb=None) -> pd.DataFrame:
     (scoring.cell_scored) with the per-cell metrics (scoring.cell_metrics)
     and the baseline's WIS and log-scale WIS on the same cell. Nothing is
     blended (older files' "ensemble" rows are not reproduced by a rescore).
+    A week whose Oracle step narrowed its forecasts also scores the filter
+    narrowed the same way (retro_store.NARROWED_MEMBER).
     `week_cb(i, n)` as week i of the n stored weeks starts (a progress
     line's count; never fatal).
 
@@ -1453,6 +1465,9 @@ def score_season(root: Path, season: str, week_cb=None) -> pd.DataFrame:
         asof = wk.parent.name; T = pd.Timestamp(asof)
         mq = week_member_quantiles(root, asof)
         by_model = {m: mq.get(m, {}) for m in SCORED_MEMBERS}
+        narrowed = narrowed_filter_quantiles(wk.parent)
+        if narrowed:
+            by_model[NARROWED_MEMBER] = narrowed
         for loc in set().union(*by_model.values()):
             fips = n2f.get(loc)
             if not fips:
@@ -1974,6 +1989,19 @@ def _headline_metrics(scores_path: Path) -> dict:
         if pm["rel"] is not None:
             out[m] = pm
     return out
+
+
+def narrowed_filter_metrics(df) -> dict | None:
+    """scoring.pooled_metrics of the Liu-West filter narrowed as the replay
+    narrowed the member beside it (retro_store.NARROWED_MEMBER), from a
+    scores frame without US rows; None when the replay has no narrowing, or
+    when it does not cover the filter's own cells (weeks narrowed only in
+    part), so the two figures always compare."""
+    from app.core.scoring import pooled_metrics
+    plain, narrowed = (pooled_metrics(df[df.model == m])
+                       for m in (FILTER_MEMBER, NARROWED_MEMBER))
+    return (narrowed if narrowed["rel"] is not None
+            and narrowed["n"] == plain["n"] else None)
 
 
 def state_metrics(df, models=HEADLINE_MODELS) -> dict:

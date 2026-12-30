@@ -71,6 +71,11 @@ QUANTILES_NAME = "quantiles.json"
 #: the week's oracle.json (quantiles.null, app/core/oracle.py), or from a
 #: record that stores the filter's samples under this key.
 FILTER_MEMBER = "pf_filter"
+#: the same quantiles narrowed as the member beside them was
+#: (oracle.narrow): scored in a replay with narrowing on, so the step can be
+#: read against a filter that had it too. No sidecar and no list of models
+#: holds it: the season page names its figure in the filter's own tile
+NARROWED_MEMBER = "pf_filter_narrowed"
 #: the Oracle step's provenance file (app/core/oracle.PROVENANCE_NAME)
 ORACLE_NAME = "oracle.json"
 #: the marker of a week stored lean (experiments.drop_samples): the bytes
@@ -221,8 +226,8 @@ def member_quantiles(d: dict, wd: Path | None = None) -> dict:
     return out
 
 
-#: parsed oracle.json null blocks keyed by (path, mtime_ns, size); a few
-#: MB each, read once per week per process
+#: the filter's quantiles of each parsed oracle.json (_filter_members), keyed
+#: by (path, mtime_ns, size); a few MB each, read once per week per process
 _FILTER_CACHE: dict = {}
 
 
@@ -236,15 +241,38 @@ def filter_quantiles(wd: Path) -> dict | None:
     when the step covers it; before A3 the step left US outside, so the
     block lacks it and that week's US pf is already the filter alone
     (us_national.us_step_week tells the two apart)."""
+    return _filter_members(wd).get(FILTER_MEMBER)
+
+
+def narrowed_filter_quantiles(wd: Path) -> dict | None:
+    """filter_quantiles with the week's own spread narrowing applied first,
+    as the step narrowed the member (flubnf.oracle.narrow_quantiles, then
+    the floor); None for a week that was not narrowed."""
+    return _filter_members(wd).get(NARROWED_MEMBER)
+
+
+def _narrowed(quantiles: dict, k: float) -> dict:
+    """{location: {horizon: {level: value}}} with each forecast narrowed
+    about its median by k."""
+    from flubnf.oracle import QL, narrow_quantiles
+    return {loc: {h: dict(zip(QL, map(float, narrow_quantiles(
+                      [q[level] for level in QL], k))))
+                  for h, q in qs.items()}
+            for loc, qs in quantiles.items()}
+
+
+def _filter_members(wd: Path) -> dict:
+    """{FILTER_MEMBER, NARROWED_MEMBER: quantiles} of one week's
+    oracle.json, each only where the week has it."""
     fp = Path(wd) / ORACLE_NAME
     try:
         st = fp.stat()
     except OSError:
-        return None
+        return {}
     key = (str(fp), st.st_mtime_ns, st.st_size)
     if key in _FILTER_CACHE:
         return _FILTER_CACHE[key]
-    out = None
+    out = {}
     try:
         prov = json.loads(fp.read_text(encoding="utf-8"))
         qb = (prov.get("quantiles") or {}) if prov.get("applied") else {}
@@ -252,7 +280,7 @@ def filter_quantiles(wd: Path) -> dict | None:
         null = qb.get("null") or {}
         if levels and null:
             from app.core.floor import floor_quantiles
-            out = {}
+            plain = {}
             for loc, by_h in null.items():
                 qs = {h: dict(zip(levels, (float(v) for v in e["unrounded"])))
                       for h, e in (by_h or {}).items()
@@ -260,10 +288,17 @@ def filter_quantiles(wd: Path) -> dict | None:
                       and e.get("unrounded")
                       and len(e["unrounded"]) == len(levels)}
                 if qs:
-                    out[loc] = floor_quantiles(qs)
-            out = out or None
+                    plain[loc] = qs
+            if plain:
+                out[FILTER_MEMBER] = {loc: floor_quantiles(qs)
+                                      for loc, qs in plain.items()}
+                did = prov.get("narrowing") or {}
+                if did.get("applied"):
+                    out[NARROWED_MEMBER] = {
+                        loc: floor_quantiles(qs) for loc, qs in
+                        _narrowed(plain, float(did["k"])).items()}
     except Exception:
-        out = None
+        out = {m: q for m, q in out.items() if m == FILTER_MEMBER}
     _FILTER_CACHE[key] = out
     return out
 

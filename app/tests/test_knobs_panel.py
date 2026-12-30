@@ -120,6 +120,9 @@ def test_forecast_panel_renders_every_forecast_knob_with_its_help():
         if k.key in K.DECISION_KEYS or k.key in K.LATER:
             continue        # asked on the form itself (the Data issues box);
             #                 Methods lists the coming-later ones (FC-28)
+        if k.stage == "plain":
+            assert k.key not in html
+            continue        # no FluSight form runs without the Oracle step
         name = K.FIELD_OF.get(k.key, "knob." + k.key)
         assert name in names, k.key
         # its one-line help under the field, as the field's description,
@@ -311,7 +314,14 @@ def test_the_shipped_page_reads_shipped():
 def test_panel_data_is_the_registry():
     p = K.panel("forecast")
     keys = [r["key"] for g in p["groups"] for r in g["rows"]]
-    assert sorted(keys) == sorted(set(K.BY_KEY) - K.DECISION_KEYS)
+    plain = {k.key for k in K.REGISTRY if k.stage == "plain"}
+    step = {k.key for k in K.REGISTRY if k.stage == "step"}
+    assert plain == {"pf.narrow"}
+    assert sorted(keys) == sorted(set(K.BY_KEY) - K.DECISION_KEYS - plain)
+    # and a form without the Oracle step has the plain filter's instead
+    keys = [r["key"] for g in K.panel("forecast", oracle_step=False)["groups"]
+            for r in g["rows"]]
+    assert sorted(keys) == sorted(set(K.BY_KEY) - K.DECISION_KEYS - step)
     assert not p["modified"]
     rp = K.panel("retro")
     assert not {r["key"] for g in rp["groups"] for r in g["rows"]} \

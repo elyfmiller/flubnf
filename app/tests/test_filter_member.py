@@ -31,10 +31,12 @@ def _null(center: float, half: float) -> dict:
             for h in ("0", "1", "2", "3")}
 
 
-def _write_oracle(wd, applied=True, null=None):
+def _write_oracle(wd, applied=True, null=None, k=None):
     prov = {"written_by": "test", "applied": applied}
     if applied:
         prov["quantiles"] = {"levels": list(QL), "null": null or {}}
+    if k is not None:
+        prov["narrowing"] = {"k": k, "applied": k != 1.0}
     (wd / RS.ORACLE_NAME).write_text(json.dumps(prov), encoding="utf-8")
 
 
@@ -132,6 +134,126 @@ def test_the_season_page_shows_the_filter_as_its_own_model(season,
     assert 'data-key="pf_filter"' in html            # a sortable table column
     scores = pd.read_json(root / "scores.json")
     assert RS.FILTER_MEMBER in set(scores.model)     # rescored in place
+
+
+# ------------------------- a replay that narrowed the member beside it
+
+BOTH = {"Ohio": _null(100.0, 30.0), "Utah": _null(100.0, 30.0)}
+
+
+def _narrow_week(wd, k):
+    _write_oracle(wd, null=BOTH, k=k)
+    RS._FILTER_CACHE.clear()
+
+
+def test_a_narrowed_week_scores_the_filter_both_ways(season):
+    """The filter as it is keeps its scores to the last digit; narrowed as
+    the week narrowed the member, it is scored on the same cells."""
+    root, name, wd = season
+    before = retro.score_season(root, name)
+    _narrow_week(wd, 0.7)
+    df = retro.score_season(root, name)
+    pd.testing.assert_frame_equal(
+        df[df.model != RS.NARROWED_MEMBER].reset_index(drop=True),
+        before.reset_index(drop=True))
+    f, n = (df[df.model == m] for m in (RS.FILTER_MEMBER, RS.NARROWED_MEMBER))
+    key = ["location", "asof", "horizon"]
+    assert len(n) == len(f) > 0
+    assert set(map(tuple, n[key].values)) == set(map(tuple, f[key].values))
+    assert (n.wis.values != f.wis.values).all()
+
+
+def test_the_narrowed_filter_is_the_steps_own_narrowing_then_the_floor(season):
+    from flubnf.oracle import narrow_quantiles
+    _root, _name, wd = season
+    _narrow_week(wd, 0.7)
+    raw = BOTH["Ohio"]["2"]["unrounded"]
+    want = floor_quantiles({"2": dict(zip(QL, narrow_quantiles(raw, 0.7)))})
+    got = RS.narrowed_filter_quantiles(wd)["Ohio"]["2"]
+    assert got == pytest.approx(want["2"])
+    assert got[0.5] == pytest.approx(raw[list(QL).index(0.5)])
+    assert got[0.975] < RS.filter_quantiles(wd)["Ohio"]["2"][0.975]
+
+
+@pytest.mark.parametrize("k", [None, 1.0])
+def test_a_week_without_narrowing_has_one_filter(season, k):
+    root, name, wd = season
+    _narrow_week(wd, k)
+    assert RS.narrowed_filter_quantiles(wd) is None
+    df = retro.score_season(root, name)
+    assert RS.NARROWED_MEMBER not in set(df.model)
+    df.to_json(root / "scores.json")
+    assert not retro.filter_scores_missing(root, df)
+    assert retro.narrowed_filter_metrics(df) is None
+
+
+def test_a_narrowed_season_scored_before_is_rescored_once(season):
+    root, name, wd = season
+    old = retro.score_season(root, name)
+    _narrow_week(wd, 0.7)
+    old.to_json(root / "scores.json")
+    assert retro.filter_scores_missing(root, old)
+    df = retro.score_season(root, name)
+    df.to_json(root / "scores.json")
+    assert not retro.filter_scores_missing(root, df)
+    assert retro.scores_current(root)
+
+
+def test_the_two_filter_figures_only_show_on_the_same_cells(season):
+    root, name, wd = season
+    _narrow_week(wd, 0.7)
+    df = retro.score_season(root, name)
+    m = retro.narrowed_filter_metrics(df)
+    n = df[df.model == RS.NARROWED_MEMBER]
+    assert m["rel"] == pytest.approx(n.wis.sum() / n.base_wis.sum())
+    # a season narrowed in some of its weeks only: no second figure
+    assert retro.narrowed_filter_metrics(df.drop(n.index[:1])) is None
+
+
+def _page(monkeypatch, root, name, query=""):
+    from fastapi.testclient import TestClient
+
+    from app.ui import retro_seasons as ui_retro_seasons
+    from app.ui import server as srv
+    monkeypatch.setattr(ui_retro_seasons, "RETRO_ROOT", root.parent)
+    monkeypatch.setattr(ui_retro_seasons, "RETRO_SEAL", root.parent / "noseal")
+    return " ".join(TestClient(srv.app).get(f"/retro/{name}{query}")
+                    .text.split())
+
+
+def test_the_season_page_shows_the_figure_to_compare_with(season, monkeypatch):
+    root, name, wd = season
+    _narrow_week(wd, 0.7)
+    html = _page(monkeypatch, root, name)
+    rel = retro.narrowed_filter_metrics(
+        pd.read_json(root / "scores.json", convert_dates=False))["rel"]
+    m = re.search(r"<dt>with the same narrowing</dt>\s*<dd[^>]*>([0-9.]+)", html)
+    assert m and m.group(1) == f"{rel:.3f}"
+    assert html.count("with the same narrowing</dt>") == 1
+    assert "compare it with the filter's figure" in html.replace("&#39;", "'")
+    # its scores have no tile, column, line or player entry of their own
+    assert RS.NARROWED_MEMBER not in html
+
+
+def test_a_season_without_narrowing_shows_no_such_figure(season, monkeypatch):
+    root, name, _wd = season
+    html = _page(monkeypatch, root, name)
+    assert "with the same narrowing" not in html
+    assert "The Liu-West filter is scored from its stored quantiles" in html
+
+
+@pytest.mark.parametrize("floor, said", [
+    (retro.FLOOR_APPLIED, "had the floor on its forecasting sample."),
+    (None, "was stored without it, in all of the weeks or some."),
+    (retro.FLOOR_FROM_RESUME,
+     "was stored without it, in all of the weeks or some.")])
+def test_the_page_says_where_the_floor_acted(floor, said):
+    s = {} if floor is None else {"output_floor": floor}
+    note = retro.filter_note({"settings": s})
+    assert note.endswith(said) and "with the output floor on them" in note
+    assert "narrowed" not in note
+    assert "narrowed the" in retro.filter_note({"settings": s}, True)
+    assert retro.filter_note({}) and retro.filter_note(None)
 
 
 # --------------------------------------- the US cell (addendum A3)

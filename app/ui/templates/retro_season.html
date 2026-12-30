@@ -41,8 +41,9 @@
 {# a verdict tile's second lines: log-scale relWIS, 50/80/95% coverage and
    the cells scored; a figure the scores cannot give (a season scored
    before these metrics) is left out #}
-{% macro tile_more(log_rel, cov, cells=none) -%}
+{% macro tile_more(log_rel, cov, cells=none, narrowed=none) -%}
 {%- if log_rel is not none or cov or cells %}<div class="rt-tilemore"><dl class="tilekv rt-tilekv">
+ {%- if narrowed %}<dt>with the same narrowing</dt><dd class="{{ 'ok' if narrowed.rel < 1 else 'bad' }}">{{ "%.3f"|format(narrowed.rel) }}{{ tips.icon("check" if narrowed.rel < 1 else "warning", "beats the baseline" if narrowed.rel < 1 else "does not beat the baseline", cls="rt-verdict") }}</dd>{% endif %}
  {%- if log_rel is not none %}<dt>log scale</dt><dd class="{{ 'ok' if log_rel < 1 else 'bad' }}">{{ "%.3f"|format(log_rel) }}{{ tips.icon("check" if log_rel < 1 else "warning", "beats the baseline" if log_rel < 1 else "does not beat the baseline", cls="rt-verdict") }}</dd>{% endif %}
  {%- if cov %}<dt>coverage 50/80/95%</dt><dd class="rt-cov">
   {%- for b in ("50", "80", "95") %}{% set cs = cov_state(cov.get(b), b | int) %}<span class="{{ ('cov-' ~ cs) if cs else 'hint' }}">{{ cov_text(cov.get(b)) }}</span>{{ " · " if not loop.last }}{% endfor %}</dd>{% endif %}
@@ -186,6 +187,7 @@
   {%- if 'pf_filter' in season_models and us_row.pf_filter_withheld %}<span class="uk-tt-line">{{ us_row.pf_filter_withheld }}</span>{% endif %}
  {%- endif %}
  {%- if rule_note %}<span class="uk-tt-line">{{ rule_note }}</span>{% endif %}
+ {%- if filter_note %}<span class="uk-tt-line">{{ filter_note }}</span>{% endif %}
  {%- if conv == 'pairwise' %}
   {%- if figs and figs.available %}<span class="uk-tt-line">{{ figs.label[:1] | upper }}{{ figs.label[1:] }}: relWIS against the teams that submitted this season (jurisdictions only), so it moves with the field; each jurisdiction against its own field, a figure CDC does not publish; placement is not shown{% if not export %} (<a href="/methods">Methods</a>){% endif %}.</span>{% endif %}
   {%- if not unavailable %}<span class="uk-tt-line">The US national row is not shown under this convention; it is on the ratio of sums view. The player's figures are ratios of sums, not the pairwise scores above; on the same cells the two agree to within about 0.02.</span>
@@ -491,8 +493,11 @@
      withdrawn, see Methods) #}
  <div class="card rt-tile"><div class="rt-tile-h"><h2>{{ model_name(m) }}</h2></div>
    {{ big(v) }}
-   {# log scale and coverage on the same cells (ratio of sums only) #}
-   {{ tile_more(d.get('log_rel') if d else None, d.get('cov') if d else None, d.n_cells if d else None) }}</div>
+   {# log scale and coverage on the same cells (ratio of sums only); the
+      filter's tile leads with its relWIS narrowed as this replay narrowed
+      the member beside it, the figure to compare with that one #}
+   {{ tile_more(d.get('log_rel') if d else None, d.get('cov') if d else None, d.n_cells if d else None,
+                narrowed_filter if m == 'pf_filter' and narrowed_filter is defined else none) }}</div>
  {% endfor %}
 </div></section>
  {% endif %}

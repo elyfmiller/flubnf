@@ -1500,6 +1500,10 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         from app.core.report_season import cumulative_curves
         curves = cumulative_curves(df)
         curve = curves.get("pf") or next(iter(curves.values()), [])
+    # the filter narrowed as this replay narrowed the member beside it: one
+    # figure, in the filter's own tile (a ratio of sums, as the tiles)
+    narrowed = (retro.narrowed_filter_metrics(df) if scoreable
+                and convention == relwis.RATIO_OF_SUMS else None)
     # a season still replaying shows what its caches hold: no national
     # aggregate built in the request (the worker builds it at the end)
     live = _replaying(root, season, archive)
@@ -1690,6 +1694,10 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
                                   else getattr(r, m, None))
                                  for r in states))],
         "us_row": us_row,
+        "narrowed_filter": narrowed,
+        "filter_note": (retro.filter_note(retro.read_meta(root),
+                                          narrowed is not None)
+                        if "pf_filter" in heads else ""),
         # provenance travels WITH the numbers (fitted vs constructed)
         "us": (us.as_dict() if us is not None
                else usn.UsNational(usn.OFFICIALS_ONLY).as_dict()),
