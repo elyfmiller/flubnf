@@ -74,3 +74,26 @@ def test_a_run_on_your_own_data_is_not_badged_research():
     from app.ui import shared
     assert "research" not in shared._run_label("20980110T120000-abcdef", OWN)
     assert "research" in shared._run_label("20980110T120000-abcdef", PLAIN)
+
+
+def test_the_pages_badge_a_research_run_and_not_one_on_your_own_data(
+        monkeypatch, tmp_path):
+    monkeypatch.setattr(R, "APP_STATE", tmp_path / "state")
+    led, ids = R.Ledger(), {}
+    for name, extra in (("own", {"dataset": {"id": "x-1", "name": "Clinic"}}),
+                        ("plain", {"oracle": "none"})):
+        spec = R.RunSpec(engine="analogue", locations=["x"],
+                         forecast_date="2098-01-10", extra=extra)
+        ids[name] = led.open_run(spec, tmp_path / name, {})
+    rows = client.get("/runs").text.split("<tr data-st=")[1:]
+    assert len(rows) == 2
+    for row in rows:
+        own = f"/runs/{ids['own']}" in row
+        assert ("data-research" in row.split(">", 1)[0]) is not own
+    assert "research" not in _title(client.get(f"/runs/{ids['own']}").text)
+    assert "research" in _title(client.get(f"/runs/{ids['plain']}").text)
+
+
+def _title(html: str) -> str:
+    """The run page's heading, its badges included."""
+    return html.split("<h1", 1)[1].split("</div>", 1)[0]

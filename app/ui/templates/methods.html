@@ -208,14 +208,14 @@
 <h1>Methods</h1>
 {# the console's card on your own data: first when that is the source shown,
    after Purpose otherwise; the public site is FluSight's and has none #}
-{% set own_first = active is defined and own_source | default(false) %}
+{% set own_first = own_names is defined and own_source | default(false) %}
 {% set purpose = "FluSight forecasts" if own_first else "Purpose" %}
 {% set own_link %}<a href="#own-data">Your own data</a>{% endset %}
 {# in-page contents: same-page anchors, so they survive the site harvest #}
 <div class="mt-tocbar"><nav class="mt-toc" aria-label="On this page">
  {% if own_first %}{{ own_link }}{% endif %}
  <a href="#purpose">{{ purpose }}</a>
- {% if active is defined and not own_first %}{{ own_link }}{% endif %}
+ {% if own_names is defined and not own_first %}{{ own_link }}{% endif %}
  <a href="#sihrs">Compartment model</a>
  <a href="#fitting">Fitting</a>
  <a href="#oracle">Oracle step</a>
@@ -264,7 +264,7 @@
  </div>
 </div>
 
-{% if active is defined and not own_first %}{% include "_methods_own.html" %}{% endif %}
+{% if own_names is defined and not own_first %}{% include "_methods_own.html" %}{% endif %}
 <div class="card" id="sihrs">
  <div class="uk-heading"><h2>The SIHRS compartment model</h2>
  {% if active is defined %}<span class="uk-heading-aside"><a class="btn quiet mt-go" href="/model/pf">Model tab<span class="uk-sr">: Oracle SIHRS</span></a></span>{% endif %}</div>
