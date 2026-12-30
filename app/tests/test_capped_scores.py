@@ -2,7 +2,6 @@
 applied afterwards, and the same method checked on a run's own files."""
 import csv
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -111,17 +110,17 @@ def test_the_level_reads_the_weeks_the_model_had(stored):
 
 def test_each_model_is_capped_on_its_own_level(stored, monkeypatch):
     root, _name, _wd = stored
-    seen = []
+    given = []
     real = tc.cap_rows
 
     def spy(rows, limits, mode, floor):
-        seen.append((dict(limits), mode, floor))
+        given.append((dict(limits), mode, floor))
         return real(rows, limits, mode=mode, floor=floor)
     monkeypatch.setattr(C.tailcap, "cap_rows", spy)
     C.score_replay(root, _cap(level="larger_groundhog", mode="shrink", floor=0.35))
     mean, larger = {"39": 60.0, "49": 80.0}, {"39": 90.0, "49": 90.0}
-    assert sorted(s[0]["39"] for s in seen) == [60.0, 60.0, 90.0]
-    assert all(s[0] in (mean, larger) and s[1:] == ("shrink", 0.35) for s in seen)
+    assert sorted(s[0]["39"] for s in given) == [60.0, 60.0, 90.0]
+    assert all(s[0] in (mean, larger) and s[1:] == ("shrink", 0.35) for s in given)
 
 
 def test_the_season_folder_is_left_as_it_was(stored, tmp_path, capsys):
@@ -158,7 +157,7 @@ def _folder(out) -> Path:
     (None, {**CAP, "output.tail_mode": "shrink", "output.tail_floor": 0.35}),
 ])
 def test_a_runs_file_is_reproduced_from_its_kept_forecast(
-        seen, truth, capsys, choice, knobs):                 # noqa: F811
+        seen, truth, capsys, choice, knobs):  # noqa: F811
     seen["set_ohio"](5.0)
     _, out = _run(choice, knobs=knobs)
     folder = _folder(out)
