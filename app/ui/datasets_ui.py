@@ -1590,8 +1590,9 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
     fd = str(res.get("forecast_date", ""))
     hub = hub_export.names(
         str((res.get("dataset") or {}).get("name") or ""), workroot)
-    why = hub_export.check(**hub)
+    why = hub_export.why_not(workroot, hub)
     ready = not why
+    week = hub_export.first_week(workroot)
     after = {}
     exports = custom_run.export_files(workroot)
     ds = get_dataset((res.get("dataset") or {}).get("id"))
@@ -1614,9 +1615,14 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
             # holds once both are typed
             # and, once a team is typed, what still keeps it back
             "hub_names": {**hub, "ready": ready,
-                          "why": why if hub["team"] else "", "files": [
+                          "why": why if hub["team"] else "",
+                          # the first week forecast's end, and the hub's
+                          # date for the round
+                          "week": week, "round": hub_export.round_date(
+                              week, hub["days"]) if week else "",
+                          "files": [
                 n for n, _ in hub_export.files(workroot, hub["team"],
-                                               hub["models"])]
+                                               hub["models"], hub["days"])]
                 if ready else []},
             "fans_json": templating._script_json({
                 "models": models_to_canonical(

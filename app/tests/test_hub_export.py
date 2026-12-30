@@ -24,12 +24,13 @@ def _state(tmp_path, monkeypatch):
     monkeypatch.setattr(runs_mod, "APP_STATE", tmp_path / "state")
 
 
-def _file(header, groups, target="", n=230) -> bytes:
-    """n weeks of counts to FD for each group, under a hub's or plain names."""
+def _file(header, groups, target="", n=230, last=FD) -> bytes:
+    """n weeks of counts to ``last`` for each group, under a hub's or plain
+    names."""
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(header + (["target"] if target else []))
-    end = date.fromisoformat(FD)
+    end = date.fromisoformat(last)
     for k, g in enumerate(groups):
         for i in range(n):
             d = end - timedelta(weeks=n - 1 - i)
@@ -42,10 +43,10 @@ HUB = ["target_end_date", "location", "observation"]
 PLAIN = ["date", "target_group", "value"]
 
 
-def _run(raw, name="Kids") -> tuple:
+def _run(raw, name="Kids", week=FD) -> tuple:
     """(run id, workroot) of a Groundhog run posted through the console."""
     ds = D.ingest(raw, name, kind="count")
-    client.post("/run/dataset", data={"dataset": ds.id, "forecast_date": FD,
+    client.post("/run/dataset", data={"dataset": ds.id, "forecast_date": week,
                                       "locations": "all",
                                       "engine": "analogue"})
     row = runs_mod.Ledger().rows(1)[0]
@@ -113,7 +114,8 @@ def test_a_flusight_file_made_this_way_passes_the_hubs_checks(tmp_path):
     rid, w = _run(_file(HUB, ["04", "06", "US"], target="wk inc flu hosp"))
     assert HX.names("Kids", w) == {
         "team": "", "target": "wk inc flu hosp",     # the file's own
-        "models": {"FluBNF-Groundhog": "Groundhog"}}
+        "models": {"FluBNF-Groundhog": "Groundhog"},
+        "first": 0, "days": 0, "date": "reference_date"}
     client.post(f"/runs/{rid}/hub-names", data={
         "team": "Some_Lab", "target": "wk inc flu hosp"})
     ((name, data),) = _zip(client.get(f"/runs/{rid}/hub-files")).items()
@@ -165,12 +167,20 @@ def test_bad_names_and_missing_runs_say_so():
 def test_a_damaged_memory_asks_again():
     HX._path().parent.mkdir(parents=True)
     for text in ("[]", "{", '{"team": 4, "targets": "x"}',
-                 '{"team": "My Lab", "targets": {"d": 3}}'):
+                 '{"team": "My Lab", "targets": {"d": 3}}',
+                 '{"shapes": 3}', '{"shapes": {"d": 1}}',
+                 '{"shapes": {"d": {"first": 1, "date": "origin_date"}}}',
+                 *('{"shapes": {"d": {"first": %s, "days": %s, "date": "%s"}}}'
+                   % x for x in ((2, 0, "day"), ("true", 0, "day"),
+                                 (1, 15, "day"), (1, 0.5, "day"),
+                                 (1, 3, "value")))):
         HX._path().write_text(text)
         got = HX.names("d", runs_mod.APP_STATE / "none")
-        assert got == {"team": "", "target": "", "models": {}}, text
+        assert got == {"team": "", "target": "", "models": {}, "first": 0,
+                       "days": 0, "date": "reference_date"}, text
     assert HX.remember("Lab", " wk\u00a0inc\t rsv  hosp ", "d") == {
-        "team": "Lab", "target": "wk inc rsv hosp", "models": {}}
+        "team": "Lab", "target": "wk inc rsv hosp", "models": {},
+        "first": 0, "days": 0, "date": "reference_date"}
     assert json.loads(HX._path().read_text())["targets"] == {
         "d": "wk inc rsv hosp"}
 
@@ -298,3 +308,116 @@ def test_the_zip_is_the_same_bytes_at_any_time_and_for_any_year(monkeypatch):
     (entry,) = zipfile.ZipFile(io.BytesIO(data)).infolist()
     assert entry.date_time == (1980, 1, 1, 0, 0, 0)
     assert entry.filename.startswith("Lab-Groundhog/1975-06-14-")
+
+
+def _rows(data: bytes) -> list:
+    return list(csv.DictReader(io.StringIO(data.decode())))
+
+
+def test_a_hub_that_dates_and_numbers_its_rounds_another_way():
+    """RespiCast's round of 2026-12-30, a Wednesday: horizon 1 is the week
+    that ended on Sunday 2026-12-27, and the file is named by the round
+    (its hub-config/tasks.json, and the files in its model-output)."""
+    rid, w = _run(_file(HUB, ["AT", "BE"], target="ILI incidence",
+                        last="2026-12-20"))
+    url = f"/runs/{rid}/hub-names"
+    names = {"team": "Lab", "target": "ILI incidence"}
+    client.post(url, data=names)
+    page = client.get(f"/runs/{rid}").text
+    assert 'name="round_date" value="2026-12-27"' in page
+    assert "The first ends 2026-12-27." in page
+    was = next(iter(_zip(client.get(f"/runs/{rid}/hub-files")).values()))
+    client.post(url, data={**names, "first": "1", "date": " origin_date ",
+                           "round_date": "2026-12-30"})
+    page = client.get(f"/runs/{rid}").text
+    assert '<option value="1" selected>1 to 4</option>' in page
+    assert 'name="date" value="origin_date"' in page
+    assert 'name="round_date" value="2026-12-30"' in page
+    r = client.get(f"/runs/{rid}/hub-files")
+    assert 'filename="2026-12-30-Lab.zip"' in r.headers["content-disposition"]
+    ((name, data),) = _zip(r).items()
+    assert name == "Lab-Groundhog/2026-12-30-Lab-Groundhog.csv"
+    assert name.split("/")[1] in page.replace("<wbr>", "")
+    new, old = _rows(data), _rows(was)
+    assert "reference_date" not in new[0] and len(new) == len(old)
+    assert {(a["origin_date"], a["horizon"], a["target_end_date"])
+            for a in new} == {
+        ("2026-12-30", "1", "2026-12-27"), ("2026-12-30", "2", "2027-01-03"),
+        ("2026-12-30", "3", "2027-01-10"), ("2026-12-30", "4", "2027-01-17")}
+    for a, b in zip(new, old):
+        assert int(a["horizon"]) == int(b["horizon"]) + 1
+        for k in ("location", "target", "target_end_date", "output_type",
+                  "output_type_id", "value"):
+            assert a[k] == b[k]
+
+
+def test_the_rounds_ways_are_kept_for_the_next_file_of_the_name():
+    rid, w = _run(_file(HUB, ["AT", "BE"], last="2026-12-20"))
+    form = {"team": "Lab", "target": "t", "first": "1", "date": "origin_date",
+            "round_date": "2026-12-30"}
+    client.post(f"/runs/{rid}/hub-names", data=form)
+    # a page open since before these fields, and one blank in them
+    client.post(f"/runs/{rid}/hub-names", data={"team": "Lab", "target": "u",
+                                                "round_date": " "})
+    want = {"first": 1, "days": 3, "date": "origin_date"}
+    assert want.items() <= HX.names("Kids", w).items()
+    # a week later: its round is a week later
+    later, _ = _run(_file(HUB, ["AT", "BE"], n=231, last="2026-12-27"),
+                    week="2026-12-26")
+    ((name, data),) = _zip(client.get(f"/runs/{later}/hub-files")).items()
+    assert name == "Lab-Groundhog/2027-01-06-Lab-Groundhog.csv"
+    assert _rows(data)[0]["target_end_date"] == "2027-01-03"
+    # a hub is a dataset name's: another name starts as FluSight's
+    assert HX.names("Other", w)["days"] == HX.names("Other", w)["first"] == 0
+
+
+@pytest.mark.parametrize("field,typed,says", [
+    ("round_date", "30.12.2026", "Type the round's date as 2026-12-30"),
+    ("round_date", "2026-11-30", "26 days from the first week forecast"),
+    ("first", "2", "start at 0 or 1"), ("first", "x", "start at 0 or 1"),
+    ("date", "round date", "letters, digits or _"), ("date", "1st", "a letter"),
+    ("date", "x" * 41, "40 at most"), ("date", "Horizon", "has one already"),
+    ("date", "location", "has one already")])
+def test_a_round_no_hub_has_is_refused_in_words(field, typed, says):
+    rid, w = _run(_file(PLAIN, ["A", "B"]))
+    good = {"team": "Lab", "target": "t"}
+    client.post(f"/runs/{rid}/hub-names", data={**good, "first": "1"})
+    kept = HX._path().read_text()
+    r = client.post(f"/runs/{rid}/hub-names", data={**good, field: typed})
+    assert says in r.text.replace("&#39;", "'")
+    assert HX._path().read_text() == kept
+
+
+def test_a_run_without_files_has_no_round(tmp_path):
+    with pytest.raises(HX.HubNameError, match="wrote no export files"):
+        HX.days_after(tmp_path, "2026-12-30")
+
+
+def test_a_round_two_weeks_off_is_the_furthest():
+    for days in (-14, 14):
+        assert HX.check("Lab", "t", days=days) == ""
+        assert "within 14 days" in HX.check("Lab", "t",
+                                            days=days + (1 if days > 0
+                                                         else -1))
+
+
+def test_a_date_column_named_as_one_of_the_data_is_said():
+    raw = _file(HUB, ["04", "US"]).decode().splitlines()
+    raw = "\n".join([raw[0] + ",origin_date"] + [
+        f"{x},{a}" for a in ("p", "q") for x in raw[1:]]) + "\n"
+    ds = D.ingest(raw.encode(), "Kids", kind="count", part="p")
+    client.post("/run/dataset", data={"dataset": ds.id, "forecast_date": FD,
+                                      "locations": "all",
+                                      "engine": "analogue"})
+    rid = runs_mod.Ledger().rows(1)[0]["run_id"]
+    form = {"team": "Lab", "target": "t", "date": "Origin_Date"}
+    said = "your data has a column of that name"
+    assert said in client.post(f"/runs/{rid}/hub-names", data=form).text
+    assert not HX._path().exists()
+    # kept by an earlier file that had no such column
+    HX.remember("Lab", "t", "Kids", date="Origin_Date")
+    page = client.get(f"/runs/{rid}").text
+    assert said in page and "/hub-files" not in page
+    assert "/hub-files" not in client.get("/output?tab=own").text
+    r = client.get(f"/runs/{rid}/hub-files")
+    assert r.status_code == 409 and said in r.text
