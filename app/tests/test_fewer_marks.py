@@ -85,7 +85,7 @@ KEEP = {
                "tip-dsup-data-kind", "tip-ds-")),
     "/output": ({"tt-out-files"},
                 ("tip-out-live-", "tip-out-lchk-", "tip-out-notice",
-                 "tip-out-own")),
+                 "tip-out-own", "tip-out-newer-")),
     "/retro": ({"tt-rt-page"},
                ("tip-rt-engine-off", "tip-rt-run-why", "tip-rt-st-")),
     "/storage": (set(), ("tip-st-int-", "tip-st-cap")),

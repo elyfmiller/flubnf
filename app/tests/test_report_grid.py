@@ -602,7 +602,7 @@ def test_a_location_opens_on_its_file_and_keeps_the_models_own(tmp_path):
     # the figure: the model's own, then the file's
     x, _over, filed = G.tail_ratios(shown)["pf"]
     assert filed is not None and filed < x
-    assert "\u2192" in html and "as submitted" in G.panel_label(shown)
+    assert "\u2192" in html and "in this run's file" in G.panel_label(shown)
     # the live charts: the file's fans and the model's own view's top
     d = G.grid_payload(g2)
     assert d["OH"]["s"]["pf"]["q"][3][4] == 30.0

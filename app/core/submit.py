@@ -22,6 +22,7 @@ Hub facts (model-metadata/README.md):
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Iterable
 
@@ -87,6 +88,21 @@ def hub_model_id(model: str) -> str:
             f"unregistered model {model!r}: hub identity comes from "
             f"model-metadata/, and the registered keys are "
             f"{sorted(MODEL_ABBR)}") from None
+
+
+def hub_file_name(name: str) -> str:
+    """The hub name of a <hub id>-modified file's name (a modified run's
+    export, knobs.MODIFIED_SUFFIX): "<date>-<hub id>-modified.csv" ->
+    "<date>-<hub id>.csv"; "" for any other name, a hub name included."""
+    from app.core.knobs import MODIFIED_SUFFIX
+    for k in MODEL_ABBR:
+        mid = hub_model_id(k)
+        tail = f"-{mid}{MODIFIED_SUFFIX}.csv"
+        head = str(name)[:-len(tail)]
+        if str(name).endswith(tail) and re.fullmatch(r"\d{4}-\d{2}-\d{2}",
+                                                     head):
+            return f"{head}-{mid}.csv"
+    return ""
 
 
 def hub_reference_date(asof) -> pd.Timestamp:
@@ -232,15 +248,19 @@ def _reason(problems: list, strip: str = "") -> str:
 
 def write_submission(all_rows: Iterable[dict], model: str, asof: str,
                      out_dir: Path, suffix: str = "",
-                     dropped: dict | None = None) -> Path:
+                     dropped: dict | None = None,
+                     partial: dict | None = None) -> Path:
     """One hub-format CSV per model (identity is the PATH, rule above).
 
     `model` is a MODEL_ABBR key (never a free-text name); `asof` is the
     as-of the rows were built from. A name/`reference_date` mismatch is
     fatal here, before the hub rejects it. `suffix` (knobs.MODIFIED_SUFFIX
     for a run with modified model settings) makes the directory and file
-    a NON-hub name, so such a file can never pass for the registered
-    model.
+    a NON-hub name, so such a file's name can never pass for the
+    registered model's. Its contents pass the same checks as a hub-named
+    file's (_hub_gate skips only the name checks), and Output checks them
+    again under the hub name (hub_file_name; hubcheck.summary's
+    `as_name`).
 
     Partial files: a defect confined to one location's rows (validate's
     per-location defects, or a hub check that fails on that location's
@@ -249,7 +269,11 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
     reason for each one. A file-level defect (name, folder, columns,
     reference date, mixed dates, a non-Saturday date) or no valid location
     left still refuses the whole file. A file with no defect is written
-    exactly as before."""
+    exactly as before.
+
+    `partial`, when given, receives location code -> reason for each
+    location the written file holds without one of the 'wk inc flu hosp'
+    horizons 0..3 (missing_horizons); the file is written as it is."""
     df = pd.DataFrame(list(all_rows))
     file_level, by_loc = validate_split(df)
     if file_level or (by_loc and set(by_loc) >= set(df["location"])):
@@ -302,7 +326,34 @@ def write_submission(all_rows: Iterable[dict], model: str, asof: str,
         tmp.unlink(missing_ok=True)
     if dropped is not None:
         dropped.update(gone)
+    if partial is not None:
+        partial.update(missing_horizons(df))
     return p
+
+
+def missing_horizons(df: pd.DataFrame) -> dict:
+    """{location code: reason} for each location whose 'wk inc flu hosp'
+    quantile rows lack one of the horizons 0..3 (HORIZONS; -1 is optional
+    and never scored). Horizons are optional in the hub schema, so such a
+    file passes the checks; the run records it (submission_partial)."""
+    if df.empty or "location" not in df.columns:
+        return {}
+    q = df[(df["output_type"] == "quantile")
+           & (df["target"] == "wk inc flu hosp")]
+    have = {}
+    for loc, h in zip(q["location"].astype(str), q["horizon"]):
+        try:
+            have.setdefault(loc, set()).add(int(h))
+        except (TypeError, ValueError):
+            continue
+    out = {}
+    for loc in sorted({str(x) for x in df["location"]}):
+        miss = [h for h in HORIZONS if h not in have.get(loc, set())]
+        if miss:
+            word = "horizon" if len(miss) == 1 else "horizons"
+            out[loc] = (f"no forecast for {word} "
+                        + ", ".join(str(h) for h in miss))
+    return out
 
 
 #: hub checks whose failure is the whole file's (its name, its folder, its

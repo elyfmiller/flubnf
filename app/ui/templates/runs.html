@@ -165,7 +165,10 @@
       +'never removed.',
     hint:'Clearing the ledger does NOT delete run data on disk: every '
       +'workroot stays exactly where it is and remains listed in the '
-      +'storage panel until deleted there.',
+      +'storage panel until deleted there. Each run keeps a copy of its '
+      +'row in its folder, so Output shows the same files and run pages '
+      +'keep their status and notes. A run with no folder keeps no '
+      +'record.',
     okLabel:'Clear '+n+' row'+(n==='1'?'':'s'),
     onOk:function(){f.confirm.value=n;f.submit();}
    });
@@ -303,10 +306,12 @@
  {% endif %}
  {% set wr_aside %}{% if clear_workroots.count %}<button type="button" class="quiet danger st-btn" id="clear-workroots-btn" form="clear-workroots"
     data-count="{{ clear_workroots.count }}"
-    data-size="{{ clear_workroots.size_h }}">Delete
+    data-size="{{ clear_workroots.size_h }}"
+    data-kept="{{ clear_workroots.kept }}"
+    data-kept-weeks="{{ clear_workroots.kept_weeks }}">Delete
     {{ "the" if clear_workroots.count == 1 else "all" }}
     {{ clear_workroots.count }} workroot{{ "" if clear_workroots.count == 1 else "s" }}
-    not running ({{ clear_workroots.size_h }})</button>{% endif %}{% endset %}
+    not running{{ " or the only copy of a week" if clear_workroots.kept }} ({{ clear_workroots.size_h }})</button>{% endif %}{% endset %}
  <section class="st-sec" aria-labelledby="h-st-wr">
  {{ tips.heading("Run workroots", "st-wr", level=3, after=count(storage.workroots | length), aside=wr_aside, cls="st-h") }}
  {% for w in storage.workroots %}
@@ -321,6 +326,7 @@
   <span class="st-title"><strong>{% if w.name %}{{ tips.runname(w.name, href="/runs/" ~ w.id, when="hidden") }}{% else %}<a href="/runs/{{ w.id }}">{{ w.label }}{% if wr_start %}<span class="uk-sr"> · run {{ wr_start }}</span>{% endif %}</a>{% endif %}</strong>
    {%- if w.research %} {{ tips.badge("info", "research") }}{% endif %}
    {%- if w.modified %} {{ tips.badge("neutral", "modified settings") }}{% endif %}
+   {%- if w.only_copy %} {{ tips.badge("warn", "only copy of week " ~ w.only_copy) }}{% endif %}
    {%- if w.busy %} {{ tips.badge("pending", "running now") }}
    {%- elif w.status and w.status != "ok" %} {{ tips.badge(ST.get(w.status, "error"), w.status) }}{% endif %}</span>
   {% set items = [] %}
@@ -333,8 +339,11 @@
   {% if w.protected %}<span class="st-act">{{ tips.badge("neutral", "protected", icon_name="lock") }}</span>
   {% elif w.busy %}{{ busy_act("st-wr-" ~ loop.index, w.why, "workroot " ~ w.id) }}
   {# the hint names only what the folder holds (a stopped run may have
-     written no report), and a ledger row only for a recorded run #}
-  {% else %}{% set wr_hint = "Its folder " ~ w.id ~ " goes" ~ ((", with the run's " ~ w.files ~ " in it") if w.files else "") ~ "." ~ (" The ledger row stays and shows a dash for disk use." if w.recorded else "") %}
+     written no report), a ledger row only for a run the ledger holds (a
+     cleared one leaves the folder's copy of the row as the run's only
+     record), and the week whose forecast the folder holds the only copy of
+     (Delete all leaves such a folder out) #}
+  {% else %}{% set wr_hint = ("Only copy of week " ~ w.only_copy ~ ": no archive folder holds this run's files and report. " if w.only_copy else "") ~ "Its folder " ~ w.id ~ " goes" ~ ((", with the run's " ~ w.files ~ " in it") if w.files else "") ~ "." ~ (" The ledger row stays and shows a dash for disk use." if w.in_ledger else (" It has no ledger row: nothing records the run once the folder goes." if w.recorded else "")) %}
   {% set wr_what = ("the run " ~ w.label) if w.recorded else ("the unrecorded run " ~ w.id) %}
   {{ del_form("/storage/delete", "workroot", w.id, wr_what, w.size_h, wr_hint, label=(wr_what ~ " · run " ~ w.when) if w.recorded and w.when else "") }}{% endif %}
  </div>
@@ -512,13 +521,18 @@
   var b=document.getElementById('clear-workroots-btn');
   if(!b)return;
   b.addEventListener('click',function(){
-   var f=b.form,n=b.dataset.count,s=b.dataset.size;
+   var f=b.form,n=b.dataset.count,s=b.dataset.size,
+       k=b.dataset.kept,kw=b.dataset.keptWeeks;
    if(!f||!window.FluBNFConfirm)return;
    window.FluBNFConfirm({
     title:'Delete the run workroots not running?',
     msg:'This permanently deletes '+n+' workroot'+(n==='1'?'':'s')
       +' totaling '+s+' on disk. A run that is active right now is '
-      +'excluded, and it cannot be undone.',
+      +'excluded, and it cannot be undone.'
+      +(k&&k!=='0'?' It leaves out '+k+' workroot'+(k==='1'?'':'s')
+        +' that hold'+(k==='1'?'s':'')+' the only copy of week'
+        +(kw.indexOf(',')<0?' ':'s ')+kw
+        +': delete each on its own row.':''),
     hint:'Every ledger row is kept and will show a dash for disk use, '
       +'exactly as a single workroot delete leaves it. The sealed '
       +'validation record and the hub clone are separate protected '

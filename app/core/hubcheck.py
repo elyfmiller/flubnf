@@ -730,24 +730,33 @@ def failures(result: dict, allow_round: bool = True) -> list:
             if not (allow_round and k == ROUND_CHECK)]
 
 
-def summary(path) -> dict:
+def summary(path, as_name: str | None = None) -> dict:
     """One file's status for a page: {"ok": no defect, "round": is a hub
     round, "problems": [...], "due": (first, last) or None, "flags": the
     hub's population-share lines (share_flags; they leave "ok" as it is;
     none for a file whose date is not a round, which the hub never
     validates), "flag_rule": that limit in a sentence, "" with no flag,
-    "share_basis": what the flags were judged against (share_basis)}.
-    Never raises."""
+    "share_basis": what the flags were judged against (share_basis),
+    "as_name": `as_name`}.
+
+    `as_name`: check the file's contents as if it were named so, in the
+    folder that name's model id gives (a <hub id>-modified file under its
+    hub name: the contents are checked as the hub would check them, the
+    file's own name is not). Never raises."""
     p = Path(path)
+    name = as_name or p.name
+    m = _FILE.match(name)
+    folder = (f"{m.group(2)}-{m.group(3)}" if (as_name and m)
+              else p.parent.name)
     try:
         frame = read_text_frame(p)
-        res = check_frame(frame, p.name, p.parent.name)
+        res = check_frame(frame, name, folder)
     except Exception as e:
         return {"ok": False, "round": False, "due": None,
                 "problems": [f"unreadable: {type(e).__name__}"],
-                "flags": [], "flag_rule": "", "share_basis": None}
+                "flags": [], "flag_rule": "", "share_basis": None,
+                "as_name": as_name}
     probs = failures(res)
-    m = _FILE.match(p.name)
     ref = m.group(1) if m else ""
     is_round = not res[ROUND_CHECK] and bool(ref)
     flags, rule, basis = [], "", None
@@ -762,4 +771,5 @@ def summary(path) -> dict:
     return {"ok": not probs, "round": is_round, "problems": probs,
             "reference_date": ref,
             "due": submission_window(ref) if is_round else None,
-            "flags": flags, "flag_rule": rule, "share_basis": basis}
+            "flags": flags, "flag_rule": rule, "share_basis": basis,
+            "as_name": as_name}

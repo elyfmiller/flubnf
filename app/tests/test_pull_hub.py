@@ -108,12 +108,23 @@ def test_a_fatal_fast_forward_is_reported_by_its_last_line(hub, monkeypatch):
     ok, msg = data.pull_hub()
     assert ok is False
     assert msg == "fatal: Cannot fast-forward your working tree."
-    # the same for a merge that cannot fast-forward
+    # a merge that cannot fast-forward: in words, with the command to look
+    # (the clone's own commits; FluBNF never removes them)
     _fake(monkeypatch, hub,
           merge=_R(128, "", "fatal: Not possible to fast-forward, aborting.\n"))
     ok, msg = data.pull_hub()
     assert ok is False
-    assert msg == "fatal: Not possible to fast-forward, aborting."
+    reason, advice = msg.split("\n")
+    assert reason == ("the hub clone has commits of its own that the hub "
+                      "does not have, so it cannot move to the hub's newest "
+                      "files")
+    assert advice == (f"To see them: git -C {hub} log --oneline "
+                      "origin/main..HEAD. FluBNF never removes commits.")
+    # any other refusal: git's line, and the command to look with
+    _fake(monkeypatch, hub, merge=_R(128, "", "fatal: something new\n"))
+    assert data.pull_hub() == (
+        False, "fatal: something new\n"
+               f"To see the clone's state: git -C {hub} status.")
 
 
 def test_a_refspec_into_refs_heads_is_repaired_before_fetching(hub, monkeypatch):
@@ -137,29 +148,46 @@ def test_a_refspec_into_refs_heads_is_repaired_before_fetching(hub, monkeypatch)
     assert not any(c[:2] == ["config", "--add"] for c in g.calls)
 
 
-def test_a_stale_working_tree_is_restored_to_head(hub, monkeypatch):
-    # HEAD already equals FETCH_HEAD but the files on disk differ from it
-    g = _fake(monkeypatch, hub,
-              merge=_R(0, "Already up to date.\n"),
-              diff=_R(1),
-              config=lambda a: (_R(0, "true\n") if "core.sparseCheckout" in a
-                                else _R()))
+def _diff_index(*answers):
+    """diff-index answers in turn (the restore's probes): staged lines
+    for --cached, the rest for the files; rc 0 once they run out."""
+    files = list(a for a in answers if a != "staged")
+    staged = "staged" in answers
+
+    def answer(args):
+        if "--cached" in args:
+            return _R(1 if staged else 0)
+        return _R(files.pop(0) if files else 0)
+    return answer
+
+
+def test_the_clone_is_put_back_to_head_before_and_after_the_merge(
+        hub, monkeypatch):
+    # HEAD moved while the index and the files stayed (the 01-F1 state):
+    # git reset --hard HEAD before the merge, not checkout from the index
+    g = _fake(monkeypatch, hub, merge=_R(0, "Fast-forward\n"),
+              **{"diff-index": _diff_index(1, 0, "staged")})
     ok, msg = data.pull_hub()
-    assert ok is True
-    assert msg == ("Already up to date. · hub files restored to match the "
-                   "clone")
-    assert ["diff", "--quiet", "HEAD"] in g.calls
-    assert ["checkout", "--", "."] in g.calls
-    assert ["sparse-checkout", "reapply"] in g.calls    # a sparse clone
-    # a plain clone: no reapply; a clean tree: nothing touched
+    assert (ok, msg) == (True, "Fast-forward · hub files restored to match "
+                               "the clone")
+    subs = g.subs()
+    assert ["reset", "-q", "--hard", "HEAD"] in g.calls
+    assert subs.index("reset") < subs.index("merge")
+    # the probe compares ids (no file read from git), never `git diff`
+    assert ["diff-index", "--quiet", "HEAD", "--"] in g.calls
+    assert "diff" not in subs and "checkout" not in subs
+    # the sparse patterns are left as they are: reset keeps them
+    assert "sparse-checkout" not in subs
+    # a merge that moved HEAD but not the files: restored after it
     g = _fake(monkeypatch, hub, merge=_R(0, "Already up to date.\n"),
-              diff=_R(1))
-    data.pull_hub()
-    assert ["checkout", "--", "."] in g.calls
-    assert "sparse-checkout" not in g.subs()
+              **{"diff-index": _diff_index(0, 1)})
+    assert data.pull_hub() == (True, "Already up to date. · hub files "
+                                     "restored to match the clone")
+    assert g.subs().index("merge") < g.subs().index("reset")
+    # a clean clone: nothing restored, nothing said
     g = _fake(monkeypatch, hub, merge=_R(0, "Already up to date.\n"))
     assert data.pull_hub() == (True, "Already up to date.")
-    assert "checkout" not in g.subs()
+    assert "reset" not in g.subs()
 
 
 def test_a_timed_out_step_is_said_in_words(hub, monkeypatch):
@@ -198,9 +226,11 @@ def test_a_locked_clone_names_the_lock_to_delete(hub, monkeypatch):
         "are terminated then try again. If it still fails, a git process\n"
         "may have crashed in this repository earlier:\n"
         "remove the file manually to continue.\n")))
-    assert data.pull_hub() == (
-        False, f"the hub clone is locked by {lock}: if no git command is "
-               "running on it, delete that file and try again")
+    reason, advice = data.pull_hub()[1].split("\n")
+    assert reason == (f"the hub clone is locked by {lock}: if no git "
+                      "command is running on it, delete that file and try "
+                      "again")
+    assert advice == f"To see the clone's state: git -C {hub} status."
 
 
 def test_the_unread_files_are_left_out_before_the_fetch(hub, monkeypatch):
@@ -343,13 +373,23 @@ def test_a_lock_not_left_by_a_killed_command_stays(tmp_path, monkeypatch):
 # ------------------------------------------------------- check_freshness
 
 def _freshness_git(hub, monkeypatch, *, behind="0", want="aaaa", have="aaaa",
-                   remote_csv="date,location,value\n2026-07-04,US,1\n"):
+                   remote_csv="date,location,value\n2026-07-04,US,1\n",
+                   head="c1", origin="c1"):
+    """git for check_freshness: `want` is origin/main's target blob, `have`
+    the file on disk's, `head` and `origin` the two commits."""
+    (hub / data.LIVE_TARGET).parent.mkdir(parents=True, exist_ok=True)
+    (hub / data.LIVE_TARGET).write_text("x\n")
+
+    def rev_parse(args):
+        if "origin/main" in args and "HEAD" in args:
+            return _R(0, f"{head}\n{origin}\n")
+        return _R(0, want + "\n")
     return _fake(
         monkeypatch, hub,
         **{"rev-list": _R(0, behind + "\n"),
            "ls-tree": _R(0, ""),
            "show": _R(0, remote_csv),
-           "rev-parse": _R(0, want + "\n"),
+           "rev-parse": rev_parse,
            "hash-object": _R(0, have + "\n")})
 
 
@@ -372,6 +412,29 @@ def test_up_to_date_needs_the_file_on_disk_to_be_origins(hub, monkeypatch):
     assert f.is_fresh is False
     assert f.pill() == ("warn", "2 weeks behind")
     assert f.detail.startswith("new data through 2026-07-04 upstream")
+    # level by the count, but HEAD is not origin/main's commit (the
+    # clone's own commits): never "up to date"
+    monkeypatch.setattr(data, "live_newest_week", lambda: "2026-07-04")
+    _freshness_git(hub, monkeypatch, head="c2")
+    f = data.check_freshness()
+    assert f.is_fresh is False
+    assert f.detail == "the hub clone's commit is not origin's newest"
+    # git could not hash the file on disk, or origin has no such file:
+    # unknown, which is never "up to date" either
+    g = _freshness_git(hub, monkeypatch)
+    g.answers["hash-object"] = _R(128, "", "fatal: cannot open\n")
+    f = data.check_freshness()
+    assert (f.is_fresh, f.tree_stale) == (False, None)
+    assert f.detail == ("could not compare the target file on disk with "
+                        "origin's")
+    g = _freshness_git(hub, monkeypatch)
+    g.answers["rev-parse"] = _R(128, "", "fatal: path not in origin/main\n")
+    assert data.check_freshness().is_fresh is False
+    # no file on disk where origin has one: stale, Update data restores it
+    _freshness_git(hub, monkeypatch)
+    (hub / data.LIVE_TARGET).unlink()
+    f = data.check_freshness()
+    assert f.tree_stale is True and f.pill() == ("warn", "stale files")
 
 
 def test_offline_is_never_fresh(hub, monkeypatch):
@@ -391,6 +454,16 @@ def test_the_buttons_answer_json_when_asked(hub, monkeypatch):
     monkeypatch.setattr(data, "newest_week", lambda: "2026-07-04")
     ui_state._status.update({"running": None, "phase": "", "run_label": ""})
     ui_state._status.pop("flash", None)
+    # git cannot confirm the clone is level (no clone here): never "up to
+    # date", and the notice warns
+    r = client.post("/data/pull", headers={"Accept": "application/json"})
+    assert r.json()["message"] == ("Updated · data through 2026-07-04 · could "
+                                   "not confirm the files match the hub's")
+    assert ui_state._status.get("flash_kind") == "warn"
+    ui_state._status.pop("flash", None)
+    # git confirms it: the file on disk is origin's, HEAD is origin/main's
+    monkeypatch.setattr(data, "_live_blob_stale", lambda: False)
+    monkeypatch.setattr(data, "_head_is_origin", lambda: True)
     r = client.post("/data/pull", headers={"Accept": "application/json"})
     assert r.status_code == 200
     body = r.json()

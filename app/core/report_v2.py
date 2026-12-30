@@ -1707,9 +1707,10 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     quantiles) and the forecast numbers; an older bundle draws the one
     member its detail stored."""
     from app.core import report_grid
-    # what went to the hub, read from the run's own files beside the
-    # report; where it differs from the model's own (the upper-tail cap),
-    # a location opens on the file and switches to the model's own
+    # this run's files, read from its own folder beside the report (the
+    # files it wrote: what the hub took is the submitted record's, on
+    # Output); where a file differs from the model's own (the upper-tail
+    # cap), a location opens on the file and switches to the model's own
     submitted = report_grid.submitted_fans(Path(out_path).parent)
     grid = report_grid.attach_submitted(bundle.get("grid"), submitted)
     # the run's own upper-tail cap (None for none): the tail figures go red
