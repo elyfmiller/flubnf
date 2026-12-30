@@ -49,7 +49,9 @@ install keeps the team and model names its hub files carry in its own state
 folder ([`app/core/install_ids.py`](../app/core/install_ids.py)): one that
 already holds files under this team's names goes on with them, and any other
 writes export files only, named `FluBNF-...`, until a team types its own names
-under **Hub names** on Output.
+under **Hub names** on Output. Another team that ran an earlier version holds
+such files too; once those runs and report archives are deleted under Storage,
+Output lets it type its own.
 
 Joining the hub as a new team is the metadata pull request itself: both
 cards added to `model-metadata/` of cdcepi/FluSight-forecast-hub before the

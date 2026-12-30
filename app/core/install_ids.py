@@ -84,10 +84,23 @@ def _stored(names: dict) -> bool:
         con.close()
 
 
-#: what read() found: the record's path -> ((mtime, size), names). Pages ask
-#: for a name many times over, and the answer with no record takes a look
-#: through the run folders; that one stands for the process
+#: what read() found: the record's path -> (what it was read from, names).
+#: Pages ask for a name many times over, and the answer with no record takes
+#: a look through the run folders
 _READ: dict = {}
+
+
+def _seen(p: Path) -> tuple:
+    """What an answer rests on: the record, and the folders of the runs and
+    the archive, whose times move as a run's comes or goes."""
+    def of(q):
+        try:
+            st = q.stat()
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
+    return (of(p), of(p.parent / "workroots"), of(p.parent / "archive"),
+            (p.parent / "ledger.sqlite").exists())
 
 
 def read() -> dict | None:
@@ -97,26 +110,18 @@ def read() -> dict | None:
     import sqlite3
     from app.core.submit import HUB_IDS
     p = _path()
-    try:
-        st = p.stat()
-        key = (st.st_mtime_ns, st.st_size)
-    except OSError:
-        key = None
+    key = _seen(p)
     held = _READ.get(p)
     if held is None or held[0] != key:
-        if key is None:
+        if key[0] is None:
             try:
                 ids = HUB_IDS if _stored(HUB_IDS) else None
             except sqlite3.Error:
                 return None                 # not an answer to keep
         else:
-            try:
-                ids = _checked(json.loads(p.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
-                ids = None
             # a file here, not the ledger's word: names may have been typed
             # since the files it remembers were deleted
-            ids = ids or (HUB_IDS if _held(HUB_IDS) else None)
+            ids = _recorded() or (HUB_IDS if _held(HUB_IDS) else None)
         held = _READ[p] = (key, ids)
     ids = held[1]
     return ids and {"team": ids["team"], "models": dict(ids["models"])}
@@ -151,13 +156,22 @@ def _write(ids: dict, whence: str) -> dict:
 
 
 def ensure() -> dict | None:
-    """read(), and the record written for an install that holds files under
-    submit.HUB_IDS and has none. A record there is never replaced, a
-    damaged one included."""
+    """read(), and the record written for an install whose files under
+    submit.HUB_IDS answer for it: it has none, or one that cannot be read.
+    A record that can be read is never replaced, nor a damaged one no file
+    answers for."""
     ids = read()
-    if ids is not None and not _path().exists():
+    if ids is not None and _recorded() is None:
         _write(ids, STORED)
     return ids
+
+
+def _recorded() -> dict | None:
+    """The names the record itself holds; None for none, or a damaged one."""
+    try:
+        return _checked(json.loads(_path().read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
 
 
 def why_not(team, models: dict) -> str:

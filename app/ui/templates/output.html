@@ -146,7 +146,7 @@
  {{ tips.heading("Hub names", "out-ids", after=tips.tag("none yet: FluSight runs write export files only") if not hub_ids.entered else "") }}
  {% if hub_ids.damaged %}{{ tips.alert("warn", "Type them again.", title="The saved names could not be read.", id="ids-damaged", live="") }}{% endif %}
  {% if not hub_ids.open %}<p>{% for label, name in hub_ids.models.values() %}{{ label }}: <code>{{ hub_ids.team }}-{{ name }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
- <p class="hint">Stored files carry these names. To change them, delete those runs and report archives under <a href="/storage">Storage</a>.</p>
+ <p class="hint">Stored files carry these names. Only if one is wrong: delete those runs and report archives under <a href="/storage">Storage</a>, then type it again.</p>
  {% elif hub_ids.entered %}{% call tips.fold("Change names", id="ids-change", after=tips.tag(hub_ids.team)) %}{{ ids_form() }}{% endcall %}{% else %}{{ ids_form() }}{% endif %}
 </div>
 {% endif %}

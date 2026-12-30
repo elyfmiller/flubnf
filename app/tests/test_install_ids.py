@@ -112,7 +112,6 @@ def test_a_fresh_install_has_no_hub_names(state):
     # retired folders and other teams' files are not its own
     _file(state, "NAU-PF-SIHRS")
     _file(state, "Other-Model", "archive/2026-11-21")
-    install_ids._READ.clear()
     assert install_ids.read() is None
 
 
@@ -131,9 +130,20 @@ def test_a_damaged_record_names_nothing_and_is_kept(state, held):
     assert "The saved names could not be read." in page
     # files under today's names answer for a record that does not
     _file(state, TODAY["pf"], "archive/2026-11-21")
-    install_ids._READ.clear()
     assert _names() == TODAY and not install_ids.damaged()
     assert not install_ids.can_enter()
+    # and the next start mends the record, so it stands without them
+    install_ids.ensure()
+    assert json.loads(p.read_text())["from"] == install_ids.STORED
+    shutil.rmtree(state / "archive")
+    assert _names() == TODAY
+
+
+def test_folders_put_back_are_seen(state):
+    """A state folder restored piece by piece, under a running console."""
+    assert install_ids.read() is None
+    _file(state, TODAY["pf"])
+    assert _names() == TODAY
 
 
 def test_the_ledger_does_not_answer_for_a_damaged_record(state):
@@ -209,7 +219,6 @@ def test_the_pages_say_what_a_run_here_writes(state):
         page = client.get(path).text
         assert now in page and _later not in page, path
     _file(state, TODAY["pf"])
-    install_ids._READ.clear()
     for path, (_before, now) in pages.items():
         page = client.get(path).text
         assert now in page and _before not in page, path
@@ -281,9 +290,13 @@ def _files(w: Path, sub: str) -> dict:
      {"FluBNF-OracleSIHRS_mod", "FluBNF-Groundhog_mod"})])
 def test_a_run_on_a_fresh_install_writes_exports_only(console, extra, own,  # noqa: F811
                                                       monkeypatch):
-    if extra.pop("override", False):
+    extra = dict(extra)
+    if overridden := extra.pop("override", False):
         from app.core import knobs
-        monkeypatch.setattr(knobs, "hub_names", lambda spec: True)
+        from app.ui.routes import forecast
+        made = forecast._run_extra
+        monkeypatch.setattr(forecast, "_run_extra", lambda *a, **k: {
+            **made(*a, **k), knobs.OVERRIDE_KEY: "a trial"})
     assert install_ids.read() is None
     row, out, w = _run(**extra)
     assert row["status"] == "ok" and not out["submissions"]
@@ -295,7 +308,16 @@ def test_a_run_on_a_fresh_install_writes_exports_only(console, extra, own,  # no
     for name in own:
         assert name in page
     assert 'id="run-exports"' in page and "No submission files" not in page
-    # with changed settings the page names them as they are
+    # with changed settings the page and the report's name say what they are
+    named = page.partition('id="run-mod-name"')[2][:400]
+    assert "by override" not in named
+    assert "non-hub names (&lt;model&gt;_mod)" in named or not overridden
+    from app.ui.routes import output
+    assert output._report_suffix(w) == ("-modified" if "knobs" in extra
+                                        else "")
+    shutil.copytree(w, w.parent / "copy")
+    assert output._folder_suffix(w.parent / "copy") == \
+        output._report_suffix(w)
     assert ("&lt;model&gt;_mod" in page) is ("knobs" in extra)
     assert "-modified" not in page.partition('id="modified-note"')[2]
     # the weekly report, Home's map and the charts draw them
@@ -337,7 +359,6 @@ def test_the_report_of_an_install_with_no_names_is_flubnfs(state):
     assert output._weekly_report_name("2026-09-26") == \
         "2026-10-03-FluBNF-weekly-report.html"
     _file(state, TODAY["pf"])
-    install_ids._READ.clear()
     assert output._weekly_report_name("2026-09-26") == \
         "2026-10-03-NAU_PyBNF-weekly-report.html"
 
@@ -346,7 +367,6 @@ def test_the_hub_name_override_is_offered_only_where_there_are_names(state):
     page = client.get("/forecast?tab=hub").text
     assert 'name="submit_modified"' not in page
     _file(state, TODAY["pf"])
-    install_ids._READ.clear()
     assert 'name="submit_modified"' in client.get("/forecast?tab=hub").text
 
 

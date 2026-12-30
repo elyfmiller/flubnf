@@ -1850,8 +1850,8 @@ def _report_tag(dirpath: Path) -> str:
 
 def _report_suffix(dirpath: Path) -> str:
     """The suffix the report's own run put on its files: "-modified" for
-    modified settings without the override (pipeline names them so), ""
-    otherwise. The run is the workroot's id, or the run an archive holds;
+    modified settings without the override (pipeline names them so), or
+    with one that no hub file took (_named_as_hub), "" otherwise. The run is the workroot's id, or the run an archive holds;
     its ledger row (or close record) says, else the folder's own record
     (_folder_suffix)."""
     from app.core.runs import run_row
@@ -1863,7 +1863,15 @@ def _report_suffix(dirpath: Path) -> str:
         spec = ""
     if not spec:
         return _folder_suffix(d)
-    return "" if _knobs.hub_names(spec) else _knobs.MODIFIED_SUFFIX
+    return "" if _named_as_hub(d, spec) else _knobs.MODIFIED_SUFFIX
+
+
+def _named_as_hub(d: Path, spec) -> bool:
+    """Whether a run's report goes under the plain name: registered
+    settings, or an override whose hub files the folder holds (an install
+    with no hub names writes exports whatever the override asks)."""
+    return _knobs.hub_names(spec) and (
+        not _knobs.modified(spec) or (d / "submission").is_dir())
 
 
 def _folder_suffix(d: Path) -> str:
@@ -1879,13 +1887,14 @@ def _folder_suffix(d: Path) -> str:
     except Exception:
         spec = ""
     if spec:
-        return "" if _knobs.hub_names(spec) else _knobs.MODIFIED_SUFFIX
+        return "" if _named_as_hub(d, spec) else _knobs.MODIFIED_SUFFIX
     try:
         kn = _json.loads((d / "knobs.json").read_text(encoding="utf-8"))
     except Exception:
         kn = None
     if isinstance(kn, dict):
-        return "" if kn.get("override") else _knobs.MODIFIED_SUFFIX
+        return ("" if kn.get("override") and (d / "submission").is_dir()
+                else _knobs.MODIFIED_SUFFIX)
     try:
         subs = [p.name for p in (d / "submission").iterdir() if p.is_dir()]
     except Exception:

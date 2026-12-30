@@ -1362,9 +1362,11 @@ def file_marks(spec, outcome=None) -> str:
 def files_named(marks: str, override: str = "") -> str:
     """How a modified run's files were named, in words: `marks` as
     file_marks gives them. An override is about hub names, so it says
-    nothing of a run whose files are all exports."""
-    return ("hub names, by override" if override and "hub id" in marks
-            else f"non-hub names ({marks})")
+    nothing of a run's exports."""
+    if not override or "hub id" not in marks:
+        return f"non-hub names ({marks})"
+    exports = marks.partition(", ")[2]
+    return "hub names, by override" + (f"; {exports}" if exports else "")
 
 
 def summary(record: Mapping, override: str = "", spec=None) -> dict:
