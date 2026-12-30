@@ -706,23 +706,30 @@ def _run_all(spec: RunSpec) -> None:
         fails = {}
         # the observed file every step reads, resolved ONCE (the dated
         # vintage, or the live target file for a real-time run) and recorded
-        # with its sha256 and newest week
+        # with its sha256 and newest week; `run_locs` is the run's copy of
+        # the hub's locations table (None without one)
         # (a missing file is recorded here; each engine then refuses it
         # loudly in its own words, as before)
         from app.core import data as _data
+        run_locs = None
         try:
             src_path, src_kind = _data.spec_source(spec)
-            outcome["data_source"] = _data.source_record(src_path, src_kind)
             # a copy in the workroot, pinned for the run: Update data may
             # rewrite the hub while the filter runs, and every later step
             # (Groundhog, Oracle step, optional rows) must read what the
-            # record names
-            _snap = workroot / "observed" / Path(src_path).name
-            _snap.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src_path, _snap)
+            # record names. The record is taken from the copy
+            _snap = _data.copy_whole(src_path, workroot / "observed")
+            outcome["data_source"] = _data.source_record(src_path, src_kind,
+                                                         _snap)
             # the copy's git blob, and whether it is the hub's HEAD file
             # (additive keys; data.blob_record never raises)
             outcome["data_source"].update(_data.blob_record(_snap, src_path))
+            try:
+                run_locs = _data.copy_whole(_data.LOCATIONS, _snap.parent)
+                outcome["data_source"]["locations_sha256"] = \
+                    _data.file_sha256(run_locs)
+            except OSError:
+                pass         # no table in the hub: each reader says so
             # the copy is whole (app/core/target_file.py), or the run stops
             # here; a check that itself fails is recorded and stops nothing
             from app.core import target_file as _tf
@@ -738,8 +745,15 @@ def _run_all(spec: RunSpec) -> None:
             if bad:
                 raise RuntimeError(f"The hub's target file cannot be used: "
                                    f"{bad}. {_tf.ADVICE}")
+            # the live file was chosen for ending at the as-of
+            ends = outcome["data_source"]["newest_week"]
+            if src_kind == "live" and ends != str(spec.forecast_date):
+                raise RuntimeError(
+                    f"The hub's data changed as the run started: it now ends "
+                    f"at {ends or 'no week'}, not {spec.forecast_date}. "
+                    "Start the run again.")
             src_path = _snap
-            _data.pin_source(spec, src_path, src_kind)
+            _data.pin_source(spec, src_path, src_kind, run_locs)
         except OSError as e:
             src_path, src_kind = None, None
             outcome["data_source_error"] = str(e)[:300]
@@ -752,7 +766,8 @@ def _run_all(spec: RunSpec) -> None:
         hist_series: dict = {}
         try:
             from flubnf.settings import load_locations as _load_locs
-            _lo = _load_locs()
+            _lo = (_load_locs() if run_locs is None
+                   else pd.read_csv(run_locs, dtype=str))
             _n2fo = dict(zip(_lo.location_name, _lo.location.str.zfill(2)))
             tdf = pd.read_csv(src_path if src_path is not None
                               else _data.vintage_path(spec.forecast_date),
@@ -881,6 +896,7 @@ def _run_all(spec: RunSpec) -> None:
                     pf_samples, oprov = oracle_mod.apply_week(
                         pf_raw, spec.forecast_date, workroot, extra=spec.extra,
                         vintage=src_path, source_kind=src_kind,
+                        locations_csv=run_locs,
                         weeks_to_drop=int(spec.weeks_to_drop or 0),
                         drop_same_day=bool(getattr(spec, "drop_same_day",
                                                    False)))

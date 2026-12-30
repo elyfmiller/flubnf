@@ -1045,6 +1045,36 @@ def run_report_download(request: Request, run_id: str):
         route=f"/runs/{run_id}/report/download")
 
 
+def _data_moved(run_id: str, row: dict, choices, week: str) -> str:
+    """How the file a re-run of `week` would read differs from the one the
+    run read: "12 values", or "its values" when only the digest can say
+    (the run's own copy is gone); "" when they are the same, when the run
+    recorded no file, and when there is none to read now."""
+    import json as _json
+    from app.core import target_file as _tf
+    try:
+        src = (_json.loads(row.get("outcome") or "{}") or {}).get(
+            "data_source") or {}
+    except (ValueError, AttributeError):
+        src = {}
+    was = str(src.get("sha256")
+              or (choices or {}).get("source_sha256") or "")
+    try:
+        now, _ = state.data_mod.observed_source(
+            week, "realtime" if week == state.data_mod.newest_week()
+            else "vintage")
+        if not was or state.data_mod.file_sha256(now) == was:
+            return ""
+        copy = (output_routes._run_folder(run_id) / "observed"
+                / Path(str(src.get("path") or "x")).name)
+        if not copy.is_file() or _tf.refusal(copy) or _tf.refusal(now):
+            return "its values"
+        n = _tf.changed(copy, now)
+        return f"{n:,} value{'s' if n != 1 else ''}" if n else ""
+    except Exception:
+        return ""
+
+
 @router.post("/runs/{run_id}/rerun")
 def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     """Re-run a recorded console run: a FRESH run (no checkpoint) with the
@@ -1135,6 +1165,18 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
                detail="The console cannot reproduce this run's recorded "
                "settings. Re-run it from a script using its ledger row.")
         return _back(request, "/forecast")
+    # the data as it stands now against the file that run read
+    _cc = _cx.get("data_choices")
+    moved = _data_moved(run_id, row, _cc, candidate.forecast_date)
+    if moved and (_cc or {}).get("states") and \
+            candidate.forecast_date == state.data_mod.newest_week():
+        _flash(f"Not re-run: the hub's data changed since that run ({moved}), "
+               "and its Data issues choices were made on the earlier file.",
+               "warn", detail="Choose again on the Forecast tab.")
+        return _back(request, "/forecast")
+    if moved:
+        _flash(f"The hub's data changed since that run ({moved}); this one "
+               "reads the file as it is now.")
     if had_override:
         _flash("This re-run's files carry the non-hub name.",
                detail="The earlier run used the hub names by override; an "

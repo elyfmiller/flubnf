@@ -101,7 +101,7 @@ def test_a_whole_file_is_read(tmp_path):
     p = _file(tmp_path, "1,2098-10-04,39,Ohio,40,1\n2,2098-10-11,39,Ohio,,1\n",
               head="X," + HEAD)
     assert TF.refusal(p) == ""
-    assert TF.read(p).reported == {("2098-10-04", "39")}
+    assert TF.read(p).reported == {("2098-10-04", "39"): 40.0}
 
 
 @pytest.mark.parametrize("body, words", [

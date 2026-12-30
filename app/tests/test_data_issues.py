@@ -411,7 +411,7 @@ def test_a_rerun_carries_the_data_choices(tmp_path, monkeypatch):
     _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "0"},
          vintages=[WEEKS[-2]])
     monkeypatch.setattr(runs_mod, "APP_STATE", tmp_path)
-    dc = {"week": NEW, "source_sha256": "abc", "states": {
+    dc = {"week": NEW, "source_sha256": ui_forecast._source_sha(NEW), "states": {
         "Ohio": {"issue": "zero", "what": "reads 0 after 40, 40, 40",
                  "choice": "level", "week": NEW, "from_week": NEW,
                  "reported": [[WEEKS[-2], 40.0], [NEW, 0.0]]}}}
@@ -423,8 +423,8 @@ def test_a_rerun_carries_the_data_choices(tmp_path, monkeypatch):
     started = _capture_run(monkeypatch)
     r = client.post(f"/runs/{rid}/rerun", follow_redirects=False)
     assert r.status_code == 303 and len(started) == 1
-    # the real-time week: the recorded choices are re-checked against the
-    # data as it stands now (its sha256 and values), the choice kept
+    # the real-time week, its file the one the choices were made on: they
+    # are checked again and kept (another file: test_bytes_read.py)
     got = started[0].extra["data_choices"]
     assert got["week"] == NEW and got["source_sha256"] == ui_forecast._source_sha(NEW)
     assert got["states"]["Ohio"]["choice"] == "level"
@@ -452,7 +452,7 @@ def test_a_rerun_lets_the_run_wide_rule_cover_a_choice_it_now_removes(
     # state with no choice; the same choice sent by the form is refused
     _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "0"})
     nd = {"data.trailing_zero": "missing"}
-    prior = {"week": NEW, "source_sha256": "abc",
+    prior = {"week": NEW, "source_sha256": ui_forecast._source_sha(NEW),
              "states": {"Ohio": {"issue": "zero", "choice": "level"}}}
     dc, kept, why = ui_forecast._data_choices(NEW, NEW, "analogue",
                                               ["Ohio", "Utah"], {}, nd, prior)

@@ -24,7 +24,8 @@ sys.path.insert(0, str(REPO))
 
 from flubnf import analogue as AN                     # noqa: E402
 from flubnf.quantiles import FLUSIGHT_QUANTILES as QL # noqa: E402
-from app.core.data import LOCATIONS, spec_source, vintage_path  # noqa: E402
+from app.core.data import (LOCATIONS, spec_locations,  # noqa: E402
+                           spec_source, vintage_path)
 from app.core import missing as MS                    # noqa: E402
 
 
@@ -508,7 +509,8 @@ def _source(spec) -> tuple:
     if ds is None:
         # the dated vintage, or the live target file for a real-time run
         # (app.core.data.observed_source, the one resolver)
-        return spec_source(spec, archive=vintage_path)[0], LOCATIONS, {}
+        return (spec_source(spec, archive=vintage_path)[0],
+                spec_locations(spec, LOCATIONS), {})
     extra = getattr(spec, "extra", None) or {}
     bad = [k for k in HUB_ONLY_KEYS if extra.get(k)]
     if bad:

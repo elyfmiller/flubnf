@@ -970,7 +970,8 @@ def prepare(spec, workroot: Path) -> list:
                                   seed_stage,
                                   write_exp)
     from flubnf.settings import BNG
-    from app.core.data import LOCATIONS, spec_source, vintage_path
+    from app.core.data import (LOCATIONS, spec_locations, spec_source,
+                               vintage_path)
     from app.core.runs import derive_seed
 
     # Run-level preflight, once, before any location. The workroot is
@@ -999,7 +1000,7 @@ def prepare(spec, workroot: Path) -> list:
         # the dated vintage, or the live target file for a real-time run
         # (app.core.data.observed_source, the one resolver)
         vintage = spec_source(spec, archive=vintage_path)[0]
-        loc_csv = LOCATIONS
+        loc_csv = spec_locations(spec, LOCATIONS)
         tag_of = _hub_tag
     else:
         bad = [k for k in DATASET_REFUSED

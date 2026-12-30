@@ -33,9 +33,9 @@ ADVICE = "Update data again in a few minutes."
 
 class Frame(NamedTuple):
     """One file as read: why it is refused ("" for a good one), and its
-    reported values' (date, location) keys."""
+    reported values, {(date, location): value}."""
     refusal: str
-    reported: frozenset
+    reported: Mapping
 
 
 def _names() -> dict:
@@ -61,7 +61,7 @@ def _s(n: int) -> str:
 
 def _judge(path: Path) -> Frame:
     from app.core.data import _short_reason
-    none = frozenset()
+    none: dict = {}
     try:
         t = pd.read_csv(path, dtype=str)
     except Exception as e:
@@ -97,7 +97,7 @@ def _judge(path: Path) -> Frame:
                      f"a number ({text[at][:20]!r}, "
                      f"{names.get(loc[at], loc[at])}, {day[at]})", none)
     kept = text != ""
-    return Frame("", frozenset(zip(day[kept], loc[kept])))
+    return Frame("", dict(zip(zip(day[kept], loc[kept]), num[kept])))
 
 
 @ttlcache.ttl_cache(ttl_s=300.0)
@@ -111,7 +111,7 @@ def read(path) -> Frame:
         st = Path(path).stat()
     except OSError as e:
         from app.core.data import _short_reason
-        return Frame(f"it could not be read ({_short_reason(e)})", frozenset())
+        return Frame(f"it could not be read ({_short_reason(e)})", {})
     return _read(str(path), st.st_mtime_ns, st.st_size)
 
 
@@ -134,13 +134,20 @@ def lost(path, week: str) -> tuple:
         was = read(D.vintage_path(earlier[-1]))
     except FileNotFoundError:
         return 0, ""
-    gone = was.reported - now.reported
+    gone = was.reported.keys() - now.reported.keys()
     if not gone:
         return 0, ""
     k = len(gone)
     return k, (f"{k:,} value{_s(k)} the hub reported by {earlier[-1]} "
                f"{'is' if k == 1 else 'are'} missing from its newest file "
                f"({_listed({c for _, c in gone}, _names())})")
+
+
+def changed(path, other) -> int:
+    """How many reported values differ between two files: one revised, one
+    added, one gone."""
+    a, b = read(path).reported, read(other).reported
+    return sum(a.get(k) != b.get(k) for k in a.keys() | b.keys())
 
 
 def mark(sha256: str, words: str) -> str:
