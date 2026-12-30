@@ -702,14 +702,18 @@ def member_rows(engine: str, *, dataset: bool, fits: bool, step: str = "on",
              "on": engine in (both, gh),
              # the filter cannot run here: the form still posts what it
              # opened with, and the run is this model's alone
+             # (a dataset's opens on this model alone then: _shown_engine)
              "alone": gh if fits else engine}],
         "step": step, "filed_as": _runs.HUB_MEMBER_NAMES[pf],
         "bank": bank or "none", "flusurv": bool(flusurv),
         "bank_flip": BANK_FLIP, "bank_words": words,
         "own_words": {"off": own, "on": own + ", with FluSurv-NET"},
         "step_words": {
-            "on": ("earlier seasons' growth at the same calendar week, "
-                   "blended into the filter's. This is the "
+            # FluSurv-NET is a share of this bank too (oracle.w_aux), apart
+            # from the Groundhog's own tick
+            "on": ("earlier seasons' growth near this week, from every "
+                   "state and from FluSurv-NET (its share is in Model "
+                   "settings), blended into the filter's. This is the "
                    + _runs.HUB_MEMBER_NAMES[pf]),
             "none": "none. Not yet measured as it ships"},
         "baseline": ("persistence, built from your own data" if dataset

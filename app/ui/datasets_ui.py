@@ -1151,15 +1151,13 @@ def dataset_panel(panel, *, kind: str = "", where: str = "forecast",
 
 def _shown_engine(form: dict, view: dict) -> str:
     """The engine a dataset's Forecast form shows as it draws (forecast.html,
-    its dataset select): the remembered one, or the first choice not
-    turned off (where the particle filter cannot run on the data, only
-    the choice that runs the analogue alone is on)."""
-    engine = form.get("engine")
-    if engine in ui_state.ENGINES:
-        return engine
+    its model rows): the remembered one, or the first choice that can run
+    (where the particle filter cannot run on the data, or its engine has
+    gone since, only the choice that runs the analogue alone)."""
     K = forms._knobs
-    return next(e for e in ui_state.ENGINES if view.get("pf_ok")
-                or K.ENGINE_MEMBERS[e] == K.GH_ONLY)
+    can = [e for e in ui_state.ENGINES if view.get("pf_ok")
+           or K.ENGINE_MEMBERS[e] == K.GH_ONLY]
+    return form.get("engine") if form.get("engine") in can else can[0]
 
 
 def knob_values(ds, knob_fields, knobs_json) -> dict:
@@ -1402,7 +1400,7 @@ def _start_run(request, background, ds_id, forecast_date, locations, engine,
     if engine in ("all", "pf") and not view["pf_ok"]:
         shared._flash(f"Not run: {FILTER} cannot run on "
                       f"{ds.name}.", "warn",
-                      detail=f"{view['pf_why']}. Choose {GROUNDHOG} only.")
+                      detail=f"{view['pf_why']}. Tick {GROUNDHOG} alone.")
         return RedirectResponse(here, status_code=303)
     groups = [x.strip() for l in locations for x in str(l).split("|")
               if x.strip()]

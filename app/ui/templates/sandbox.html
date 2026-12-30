@@ -149,7 +149,7 @@
      <span><label for="sbexp-oracle">Oracle step</label>
       <select id="sbexp-oracle" name="oracle"><option value="on"{% if exp.pick.oracle %} selected{% endif %}>on</option><option value="off"{% if not exp.pick.oracle %} selected{% endif %}>off: SIHRS (Liu-West filter)</option></select></span>
     </div>
-    <p class="sb-donors">Donors: with the Oracle step, earlier seasons' growth at the same calendar week; without it, none.</p>
+    <p class="sb-donors">Donors: with the Oracle step, earlier seasons' growth near the same calendar week, from every state and from FluSurv-NET; without it, none.</p>
     <div class="row"><button class="gold"{% if engine_off %} data-complete='{{ exp.complete | tojson }}'{% if not exp.pick_complete %} disabled aria-describedby="sb-machine"{% endif %}{% elif not exp.queues %} data-guard="sandbox-run"{% endif %}>Start</button></div>
    </form>
    {%- if engine_off %}

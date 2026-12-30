@@ -1794,7 +1794,7 @@ def run_models(request: Request,
         what = "the research run" if members == 3 else "the Oracle SIHRS"
         _flash(f"Not run: {what} needs the particle-filter engine, "
                f"{pipeline._pf_engine_missing(pf_state)}."
-               + (" Choose Groundhog only." if members != 3 else ""), "warn")
+               + (" Tick the Groundhog alone." if members != 3 else ""), "warn")
         return _back(request, "/forecast")
     # every run reads the hub's data (the locations table, the truth):
     # refused here, where a missing clone used to end the run with a raw

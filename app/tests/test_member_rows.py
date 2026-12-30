@@ -150,6 +150,9 @@ def test_without_the_engine_the_form_posts_what_it_did(started, monkeypatch):  #
     page = _hub()
     assert not re.search(r'id="fc-on-1"[^>]* disabled', page)
     assert "engine install incomplete" in page
+    # with no field posted the step is on, and the row says so
+    assert 'name="oracle"' not in page
+    assert "Donors: earlier seasons&#39; growth" in page
 
 
 @needs_js
@@ -203,6 +206,9 @@ def test_one_donors_line_a_row(started, monkeypatch, tmp_path):  # noqa: F811
     bank = rows["bank_words"]["flusurv"]
     assert got == [[[on], [bank]], [[off], [bank]], [[], [bank]], [[off], []]]
     assert on.endswith("This is the Oracle SIHRS")
+    # the step's own bank has FluSurv-NET in it (oracle.w_aux), whatever
+    # the Groundhog's tick says
+    assert "FluSurv-NET" in on
     assert "Not yet measured as it ships" in off
     page = _dataset(monkeypatch, tmp_path)
     got = _run(tmp_path, page, """
@@ -239,3 +245,51 @@ def test_a_datasets_page_opens_on_the_donors_it_last_ran(started, monkeypatch,  
     assert ("checked" in tick.group(0).split()[-1]) == bool(kept)
     said = re.findall(r'<span data-bank="(\w+)"( hidden)?>', page)
     assert [w for w, hidden in said if not hidden] == ["on" if kept else "off"]
+
+
+@needs_js
+@pytest.mark.parametrize("kept", ["all", PF, GH])
+def test_a_dataset_that_lost_the_filter_opens_on_the_groundhog(
+        started, monkeypatch, tmp_path, kept):  # noqa: F811
+    """The form remembered the filter, and its engine has gone since: the
+    page posts the one run the dataset can have, also after its tick is
+    cleared and set again."""
+    page = _dataset(monkeypatch, tmp_path)
+    ds = re.search(r'name="dataset" value="([^"]+)"', page).group(1)
+    monkeypatch.setitem(datasets_ui._LAST, ds, {
+        "forecast_date": "", "locations": ["all"], "engine": kept,
+        "weeks_to_drop": 0, "replicates": 3, "season_start": "",
+        "flusurv": False})
+    was = datasets_ui._dataset_view
+    monkeypatch.setattr(datasets_ui, "_dataset_view", lambda d: {
+        **was(d), "pf_ok": False, "pf_why": "the engine is not installed"})
+    page = _client().get(f"/forecast?source={ds}").text
+    got = _run(tmp_path, page, """
+      var out = [el("model-pick").value];
+      tick("fc-on-2", false); out.push(el("model-pick").value);
+      tick("fc-on-2", true); out.push(el("model-pick").value);
+      return [el("fc-on-1").disabled, out];""")
+    assert got == [True, [GH, "none", GH]]
+
+
+@needs_js
+def test_the_ticks_tell_the_page(started, monkeypatch, tmp_path):  # noqa: F811
+    """Everything else on the page (the time line, Model settings, the
+    digest) follows the fields' change events, which the ticks send on;
+    the one tick that is a field itself keeps its name."""
+    got = _run(tmp_path, _hub(), """
+      var heard = [];
+      el("fcform").addEventListener("change", function (e) {
+        heard.push(e.target.id); });
+      function each(id, v) { heard = []; tick(id, v); flush(); return heard; }
+      return [each("fc-on-1", false), each("fc-on-1", true),
+              each("fc-step", false), each("fc-bank", false)];""")
+    assert [set(h) >= want for h, want in zip(got, (
+        {"model-pick"}, {"model-pick"}, {"oracle-pick"},
+        {"ks-groundhog-aux"}))] == [True] * 4, got
+    page = _dataset(monkeypatch, tmp_path)
+    assert re.search(r'<input type="checkbox" name="flusurv" value="1" '
+                     r'id="fc-flusurv"', page)
+    for html in (page, _hub()):
+        assert re.search(r'name="engine" id="model-pick" value="\w+" '
+                         r'autocomplete="off"', html)

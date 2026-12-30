@@ -12,7 +12,7 @@
  <input type="hidden" name="engine" id="model-pick" value="{{ mr.engine }}" autocomplete="off">
  {% for r in mr.rows %}
  <div class="fc-member" data-key="{{ r.key }}" data-alone="{{ r.alone }}">
-  <label class="ck"><input type="checkbox" class="fc-member-on" id="fc-on-{{ loop.index }}"{% if r.on %} checked{% endif %}{% if not r.fits %} disabled aria-describedby="fc-pf-off"{% endif %}> <b>{{ r.name }}</b></label>
+  <label class="ck"><input type="checkbox" class="fc-member-on" id="fc-on-{{ loop.index }}"{% if r.on %} checked{% endif %}{% if r.fits %} aria-describedby="fc-donors-{{ loop.index }}"{% else %} disabled aria-describedby="fc-pf-off"{% endif %}> <b>{{ r.name }}</b></label>
   <div class="fc-member-more">
   {% if loop.first %}
    {% if not dataset and not pf_off %}
@@ -26,7 +26,7 @@
     <label class="ck"><input type="checkbox" id="fc-step" autocomplete="off"{% if mr.step != "none" %} checked{% endif %}> Oracle donor step</label>
    </div>
    {% endif %}
-   {% if r.fits %}<p class="fc-under">Donors: {% if dataset or pf_off %}none{% else %}<span data-step="on"{% if mr.step == "none" %} hidden{% endif %}>{{ mr.step_words["on"] }}</span><span data-step="none"{% if mr.step != "none" %} hidden{% endif %}>{{ mr.step_words["none"] }}</span>{% endif %}.</p>{% endif %}
+   {% if r.fits %}<p class="fc-under" id="fc-donors-1">Donors: {% if dataset %}none{% elif pf_off %}{{ mr.step_words["on"] }}{% else %}<span data-step="on"{% if mr.step == "none" %} hidden{% endif %}>{{ mr.step_words["on"] }}</span><span data-step="none"{% if mr.step != "none" %} hidden{% endif %}>{{ mr.step_words["none"] }}</span>{% endif %}.</p>{% endif %}
    {% if not dataset and not pf_off %}
    <p class="fc-under" id="oracle-off" role="status"{% if mr.step != "none" %} hidden{% endif %}>For this run only. It is a research run: the filter's file is an export, and the run is never the week's forecast.</p>
    {% endif %}
@@ -59,16 +59,17 @@
    {# off by default: growth comes from the data's own earlier seasons #}
    <label class="ck" for="fc-flusurv"><input type="checkbox" name="flusurv" value="1" id="fc-flusurv"
      {% if mr.flusurv %}checked{% endif %}> FluSurv-NET donors (US flu hospital data only)</label>
-   <p class="fc-under">Donors: {% for w in ("off", "on") %}<span data-bank="{{ w }}"{% if (w == "on") != mr.flusurv %} hidden{% endif %}>{{ mr.own_words[w] }}</span>{% endfor %}.</p>
+   <p class="fc-under" id="fc-donors-2">Donors: {% for w in ("off", "on") %}<span data-bank="{{ w }}"{% if (w == "on") != mr.flusurv %} hidden{% endif %}>{{ mr.own_words[w] }}</span>{% endfor %}.</p>
   {% else %}
    {# Model settings' donor bank, FluSurv-NET's part of it: this tick sets
       that field and follows it, and posts nothing itself #}
    <label class="ck"><input type="checkbox" id="fc-bank" data-field="groundhog.aux" data-flip="{{ mr.bank_flip | tojson | forceescape }}"{% if mr.bank in ("flusurv", "both") %} checked{% endif %}> FluSurv-NET donors</label>
-   <p class="fc-under">Donors: {% for b, w in mr.bank_words.items() %}<span data-bank="{{ b }}"{% if b != mr.bank %} hidden{% endif %}>{{ w }}</span>{% endfor %}.</p>
+   <p class="fc-under" id="fc-donors-2">Donors: {% for b, w in mr.bank_words.items() %}<span data-bank="{{ b }}"{% if b != mr.bank %} hidden{% endif %}>{{ w }}</span>{% endfor %}.</p>
   {% endif %}
   </div>
  </div>
  {% endfor %}
+ <noscript><p class="fc-under">These ticks need JavaScript. Without it, Run models starts the models ticked when the page opened.</p></noscript>
  <p class="fc-under">Baseline: {{ mr.baseline }}. Scores are relative to it; no file is written for it.</p>
 </div>
 <script>
