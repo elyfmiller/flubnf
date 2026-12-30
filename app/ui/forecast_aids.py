@@ -112,14 +112,15 @@ def restore_last_form(last_form: dict, default_date) -> bool:
 
 # === The date: reference date and FluSight window ===
 def week_info(week: str, today=None, now=None) -> dict:
-    """{"week", "label", "round", "reference", "window", "state", "text",
-    "closes", "closes_et"} for an anchor week: "label" is what a run from
+    """{"week", "label", "round", "reference", "window", "urgent", "state",
+    "text", "closes", "closes_et"} for an anchor week: "label" is what a run from
     it reads and forecasts, in the words every run is named by
     (app/core/run_label: "Data through Nov 21 · forecasts for weeks ending
     Nov 28 to Dec 19"); "round" the hub round it answers ("FluSight round
     2026-11-28", the reference date a week later); "window" the hub's
     window for that round, with the time left, as the words after it in its
-    line (output._date_status). {} for a non-date."""
+    line, and "urgent" its last hours (output._date_status). {} for a
+    non-date."""
     try:
         w = date.fromisoformat(str(week)[:10])
     except (TypeError, ValueError):
@@ -132,6 +133,7 @@ def week_info(week: str, today=None, now=None) -> dict:
             "round": _rl.round_text(w), "reference": ref,
             "window": " · ".join(filter(None, (
                 st.get("window", "window unknown"), st.get("left")))),
+            "urgent": bool(st.get("urgent")),
             "state": st.get("state", ""), "text": st.get("text", ""),
             # when the window closes, for a round still open or opening
             # (ISO UTC, and in Eastern words); "" otherwise. The form warns

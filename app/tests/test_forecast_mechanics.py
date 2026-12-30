@@ -18,6 +18,7 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -102,6 +103,39 @@ def test_the_forecast_tab_draws_the_newest_run_with_modified_settings(state):
     ui_shared._invalidate_scans()
     assert ui_shared._latest_results()[0] == modified
     assert ui_shared._latest_results(newest=True)[0] == modified
+
+
+def test_the_forecast_page_says_the_rounds_window_before_its_script_runs():
+    from app.ui import forecast_aids
+    html = client.get("/forecast").text
+    week = html.split('" id="fc-date-in"', 1)[0][-10:]
+    window = forecast_aids.week_info(week)["window"]
+    assert window and f'<span id="fc-win"> · {window}</span>' in html
+    assert "win.textContent = d.window ? ' · ' + d.window : '';" in html
+    assert "urg.hidden = !d.urgent;" in html
+
+
+def test_the_forecast_page_marks_a_rounds_last_hours(monkeypatch):
+    from app.ui.routes import output
+    real = output._date_status
+    for hour, hidden in ((16, False), (1, True)):
+        status = real("2026-10-10", now=datetime(2026, 10, 7, hour, 30,
+                                                 tzinfo=timezone.utc))
+        monkeypatch.setattr(output, "_date_status",
+                            lambda *a, _st=status, **k: dict(_st))
+        html = client.get("/forecast").text
+        mark = html.split('id="fc-urgent"', 1)[1].split(">", 1)[0]
+        assert ("hidden" in mark) is hidden
+
+
+def test_the_latest_run_warns_itself_when_there_are_no_fans(state):
+    rid = _run(knobs={"oracle.w": 0.25})
+    res = runs_mod.APP_STATE / "workroots" / rid / "results.json"
+    res.write_text(json.dumps({**json.loads(res.read_text()), "models": {}}))
+    ui_shared._invalidate_scans()
+    html = client.get("/forecast").text
+    assert "No forecasts yet" in html
+    assert 'id="fc-latest-mod" data-state="warn">' in html
 
 
 def test_the_latest_run_warns_of_its_settings_when_the_fans_are_anothers(

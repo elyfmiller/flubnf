@@ -1273,7 +1273,7 @@ def api_series(request: Request, locs: str = "", source: str = ""):
 @router.get("/api/forecast/week-info")
 def api_week_info(week: str = ""):
     """The Forecast form's round row (read-only): a week's reference date
-    and FluSight window badge (app/ui/forecast_aids.week_info)."""
+    and FluSight window (app/ui/forecast_aids.week_info)."""
     from app.ui import forecast_aids as _fa
     return _fa.week_info(week)
 

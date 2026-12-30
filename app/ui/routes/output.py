@@ -300,7 +300,7 @@ def _deadline_utc(last):
     return (wall - off).replace(tzinfo=_dt.timezone.utc)
 
 
-#: under this many hours left, the due badge turns from warn to error
+#: under this many hours left, the time left is marked
 URGENT_HOURS = 12
 
 
@@ -375,6 +375,9 @@ def _date_status(ref: str, today=None, now=None) -> dict:
     words = "" if state == "record" else (
         text.rstrip(".").replace("The window closed", "closed")
         .replace("Due ", "due ", 1))
+    if state == "soon":        # not open yet: said, or it reads as open
+        words = (f"opens {window[0]:%a %Y-%m-%d}, "
+                 f"due {window[1]:%a %Y-%m-%d}, 11 PM ET")
     out = {"state": state, "text": text, "window": words, "left": "",
            "urgent": False,
            "deadline": "", "deadline_et": "", "flips": []}
