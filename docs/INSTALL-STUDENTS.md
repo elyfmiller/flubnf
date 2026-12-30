@@ -142,7 +142,9 @@ That is the start of the weekly routine. The whole of it, from Sunday to
 the Wednesday deadline, including how the files reach the hub, is
 [Weekly routine](FLUSIGHT-2026-27.md#weekly-routine-sunday-to-wednesday)
 in the season guide. FluBNF only writes the files; nothing is submitted
-until someone uploads them.
+until someone uploads them. A new install writes export files, listed on
+each run's page; type your team's names under **Hub names** on Output to get
+files a hub takes.
 
 To fit a model of your own instead, the Sandbox tab starts from an example
 or a template: [SANDBOX.md](SANDBOX.md) walks through it. The Sandbox fits

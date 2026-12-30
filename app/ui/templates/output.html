@@ -126,26 +126,28 @@
 {# the page's explainer: what the files are and the rules they follow #}
 {% set about %}<strong class="uk-tt-title">Submission files</strong>
 <span class="uk-tt-line">Your forecasts, newest data first, as the hub's CSV files, each checked against the hub's rules before it is written.</span>
-<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write files named &lt;model&gt;-modified, not a hub name.</span>
+<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write files named &lt;model&gt;{{ "-modified, not a hub name" if hub_ids.entered else "_mod" }}.</span>
 <span class="uk-tt-line">The hub takes files from Sunday to Wednesday before the {{ tips.term("reference-date", "reference date") }}, until 11 PM Eastern. FluBNF only writes them; you upload them yourself.</span>
-{% if hub_ids.open %}<span class="uk-tt-line">Hub names are your team's and its models', as registered with the hub. They can be changed until a file carries them.</span>
-{% endif %}{% endset %}
+{% endset %}
 {{ tips.heading("Output", "out-files", about, level=1, rich=True, tip_label="the submission files", cls="out-title") }}
 {# the names this install's hub files carry (app/core/install_ids.py). With
-   none, a run writes export files, which its own page lists; once a file
-   carries them they stay, and the card says no more than what they are #}
+   none, a run writes export files, which its own page lists; while a stored
+   file carries names that were typed here, the card says what they are and
+   how to change them. Names read from an install's own files need no card #}
 {% macro ids_form() %}<form method="post" action="/output/hub-names" class="row out-hubform">
-  <div>{{ tips.label("Team", "ids-team", "The team part of the hub's file names: 1 to 16 letters, digits, _ or +, no hyphens.", for_="ids-team") }}
+  <div>{{ tips.label("Team", "ids-team", "Your team as the hub has it registered, the first part of its file names: 1 to 16 letters, digits, _ or +, no hyphens.", for_="ids-team") }}
    <input type="text" id="ids-team" name="team" value="{{ hub_ids.team }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
-  {% for key, (label, name) in hub_ids.models.items() %}<div>{{ tips.label("Model for " ~ label, "ids-" ~ key, "The model part, as in the hub's model-metadata file: 1 to 16 letters, digits, _ or +, no hyphens.", for_="ids-" ~ key) }}
+  {% for key, (label, name) in hub_ids.models.items() %}<div>{{ tips.label("Model for " ~ label, "ids-" ~ key, "This model as the hub has it registered (its model-metadata file): 1 to 16 letters, digits, _ or +, no hyphens.", for_="ids-" ~ key) }}
    <input type="hidden" name="member" value="{{ key }}"><input type="text" id="ids-{{ key }}" name="model" value="{{ name }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
   {% endfor %}<button type="submit" class="quiet">Save</button>
  </form>{% endmacro %}
-{% if hub_ids.open %}
+{% if hub_ids.open or hub_ids.typed %}
 <div class="card" id="hub-ids">
  {{ tips.heading("Hub names", "out-ids", after=tips.tag("none yet: FluSight runs write export files only") if not hub_ids.entered else "") }}
  {% if hub_ids.damaged %}{{ tips.alert("warn", "Type them again.", title="The saved names could not be read.", id="ids-damaged", live="") }}{% endif %}
- {% if hub_ids.entered %}{% call tips.fold("Change names", id="ids-change", after=tips.tag(hub_ids.team)) %}{{ ids_form() }}{% endcall %}{% else %}{{ ids_form() }}{% endif %}
+ {% if not hub_ids.open %}<p>{% for label, name in hub_ids.models.values() %}{{ label }}: <code>{{ hub_ids.team }}-{{ name }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+ <p class="hint">Stored files carry these names. To change them, delete those runs and report archives under <a href="/storage">Storage</a>.</p>
+ {% elif hub_ids.entered %}{% call tips.fold("Change names", id="ids-change", after=tips.tag(hub_ids.team)) %}{{ ids_form() }}{% endcall %}{% else %}{{ ids_form() }}{% endif %}
 </div>
 {% endif %}
 {% if rid or archive_dates %}

@@ -1359,14 +1359,21 @@ def file_marks(spec, outcome=None) -> str:
             else hub if subs else own)
 
 
+def files_named(marks: str, override: str = "") -> str:
+    """How a modified run's files were named, in words: `marks` as
+    file_marks gives them. An override is about hub names, so it says
+    nothing of a run whose files are all exports."""
+    return ("hub names, by override" if override and "hub id" in marks
+            else f"non-hub names ({marks})")
+
+
 def summary(record: Mapping, override: str = "", spec=None) -> dict:
     """What a modified run's records carry (results.json, knobs.json);
     `spec`: the run's, for its files' names (file_marks)."""
     return {"values": jsonable(record), "digest": digest(record),
             "label": label(from_record(record)),
             "override": ({"reason": override} if override else None),
-            "files": ("hub names, by override" if override
-                      else f"non-hub names ({file_marks(spec)})")}
+            "files": files_named(file_marks(spec), override)}
 
 
 def _json_value(v):

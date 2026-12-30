@@ -13,9 +13,10 @@ already holds files under submit.HUB_IDS, the names every version before
 the record wrote, has them recorded by itself (ensure), so it goes on
 under the same names with nothing to enter. The record lost with its state
 folder leaves an install with no names: the safe failure, since it can then
-write no file under another team's. Names can be changed until a file
-carries them: from then on Output, the archive and the hub's record know
-the install's files by them.
+write no file under another team's. A record that cannot be read names
+nothing either, unless a stored file under submit.HUB_IDS answers for it. Names
+can be changed while no stored file carries them: Output, the archive and
+the hub's record know the install's files by them.
 """
 from __future__ import annotations
 
@@ -49,30 +50,38 @@ def _checked(got) -> dict | None:
     return None if why_not(ids["team"], ids["models"]) else ids
 
 
-def _stored(of: dict) -> bool:
-    """Whether this install holds a file under the names `of`, -modified
-    included: in a run's folder, in the archive, or by a run's record."""
+def _ids_of(names: dict) -> tuple:
+    return tuple(f"{names['team']}-{m}" for m in names["models"].values())
+
+
+def _held(names: dict) -> bool:
+    """Whether a stored file carries `names`, -modified included: in a
+    run's folder or in the archive."""
     from app.core import runs
-    state = Path(runs.APP_STATE)
-    ids = tuple(f"{of['team']}-{m}" for m in of["models"].values())
-    for sub in ("workroots", "archive"):
-        for d in (state / sub).glob("*/submission/*"):
-            if d.name.startswith(ids):
-                return True
-    db = state / "ledger.sqlite"
+    ids = _ids_of(names)
+    return any(d.name.startswith(tuple(i + "-" for i in ids)) or d.name in ids
+               for sub in ("workroots", "archive")
+               for d in (Path(runs.APP_STATE) / sub).glob("*/submission/*"))
+
+
+def _stored(names: dict) -> bool:
+    """Whether this install has written a file under `names`: one it holds
+    (_held), or one its ledger records, its folder since deleted. Raises
+    sqlite3.Error for a ledger that cannot be read."""
+    from app.core import runs
+    if _held(names):
+        return True
+    db = Path(runs.APP_STATE) / "ledger.sqlite"
     if not db.is_file():
         return False
     import sqlite3
+    con = sqlite3.connect(f"{db.absolute().as_uri()}?mode=ro", uri=True)
     try:
-        con = sqlite3.connect(f"{db.absolute().as_uri()}?mode=ro", uri=True)
-        try:
-            return any(con.execute(
-                "SELECT 1 FROM runs WHERE instr(outcome_json, ?) LIMIT 1",
-                (f'"{i}',)).fetchone() for i in ids)
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return False
+        return any(con.execute(
+            "SELECT 1 FROM runs WHERE instr(outcome_json, ?) LIMIT 1",
+            (f'"{i}',)).fetchone() for i in _ids_of(names))
+    finally:
+        con.close()
 
 
 #: what read() found: the record's path -> ((mtime, size), names). Pages ask
@@ -85,6 +94,7 @@ def read() -> dict | None:
     """The names this install's hub files carry, {"team", "models": {member
     key: name}}; None for an install with none. An install whose record is
     not written yet (ensure) reads as it will be."""
+    import sqlite3
     from app.core.submit import HUB_IDS
     p = _path()
     try:
@@ -95,30 +105,47 @@ def read() -> dict | None:
     held = _READ.get(p)
     if held is None or held[0] != key:
         if key is None:
-            ids = HUB_IDS if _stored(HUB_IDS) else None
+            try:
+                ids = HUB_IDS if _stored(HUB_IDS) else None
+            except sqlite3.Error:
+                return None                 # not an answer to keep
         else:
             try:
                 ids = _checked(json.loads(p.read_text(encoding="utf-8")))
             except (OSError, ValueError):
                 ids = None
+            # a file here, not the ledger's word: names may have been typed
+            # since the files it remembers were deleted
+            ids = ids or (HUB_IDS if _held(HUB_IDS) else None)
         held = _READ[p] = (key, ids)
     ids = held[1]
     return ids and {"team": ids["team"], "models": dict(ids["models"])}
 
 
 def damaged() -> bool:
-    """Whether there is a record that cannot be read or names nothing."""
+    """Whether there is a record that cannot be read or names nothing, and
+    no stored file answers for it."""
     return _path().exists() and read() is None
+
+
+def typed() -> bool:
+    """Whether the recorded names were entered, not read from the files."""
+    try:
+        return json.loads(_path().read_text(encoding="utf-8")
+                          ).get("from") == ENTERED and read() is not None
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def _write(ids: dict, whence: str) -> dict:
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"v": 1, **ids, "from": whence, "since":
-                               time.strftime("%Y-%m-%dT%H:%M:%SZ",
-                                             time.gmtime())}, indent=1),
-                   encoding="utf-8")
+    tmp = p.with_name(f"{NAME}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"v": 1, **ids, "from": whence, "since": time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, fh, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, p)
     return ids
 
@@ -150,19 +177,19 @@ def why_not(team, models: dict) -> str:
 
 
 def can_enter() -> bool:
-    """Whether names can be typed: none are recorded, or no file carries
-    the ones that are."""
+    """Whether names can be typed: none are recorded, or no stored file
+    carries the ones that are."""
     ids = read()
-    return ids is None or not _stored(ids)
+    return ids is None or not _held(ids)
 
 
 def enter(team: str, models: dict) -> dict:
     """Record a team's names; IdsError on names no hub takes, on FluBNF's
-    own, and once a file carries the recorded ones (can_enter)."""
+    own, and while a stored file carries the recorded ones (can_enter)."""
     from app.core.submit import HUB_IDS, OWN_TEAM
     if not can_enter():
-        raise IdsError("Your files carry the names saved already, so they "
-                       "stay.")
+        raise IdsError("Stored files carry the saved names. To change them, "
+                       "delete those runs and report archives under Storage.")
     ids = {"team": str(team or "").strip(),
            "models": {m: str(models.get(m) or "").strip()
                       for m in HUB_IDS["models"]}}

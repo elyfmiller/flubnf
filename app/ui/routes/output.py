@@ -1411,8 +1411,9 @@ def _ids() -> dict:
             "models": {m: (HUB_MEMBER_NAMES[m],
                            (ids.get("models") or {}).get(m, ""))
                        for m in MODEL_ABBR},
-            "entered": bool(ids), "latest": latest, "damaged": install_ids.damaged(),
-            "open": install_ids.can_enter()}
+            "entered": bool(ids), "latest": latest,
+            "damaged": install_ids.damaged(),
+            "open": install_ids.can_enter(), "typed": install_ids.typed()}
 
 
 @router.post("/output/hub-names")

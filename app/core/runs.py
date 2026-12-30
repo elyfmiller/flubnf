@@ -343,9 +343,8 @@ def files_label(spec, outcome=None) -> str:
     from app.core import knobs as K
     if not K.modified(spec):
         return ""
-    return ("hub names, by override" if K.override_reason(spec)
-            else "non-hub names (" + K.file_marks(spec, outcome).replace(
-                "<hub id>", "").replace("<model>", "") + ")")
+    return K.files_named(K.file_marks(spec, outcome), K.override_reason(spec)
+                         ).replace("<hub id>", "").replace("<model>", "")
 
 
 def report_settings(spec, outcome=None) -> list:

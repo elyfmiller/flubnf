@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -48,6 +49,7 @@ def _file(state: Path, folder: str, under="workroots/20261125T205457-e27e6e"):
 
 def _ledger(state: Path, outcome: dict):
     con = sqlite3.connect(state / "ledger.sqlite")
+    con.execute("drop table if exists runs")
     con.execute("create table runs (run_id text, outcome_json text)")
     con.execute("insert into runs values ('r', ?)", (json.dumps(outcome),))
     con.commit()
@@ -72,7 +74,10 @@ def test_an_install_with_stored_files_keeps_todays_names(state, held):
     rec = json.loads((state / install_ids.NAME).read_text())
     assert rec["team"] == "NAU_PyBNF" and rec["from"] == install_ids.STORED
     assert _names() == TODAY
-    # and they stay
+    # and they stay while a file carries them
+    if held == "ledger":
+        assert install_ids.can_enter()
+        return
     assert not install_ids.can_enter()
     with pytest.raises(install_ids.IdsError):
         install_ids.enter("Other", {"pf": "A", "analogue": "B"})
@@ -117,13 +122,35 @@ def test_a_fresh_install_has_no_hub_names(state):
     '{"team": "NAU PyBNF", "models": {"pf": "A", "analogue": "B"}}'])
 def test_a_damaged_record_names_nothing_and_is_kept(state, held):
     """Never a guess: exports only, and Output says why."""
-    _file(state, TODAY["pf"])
+    _file(state, "Lab-Hist")
     p = state / install_ids.NAME
     p.write_text(held)
     assert install_ids.read() is None and install_ids.damaged()
     assert install_ids.ensure() is None and p.read_text() == held
     page = client.get("/output?tab=hub").text
     assert "The saved names could not be read." in page
+    # files under today's names answer for a record that does not
+    _file(state, TODAY["pf"], "archive/2026-11-21")
+    install_ids._READ.clear()
+    assert _names() == TODAY and not install_ids.damaged()
+    assert not install_ids.can_enter()
+
+
+def test_the_ledger_does_not_answer_for_a_damaged_record(state):
+    """It may remember files deleted before other names were typed."""
+    _ledger(state, {"submissions": {TODAY["pf"]: "gone.csv"}})
+    (state / install_ids.NAME).write_text("{")
+    assert install_ids.read() is None and install_ids.damaged()
+
+
+def test_a_ledger_that_cannot_be_read_is_asked_again(state):
+    """No names is an answer to keep only when every place was read."""
+    _ledger(state, {"submissions": {TODAY["pf"]: "gone.csv"}})
+    good = (state / "ledger.sqlite").read_bytes()
+    (state / "ledger.sqlite").write_bytes(b"not a database" * 100)
+    assert install_ids.read() is None
+    (state / "ledger.sqlite").write_bytes(good)
+    assert _names() == TODAY
 
 
 @pytest.mark.parametrize("team, pf, an, says", [
@@ -147,8 +174,46 @@ def test_names_can_change_until_a_file_carries_them(state):
     assert _names()["pf"] == "Lab-Mech2"
     _file(state, "Lab-Hist")
     assert not install_ids.can_enter()
-    with pytest.raises(install_ids.IdsError, match="so they stay"):
+    with pytest.raises(install_ids.IdsError, match="under Storage"):
         install_ids.enter("Lab", {"pf": "Mech3", "analogue": "Hist"})
+    # Output says what they are, and how to change them
+    card = client.get("/output?tab=hub").text.partition('id="hub-ids"')[2]
+    assert "Lab-Mech2" in card and 'action="/output/hub-names"' not in card
+    assert "delete those runs and report archives" in card
+    # which does: the ledger's word that a deleted file existed is no file
+    _ledger(state, {"submissions": {"Lab-Hist": "gone.csv"}})
+    shutil.rmtree(state / "workroots")
+    install_ids.enter("Lab", {"pf": "Mech3", "analogue": "Hist"})
+    assert _names()["pf"] == "Lab-Mech3"
+
+
+def test_another_models_name_does_not_lock_these(state):
+    install_ids.enter("Lab", {"pf": "Mech", "analogue": "Hist"})
+    _file(state, "Lab-Mech2")
+    assert install_ids.can_enter()
+    _file(state, "Lab-Mech-modified", "archive/2026-11-21")
+    assert not install_ids.can_enter()
+
+
+def test_the_pages_say_what_a_run_here_writes(state):
+    """Every page that names a FluSight run's files, with no hub names and
+    with an install's own."""
+    pages = {"/output?tab=hub": ("&lt;model&gt;_mod.",
+                                 "&lt;model&gt;-modified, not a hub name."),
+             "/model/pf": ("export files only", "files take the hub names"),
+             "/model/analogue": ("export files only",
+                                 "files take the hub names"),
+             "/forecast?tab=hub": ("export files are named &lt;model&gt;_mod.",
+                                   "under the hub names with a reason.")}
+    for path, (now, _later) in pages.items():
+        page = client.get(path).text
+        assert now in page and _later not in page, path
+    _file(state, TODAY["pf"])
+    install_ids._READ.clear()
+    for path, (_before, now) in pages.items():
+        page = client.get(path).text
+        assert now in page and _before not in page, path
+    # names read from the install's own files need no card
     assert 'id="hub-ids"' not in client.get("/output?tab=hub").text
 
 
