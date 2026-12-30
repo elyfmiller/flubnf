@@ -210,7 +210,7 @@ def _preview(rep, kind: str) -> dict:
             "rows_file": s.get("first_rows_file") or "",
             "target": s.get("target"),
             "read_as": (("hubverse target data, "
-                         if s["format"] == "hubverse" else "")
+                         if s.get("hub_columns") else "")
                         + f"{s['delimiter']}-separated, {s['encoding']}"),
             "first_rows": s.get("first_rows") or [],
             # the file's own date column only when it differs from the week

@@ -34,7 +34,9 @@
 {# then: the form the Data tab was opened from (forecast, replay), whose
    button is the primary one; a refused store keeps it #}
 {% set then = then or (upload.then if upload and upload.then else "") %}
-{% set accept = ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" %}
+{# .parquet too, though it is refused: a hub's file left out of the
+   chooser says nothing, and the refusal says how to save it as CSV #}
+{% set accept = ".csv,.tsv,.txt,.parquet,text/csv,text/tab-separated-values,text/plain" %}
 <link rel="stylesheet" href="/static/tabs/data.css">
 <form method="post" action="/data/datasets{% if then %}?then={{ then }}{% endif %}#datasets" enctype="multipart/form-data"
   class="dsup{% if upload %} has-file{% endif %}" id="{{ fid }}" data-dsup data-where="{{ where }}"{% if then %} data-then="{{ then }}"{% endif %}>
@@ -43,7 +45,7 @@
   <div class="dsbox dt-zone">
    <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>
     {{ tips.badge("neutral", "hubverse or plain") }}
-    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">A hub's target data (target_end_date, location, observation), or rows of date, group and value (no group: one series); population optional. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
+    {% call tips.tip(fid ~ "-about", "the file", gloss="snapshot") %}<span class="ncline">A hub's target data as CSV (target_end_date, location, observation), or rows of date, group and value (no group: one series); population optional. Dates as YYYY-MM-DD, M/D/YYYY or M/D/YY; up to {{ dataset_upload_mb() }} MB.</span><span class="ncline">For a true retrospective, give the data as each week saw it: an as_of column in this file, or snapshot files beside it (optional), one per as_of, named by its date (2024-10-05.csv).</span>
 {% endcall %}</div>
    <label class="dsdrop" for="{{ fid }}-file" data-drop="one">
     <input type="file" name="file" id="{{ fid }}-file" data-one accept="{{ accept }}">

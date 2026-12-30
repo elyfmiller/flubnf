@@ -430,7 +430,8 @@ def load(d: Path) -> tuple:
     except Exception:
         pass
     try:
-        cells = pd.read_csv(d / "cells.csv.gz")
+        # names as written: a group can be called 04 or NA
+        cells = pd.read_csv(d / "cells.csv.gz", converters={"location": str})
     except Exception:
         cells = pd.DataFrame()
     try:

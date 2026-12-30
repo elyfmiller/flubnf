@@ -337,6 +337,16 @@ def test_a_dotted_national_name_is_the_national_row(name):
     alone = ok(D.validate(grouped_csv(grouped_series(groups=(name,))),
                           kind="count"))
     assert alone.summary["national_group"] == name
+    assert D.national_of(["Adult", name]) == D.national_of([name]) == name
+
+
+def test_a_lone_dotted_overall_is_no_national_row_to_either_reader():
+    """The check and national_of (which a repeated upload asks) agree."""
+    rep = ok(D.validate(grouped_csv(grouped_series(groups=("Overall.",))),
+                        kind="count"))
+    assert rep.summary["national_group"] is None
+    assert D.national_of(["Overall."]) is None
+    assert D.national_of(["Adult", "Overall."]) == "Overall."
 
 
 PLACES = ("St. Louis", "Baden-Württemberg", "Côte d'Ivoire", "Côte d\u2019Or",

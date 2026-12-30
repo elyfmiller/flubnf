@@ -123,7 +123,8 @@ def test_the_upload_box_says_it_reads_the_hubverse_format():
     box = box[:box.index("</form>")]
     head = box[:box.index('data-drop="one"')]
     assert "hubverse or plain" in head
-    assert "A hub's target data (target_end_date, location, observation)" \
+    assert ("A hub's target data as CSV (target_end_date, location, "
+            "observation)") \
         in head.replace("&#39;", "'")
     assert ('<a href="/static/dataset-template-hubverse.csv" '
             'download="dataset-template-hubverse.csv">') in box
@@ -131,7 +132,7 @@ def test_the_upload_box_says_it_reads_the_hubverse_format():
                       ).content == HUB.read_bytes()
 
 
-def test_the_check_says_when_a_file_was_read_as_hubverse():
+def test_the_check_says_when_a_file_was_read_as_hubverse(tmp_path):
     def read_as(p):
         j = client.post("/data/datasets/check",
                         files={"file": (p.name, p.read_bytes(), "text/csv")},
@@ -139,3 +140,82 @@ def test_the_check_says_when_a_file_was_read_as_hubverse():
         assert j["ok"], j
         return "hubverse target data, comma-separated, UTF-8" in j["html"]
     assert read_as(HUB) and not read_as(PLAIN)
+    ward = tmp_path / "wards.csv"            # a location column alone
+    ward.write_text("date,location,value\n" + "".join(
+        f"{d},{w},{i + 3}\n" for w in ("Ward 1", "Ward 2")
+        for i, d in enumerate(_weeks(8))))
+    assert not read_as(ward)
+
+
+@pytest.mark.parametrize("extra", ["oracle_value", "output_type,output_type_id",
+                                   "Oracle Value"])
+def test_a_plain_file_with_one_of_those_columns_is_read(extra):
+    n = extra.count(",") + 1
+    raw = (f"date,group,value,{extra}\n" + "".join(
+        f"{d},A,{i + 3}{',x' * n}\n" for i, d in enumerate(_weeks(8)))).encode()
+    rep = D.validate(raw)
+    assert rep.ok and rep.summary["groups"] == ["A"]
+
+
+def test_columns_chosen_by_hand_outrank_the_refusal():
+    raw = ("reference_date,target_end_date,location,output_type,"
+           "output_type_id,value\n" + "".join(
+               f"2023-01-07,{d},04,mean,NA,{i + 3}\n"
+               for i, d in enumerate(_weeks(8)))).encode()
+    assert D.validate(raw).codes == ["hub_model_output"]
+    assert D.validate(raw, columns={"date": "target_end_date",
+                                    "group": "location",
+                                    "value": "value"}).ok
+
+
+def test_the_way_out_of_a_parquet_file_fits_the_size_limit():
+    """FluSight's time series as one CSV passes the limit; one target of it
+    does not. Both messages say so, and the file chooser offers the file."""
+    from app.core.datasets import Limits
+    said = D.validate(b"PAR1" + bytes(range(256)) * 40).problems[0].message
+    assert "save one target of it" in said and "d$target ==" in said
+    rep = D.validate(_codes(["04"]), limits=Limits(max_bytes=200))
+    assert rep.codes == ["limit_bytes"]
+    assert "Keep one target" in rep.problems[0].message
+    page = client.get("/data").text
+    assert page.count(".parquet,") == page.count('accept=".csv')
+
+
+NAMES = ["Washington, D.C.", "Côte d'Ivoire", "Bronx/Queens", "NA", "04"]
+
+
+def test_punctuated_and_code_like_names_reach_the_export(tmp_path):
+    """Past the upload: a Groundhog forecast, its scores and its export hold
+    every name as the file wrote it."""
+    from app.core import custom_run
+    from app.core.runs import RunSpec
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["target_end_date", "location", "observation"])
+    for k, name in enumerate(NAMES):
+        w.writerows([d, name, 20 + (i * 7 + k) % 30]
+                    for i, d in enumerate(_weeks(170)))
+    ds = D.ingest(buf.getvalue().encode(), "names")
+    assert sorted(ds.groups) == sorted(NAMES)
+    spec = RunSpec(engine="analogue", locations=NAMES,
+                   forecast_date=ds.vintages()[-1],
+                   extra={"dataset": ds.ref()})
+    outcome, fails = custom_run.run(spec, ds, tmp_path)
+    assert fails == {}
+    with open(outcome["exports"]["FluBNF-Groundhog"], encoding="utf-8",
+              newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert {r["location"] for r in rows} == set(NAMES)
+
+
+def test_every_flusight_location_resolves_as_it_did():
+    """The two readers of the location table changed how they read a code;
+    the packaged table gives the same frame either way."""
+    import pandas as pd
+    table = Path(__file__).resolve().parents[2] / "flubnf" / "data" \
+        / "locations.csv"
+    old = pd.read_csv(table, dtype={"location": str})
+    pd.testing.assert_frame_equal(old, pd.read_csv(
+        table, converters={"location": str, "location_name": str}))
+    pd.testing.assert_frame_equal(old, pd.read_csv(
+        table, dtype={"location": str}, keep_default_na=False))

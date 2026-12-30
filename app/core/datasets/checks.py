@@ -615,6 +615,7 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
         asofs = sorted({r[0] for r in recs if r[0] is not None})
         rep.summary = {
             "format": fmt,
+            "hub_columns": bool(cols.get("_hub")),
             "rows": len(recs),
             "groups": names,
             "first": dates[0].isoformat(),
@@ -706,7 +707,7 @@ def national_of(names) -> str | None:
     None for none or more than one."""
     names = list(names)
     hits = [n for n in names if is_national_name(n) and (
-        len(names) > 1 or str(n).strip().upper() not in BESIDE_ONLY)]
+        len(names) > 1 or _national_form(n) not in BESIDE_ONLY)]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -805,8 +806,8 @@ def _suggest(name: str, punct: str = NAME_PUNCT) -> str:
 def series_name(name) -> str:
     """The group a file with no group column is read as: the name it is
     given (the file's) made a group name with its punctuation as
-    underscores, 'series' when it holds no letter or digit. A name that reads as the national row or a reserved one
-    ('US', 'all') gets ' series' after it, since a lone series is neither:
+    underscores, 'series' when it holds no letter or digit. A name that
+    reads as the national row or a reserved one ('US', 'all') gets ' series' after it, since a lone series is neither:
     the national row is scored beside the other groups, and there are
     none."""
     text = _text(str(name or ""))
