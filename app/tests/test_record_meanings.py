@@ -16,6 +16,7 @@ from app.core import knobs as K
 from app.core import oracle as O
 from app.core import runs as R
 from app.core.engines import analogue as EA
+from flubnf import analogue as AN
 
 from test_oracle_step import _run, console, hubfiles             # noqa: E402,F401
 
@@ -179,9 +180,11 @@ def test_the_table_is_no_setting_of_its_own(tmp_path):
 
 def test_the_defaults_of_the_day_are_never_edited():
     """The table older records are read by. A default that moves changes the
-    engine's constant alone: editing this one would change what every run
-    before 2026-12-30 says it ran at."""
-    assert K.digest(dict(K.DEFAULTS_BEFORE_TABLES)) == "63fe4d69"
+    engine's constant alone: editing a value here would change what every run
+    before 2026-12-30 says it ran at. A key is added only for a setting such
+    runs were made with, or for a later one at the value that changes
+    nothing."""
+    assert K.digest(dict(K.DEFAULTS_BEFORE_TABLES)) == "be42a2e9"
     assert "groundhog.zero_anchor" not in K.DEFAULTS_BEFORE_TABLES
 
 
@@ -246,7 +249,8 @@ def test_a_table_older_than_a_setting_is_read_as_a_record_without_one(
 @pytest.mark.parametrize("moved", [
     {"groundhog.aux": "both"}, {"groundhog.aux_weight": 0.25},
     {"groundhog.own_share": 0.3, "groundhog.kernel_sd": 2.0},
-    {"groundhog.stage_sd": 0.5, "groundhog.trend_sd": 0.2}])
+    {"groundhog.stage_sd": 0.5, "groundhog.stage_side": "below",
+     "groundhog.trend_sd": 0.2}])
 def test_a_run_that_never_used_a_default_is_not_moved_by_it(
         tmp_path, monkeypatch, moved):
     """The bare calendar analogue has no donors and no weighting; a run with
@@ -259,9 +263,71 @@ def test_a_run_that_never_used_a_default_is_not_moved_by_it(
     _move(monkeypatch, **moved)
     for d in rows[0]:
         assert K.moved_defaults(d) == []
-    want = {K.BY_KEY[k].label for k in moved if k != "groundhog.aux"}
+    # nor a run without a stage weight by the side it would have reached
+    want = {K.BY_KEY[k].label for k in moved
+            if k not in ("groundhog.aux", "groundhog.stage_side")}
     for d in rows[1]:
         assert {m[0] for m in K.moved_defaults(d)} == want
+
+
+def test_which_donors_a_stage_weight_reached_is_read_by_its_day(
+        tmp_path, monkeypatch):
+    """A run with a stage weight records the side only where it was not the
+    shipped one, so its record says "both" after the shipped side moves."""
+    old = _shipped()
+    old["extra"]["local_pools"]["stage_sd"] = 0.5
+    old["extra"]["knobs"] = {"groundhog.stage_sd": 0.5}
+    new = _opened(tmp_path, R.RunSpec(**copy.deepcopy(old)))
+    monkeypatch.setattr(AN, "SHIPPED_STAGE_SIDE", "below")
+    _move(monkeypatch, **{"groundhog.stage_side": "below"})
+    for d in (old, new):
+        assert _rows(K.recorded(d))["groundhog.stage_side"]["value"] == "both"
+        assert K.moved_defaults(d) == [
+            ("Stage-matched donors reached", "both", "below")]
+
+
+@pytest.mark.parametrize("where", ["knobs", "local_pools"])
+def test_a_side_the_record_names_is_read_by_that_name(monkeypatch, where):
+    """Whatever is shipped now: the engine's own form of the settings leaves
+    out a side equal to the shipped one."""
+    d = _shipped()
+    d["extra"]["local_pools"]["stage_sd"] = 0.5
+    d["extra"]["knobs"] = {"groundhog.stage_sd": 0.5}
+    d["extra"][where][
+        "groundhog.stage_side" if where == "knobs" else "stage_side"] = "below"
+    before = K.recorded(d)
+    assert _rows(before)["groundhog.stage_side"]["value"] == "below"
+    monkeypatch.setattr(AN, "SHIPPED_STAGE_SIDE", "below")
+    _move(monkeypatch, **{"groundhog.stage_side": "below"})
+    assert K.recorded(d) == before
+    assert _rows(before)["groundhog.stage_side"]["modified"]
+    # beside no weight it reached no donor, whatever the record names
+    d["extra"]["local_pools"]["stage_sd"] = 0.0
+    d["extra"]["knobs"].pop("groundhog.stage_sd", None)
+    assert _rows(K.recorded(d))["groundhog.stage_side"]["value"] == "both"
+
+
+def test_a_setting_that_did_nothing_in_a_run_is_not_moved(monkeypatch):
+    """The cap's own settings without a cap, a side without its weight."""
+    capped, weighted = _shipped(), _shipped()
+    capped["extra"]["knobs"] = {"output.tail_cap": 10.0}
+    weighted["extra"]["knobs"] = {"oracle.stage_sd": 0.5}
+    _move(monkeypatch, **{"output.tail_mode": "shrink",
+                          "oracle.stage_side": "below"})
+    assert K.moved_defaults(_shipped()) == []
+    assert K.moved_defaults(capped) == [("Upper-tail form", "clip", "shrink")]
+    assert K.moved_defaults(weighted) == [("Stage-matched donors reached",
+                                           "both", "below")]
+    # and so for a replay's record, resumed with nothing asked
+    def moved(knobs):
+        return [(k.key, a, b) for k, a, b in
+                K.replay_differences({"knobs": knobs}, knobs)]
+    assert moved({}) == []
+    assert ("oracle.stage_side", "both", "below") in moved(
+        {"oracle.stage_sd": 0.5})
+    # a replay without the weight, resumed with it, differs by the weight
+    assert [k.key for k, _, _ in K.replay_differences(
+        {}, {"oracle.stage_sd": 0.5})] == ["oracle.stage_sd"]
 
 
 def test_a_record_that_cannot_be_read_is_left_to_the_re_run(monkeypatch):

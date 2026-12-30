@@ -1,0 +1,158 @@
+{
+ "passed": true,
+ "problems": [],
+ "rows": [
+  {
+   "data": "R",
+   "arm": "G",
+   "season": "2023-24",
+   "weeks": 32,
+   "quantiles": 149615,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "L05",
+   "season": "2023-24",
+   "weeks": 32,
+   "quantiles": 149615,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "L1",
+   "season": "2023-24",
+   "weeks": 32,
+   "quantiles": 149615,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "LB05",
+   "season": "2023-24",
+   "knobs_and_form": true,
+   "differs_from_L05": true
+  },
+  {
+   "data": "R",
+   "arm": "LB1",
+   "season": "2023-24",
+   "knobs_and_form": true,
+   "differs_from_L1": true
+  },
+  {
+   "data": "R",
+   "arm": "G",
+   "season": "2024-25",
+   "weeks": 30,
+   "quantiles": 143980,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "L05",
+   "season": "2024-25",
+   "weeks": 30,
+   "quantiles": 143980,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "L1",
+   "season": "2024-25",
+   "weeks": 30,
+   "quantiles": 143980,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "LB05",
+   "season": "2024-25",
+   "knobs_and_form": true,
+   "differs_from_L05": true
+  },
+  {
+   "data": "R",
+   "arm": "LB1",
+   "season": "2024-25",
+   "knobs_and_form": true,
+   "differs_from_L1": true
+  },
+  {
+   "data": "R",
+   "arm": "G",
+   "season": "2025-26",
+   "weeks": 31,
+   "quantiles": 147016,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "L05",
+   "season": "2025-26",
+   "weeks": 31,
+   "quantiles": 147016,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "L1",
+   "season": "2025-26",
+   "weeks": 31,
+   "quantiles": 147016,
+   "identical": true
+  },
+  {
+   "data": "R",
+   "arm": "LB05",
+   "season": "2025-26",
+   "knobs_and_form": true,
+   "differs_from_L05": true
+  },
+  {
+   "data": "R",
+   "arm": "LB1",
+   "season": "2025-26",
+   "knobs_and_form": true,
+   "differs_from_L1": true
+  },
+  {
+   "data": "N",
+   "arm": "G",
+   "season": "2026-27",
+   "weeks": 1,
+   "quantiles": 4876,
+   "identical": true
+  },
+  {
+   "data": "N",
+   "arm": "L05",
+   "season": "2026-27",
+   "weeks": 1,
+   "quantiles": 4876,
+   "identical": true
+  },
+  {
+   "data": "N",
+   "arm": "L1",
+   "season": "2026-27",
+   "weeks": 1,
+   "quantiles": 4876,
+   "identical": true
+  },
+  {
+   "data": "N",
+   "arm": "LB05",
+   "season": "2026-27",
+   "knobs_and_form": true,
+   "differs_from_L05": true
+  },
+  {
+   "data": "N",
+   "arm": "LB1",
+   "season": "2026-27",
+   "knobs_and_form": true,
+   "differs_from_L1": true
+  }
+ ]
+}

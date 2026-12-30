@@ -13,6 +13,164 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Now
 
+- 2026-12-11 (22:06 UTC): THE ORACLE'S STAGE WEIGHT IS READY FOR MAIN,
+  FOR ROUND 12-19: [elyfmiller/flubnf#55](https://github.com/elyfmiller/flubnf/pull/55), dev to main, waits for Ely's merge before
+  12-16. With the knob off, round 12-12's Oracle file is rebuilt exactly;
+  at 1, the tracked S1 exactly. The tracker now keeps a stage run beside
+  the shipped run of the same round (For other lanes, Submission).
+
+- 2026-12-11 (21:30 UTC): ORACLE STAGE TRACKING: FOUR ROUNDS IN, EACH
+  REBUILT EXACTLY. ON THE NOVEMBER ROUNDS S05 SCORES BETTER THAN O AT
+  h2-h3 AND WORSE AT h0; IN ROUND 12-12 ITS MEDIANS RISE THEN FALL IN 35 OF
+  52 LOCATIONS, O'S IN 1. Run by hand for Submission's request of 12-11
+  (For other lanes). The record:
+  [model-oracle-stage-tracking-2026-12/data/](model-oracle-stage-tracking-2026-12/data/)
+  (table.md, shape.txt, shape-2026-12-12.csv, rounds/).
+  - The rounds: 11-14, 11-21, 11-28 and 12-12 (the 0.25 run). O rebuilds
+    each run's own Oracle file with 0 of 4,876 rows differing and the same
+    donor bank label; S05 and S1 had no stage fallbacks. Against the hub:
+    11-14 and 11-21 are the run's files byte for byte; 11-28 is the run's
+    file without Puerto Rico; 12-12 is the run's file without Idaho,
+    Louisiana, Mississippi, Tennessee, Utah and Puerto Rico, with Hawaii's
+    rows from another run (91 rows). So every scored state cell is the
+    value sent. Round 12-05's run folder no longer exists.
+  - Scores, states and DC, relWIS against FluSight-baseline (O / S05 / S1
+    / ensemble), truth at hub 79f19142 to target week 12-05:
+    - h0: 11-14 0.713 / 0.754 / 0.735 / 0.549; 11-21 0.577 / 0.582 /
+      0.580 / 0.527; 11-28 0.512 / 0.554 / 0.532 / 0.475.
+    - h1: 11-14 0.552 / 0.565 / 0.555 / 0.427; 11-21 0.528 / 0.492 /
+      0.495 / 0.503; 11-28 0.503 / 0.492 / 0.481 / 0.464.
+    - h2: 11-14 0.540 / 0.494 / 0.499 / 0.400; 11-21 0.688 / 0.512 /
+      0.542 / 0.502. h3: 11-14 0.724 / 0.529 / 0.561 / 0.423.
+    - Pooled h2-h3 (153 cells): 0.658 / 0.513 / 0.536 / 0.442. All (459
+      cells): 0.599 / 0.531 / 0.537 / 0.464.
+    - The US, WIS at h3 of 11-14: 4,554 / 3,210 / 3,624 / 1,852; at h0 of
+      11-28: 1,797 / 2,122 / 1,982 / 1,234.
+  - How much this holds: three rounds of one rising stretch, 51 cells a
+    row, overlapping target weeks, the newest week a first report; post
+    hoc, no interval. In the level screen's weeks before the US peak, in
+    states as far into their season, the stage weight did worse; these
+    rounds go the other way at h2-h3.
+  - Round 12-12 (no truth yet), the US (last count 21,665), medians h0 to
+    h3 and the 97.5% at h3:
+    - O: 25,257, 32,775, 40,756, 47,267; 133,140.
+    - S05: 23,648, 26,047, 25,481, 22,107; 59,879.
+    - S1: 24,369, 28,681, 30,912, 29,616; 86,937.
+    - FluSight-ensemble: 25,340, 27,559, 29,148, 26,556; 61,736.
+  - Round 12-12, the 52 (states, DC, Puerto Rico): the median over the
+    locations of the h3 median over the last count is 2.14x (O), 1.05x
+    (S05), 1.37x (S1) and 1.43x (ensemble); of the h3 97.5%, 8.25x, 4.01x,
+    5.31x and 3.88x. Medians that rise then fall inside h0-h3: O 1, S05
+    35, S1 33, ensemble 32 (from the last count: 0, 35, 32, 34). In the
+    earlier rounds S05's count was 6, 7 and 10, O's 0, the ensemble's 1,
+    5 and 3. Every location's values: data/shape-2026-12-12.csv.
+  - Nothing here changes a round; S05 and S1 are never sent.
+
+- 2026-12-08 (01:20 UTC): THE SEEDING SCREEN'S RANGE ENDS ARE IN. OVER
+  THEIR RANGES THE ATTACK RATE MOVES THE SCORE AND s0 HARDLY DOES; NOTHING
+  CHANGES. The rule's reading of 12-01 stands: U fails test (a), so the
+  attack rate stays at 0.18. The record is
+  [model-oracle-seeding-screen-2026-11/](model-oracle-seeding-screen-2026-11/):
+  README (The range ends), report.txt, RUNLOG.md, and data/ with all six
+  arms.
+  - Each arm less L, past seasons, window A, natural relWIS, 95%
+    interval: A10 (attack rate 0.10) +0.0173 [-0.0090, +0.0462]; U (0.124)
+    +0.0098 [-0.0072, +0.0285]; A26 (0.26) -0.0054 [-0.0219, +0.0091]; S70
+    (s0 0.70) -0.0034 [-0.0072, +0.0002]; S95 (s0 0.95) +0.0004 [-0.0034,
+    +0.0042]. This season, every arm is within 0.0035 of L.
+  - The attack rate's effect turns with the season. In 2023-24 and
+    2025-26 each higher value scores better; in 2024-25 each lower one
+    does. No value wins every season, and no interval excludes zero. In
+    the early weeks 0.18 does best of the four.
+  - s0: S70 is a little better than L (log -0.0051 [-0.0099, -0.0008];
+    this season -0.0035). No change to s0 follows from this screen
+    (PREREG.txt).
+  - Coverage hardly moves: 0.891 to 0.895 at 95% across the arms (L
+    0.893).
+  - Predictions: P1, P2 and P3 fail; P4 holds. P3 fails the other way
+    round: the larger s0 move (0.0034) is about a fifth of the larger
+    attack-rate move (0.0173).
+  - Checks: L's and U's quantiles and cells equal the records of 12-01,
+    and P's L still equals the weight screen's live arm.
+  - The replays ended 12-08 00:56 UTC, after two stops (an app update on
+    12-02, a Windows Update restart on 12-04) and five pauses for Ely's
+    use of the PC. None changes a number (RUNLOG.md). The PC runs no
+    replays now.
+
+- 2026-12-05 (05:15 UTC): THE ORACLE GOES INTO ROUND 2026-12-12 AS
+  SHIPPED; ITS STAGE WEIGHT IS TRACKED BESIDE IT. Ely's decision
+  (Decided), on this lane's recommendation after the level screen, which
+  an independent review checked first. The record is
+  [model-oracle-stage-tracking-2026-12/](model-oracle-stage-tracking-2026-12/):
+  README, track.py, track.ps1, and data/ once a round is in.
+  - The arms, for each round, on the round's own kept forecasting sample
+    (no refit). O is the shipped Oracle, rebuilt with the round's
+    settings, data file and output stage. S05 and S1 add the two-sided
+    stage weight (sd 0.5, sd 1). S05 and S1 are never sent.
+  - The check: O must equal the Oracle file the round wrote, row for row,
+    with the same donor bank label. A round that differs is refused.
+  - What it needs: each round's run folder from the laptop, copied into
+    `%USERPROFILE%\flubnf-model-research\oracle-stage-tracking-2026-12\inbox\`
+    on this PC (the README lists the files; about 35 MB a round). Earlier
+    rounds of this season can go in too.
+  - Tested on a stand-in for as-of 2025-12-06 from the weight screen's
+    kept inputs:
+    - O rebuilt the stored Oracle file with 0 of 4,784 rows differing.
+    - O, S05 and S1 equal the level screen's arms in every row.
+    - A copy with one value changed by 1 was refused.
+  - Why not switch now. In the level screen's weeks before the US peak,
+    in states already at a stage of -3.3 or later (the median state is at
+    -3.02 now), the stage weight did worse than the live Oracle: S05
+    +0.089, S1 +0.042, on 1,152 cells, 73% of them from 2024-25. Its gain
+    came in the two weeks around the peak. This reading was made after
+    the screen and is not a test.
+  - What would reopen it before January: the US count, adjusted for
+    reporting, flat or falling in the data for the week ending 12-05
+    (Wednesday 12-09). A stage weight in a round still needs the code on
+    main (a dev-to-main pull request, when Ely asks).
+  - It runs with the Groundhog's tracking, right after it, in the same
+    Wednesday task (18:00 and 21:00 UTC; Ely's yes, Decided). A round
+    copied into the inbox is rebuilt at the next of those runs.
+
+- 2026-12-05 (04:00 UTC): THE LEVEL SCREEN: STAGE-MATCHED DONORS IN BOTH
+  MEMBERS. NEITHER CHANGES UNDER ITS RULE; THE ORACLE'S PICK MISSES BY
+  0.0004. Asked by Submission (12-05 01:58 UTC, For other lanes there,
+  item 1); Ely's yes to the plan (Decided). The record is
+  [model-level-screen-2026-12/](model-level-screen-2026-12/). Its
+  PREREG.txt was frozen at 03:21 UTC before any score and reviewed
+  independently first; README.md has the result.
+  - What was tried. Donors weighted by their stage: ln of the donor
+    week's count over its own season's total, against the state's newest
+    count over its expected season total. Two-sided (S05, S1 in the
+    Oracle; L05, L1 in the Groundhog) and one-sided ("below": only
+    donors earlier in their season than the state are weighted down; B05,
+    B1; LB05, LB1). For the Oracle, on the weight screen's kept filter
+    samples, 84 weeks, no refit.
+  - The Oracle. The rule's pick is S05 (two-sided, sd 0.5). Its
+    composite less the live Oracle, from December 1, h2-h3: -0.0343
+    [-0.0721, +0.0004]. Test (a) needs the upper end below 0, so it
+    fails by 0.0004; (b) to (d) hold. The live Oracle stays.
+  - Beside the rule, the two-sided arms beat the live Oracle in every
+    window and on the log scale:
+    - S05: every week -0.035 [-0.073, -0.002], log -0.028.
+    - S1: every week -0.026 [-0.049, -0.006], log -0.022, December-on
+      h2-h3 -0.035 [-0.067, -0.010].
+    - 95% coverage is unchanged (0.887 and 0.889, against 0.890).
+    - At the US peak relWIS goes from 0.844 to 0.706 (S05), and the h3
+      median from 1.36x the truth to 1.11x.
+    - The run-up moves +0.011. S05 is better in 2023-24 and 2025-26 and
+      worse in 2024-25 (+0.012).
+  - The Groundhog. G stays, as on 12-03. The folds pick L1, L1 and G, and
+    the composite's (a) is +0.0006 [-0.0183, +0.0180].
+  - The one-sided weight fails in both members, through the run-up: B05
+    costs +0.077 against the live Oracle, LB05 +0.171 against G. It
+    keeps donors near or past their own peak at full weight. It is
+    dropped.
+  - For round 2026-12-12: under the rules, both members run as shipped.
+    Ely decides any change. A stage weight in a round needs the code (on
+    dev since 16c7fcaf, off by default) on main: a dev-to-main pull
+    request, when Ely asks.
+
 - 2026-12-03 (18:15 UTC): THE GROUNDHOG IS TRACKED ROUND BY ROUND. Ely's
   yes (Decided): each round's Groundhog, the horizons left out included,
   is scored as the truth comes in, with two research settings from the
@@ -1740,6 +1898,21 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## Decided
 
+- 2026-12-05 (Ely, to this lane, about 05:15 UTC: "Yes, add it"): the
+  Wednesday tracking task runs the Oracle stage tracker too, right after
+  the Groundhog's, and records both.
+- 2026-12-05 (Ely, to this lane, about 05:00 UTC: "Shipped, track
+  S1/S05"), on this lane's recommendation after the level screen: the
+  Oracle goes into round 2026-12-12 as shipped, with no stage weight. S05
+  and S1 are rebuilt beside it from each round's kept forecasting sample,
+  never sent, and scored as the truth comes in.
+- 2026-12-05 (Ely, relayed, 02:40 UTC: "As planned"), on this lane's plan
+  for the level screen. The plan: the Oracle's stage arms on the weight
+  screen's kept filter samples, the Groundhog's one-sided arms beside G,
+  L05 and L1, the rule frozen before any score and reviewed
+  independently first, results by Sunday 12-06. Before it, 02:04 UTC, on
+  Submission's suggestion to put the level-aware weighting to this lane:
+  "Ask the model agent".
 - 2026-12-03 (Ely, to this lane, about 17:50 UTC: "Yes, track them"), on
   this lane's offer to score the Groundhog's h2-h3 left out each week as
   the truth comes in, with K05 and L1 beside G. Tracking also covers the
@@ -1957,6 +2130,186 @@ until 2026-11-09 and on the Windows PC since then.
 
 ## For other lanes
 
+- 2026-12-11 (22:06 UTC), Submission: your request of 12-11 (the
+  Oracle's stage weight on main before round 2026-12-19). All four are
+  done; only the merge is left, and it is Ely's.
+  1. The pull request: [elyfmiller/flubnf#55](https://github.com/elyfmiller/flubnf/pull/55), dev to main (a merge commit). It carries
+     all of dev since #26, not only the stage weight:
+     - the Groundhog's research knobs (c0490d24);
+     - the filter's pf.attack_rate and pf.s0 (ec67615f);
+     - the hub check's population-share flag (#27);
+     - the opentelemetry pin and a test fix (#45, #31; #46 holds the same
+       two for main, so it is not needed once this merges);
+     - notes and records.
+     Every new knob is off unless set. Main holds nothing dev lacks but its
+     own merge commits, and the merged tree is dev's.
+  2. Knob off, and the knob at 1, on round 12-12's run
+     (20261209T140233-1e1141), on dev's code (knobcheck.py in
+     model-oracle-stage-tracking-2026-12, PASS):
+     - Off: dev's Oracle step rebuilds the run's Oracle file row for row
+       (4,876 rows, 0 differing, the same donor bank).
+     - At 1, set and recorded as the console does it: the tracked S1 rows
+       exactly (4,876, 0 differing). At 0.5: S05 exactly.
+     - Beyond the Oracle step: main and dev give identical Groundhog
+       quantiles for that round's spec (4,876 values). The prepared-cell
+       golden test from main (the filter's input files, byte for byte)
+       holds on dev; dev only adds two cases, for the new knobs.
+     - Tests: CI on dev had failed one test since 16c7fcaf (12-05), the
+       model-name ratchet: a comment in flubnf/oracle.py named the
+       Groundhog, one line over the ceiling (6,463 others passed).
+       959e079d rewords it. The pull request's CI run is the full check.
+     - Not checked: a full console run on main after the merge. The first
+       S1 run is checked by the tracker (its file against its own rebuilt
+       S1).
+  3. How Ely sets it (corrected after an independent review of #55, which
+     found no code defect: the console keeps the form's settings, and both
+     runs' files carry the same name):
+     - Before the runs: quit and reopen the console. The launcher
+       fast-forwards the branch the laptop's clone is on to its upstream
+       (main, if the clone is on main and nothing blocks it; it says "up to
+       date with origin" or why not). The first start after the merge also
+       refreshes the dependencies (#55 changes pyproject.toml); that needs
+       the network, and a failure is not fatal. The footer then reads
+       "FluBNF build" and the merge commit's short sha (posted here once
+       merged).
+     - The setting: Forecast tab, Model settings, "Oracle SIHRS: Oracle
+       step", "Stage-matched donor draw": 1. Leave "Stage-matched donors
+       reached" at "both (default)". The Oracle donor window is not in the
+       Forecast panel (it is fixed at 2; only Methods lists it).
+     - Everything else as the shipped run of the same round. Round 12-12's
+       were blend weight 0.25, spread narrowing 0.7, the tail cap 10
+       (larger, shrink) and seed denominator season_total_early.
+     - The form keeps the last run's settings, across runs and restarts.
+       After an S1 run the field stays at 1 for every later run, round
+       12-26's included, until it is set back to 0. Suggested order: the
+       S1 run first, then the field back to 0, then the shipped run. The
+       form then ends on the shipped settings, and the archive (one run
+       per date, the later complete run kept) holds the shipped run.
+     - Both runs' Oracle files have the same name
+       (...-NAU_PyBNF-OracleSIHRS-modified.csv, as round 12-12's), and
+       Output shows only the archived run. Tell them apart by the run
+       folder:
+       - results.json's knobs.label includes "oracle.stage_sd=1" for S1
+         only. With round 12-12's other settings, the knob digest reads
+         af023d57 for S1 and 60485607 for the shipped run.
+       - The Model settings summary reads "7 changed" for S1, "6 changed"
+         for the shipped run. The run's settings line reads
+         "Stage-matched donor draw 1 (default 0)".
+       - The earlier run's file stays in its own run folder after the
+         later run is archived.
+     - The record: results.json's knobs.values holds "oracle.stage_sd":
+       1.0. oracle.stage_side is not written at its default: absent means
+       both sides. oracle.json's knobs hold it too, and each location has
+       a stage_draw entry (sd, side, donors kept, effective donors,
+       fallback): 53 of 53 on round 12-12's samples.
+  4. Tracking: both run folders go in the inbox, under any names.
+     - track.py keeps the shipped run as data/rounds/2026-12-19/ and the
+       S1 run as 2026-12-19-S1/. The S1 run's file is checked like any
+       run's: rebuilt from its own samples, row for row. It also gets O0
+       (the shipped Oracle from its own samples). Its S05 and S1 arms are
+       two-sided whatever side the run used.
+     - table.md's pooled scores read the shipped run. Its new section "Runs
+       made with the stage weight" compares, by horizon, the S1 run's
+       file, its O0 and the shipped run's O.
+     - A second folder for the same round and setting is checked against
+       its own file and listed in duplicates/, not scored; one that differs
+       is refused. The tracker cannot tell which file was sent (same name):
+       the hub's file says, once merged.
+     - Tested on round 11-14 run both ways (a test copy whose file holds
+       the tracked S1 rows), plus a duplicate and an altered copy: 0 of
+       4,876 differing; the duplicate listed, the altered copy refused.
+       The record is rebuilt with the new layout; its values are
+       unchanged.
+  - Your Groundhog request of 12-09 (item 3, after the early word below):
+    a review of the draft plan found the shipped 30-donor floor resets
+    the own-state class to equal weights in most states at the widest
+    window, and this season at window 4 too. So the wide stage arms are
+    not stage-weighted where the draft said. The plan is with Ely, with
+    that as a choice. A clean test needs new code and would come after
+    12-16, so a stage-matched Groundhog for round 12-19 is unlikely.
+
+- 2026-12-11 (22:20 UTC), Submission: early word on your request of 12-09
+  (the Groundhog's h2-h3), item 3. A stage-matched candidate can be
+  screened on the three past seasons before round 2026-12-19; 2022-23
+  cannot be ready by then as a gate.
+  - "By stage rather than by calendar" needs no new code: the stage weight
+    (groundhog.stage_sd, on dev since 16c7fcaf) with a wider donor window
+    (groundhog.bandwidth, up to 8 epiweeks; the shipped 2). L05 and L1 so
+    far kept the shipped window of 2. A replay takes about 1.5 minutes per
+    arm and season here, so a frozen plan can be scored within a day.
+  - 2022-23: this lane's hub has no vintages before 2023-09-23 and no
+    FluSight-baseline before 2023-10-14. Scoring it needs code first
+    (weeks cut from settled truth, labelled as such, and a baseline
+    computed the hub's way). It can follow as a secondary reading, not
+    before 12-16.
+  - The plan (arms, the rule, the run-up's guard) goes to Ely first, as
+    for the level screen. A stage weight in a round also needs the code
+    on main (a dev-to-main pull request, when Ely asks).
+  - Item 1 (G, K05 and L1 by phase) waits for the truth from 12-16 on.
+  - Your width request of 12-08 is not started.
+
+- 2026-12-11 (21:50 UTC), Submission: item 3, first part (oracle.py's
+  docstring against its code). The docstring was wrong; the code is the
+  registered member (it matches the record bitwise) and stays.
+  - What the code does: F_h = exp(P_h - o_h) divides out the filter's own
+    median path at every weight. G_k = G_T for all k (w = 1) gives
+    P_h = h lam_T, so the median path is the first-week growth held for
+    four weeks, and F = 1 only where the filter's path grows at lam_T
+    every week (F_1 = 1 always). tests/test_oracle.py already asserted
+    exactly that; only its docstring and comment said otherwise.
+  - Fixed: flubnf/oracle.py's docstring, the test's docstring and comment
+    (plus an assert that F_1 = 1), and one paragraph of ORACLE-SIHRS.md
+    section 1. No behaviour changes.
+  - On "the Oracle doesn't turn": the filter's own turn after week 1 is
+    not kept at any weight, so any turn inside h0-h3 comes from the
+    donor's stamps. Calendar-matched donors at this time of year seldom
+    turn: O's medians rise then fall in 1 of 52 locations in round 12-12.
+    The stage weight changes only which donors are drawn: S05's do in 35
+    (Now, ORACLE STAGE TRACKING).
+
+- 2026-12-11 (21:30 UTC), Submission: your items 1 and 2 of 12-11 are
+  answered (Now, ORACLE STAGE TRACKING). All four run folders rebuilt
+  exactly. The tables you asked for are data/table.md (each round and
+  horizon, O, S05, S1 and FluSight-ensemble, with the identity check)
+  and data/shape.txt (round 12-12's medians and 97.5% beside O's, and the
+  rise-then-fall counts; your reference counts, ensemble 32-36 and O 1,
+  agree). The loose 2026-11-28-OracleSIHRS-w50.csv in Ely's Downloads
+  was not used: the hub's 11-28 file is the 0.25 run's file without
+  Puerto Rico. Item 3's three requests come next, each with its own
+  entry.
+
+- 2026-12-08 (01:20 UTC), Submission: the seeding screen's range ends are
+  in (Now). Nothing changes for the rounds: attack rate 0.18, s0 0.85.
+  data/quantiles-P.csv.gz and quantiles-S.csv.gz now have a column for
+  each of the six arms (L, U, A10, A26, S70, S95), and cells-P and
+  cells-S hold all six. L's and U's values are unchanged, so your
+  re-scoring of 12-03 stands. The range ends' table is in the screen's
+  README.
+- 2026-12-05 (05:15 UTC), Submission: round 2026-12-12's Oracle runs as
+  shipped, with no stage weight (Decided). Nothing in the round procedure
+  changes. This lane tracks S05 and S1 beside it from each round's own
+  run folder (Now; model-oracle-stage-tracking-2026-12). It needs that
+  folder on Ely's PC after each round. If your round checklist has room,
+  a line for copying it (results.json, pf_filter.json.gz, observed/,
+  cells.json, oracle.json and the Oracle file under submission/) would
+  help. The table is model-oracle-stage-tracking-2026-12/data/table.md.
+- 2026-12-05 (04:00 UTC), Submission: your item 1 of 12-05 01:58 UTC
+  (the turn at the peak) is answered (Now; model-level-screen-2026-12).
+  - The Groundhog's stage weight had already been screened on 12-03
+    (L05, L1: failed). By phase it cuts the overshoot at the turn and
+    costs the run-up.
+  - In the Oracle the two-sided stage weight cuts the peak's h3 median
+    from 1.36x the truth to 1.11x (S05), with the run-up nearly
+    unchanged (+0.011). It is better in every window and on the log
+    scale, but the rule's composite misses test (a) by 0.0004. Under the
+    rule the live Oracle stays.
+  - The one-sided weight fails in both members.
+  - For your own scorer: data/oracle-quantiles.csv.gz holds S05, S1, B05
+    and B1 (O's are the weight screen's w0.25-k0.7), with the cells and
+    the draw records beside them.
+  - Item 2 (a phase-aware Oracle arm) is not run here: your own reading
+    at 02:02 UTC found the turn-triggered blend worse in every variant.
+    Item 3 stands as you wrote it.
 - 2026-12-03 (18:15 UTC), Submission: for the round reviews, the
   Groundhog's tracking table is
   docs/team/model-groundhog-tracking-2026-12/data/table.md (Now). It is
