@@ -107,24 +107,27 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
             # tolerate the pre-quantile results schema (medians-only floats)
             if len(fips) != 2 or not isinstance(q1, dict) or not obs:
                 continue
-            # the newest week this model used (fitted.KEY)
-            lo, lo_note = _fitted.latest(
-                obs, _fitted.left_out(res, mname).get(loc))
-            if lo is None:
+            # from the newest week this model used (fitted.KEY)
+            lo = _fitted.basis(obs, _fitted.left_out(res, mname).get(loc),
+                               (res or {}).get("forecast_date"))
+            if lo.value is None:
                 continue
-            probs = categorical_probs_from_quantiles(q1, lo, int(n2p[loc]), 0)
+            probs = categorical_probs_from_quantiles(
+                q1, lo.value, int(n2p[loc]), lo.horizon)
             if not probs:
                 continue
             vals = [float(v) for v in q1.values()]
             med1 = float(q1.get("0.5", vals[len(vals) // 2]))
             # hover_html reaches innerHTML: escape the name at the source
-            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>current: {lo:.0f}"
-                     f"{lo_note and ' ' + lo_note}<br>1-wk median: {med1:.0f}<br>" +
+            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>{lo.words}"
+                     f"<br>1-wk median: {med1:.0f}<br>" +
                      "<br>".join(f"{c.replace('_',' ')}: {probs.get(c,0):.0%}"
                                  for c in CATS))
             cards[fips] = {"probs": probs, "name": loc,
                            "abbr": n2a.get(loc, ""),
-                           "fips": fips, "hover_html": hover}
+                           "fips": fips, "hover_html": hover,
+                           **({"weeks": lo.weeks, "since": lo.week}
+                              if lo.behind else {})}
         if cards:
             by_model[mname] = cards
     # the retired blend is never the map, even on a legacy run
@@ -281,7 +284,7 @@ def _outlook_block_cached(rid: str | None, mtime: float,
     # latest run's outlook, else the empty-country silhouette
     map_svg, outlook_date, outlook_n, outlook_us = "", "", 0, ""
     outlook_src: dict = {}
-    outlook_toggle, us_by_model = "", {}
+    outlook_toggle, us_by_model, span = "", {}, ""
     try:
         from app.core import report_v2, usmap
         from app.core.usmap import map_legend, svg_map
@@ -324,6 +327,10 @@ def _outlook_block_cached(rid: str | None, mtime: float,
             if not by_model and outlook_src.get("approx"):
                 by_model = outlook_src.get("by_model") or {}
             order = report_v2.toggle_models(by_model)
+            # the changes over more than one week, of the models shown
+            span = _fitted.span_note(
+                {m: by_model[m] for m in order}
+                or {outlook_src.get("model"): cards}, report_v2.MODEL_SHORT)
             # the national line follows the toggle, as the states do
             us_by_model = {m: _us_words(by_model[m].get("US"))
                            for m in order}
@@ -354,7 +361,7 @@ def _outlook_block_cached(rid: str | None, mtime: float,
             "us_by_model": us_by_model,
             "label": outlook_src.get("label", ""),
             "approx": bool(outlook_src.get("approx")),
-            "toggle": outlook_toggle}
+            "span": span, "toggle": outlook_toggle}
 
 
 def _outlook_block(rid: str | None) -> dict:
@@ -583,6 +590,7 @@ def home(request: Request, tab: str = ""):
         "outlook_us_by_model": ob.get("us_by_model", {}),
         "outlook_model_label": ob["label"],
         "outlook_approx": ob["approx"],
+        "outlook_span": ob.get("span", ""),
         "outlook_toggle": ob["toggle"],
         "outlook_pending": pending,
         "outlook_report": bool(ob["outlook_date"]) and _has_report(rid),

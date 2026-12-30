@@ -371,21 +371,27 @@ def _last_target(panel: dict) -> str:
     return ""
 
 
+def used(panel: dict, model: str) -> list:
+    """The panel's observed rows that `model` fitted: those it left out
+    (grid_data's left_out) are drawn, and nothing is measured from them."""
+    from app.core.fitted import split
+    return split(panel.get("observed"), 0,
+                 (panel.get("left_out") or {}).get(model))[0]
+
+
 def flags(panel: dict) -> list:
     """What makes a panel worth a second look, in a few words each:
     a model whose 4-week-ahead median (horizon 3) is below the latest
     count, and two models whose medians for the last target week fall
     outside each other's 95% intervals."""
     out = []
-    o = panel.get("observed") or []
     fans = panel.get("models") or {}
-    last = o[-1][1] if o else None
-    if last is not None and last > 0:
-        low = [m for m in MODELS
-               if m in fans and fans[m]["q"][3][2] < last]
-        if low:
-            out.append(("falls", "4-week-ahead median below the latest "
-                        "count (" + ", ".join(_SHORT[m] for m in low) + ")"))
+    last = {m: (used(panel, m) or [[None, 0]])[-1][1] for m in MODELS}
+    low = [m for m in MODELS
+           if m in fans and 0 < last[m] and fans[m]["q"][3][2] < last[m]]
+    if low:
+        out.append(("falls", "4-week-ahead median below the latest "
+                    "count (" + ", ".join(_SHORT[m] for m in low) + ")"))
     if all(m in fans for m in MODELS):
         a, p = fans["analogue"]["q"][3], fans["pf"]["q"][3]
         if not (a[0] <= p[2] <= a[4]) or not (p[0] <= a[2] <= p[4]):
@@ -499,7 +505,6 @@ def tail_ratios(panel: dict, cap: dict | None = None) -> dict:
     file as it was; `filed` says where it changed). A member whose level is
     0 or unknown has no figure."""
     from flubnf.tailcap import cap_level, recent_level
-    vals = [v for _, v in panel.get("observed") or []]
     line = _line(cap)
     own = panel.get("before") or panel.get("models") or {}
     filed = panel.get("submitted") or {}
@@ -508,6 +513,7 @@ def tail_ratios(panel: dict, cap: dict | None = None) -> dict:
         f = own.get(m)
         if not f:
             continue
+        vals = [v for _, v in used(panel, m)]      # as the cap's level
         r = cap_level(vals, _level_of(cap, m)) if cap else recent_level(vals)
         if not r > 0:
             continue
@@ -651,7 +657,7 @@ def panel_label(panel: dict, cap: dict | None = None) -> str:
     bits = [name]
     if o:
         bits.append(f"latest {_fmt(o[-1][1])} admissions in the week "
-                    f"ending {_md(o[-1][0])}")
+                    f"ending {_md(o[-1][0])}{_left_words(panel)}")
     else:
         bits.append("no data")
     when = _last_target(panel)
@@ -789,8 +795,8 @@ def panel_svg(panel: dict, idx: int, colors: dict, w: int = W, h: int = H,
         c = model_color(m, colors)
         ts, q = f["times"], f["q"]
         med = [(t, r[2]) for t, r in zip(ts, q)]
-        if o:
-            med = [(o[-1][0], o[-1][1])] + med
+        if mine := used(panel, m):
+            med = [(mine[-1][0], mine[-1][1])] + med
         pts = " ".join(f"{X(t):.1f},{Y(v):.1f}" for t, v in med)
         body.append(f'<polyline class="g-med" data-s="{m}" points="{pts}" '
                     f'fill="none" style="stroke:{c}" '
@@ -822,21 +828,36 @@ def _legend(colors: dict, label: str, models=MODELS) -> str:
                   f"{label}, same weeks"))
 
 
+def _left_by(p: dict) -> list:
+    """The models that left the latest week out of their fit."""
+    o = p.get("observed") or []
+    return [m for m, ws in (p.get("left_out") or {}).items()
+            if o and o[-1][0] in ws]
+
+
+def _left_words(p: dict) -> str:
+    """", left out" after a latest count no model drawn used; the name of
+    the one that left it out too when the other used it; "" when all did."""
+    by = _left_by(p)
+    if not by:
+        return ""
+    return ", left out" + (
+        "" if len(by) == len(p.get("models") or {})
+        else " by " + " and ".join(_SHORT.get(m, m) for m in by))
+
+
 def _latest(p: dict) -> str:
     """The latest week's count, in full: 'latest 2,515'; where a model left
-    that week out of its fit, 'latest 5, not used', which names the model
-    when the other one used it."""
+    that week out of its fit, 'latest 5, left out' (_left_words)."""
     o = p.get("observed") or []
     if not o:
         return ""
     v = o[-1][1]
-    by = [m for m, ws in (p.get("left_out") or {}).items() if o[-1][0] in ws]
-    who = " and ".join(_SHORT.get(m, m) for m in by)
-    title = f"latest week, left out of the fit by {who}" if by else (
-        "latest week")
-    note = "" if not by else ", not used" + (
-        "" if len(by) == len(p.get("models") or {}) else f" by {who}")
-    return (f'<span class="g-cur" title="{title}">latest {v:,.0f}{note}'
+    by = _left_by(p)
+    title = "latest week" + ("" if not by else ", left out of the fit by "
+                             + " and ".join(_SHORT.get(m, m) for m in by))
+    return (f'<span class="g-cur" title="{title}">latest {v:,.0f}'
+            f'{_left_words(p)}'
             '</span>')
 
 
