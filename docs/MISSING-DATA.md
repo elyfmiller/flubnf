@@ -128,6 +128,19 @@ minutes, until the hub replaced it. `app/core/target_file.py` reads the file bef
   confirmation; it never refuses a run. A failure of this file check inside a run is recorded
   (`outcome["data_source"]["unchecked"]`) and the run goes on.
 
+## What a run records of its data
+
+A run copies the hub's target file and `auxiliary-data/locations.csv` into its folder (`observed/`) before it
+reads either, and copies a file again if Update data rewrites it meanwhile (`app/core/data.py copy_whole`).
+The filter, the Groundhog, the Oracle step and the reported counts all read those copies. The run's record
+(`outcome["data_source"]`: `sha256`, `newest_week`, `git_blob`, `locations_sha256`) is taken from the copies;
+`path` and `snapshot_commit` name the file they were made from. A real-time run stops when its copy ends at
+another week than its as-of, or when Run anyway was ticked for an earlier file.
+
+A re-run reads the hub's file as it is now. When that differs from the file the first run read, it says how
+many values changed. On the newest week it does not start if the first run carried Data issues choices, since
+they were made on the earlier numbers: choose again on the Forecast tab.
+
 ## Per-state choices (the Data issues box)
 
 The Data tab flags every newest week that reads 0 (of the hub's newest-week zeros since 2023, about three

@@ -24,6 +24,7 @@ from app.core import target_file as TF                       # noqa: E402
 from app.core.engines import analogue as AE                  # noqa: E402
 from app.core.engines import pf as PF                        # noqa: E402
 from app.core.runs import Ledger, RunSpec                    # noqa: E402
+from flubnf import settings                                  # noqa: E402
 from app.ui import pipeline as ui_pipeline                   # noqa: E402
 from app.ui import server as srv                             # noqa: E402
 from app.ui import shared as ui_shared                       # noqa: E402
@@ -112,12 +113,14 @@ def live(console, hubfiles, tmp_path, monkeypatch):    # noqa: F811
     locs.parent.mkdir()
     locs.write_bytes(Path(hubfiles["locations"]).read_bytes())
     monkeypatch.setattr(data, "LOCATIONS", locs)
+    monkeypatch.setattr(settings, "LOCATIONS", locs)
     return f
 
 
-def _ran():
+def _ran(extra=None):
     spec = RunSpec(engine="all", forecast_date=ASOF,
-                   locations=["Ohio", "Utah"], extra={"mode": "realtime"})
+                   locations=["Ohio", "Utah"],
+                   extra={"mode": "realtime", **(extra or {})})
     ui_pipeline._run_all(spec)
     row = Ledger().rows(1)[0]
     return spec, row, json.loads(row["outcome"])
@@ -141,6 +144,50 @@ def test_update_data_as_a_run_starts_leaves_a_record_of_the_copy(
     assert out["data_source"]["git_blob"] == data.git_blob(copy)
     assert out["data_source"]["sha256"] == data.file_sha256(live) != before
     assert not data._PINNED
+
+
+def test_the_record_is_not_the_hubs_later_file(live, monkeypatch):
+    """Pressed between the copy and the record: both files rewritten."""
+    real, table = data.copy_whole, data.LOCATIONS.read_bytes()
+    first = live.read_bytes()
+
+    def then_pull(path, folder, **k):
+        got = real(path, folder, **k)
+        Path(path).write_text("date,location,value\n2099-01-03,39,1\n"
+                              if Path(path) == live else
+                              "location,location_name\n")
+        return got
+    monkeypatch.setattr(data, "copy_whole", then_pull)
+    _, row, out = _ran()
+    assert row["status"] == "ok", out.get("error")
+    folder = _workroot(row) / "observed"
+    assert (folder / live.name).read_bytes() == first
+    assert (folder / "locations.csv").read_bytes() == table
+    got = out["data_source"]
+    assert got["sha256"] == data.file_sha256(folder / live.name)
+    assert got["newest_week"] == ASOF and got["path"] == str(live)
+    assert got["sha256"] != data.file_sha256(live)
+    # the run's own counts were found, and its files written, by its copy
+    # of the table: the hub's names no state now
+    assert settings.load_locations().empty
+    res = json.loads((_workroot(row) / "results.json").read_text())
+    assert "obs_error" not in out and all(res["observed"].values())
+    assert out["submissions"]
+    for f in out["submissions"].values():
+        assert ",39," in Path(f).read_text() and ",49," in Path(f).read_text()
+
+
+def test_a_confirmation_of_the_earlier_file_does_not_stand(live, monkeypatch):
+    sure = {"week": ASOF, "words": "x", "mark": "m",
+            "source_sha256": data.file_sha256(live)}
+    _, row, out = _ran({TF.KEY: sure})
+    assert row["status"] == "ok" and out["data_source"]["confirmed"] == "x"
+    live.write_text(live.read_text() + "\n")
+    _, row, out = _ran({TF.KEY: sure})
+    assert row["status"] == "error" and not out.get("submissions")
+    assert out["error"].startswith(
+        "The hub's data changed as the run started, after Run anyway was "
+        "ticked")
 
 
 def test_a_week_added_as_a_run_starts_stops_it(live, monkeypatch):
@@ -326,6 +373,7 @@ def test_a_rerun_of_an_older_week_keeps_its_choices(tmp_path, monkeypatch):
                                        f"{WEEKS[0]},49,Utah,41"))
     ui_shared._invalidate_scans()
     assert "changed since that run (1 value)" in _rerun(rid)
+    assert len(started) == 2
     assert started[-1].extra["data_choices"]["states"] == choices
     assert root.is_dir()
 

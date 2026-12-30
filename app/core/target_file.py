@@ -64,6 +64,8 @@ def _judge(path: Path) -> Frame:
     none: dict = {}
     try:
         t = pd.read_csv(path, dtype=str)
+    except OSError:
+        raise                    # it may read the next time: read() says so
     except Exception as e:
         return Frame(f"it could not be read ({_short_reason(e)})", none)
     gone = [c for c in COLUMNS if c not in t.columns]
@@ -71,7 +73,6 @@ def _judge(path: Path) -> Frame:
         return Frame(f"it has no {gone[0]} column", none)
     if not len(t):
         return Frame("it has no rows", none)
-    names = _names()
     loc = t["location"].fillna("").str.strip().str.zfill(2)
     day = t["date"].fillna("").str.strip().str[:10]
     key = pd.DataFrame({"d": day, "l": loc})
@@ -79,7 +80,7 @@ def _judge(path: Path) -> Frame:
     if again.any():
         k = int(again.sum())
         return Frame(f"{k:,} row{_s(k)} repeat{'s' if k == 1 else ''} a "
-                     f"location and week ({_listed(loc[again], names)})",
+                     f"location and week ({_listed(loc[again], _names())})",
                      none)
     when = pd.to_datetime(day, format="%Y-%m-%d", errors="coerce")
     odd = when.dt.dayofweek != 5
@@ -92,7 +93,7 @@ def _judge(path: Path) -> Frame:
     bad = (text != "") & ~num.between(float("-inf"), float("inf"),
                                       inclusive="neither")
     if bad.any():
-        k, at = int(bad.sum()), bad.idxmax()
+        k, at, names = int(bad.sum()), bad.idxmax(), _names()
         return Frame(f"{k:,} value{_s(k)} {'is' if k == 1 else 'are'} not "
                      f"a number ({text[at][:20]!r}, "
                      f"{names.get(loc[at], loc[at])}, {day[at]})", none)
@@ -106,13 +107,14 @@ def _read(path: str, mtime_ns: int, size: int) -> Frame:
 
 
 def read(path) -> Frame:
-    """The file judged, once while its size and time stand."""
+    """The file judged, once while its size and time stand; one that could
+    not be opened is tried again each time."""
     try:
         st = Path(path).stat()
+        return _read(str(path), st.st_mtime_ns, st.st_size)
     except OSError as e:
         from app.core.data import _short_reason
         return Frame(f"it could not be read ({_short_reason(e)})", {})
-    return _read(str(path), st.st_mtime_ns, st.st_size)
 
 
 def refusal(path) -> str:
@@ -123,22 +125,27 @@ def refusal(path) -> str:
 
 def lost(path, week: str) -> tuple:
     """(how many, a sentence naming where) of the reported values the newest
-    archived file before `week` held and this one lacks; (0, "") for none,
-    for a refused file, and with no earlier file to compare."""
+    whole archived file before `week` held and this one lacks; (0, "") for
+    none, for a refused file, and with no earlier file to compare."""
     from app.core import data as D
     now = read(path)
-    earlier = [v for v in D.vintages() if v < str(week)[:10]]
-    if now.refusal or not earlier:
+    if now.refusal:
         return 0, ""
-    try:
-        was = read(D.vintage_path(earlier[-1]))
-    except FileNotFoundError:
+    for v in sorted((v for v in D.vintages() if v < str(week)[:10]),
+                    reverse=True):
+        try:
+            was = read(D.vintage_path(v))
+        except FileNotFoundError:
+            continue
+        if not was.refusal:
+            break
+    else:
         return 0, ""
     gone = was.reported.keys() - now.reported.keys()
     if not gone:
         return 0, ""
     k = len(gone)
-    return k, (f"{k:,} value{_s(k)} the hub reported by {earlier[-1]} "
+    return k, (f"{k:,} value{_s(k)} the hub reported by {v} "
                f"{'is' if k == 1 else 'are'} missing from its newest file "
                f"({_listed({c for _, c in gone}, _names())})")
 
@@ -150,15 +157,15 @@ def changed(path, other) -> int:
     return sum(a.get(k) != b.get(k) for k in a.keys() | b.keys())
 
 
-def mark(sha256: str, words: str) -> str:
+def mark(sha256: str, about: str) -> str:
     """What the Forecast tab's Run anyway box posts: a digest of the file
-    and of the words confirmed, so a tick never stands for another file or
-    another reason."""
-    return hashlib.sha256(f"{sha256}|{words}".encode()).hexdigest()[:16]
+    and of what is confirmed (reported.Report.confirms), so a tick never
+    stands for another file or another matter."""
+    return hashlib.sha256(f"{sha256}|{about}".encode()).hexdigest()[:16]
 
 
 def confirmed(extra) -> Optional[Mapping]:
     """A run's record of what was confirmed before it ({"week",
-    "source_sha256", "words"}), or None."""
+    "source_sha256", "words", "mark"}), or None."""
     got = (extra or {}).get(KEY) if isinstance(extra, Mapping) else None
     return got if isinstance(got, Mapping) else None

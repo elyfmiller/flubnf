@@ -37,6 +37,11 @@
 {% if r.unreported %}<span class="ncline{% if link %} uk-tt-line{% endif %}">Runs do this themselves: up to {{ r.max_lag }} unreported weeks, the forecast starts from the latest reported week and keeps the hub's horizons; beyond that the location is skipped.</span>{% endif %}
 {%- endmacro %}
 
+{# what the tip is about #}
+{% macro about(r) -%}
+{{ "the hub's target file" if r.error else "the jurisdictions to look at for " ~ r.week }}
+{%- endmacro %}
+
 {% macro check(r, short=False, hidden=False, head_only=False, tip=True) -%}
 {%- set parts = r.short().split(' · ') -%}
 <p class="newest-check{% if short %} hint{% endif %}" id="newest-check" data-week="{{ r.week }}"
@@ -48,7 +53,7 @@
 {{ mark(r) }} {{ r.line() }}
 {%- endif %}
 {%- if tip and not r.clean %}
-{% call tips.tip("newest-gaps", "the jurisdictions to look at for " ~ r.week) -%}
+{% call tips.tip("newest-gaps", about(r)) -%}
 {{ lines(r) }}
 {%- endcall %}
 {%- endif -%}
@@ -60,7 +65,7 @@
  data-complete="{{ 'yes' if r.complete else 'no' }}">{{ mark(r) }} <span class="dt-newest-head">{{ r.short().split(' · ')[0] }}</span></span>
 {%- if not r.clean %}
 {%- for c in r.short().split(' · ')[1:] %} · {{ tips.badge("neutral", c) }}{% endfor %}
-{% call tips.toggletip("newest-gaps", "the jurisdictions to look at for " ~ r.week, title="Newest week " ~ r.week) -%}
+{% call tips.toggletip("newest-gaps", about(r), title="Newest week " ~ r.week) -%}
 {{ lines(r, link=True) }}
 {%- endcall %}
 {%- endif %}

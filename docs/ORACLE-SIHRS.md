@@ -643,8 +643,9 @@ unchanged: always from the as-of week, read from each path's own draw when
 the week was left out. One reader still uses the reported weeks: the
 pre-submission gate
 `scripts/sense_check.py` (the horizon-3 97.5% quantile over the mean of the
-last three reported weeks, failing above 30 times). For a state with a week
-left out of the cap's level, the gate can fail. When the
+last three weeks reported at the file's as-of, failing above 30 times).
+For a state with a week left out of the cap's level, the gate can fail.
+When the
 cap and the gate read the same three weeks, 10 times the larger level is
 never above 30 times their mean (the newest week is at most three times
 it); a state reading 13, 12, 11, 0, 0 with both zeros set aside now has

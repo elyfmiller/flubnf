@@ -475,7 +475,7 @@ def _data_confirm(rep) -> dict | None:
         return None
     from app.core import target_file as _tf
     return {"week": rep.week, "words": words,
-            "mark": _tf.mark(_source_sha(rep.week), words)}
+            "mark": _tf.mark(_source_sha(rep.week), rep.confirms)}
 
 
 def _confirmed(forecast_date: str, newest, nd: dict, posted: str) -> tuple:
@@ -493,7 +493,7 @@ def _confirmed(forecast_date: str, newest, nd: dict, posted: str) -> tuple:
         return None, (f"{w[0].lower() + w[1:]}. To go on, tick Run anyway "
                       "on the Forecast tab.")
     return {"week": ask["week"], "source_sha256": _source_sha(ask["week"]),
-            "words": ask["words"]}, ""
+            "words": ask["words"], "mark": ask["mark"]}, ""
 
 
 def _names_of(fips) -> list:
@@ -1118,8 +1118,8 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
         _dc = _x.get("data_choices")
         if isinstance(_dc, dict) and _dc:
             _cx["data_choices"] = _dc
-        # what was confirmed of the data: it stands while the file and the
-        # reason do (_confirmed)
+        # what was confirmed of the data: its mark stands for the same
+        # file and matter only (_confirmed)
         from app.core import target_file as _tf
         _sure = _tf.confirmed(_x)
         if _sure:
@@ -1197,9 +1197,8 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
                       knob_fields={},
                       knobs=(_json.dumps(_rec) if _rec else ""),
                       submit_modified="", modified_reason="",
-                      gap_fields=({"_confirm": _tf.mark(
-                          str(_sure.get("source_sha256") or ""),
-                          str(_sure.get("words") or ""))} if _sure else {}),
+                      gap_fields=({"_confirm": str(_sure.get("mark") or "")}
+                                  if _sure else {}),
                       data_choices=(_json.dumps(_cx["data_choices"])
                                     if _cx.get("data_choices") else ""),
                       # a re-run leaves the Forecast form as it was

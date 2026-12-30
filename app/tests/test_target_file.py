@@ -27,6 +27,7 @@ from app.ui import pipeline as ui_pipeline                   # noqa: E402
 from app.ui import server as srv                             # noqa: E402
 from app.ui import shared as ui_shared                       # noqa: E402
 from app.ui import state as ui_state                         # noqa: E402
+from app.ui.routes import data as ui_data                    # noqa: E402
 from app.ui.routes import forecast as ui_forecast            # noqa: E402
 
 from test_newest_reported import LOCS, NEW, WEEKS, _hub      # noqa: E402
@@ -185,6 +186,45 @@ def test_the_newest_earlier_file_is_the_one_compared(tmp_path, monkeypatch):
     assert reported.check(week=WEEKS[-2]).lost == 0
 
 
+def test_an_earlier_file_no_run_may_read_is_passed_over(tmp_path,
+                                                        monkeypatch):
+    """The newest whole one is compared: a bad week in the archive hides no
+    loss from the week after it."""
+    root = _hub(tmp_path / "hub", monkeypatch, vintages=[WEEKS[-3], WEEKS[-2]])
+    bad = Path(data.vintage_path(WEEKS[-2]))
+    bad.write_text(bad.read_text() + bad.read_text().splitlines()[1] + "\n")
+    assert TF.refusal(bad)
+    _edit(root, lambda ls: [r for r in ls if not r.startswith(f"{WEEKS[0]},39")])
+    n, words = TF.lost(_live(root), NEW)
+    assert n == 1 and f"reported by {WEEKS[-3]}" in words
+    # with no whole one there is nothing to compare
+    Path(data.vintage_path(WEEKS[-3])).write_bytes(bad.read_bytes())
+    ui_shared._invalidate_scans()
+    assert TF.lost(_live(root), NEW) == (0, "")
+
+
+def test_a_file_that_could_not_be_opened_is_tried_again(tmp_path, monkeypatch):
+    p = _file(tmp_path, "2098-10-04,39,Ohio,40,1\n")
+    real, held = TF.pd.read_csv, [True]
+    def read_csv(*a, **k):
+        if held:
+            held.pop()
+            raise PermissionError("in use")
+        return real(*a, **k)
+    monkeypatch.setattr(TF.pd, "read_csv", read_csv)
+    assert TF.refusal(p) == "it could not be read (PermissionError: in use)"
+    assert TF.refusal(p) == ""
+
+
+def test_a_file_gone_since_it_was_found_is_no_data(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch)
+    _live(root).unlink()
+    monkeypatch.setattr(data, "newest_week", lambda: NEW)
+    monkeypatch.setattr(data, "observed_source",
+                        lambda *a, **k: (_live(root), "live"))
+    assert reported.check() is None
+
+
 def test_a_tick_is_for_one_file_and_one_reason():
     marks = {TF.mark(f, w) for f in ("a", "b") for w in ("x", "y")}
     assert len(marks) == 4 and TF.mark("a", "x") in marks
@@ -269,10 +309,21 @@ def test_update_data_counts_the_values_gone(tmp_path, monkeypatch):
     flash, kind = _pull(monkeypatch, lambda: _edit(root, lambda ls: [
         r.replace(",40,", ",,") if r.startswith(f"{WEEKS[2]},39") else r
         for r in ls if not r.startswith(f"{WEEKS[1]},39")]))
-    assert "2 values gone" in flash and "revised" not in flash
-    assert kind == "warn"
-    assert (f"2 values the hub reported by {WEEKS[-2]} are missing from its "
-            "newest file (Ohio)") in flash
+    assert "revised" not in flash and kind == "warn"
+    # named against the archived file, so not counted a second time
+    assert flash.endswith(f"2 values the hub reported by {WEEKS[-2]} are "
+                          "missing from its newest file (Ohio)")
+    assert "gone" not in flash
+
+
+def test_a_refused_file_leaves_the_comparators_named(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch)
+    _edit(root, lambda ls: ls + ls[:1])
+    rep = reported.check()
+    assert rep.refused
+    assert ui_data._pull_clause(rep, {"baseline": False}) == \
+        "baseline comparator missing"
+    assert ui_data._pull_clause(rep, {"baseline": True}) == ""
 
 
 # --- what a run asks first --------------------------------------------------------------
@@ -304,7 +355,7 @@ def _asks(root, monkeypatch, words):
     assert "checked" not in _box(client.get("/forecast").text)
     got = started[0].extra[TF.KEY]
     assert got == {"week": NEW, "source_sha256": ui_forecast._source_sha(NEW),
-                   "words": words}
+                   "words": words, "mark": _tick(page)}
     return started[0], page
 
 
@@ -344,12 +395,61 @@ def test_a_check_that_fails_asks_and_is_recorded(tmp_path, monkeypatch):
     assert r.line() == r.confirm == words
     row = client.get("/data").text.replace("&#39;", "'")
     assert words in row and 'aria-label="Not checked"' in row
+    assert 'aria-label="More about the hub\'s target file"' in row
+    assert "the jurisdictions to look at" not in row
     assert f"All {len(LOCS)} reported" not in row
     _asks(root, monkeypatch, words)
     # not kept: the next look checks again
     monkeypatch.undo()
     _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "0"})
     assert [g.location for g in reported.check().gaps] == ["Ohio"]
+
+
+def test_a_failed_check_is_confirmed_whatever_reason_it_gives(tmp_path,
+                                                             monkeypatch):
+    """The reason may name an object or a counter: each try reads
+    differently, and one tick still covers them."""
+    root = _hub(tmp_path / "hub", monkeypatch)
+    n = iter(range(10**6))
+    def broken(*a, **k):
+        raise TypeError(f"no such thing: <object at 0x{next(n):x}>")
+    monkeypatch.setattr(reported, "_classify", broken)
+    started = _started(monkeypatch)
+    tick = _tick(client.get("/forecast").text)
+    assert _post().startswith("Not run: could not check") and started == []
+    _post(**{"gap._confirm": tick})
+    assert len(started) == 1, ui_state._status.get("flash")
+    assert "TypeError: no such thing" in started[0].extra[TF.KEY]["words"]
+    # another file is another question
+    _edit(root, lambda ls: [r.replace(",40,", ",41,") for r in ls])
+    assert "To go on" in _post(**{"gap._confirm": tick}) and len(started) == 1
+    # and a failed check, a failed comparison and values gone are three
+    def about(**k):
+        return reported.Report(NEW, "live", 1, **k).confirms
+    assert about(error="x") == about(error="y") != about(lost_words="x")
+    assert about(lost_words="x") == about(lost_words="y")
+    assert about(lost=1, lost_words="x") != about(lost=1, lost_words="y")
+
+
+def test_a_comparison_that_fails_keeps_the_states(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "0"},
+                vintages=[WEEKS[-2]])
+    monkeypatch.setattr(TF, "lost", lambda *a: 1 / 0)
+    r = reported.check()
+    assert [g.location for g in r.gaps] == ["Ohio"] and not r.error
+    words = ("Could not compare the hub's target file with its earlier one: "
+             "ZeroDivisionError: division by zero")
+    assert r.confirm == words and r.lost == 0
+    assert not reported.replace(r, gaps=[]).clean
+    assert r.short() == (f"All {len(LOCS)} reported · 1 reads 0 · not "
+                         "compared with the earlier file")
+    assert f"{words}. A real-time run asks you to confirm first." in r.details()
+    _asks(root, monkeypatch, words)
+    # the pull's own count stands when the files were not compared
+    ui_state._status["running"] = None
+    flash, kind = _pull(monkeypatch, lambda: _edit(root, lambda ls: [
+        r for r in ls if not r.startswith(f"{WEEKS[1]},39")]))
+    assert "1 value gone" in flash and flash.endswith(words) and kind == "warn"
 
 
 def test_the_message_after_update_data_says_a_failed_check(tmp_path,
@@ -470,7 +570,8 @@ def test_a_run_goes_on_when_the_check_itself_fails(live, monkeypatch):
 def test_a_run_records_what_was_confirmed(live):
     said = "3 values the hub reported by 2098-01-04 are missing"
     spec, row, outcome = _ran(**{TF.KEY: {
-        "week": ASOF, "source_sha256": "x", "words": said}})
+        "week": ASOF, "source_sha256": data.file_sha256(live),
+        "words": said}})
     assert row["status"] == "ok"
     assert outcome["data_source"]["confirmed"] == said
     assert "unchecked" not in outcome["data_source"]

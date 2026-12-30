@@ -16,7 +16,6 @@ _pf_engine_state, _optional_rows, _run_all) | the forecast archive
 from __future__ import annotations
 
 import math as _math
-import shutil
 import sys
 from pathlib import Path
 
@@ -637,6 +636,13 @@ def _unapplied(record: dict, forecast: dict, has) -> None:
         record["unapplied"] = out
 
 
+def _run_table(copy):
+    """The locations table a run reads: its own copy of the hub's, else
+    the hub's or the packaged one."""
+    from flubnf.settings import load_locations
+    return load_locations() if copy is None else load_locations(copy)
+
+
 @run_marker.marks("forecast", label=lambda spec: spec.forecast_date)
 def _run_all(spec: RunSpec) -> None:
     """The competition path: engines in ascending cost, then the two
@@ -752,6 +758,13 @@ def _run_all(spec: RunSpec) -> None:
                     f"The hub's data changed as the run started: it now ends "
                     f"at {ends or 'no week'}, not {spec.forecast_date}. "
                     "Start the run again.")
+            # and what was confirmed was this file's
+            if sure and sure.get("source_sha256") != \
+                    outcome["data_source"]["sha256"]:
+                raise RuntimeError(
+                    "The hub's data changed as the run started, after Run "
+                    "anyway was ticked for the earlier file. Start the run "
+                    "again.")
             src_path = _snap
             _data.pin_source(spec, src_path, src_kind, run_locs)
         except OSError as e:
@@ -765,9 +778,7 @@ def _run_all(spec: RunSpec) -> None:
         obs = {}
         hist_series: dict = {}
         try:
-            from flubnf.settings import load_locations as _load_locs
-            _lo = (_load_locs() if run_locs is None
-                   else pd.read_csv(run_locs, dtype=str))
+            _lo = _run_table(run_locs)
             _n2fo = dict(zip(_lo.location_name, _lo.location.str.zfill(2)))
             tdf = pd.read_csv(src_path if src_path is not None
                               else _data.vintage_path(spec.forecast_date),
@@ -1106,7 +1117,7 @@ def _run_all(spec: RunSpec) -> None:
         # absent from its file (the row's failure count names them)
         _phase("writing submissions")
         # 4. submissions (identity in the path)
-        locs = __import__("flubnf.settings", fromlist=["load_locations"]).load_locations()
+        locs = _run_table(run_locs)
         n2f = dict(zip(locs.location_name, locs.location.str.zfill(2)))
         subs = {}
         # model keys are submit.MODEL_ABBR's (model-output/<team>-<model>/);
