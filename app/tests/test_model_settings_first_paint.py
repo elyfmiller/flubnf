@@ -159,6 +159,13 @@ FORECAST = [
     # a prior range, each number the default's
     ({"pf.prior.Reff": "0.6,2.5"}, "all", "", ""),
     ({"pf.prior.Reff": "0.60 , 2.50"}, "all", "", ""),
+    # JavaScript's spaces are not Python's: a pasted byte-order mark is
+    # one, a control character is none
+    ({"pf.prior.Reff": "0.6,\ufeff2.5"}, "all", "", ""),
+    ({"pf.prior.Reff": "\ufeff0.5,2.5"}, "all",
+     "1 changed · non-hub names", f"{_label('pf.prior.Reff')} 0.5,2.5"),
+    ({"pf.prior.Reff": "0.6,\x1f2.5"}, "all",
+     "1 changed · non-hub names", f"{_label('pf.prior.Reff')} 0.6,\x1f2.5"),
     # rows the chosen model does not run (the page hides them)
     ({"pf.particles": "2000"}, "analogue", "", ""),
     ({"groundhog.bandwidth": "3"}, "pf", "", ""),
@@ -267,6 +274,23 @@ def test_a_datasets_panel_as_served_is_what_its_script_shows(
     assert served["model-settings"]["state"] == word
 
 
+@needs_js
+@pytest.mark.parametrize("engine,word", [
+    ("", "1 changed"), ("bogus", "1 changed"), ("analogue", "1 changed"),
+    # a remembered choice stays shown though it is now turned off
+    ("all", "2 changed"),
+])
+def test_a_dataset_without_the_engine_shows_the_first_choice_still_on(
+        tmp_path, monkeypatch, engine, word):
+    """The particle filter cannot run: the select's other choices are
+    turned off, so with none remembered it shows Groundhog only, and the
+    particle filter's rows do not count."""
+    monkeypatch.setattr(pipeline, "_pf_engine_state", lambda: "absent")
+    served = _same(tmp_path, _dataset_page(
+        {"pf.particles": "2000", "groundhog.bandwidth": "3"}, engine))
+    assert served["model-settings"]["state"] == word
+
+
 # ------------------------------------------------------ the rule itself
 
 def _row(key, value):
@@ -286,7 +310,13 @@ def _row(key, value):
     ("pf.particles", "1e4", "1e4", False),
     ("pf.particles", "2000", "2000", True),
     ("pf.prior.Reff", "0.6,2.5", "0.6,2.5", False),
-    ("pf.prior.Reff", " 0.6 ,2.50 ", " 0.6 ,2.50 ", False),
+    ("pf.prior.Reff", " 0.6 ,2.50 ", "0.6 ,2.50", False),
+    # JavaScript's spaces, not Python's
+    ("pf.prior.Reff", "\ufeff0.6,\ufeff2.5\ufeff", "0.6,\ufeff2.5", False),
+    ("pf.prior.Reff", "0.6,\x1f2.5", "0.6,\x1f2.5", True),
+    ("pf.prior.Reff", "0.6,\x852.5", "0.6,\x852.5", True),
+    ("pf.prior.Reff", "\x1f", "\x1f", True),
+    ("pf.prior.Reff", "\u3000\ufeff", "", False),
     ("pf.prior.Reff", "0.6", "0.6", True),         # another count
     ("pf.prior.Reff", "0.6, 2.5, 3", "0.6, 2.5, 3", True),
     ("pf.prior.Reff", "0.6, x", "0.6, x", True),   # a part that is no number

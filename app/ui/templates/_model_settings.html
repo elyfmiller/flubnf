@@ -69,7 +69,7 @@
    what its control holds (r.held, knobs._held). A row is "changed" as
    the script counts it (knobs.mark_changed), so the page as served says
    what the script says before any change #}
-{% set ml = namespace(items=[]) %}{% for g in kp.groups %}{% for r in g.rows if not r.later and r.changed %}{% set nv = namespace(v=r.held | trim) %}{% if r.kind == "bool" %}{% set nv.v = "on" if r.held == "1" else "off" %}{% elif r.kind == "choice" %}{% for cv, ct in r.choices if cv == r.held %}{% set nv.v = ct | replace(" (default)", "") %}{% endfor %}{% endif %}{% set ml.items = ml.items + [r.label ~ " " ~ nv.v] %}{% endfor %}{% endfor %}
+{% set ml = namespace(items=[]) %}{% for g in kp.groups %}{% for r in g.rows if not r.later and r.changed %}{% set nv = namespace(v=r.held) %}{% if r.kind == "bool" %}{% set nv.v = "on" if r.held == "1" else "off" %}{% elif r.kind == "choice" %}{% for cv, ct in r.choices if cv == r.held %}{% set nv.v = ct | replace(" (default)", "") %}{% endfor %}{% endif %}{% set ml.items = ml.items + [r.label ~ " " ~ nv.v] %}{% endfor %}{% endfor %}
 {% set mlist = (ml.items | join(" · ")) if kp.modified else "" %}
 {# the panel renders on the Retrospective tab too: it links its sheet #}
 <link rel="stylesheet" href="/static/tabs/forecast.css">

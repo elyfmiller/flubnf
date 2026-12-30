@@ -190,16 +190,27 @@ var MiniDOM = (function () {
       };
       return out;
     }});
+  // the option a select shows: the selected one, else (one choice only)
+  // the first not turned off, by itself or by its optgroup; -1 for none
+  function shown(sel) {
+    var o = sel.options, i;
+    for (i = 0; i < o.length; i++) if (o[i].selected) return i;
+    if (sel.hasAttribute("multiple")) return -1;
+    for (i = 0; i < o.length; i++) {
+      var g = o[i].parentNode;
+      if (!o[i].disabled && !(g && g.localName === "optgroup" && g.disabled))
+        return i;
+    }
+    return -1;
+  }
   Object.defineProperty(El.prototype, "value", {
     get: function () {
       if (this.localName === "option")
         return own(this.attrs, "value") ? this.attrs.value
           : this.textContent.replace(/\s+/g, " ").replace(/^ | $/g, "");
       if (this.localName === "select") {
-        var o = this.options, pick = null;
-        for (var i = 0; i < o.length; i++) if (o[i].selected) { pick = o[i]; break; }
-        if (!pick && !this.hasAttribute("multiple") && o.length) pick = o[0];
-        return pick ? pick.value : "";
+        var at = shown(this);
+        return at < 0 ? "" : this.options[at].value;
       }
       if (own(this, "_value")) return this._value;
       throw new Error("MiniDOM: no value on <" + this.localName + ">");
@@ -220,10 +231,7 @@ var MiniDOM = (function () {
   // (configurable): selectedIndex, text, type, open, dataset, classList
   Object.defineProperty(El.prototype, "selectedIndex", {configurable: true,
     get: function () {
-      if (this.localName !== "select") return undefined;
-      var o = this.options;
-      for (var i = 0; i < o.length; i++) if (o[i].selected) return i;
-      return o.length ? 0 : -1;
+      return this.localName === "select" ? shown(this) : undefined;
     }});
   // an option's words, its spaces collapsed (HTMLOptionElement.text)
   Object.defineProperty(El.prototype, "text", {configurable: true,

@@ -1252,6 +1252,10 @@ _HTML_FLOAT = re.compile(
 #: the start of a text that JavaScript's parseFloat reads as a number
 _JS_FLOAT = re.compile(
     r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)")
+#: what JavaScript's trim() and parseFloat skip as space. Python's strip()
+#: also takes \x1c-\x1f and \x85, and leaves \ufeff
+_JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+             "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
 #: the panel's controls that are no number box (_model_settings.html):
 #: selects, the date box and the prior ranges' text box
 _NOT_NUMBER_BOX = ("bool", "choice", "date", "range")
@@ -1265,7 +1269,7 @@ BARE_KEYS = ("groundhog.aux_weight", "groundhog.own_share",
 def _js_float(text: str) -> float:
     """JavaScript's parseFloat: the number a text starts with (after its
     leading spaces), NaN when it starts with none."""
-    m = _JS_FLOAT.match(text.lstrip())
+    m = _JS_FLOAT.match(text.lstrip(_JS_SPACE))
     return float(m.group(0).replace("Infinity", "inf")) if m else math.nan
 
 
@@ -1303,7 +1307,7 @@ def _differs(row: Mapping, held: str) -> bool:
     another count of parts, is a change); anything else compares text.
     Season start's own default (August 1 of the run's season) never gets
     here: forms._knob_panel leaves that value out (season_auto)."""
-    v, d = held.strip(), row["default"]
+    v, d = held.strip(_JS_SPACE), row["default"]
     if not v:
         return False
     if row["kind"] not in _NOT_NUMBER_BOX:
@@ -1322,15 +1326,16 @@ def mark_changed(groups, members=BOTH) -> bool:
     the page's model select runs (`members`; the page hides the other
     member's rows), and it is no donor weight while the panel's bank holds
     "none" (the page turns those off). Never a coming-later or optional
-    row. Each row also gets "held", what its control holds. A caller that
-    drops rows (datasets_ui.dataset_panel drops the bank) marks again."""
+    row. Each row also gets "held", what its control holds, trimmed as the
+    script trims it. A caller that drops rows (datasets_ui.dataset_panel
+    drops the bank) marks again."""
     members = frozenset(members)
     rows = [r for g in groups for r in g["rows"]]
     bank = next((r for r in rows if r["key"] == "groundhog.aux"
                  and not r["later"]), None)
     bare = bank is not None and _held(bank) == "none"
     for r in rows:
-        held = r["held"] = _held(r)
+        held = r["held"] = _held(r).strip(_JS_SPACE)
         r["changed"] = (not (r["later"] or r["optional"])
                         and bool(members & set(r["affects"].split()))
                         and not (bare and r["key"] in BARE_KEYS)
