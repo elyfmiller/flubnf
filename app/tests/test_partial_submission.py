@@ -245,15 +245,18 @@ def test_a_defect_in_the_optional_rows_costs_only_those(tmp_path):
 def test_both_optional_kinds_can_go_and_a_real_defect_still_drops(tmp_path):
     fips = _fips()[:3]
     rows = _with_optional(fips, bad_pmf=fips[:2])
-    # the first location's horizon -1 is refused by the hub's checks too;
-    # the second's own horizon 2 is
-    rows = [dict(r, value=r["value"] + 10**9)
+    # the first location's horizon -1, one value throughout, is refused by
+    # the hub's checks too; the second's own horizon 2 is
+    rows = [dict(r, value=10**9 + (r["value"] if int(r["horizon"]) == 2
+                                   else 0))
             if (r["output_type"] == "quantile"
                 and (r["location"], int(r["horizon"])) in (
                     (fips[0], -1), (fips[1], 2))) else r for r in rows]
-    dropped, cut = {}, {}
+    dropped, cut, flat = {}, {}, {}
     p = SB.write_submission(rows, "pf", ASOF, tmp_path, dropped=dropped,
-                            cut=cut)
+                            cut=cut, flat=flat)
+    # rows the file does not hold are not named as flat in it
+    assert flat == {}
     assert set(cut) == {fips[0]}
     assert set(cut[fips[0]]) == {"horizon -1", "rate change"}
     assert list(dropped) == [fips[1]]
