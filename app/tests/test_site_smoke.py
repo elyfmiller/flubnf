@@ -469,13 +469,19 @@ def test_a_newer_week_with_no_results_stops_the_build(stored, tmp_path):
     """A run still going, or one that failed, is that week's run: the week
     before is not shown in its place."""
     stored(A)
+    own = "20980112T100000-aaaaaa"
     _ledger(tmp_path, **{
         B: ({"forecast_date": "2097-12-28"}, "failed", {}),
-        "20980112T100000-aaaaaa": ({"forecast_date": "2098-01-11", "extra": {
+        own: ({"forecast_date": "2098-01-11", "extra": {
             "dataset": "kids"}}, "running", {})})
+    for rid in (B, own):
+        (tmp_path / "workroots" / rid).mkdir()
     assert sb._newest_run_source()[0] == A
     _ledger(tmp_path, **{
         C: ({"forecast_date": "2098-01-11"}, "running", {})})
+    # its row alone is what a deleted run leaves (Storage)
+    assert sb._newest_run_source()[0] == A
+    (tmp_path / "workroots" / C).mkdir()
     with pytest.raises(sb.BuildError) as e:
         sb._newest_run_source()
     said = str(e.value)

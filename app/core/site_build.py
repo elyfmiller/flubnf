@@ -605,7 +605,7 @@ def _newest_run_source() -> tuple:
     It is the real-time run of the newest forecast date any run on
     FluSight's data was made for, never one of an older week: a newer week
     whose runs stored no results (still going, or failed) stops the build
-    too. Where several can be shown, the one that matches the hub's files
+    too, until their folders are deleted (Storage). Where several can be shown, the one that matches the hub's files
     for the round (submitted.rank); a BuildError names them when that does
     not leave one, and when the week has runs and none can be shown.
     """
@@ -632,7 +632,8 @@ def _newest_run_source() -> tuple:
     have = {d.name for _asof, d, _r in stored}
     newer = {rid: (_day_of(_spec_dict(row["spec"]).get("forecast_date")), row)
              for rid, row in _ledger_rows().items()
-             if rid not in have and not _own_data(row["spec"])}
+             if rid not in have and (roots / rid).is_dir()
+             and not _own_data(row["spec"])}
     newer = {rid: v for rid, v in newer.items() if v[0] > week}
     if newer:
         week = max(asof for asof, _row in newer.values())
