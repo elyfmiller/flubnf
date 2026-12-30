@@ -64,7 +64,8 @@ def test_every_setting_a_dataset_form_shows_is_read_by_its_runs(kind, scope):
     assert not any(read(k) for k in CR.UNREAD)
 
 
-def test_the_filters_own_narrowing_is_on_no_form(monkeypatch):
+def test_the_filters_own_narrowing_is_on_no_form(monkeypatch,
+                                                 pf_engine_ready):
     """pf.narrow can only narrow, and scored worse at every value tried: no
     form offers it. A run given it still takes it (a record run again)."""
     ds = stored()

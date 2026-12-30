@@ -649,9 +649,9 @@ def _scores_current_fast(root: Path) -> bool:
 
 
 def scores_as_of(root: Path) -> str:
-    """The day a season's scores were worked out, when its forecasts or the
-    truth have moved since; "" while they stand. From stats alone (the
-    season list asks for every card)."""
+    """The day (UTC) a season's scores were worked out, when its forecasts
+    or the truth have moved since; "" while they stand. From stats alone
+    (the season list asks for every card)."""
     from app.core import retro
     from app.core.data import truth_mtime
     root = Path(root)
@@ -664,7 +664,7 @@ def scores_as_of(root: Path) -> str:
                      + [truth_mtime()])
     except OSError:
         return ""
-    return time.strftime("%Y-%m-%d", time.localtime(at)) if at < newest else ""
+    return time.strftime("%Y-%m-%d", time.gmtime(at)) if at < newest else ""
 
 
 def _scores_scoreable_fast(root: Path) -> bool:

@@ -90,7 +90,8 @@ def test_every_surface_renders_through_the_shared_renderer():
     # every pair in plain sight, one row of facts with no tip behind it
     # (test_season_run_marks renders it)
     assert SEASON_T.count("settings_html(prog.settings)") == 1
-    assert "settings_line(prog.settings)" in SEASON_T
+    # (the shown tree's own, never those of a replay going on beside it)
+    assert "settings_line(line_settings)" in SEASON_T
     assert 'tips.tip("rs-settings"' not in SEASON_T
 
 

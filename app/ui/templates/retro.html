@@ -24,8 +24,8 @@
  <span class="uk-tt-line">Resume, or Run, continues a stopped or interrupted
  replay from its last completed week with the recorded settings.</span>
  <span class="uk-tt-line">Import a replay takes the .flubnf-replay.zip from
- Export replay on a season page; its forecasts never change here, and
- Delete removes it.</span>
+ Export replay on a season page. Its weeks are read only; Delete removes
+ it.</span>
 {% endcall %}{% endif %}
 {# the FluSight hub's seasons, or your own datasets
    (_dataset_replay.html), as the header's switch says #}
@@ -209,7 +209,7 @@
    {% if not s.active and s.done > 0 %}
    {# the facts: weeks, one headline per shipped model (PF first) and the
       wall time, each a label and a value; the convention and the timing
-      detail in the tips. pf is named for THIS card's tree (s.pf_name):
+      detail in the tips. pf is named for THIS card's tree (s.names):
       sealed or pre-Oracle trees hold the particle filter alone #}
    {% set s_rels = s.rels if (s.rels is defined and s.rels) else ({'': s.rel} if s_complete else {}) %}
    {% set s_timed = s.elapsed_s and s.elapsed_s >= 1 %}

@@ -243,7 +243,7 @@ def test_a_card_says_the_weeks_its_figures_cover_and_their_day(world,
         card = _card(client.get("/retro").text, f'data-season="{SEASON}"')
         return re.search(r"<dt>Weeks scored</dt><dd>(.*?)</dd>", card)[1]
     assert re.sub("<[^>]*>", "", fact()) == "2"
-    day = time.strftime("%Y-%m-%d")
+    day = time.strftime("%Y-%m-%d", time.gmtime())
     truth_at(3600)
     assert re.sub("<[^>]*>", "", fact()) == f"2 as of {day}"
     # a week no cell of which scored is not counted
