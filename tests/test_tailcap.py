@@ -570,6 +570,15 @@ def test_the_exponent_no_longer_jumps_as_the_median_passes_the_limit():
     assert tops == sorted(tops) and tops[-1] - tops[0] <= 3
 
 
+def test_a_block_that_ends_at_the_limit_asks_nothing_of_a_floor():
+    """Median and 97.5% level both at the limit: over nothing."""
+    rows = _hub_rows({("10", 0): _three(77, 200),
+                      ("10", 3): _three(230, 230)})
+    assert TC.exponents(rows, LIMIT, 0.3)["10"] == (1.0, None)
+    assert TC.cap_record(rows, LIMIT, LEVEL, "shrink",
+                         floor=0.3)["10"]["flags"] == {}
+
+
 def test_a_floor_under_the_thin_mark_leaves_it_marked():
     """On both sides of the limit: the files are nearly the same."""
     for med, over in ((229, {}), (231, {"median_over_limit": [3]})):
