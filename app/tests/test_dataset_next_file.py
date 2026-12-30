@@ -320,3 +320,67 @@ def test_deleting_the_newest_says_which_file_follows():
     assert 'data-before="1"' in main
     assert 'data-before="1"' not in fold.split("<script>")[0]
     assert re.search(r'data-stored="\d{4}-', fold)
+
+
+OTHER = "If this is another dataset, store it under another name."
+
+
+def test_another_dataset_of_the_same_name_is_said_and_takes_no_settings():
+    """Two hubs name their target data alike (time-series.csv): the second
+    is stored, said to read as another, and opens on its own settings."""
+    a = D.ingest(_file(), "time-series", kind="count")
+    _older(a)
+    DU._LAST[a.id] = {"locations": ["North"], "forecast_date": "x"}
+    html = _store(_file(value=lambda i, k: 400 + (i * 3 + k) % 50),
+                  name="time-series")
+    assert f"Most of the values both files hold differ. {OTHER}" in html
+    (b,) = [d for d in D.list_datasets() if d.id != a.id]
+    assert b.id not in DU._LAST
+    # a revision of the newest weeks is this week's file
+    c = D.ingest(_file(edit={("North", LAST): 1, ("South", LAST): 2}),
+                 "time-series", kind="count")
+    assert DU.what_changed(D.get(a.id), c)[1] == []
+
+
+def _targets(shift=0, names=("cases", "deaths")) -> bytes:
+    head, *rows = _file(LAST + timedelta(weeks=shift),
+                        n=60 + shift).decode().split()
+    return ("\n".join([f"{head},target"] + [
+        f"{r},{t}" for t in names for r in rows]) + "\n").encode()
+
+
+def test_the_next_file_opens_on_the_target_of_the_one_before():
+    a = D.ingest(_targets(), "Clinic", kind="count", target="deaths")
+    page = client.get(f"/data?update={a.id}").text
+    assert 'name="target_before" value="deaths"' in page
+
+    def check(raw, **data):
+        return client.post("/data/datasets/check", files={
+            "file": ("clinic.csv", raw)}, data=data).json()
+    assert check(_targets(1))["target"] == ""               # asked for
+    got = check(_targets(1), target_before="deaths")
+    assert got["ok"] and got["target"] == "deaths"
+    assert "<option selected>deaths" in got["html"]
+    assert check(_targets(1), target_before="deaths",
+                 target="cases")["target"] == "cases"
+    # a file without it is read as any other
+    got = check(_targets(1, ("cases", "beds")), target_before="deaths")
+    assert not got["ok"] and 'value="" selected>choose' in got["html"]
+    assert check(_file(), target_before="deaths")["ok"]
+    # the other target chosen after all: said, though the values are alike
+    b = D.ingest(_targets(1), "Clinic", kind="count", target="cases")
+    assert DU.what_changed(a, b)[1] == [
+        "This file's target is cases; the file before's was deaths. "
+        + OTHER]
+
+
+def test_snapshots_gone_from_the_next_file_are_a_warning():
+    head, *rows = _file().decode().split()
+    raw = ("\n".join([f"{head},as_of"] + [f"{r},{LAST}" for r in rows])
+           + "\n").encode()
+    a = D.ingest(raw, "Clinic", kind="count")
+    b = D.ingest(_file(LAST + timedelta(weeks=1), n=61), "Clinic",
+                 kind="count")
+    (w,) = DU.what_changed(a, b)[1]
+    assert w.startswith("The file before held snapshots (as_of)")
+    assert DU.what_changed(b, a)[1][0].startswith("The file before held 1 ")

@@ -210,6 +210,14 @@ def test_a_model_goes_by_the_name_typed_for_it():
     assert "Two models cannot have one name" in r.text
 
 
+def test_the_target_is_kept_for_the_next_file_of_the_name(tmp_path):
+    """Files are matched under a name whatever its case and spaces, and so
+    is the target typed for them."""
+    HX.remember("Lab", "wk inc flu hosp", "State  Flu")
+    assert HX.names("state flu ", tmp_path)["target"] == "wk inc flu hosp"
+    assert HX.names("State Flu 2", tmp_path)["target"] == ""
+
+
 def test_a_target_typed_here_is_the_one_written():
     rid, w = _run(_file(HUB, ["04", "06"], target="wk inc flu hosp"))
     client.post(f"/runs/{rid}/hub-names", data={
@@ -265,7 +273,7 @@ def test_a_name_kept_from_before_that_a_hub_refuses_says_so():
     p = HX._path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"team": "Lab", "models": {m: "Ours"},
-                             "targets": {"Kids": "x" * 101}}))
+                             "targets": {"kids": "x" * 101}}))
     html = client.get(f"/runs/{rid}").text
     assert "one line of at most 100 characters" in html
     p.write_text("{}")

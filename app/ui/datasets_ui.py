@@ -110,9 +110,7 @@ def get_dataset(ds_id):
 
 
 def _name_of(ds) -> str:
-    """A dataset's name as its files are matched under it: letter case and
-    runs of spaces aside."""
-    return " ".join(ds.name.split()).casefold()
+    return _D().name_key(ds.name)
 
 
 def earlier_files(items) -> set:
@@ -144,6 +142,22 @@ def stored_when(ds) -> str:
     except ValueError:
         return ""
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(made))
+
+
+def _another(old, new) -> str:
+    """Why a file is more likely another dataset under the same name than
+    the next one, or "": another target, or other values in most of the
+    weeks and groups both hold (two hubs name their files alike)."""
+    was, now = old.meta.get("target"), new.meta.get("target")
+    if was and now and was != now:
+        why = f"This file's target is {now}; the file before's was {was}"
+    else:
+        a, b = old.truth(), new.truth()
+        both = a.keys() & b.keys()
+        if 2 * sum(a[k] != b[k] for k in both) <= len(both):
+            return ""
+        why = "Most of the values both files hold differ"
+    return f"{why}. If this is another dataset, store it under another name."
 
 
 def what_changed(old, new) -> tuple:
@@ -189,7 +203,11 @@ def what_changed(old, new) -> tuple:
         said.append(f"{n(pops, 'population')} changed")
     if not (revised or filled or empty):
         said.append("no earlier value changed")
-    warn = []
+    warn = [w] if (w := _another(old, new)) else []
+    if old.vintage_true and not new.vintage_true:
+        warn.append("The file before held snapshots (as_of) and this one "
+                    "does not: a replay on it reads today's values, not each "
+                    "week's own.")
     if empty:
         warn.append(f"{n(empty, 'value')} the file before held "
                     f"{'is' if empty == 1 else 'are'} missing from this one, "
@@ -216,7 +234,7 @@ def what_changed(old, new) -> tuple:
 def _after_the_file_before(ds) -> tuple:
     """(line, warnings) for a dataset just stored: what_changed since the
     newest other file of its name, whose Forecast settings the new one
-    takes over. ("", []) when there is none, or when one of the stored
+    takes over (never those of a file that reads as another dataset). ("", []) when there is none, or when one of the stored
     files cannot be read: the new file is stored whatever they hold."""
     try:
         prev = next((d for d in _D().list_datasets()
@@ -229,7 +247,7 @@ def _after_the_file_before(ds) -> tuple:
         return "", []
     kept = _LAST.get(prev.id)
     if kept and ds.id not in _LAST and prev.pf_eligible == ds.pf_eligible \
-            and prev.kind == ds.kind:
+            and prev.kind == ds.kind and not _another(prev, ds):
         dates = ds.forecast_dates()
         held = [g for g in kept.get("locations") or []
                 if g == "all" or g in ds.groups]
@@ -582,6 +600,19 @@ def no_more_seasons(counts, open_groups: int = 0,
             f"not help there.{tail}")
 
 
+def _with_target(run, form) -> tuple:
+    """(report, target) of run(target) for the target the form names; with
+    none named, the one the file before was read for (the Next file box),
+    where this file holds it too."""
+    target = str(form.get("target") or "").strip() or None
+    before = str(form.get("target_before") or "").strip()
+    if target is None and before:
+        rep = run(before)
+        if "target_unknown" not in rep.codes:
+            return rep, before if len(rep.targets) > 1 else None
+    return run(target), target
+
+
 @router.post("/data/datasets/check")
 async def check(request: Request):
     """Check one upload and store nothing: JSON with the result box's HTML
@@ -625,16 +656,15 @@ async def check(request: Request):
     if kind is None:
         return answer(_message_view("Say whether the values are counts or "
                                     "rates."), 400)
-    target = str(form.get("target") or "").strip() or None
     columns = _form_columns(form)
     try:
-        def run():
+        def run(target):
             for f in fs:
                 f.file.seek(0)
             return D.validate_snapshots(
                 [(str(f.filename), f.file) for f in fs], kind=kind or None,
                 target=target, columns=columns)
-        rep = await run_in_threadpool(run)
+        rep, target = await run_in_threadpool(_with_target, run, form)
     finally:
         for f in fs:
             try:

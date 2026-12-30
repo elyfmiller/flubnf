@@ -31,6 +31,7 @@ import zipfile
 from pathlib import Path
 
 from app.core import custom_run
+from app.core.datasets import name_key
 from app.core.hubcheck import _ABBR
 from app.core.knobs import MODIFIED_SUFFIX
 
@@ -90,7 +91,7 @@ def names(ds_name: str, workroot: Path) -> dict:
     had = _load()
     team, targets = had.get("team"), had.get("targets")
     typed = had.get("models") if isinstance(had.get("models"), dict) else {}
-    target = (targets.get(ds_name) if isinstance(targets, dict) else None) \
+    target = (targets.get(name_key(ds_name)) if isinstance(targets, dict) else None) \
         or own_target(workroot)
     models = {}
     for e in exports(workroot):
@@ -150,7 +151,7 @@ def remember(team: str, target: str, ds_name: str,
                                f"{models[m]} is {other}'s.")
     kept = {**had, "team": team, "models": named,
             "targets": {**(targets if isinstance(targets, dict) else {}),
-                        str(ds_name): target}}
+                        name_key(ds_name): target}}
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".json.tmp")

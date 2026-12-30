@@ -129,6 +129,7 @@ from .dataset import (
                      from_spec,
                      get,
                      list_datasets,
+                     name_key,
                      resolve,
 )
 from .parsing import (

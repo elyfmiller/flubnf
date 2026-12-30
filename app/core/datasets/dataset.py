@@ -497,8 +497,27 @@ def date_fromiso(s: str) -> date:
 
 #: what every page of a dataset reads from its record; one without them is
 #: damaged (no store wrote it)
-_META = {"name": str, "digest": str, "kind": str, "groups": list,
-         "vintages": list, "date_range": list}
+_META = {"id": str, "name": str, "digest": str, "kind": str, "groups": list,
+         "vintages": list, "date_range": list, "has_population": bool,
+         "has_as_of": bool}
+
+
+def _whole(meta, dataset_id: str) -> bool:
+    """Whether a stored record holds what the pages read (_META), under the
+    id of its own folder."""
+    return (isinstance(meta, dict)
+            and all(isinstance(meta.get(k), t) for k, t in _META.items())
+            and meta["id"] == dataset_id
+            and bool(meta["date_range"]) and bool(meta["vintages"])
+            and all(isinstance(g, dict) and isinstance(g.get("name"), str)
+                    and isinstance(g.get("key"), str)
+                    for g in meta["groups"]))
+
+
+def name_key(name) -> str:
+    """A dataset's name as its files are matched under it: letter case and
+    runs of spaces aside."""
+    return " ".join(str(name).split()).casefold()
 
 
 def get(dataset_id: str) -> Dataset:
@@ -509,10 +528,7 @@ def get(dataset_id: str) -> Dataset:
     if not mp.is_file():
         raise DatasetError(f"No dataset {dataset_id!r}.")
     meta = json.loads(mp.read_text(encoding="utf-8"))
-    if not (isinstance(meta, dict)
-            and all(isinstance(meta.get(k), t) for k, t in _META.items())
-            and meta["date_range"]
-            and all(isinstance(g, dict) for g in meta["groups"])):
+    if not _whole(meta, dataset_id):
         raise DatasetError(f"The record of dataset {dataset_id!r} is damaged.")
     return Dataset(d, meta)
 

@@ -41,6 +41,8 @@
 <form method="post" action="/data/datasets{% if then %}?then={{ then }}{% endif %}#datasets" enctype="multipart/form-data"
   class="dsup{% if upload %} has-file{% endif %}" id="{{ fid }}" data-dsup data-where="{{ where }}"{% if then %} data-then="{{ then }}"{% endif %}>
  {% if then %}<input type="hidden" name="then" value="{{ then }}">{% endif %}
+ {# the target of the file before: a next file that holds several opens on it #}
+ {% if upload and upload.target_before %}<input type="hidden" name="target_before" value="{{ upload.target_before }}">{% endif %}
  <div class="dsboxes">
   <div class="dsbox dt-zone">
    <div class="dt-zonehead"><span class="dt-zonetitle">Weekly CSV</span>

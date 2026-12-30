@@ -237,6 +237,7 @@ def test_the_newest_forecast_is_of_the_dataset_the_steps_name(monkeypatch):
     ds = stored(name="Alpha")
     row = {"run_id": "20240706T000000-aaaaaa", "asof": "2024-07-06",
            "name": {"text": "x"}, "files": []}
+    row["dataset_id"] = "beta-000000000000"
     monkeypatch.setattr(output, "own_forecasts", lambda today=None: [
         {**row, "dataset": "Beta"}, {
             **row, "dataset": "Alpha", "dataset_id": ds.id,
@@ -255,6 +256,7 @@ def test_the_newest_forecast_is_of_the_dataset_the_steps_name(monkeypatch):
 def test_any_first_page_of_a_flusight_console_is_remembered(path,
                                                             monkeypatch):
     monkeypatch.setattr(source, "default", lambda: source.HUB)
+    monkeypatch.setattr(source, "from_ledger", lambda: source.HUB)
     client.get(path)
     assert _memory() == {"source": "hub"}
     source._path().unlink()
@@ -269,16 +271,23 @@ def test_a_ledger_that_cannot_be_read_opens_on_flusight(tmp_path,
     monkeypatch.setattr(runs, "APP_STATE", tmp_path)
     (tmp_path / "ledger.sqlite").write_bytes(b"not a database, 100 bytes" * 9)
     assert DEFAULT() == source.HUB
+    # shown, and not kept: it says nothing of the console once read
+    assert source.header()["source"] == source.HUB
+    assert _memory() == {}
 
 
-@pytest.mark.parametrize("meta", ["[]", "null", "{}", '{"name": 3}', None])
+@pytest.mark.parametrize("meta", [
+    "[]", "null", "{}", '{"name": 3}',
+    # one of its parts gone, or not its own
+    {"date_range": None}, {"id": None}, {"id": "other-000000000000"},
+    {"vintages": []}, {"has_population": None}, {"has_as_of": None},
+    {"groups": [{"key": "c01"}]}], ids=str)
 def test_a_record_that_is_not_one_is_not_stored(meta):
     ds = stored()
     p = ds.path / "meta.json"
-    if meta is None:                    # one of its parts gone
-        m = json.loads(p.read_text(encoding="utf-8"))
-        del m["date_range"]
-        meta = json.dumps(m)
+    if isinstance(meta, dict):
+        m = {**json.loads(p.read_text(encoding="utf-8")), **meta}
+        meta = json.dumps({k: v for k, v in m.items() if v is not None})
     p.write_text(meta, encoding="utf-8")
     for url in (f"/data?source={ds.id}", f"/forecast?source={ds.id}",
                 f"/retro?dataset={ds.id}", "/?tab=own", "/data?tab=own"):
