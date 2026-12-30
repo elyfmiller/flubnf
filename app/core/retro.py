@@ -96,6 +96,39 @@ def season_bounds(season: str) -> tuple:
     return (f"{y}-08-01", f"{y + 1}-06-15")
 
 
+def season_start_floor(season: str, resumed: Path | None = None) -> str:
+    """The earliest Season start (run.season_start) a replay of `season`
+    takes: the knob's window (knobs.SEASON_START_WINDOW_DAYS) back from the
+    season's end. It is the season's, not the newest week's, so a start a
+    replay began with is still good when more weeks arrive and it resumes.
+    `resumed`: the tree a resume adds to; once it holds a week, an earlier
+    start on its record (from when the window ended at the newest week) is
+    good for it."""
+    from datetime import date, timedelta
+
+    from app.core import knobs as _knobs
+    end = date.fromisoformat(season_bounds(season)[1])
+    floor = (end - timedelta(days=_knobs.SEASON_START_WINDOW_DAYS)).isoformat()
+    s = (read_meta(resumed).get("settings")
+         if resumed and _weeks_on_disk(resumed) else None)
+    held = s.get("knobs") if isinstance(s, dict) else None
+    own = held.get("run.season_start") if isinstance(held, dict) else None
+    return min(floor, own) if own and isinstance(own, str) else floor
+
+
+def check_season_start(nd: dict, season: str,
+                       resumed: Path | None = None) -> None:
+    """Refuse (knobs.KnobError) a Season start among a replay's resolved
+    knobs that is earlier than the season takes. knobs.resolve has already
+    held it before the season's first week, so with this it is good for
+    every week the season can have. `resumed`: season_start_floor's."""
+    from app.core import knobs as _knobs
+    v, floor = nd.get("run.season_start"), season_start_floor(season, resumed)
+    if v and v < floor:
+        raise _knobs.KnobError(f"run.season_start: {v} is before {floor}, "
+                               f"the earliest start for {season}")
+
+
 def available_seasons() -> list:
     """Seasons derived from the truth vintages (app.core.data.vintages: the
     hub archive and the shipped snapshots): a vintage dated inside a season's

@@ -452,6 +452,16 @@ def _fits_of(s: dict) -> tuple:
         return 0, 0, 0
 
 
+def _fit_start(s: dict, season: str) -> str:
+    """The date a replay's weeks are fitted from, by its record's
+    settings: its own Season start (run.season_start) when it has one,
+    else the season's (retro.run_week's rule)."""
+    from app.core import retro
+    knobs = s.get("knobs")
+    own = knobs.get("run.season_start") if isinstance(knobs, dict) else None
+    return str(own or retro.season_bounds(season)[0])
+
+
 def _cells_total(cj: Path) -> int:
     """How many fits a prepared week holds (its cells.json's length),
     cached per version of the file; 0 while the week is being prepared
@@ -559,9 +569,9 @@ def _one_stretch(meta: dict) -> bool:
 def _scan_cost_ratio(retro_root: Path) -> tuple:
     """(ratio, weeks): the median of this computer's timed Oracle replay
     weeks over the cost model's figure for each (at the week's recorded
-    locations, Independent Runs, particles and width, on the engine that
-    fitted it), from the run records of the live and archived trees under
-    retro_root; imported replays ran elsewhere and are left out. So is a
+    Season start, locations, Independent Runs, particles and width, on
+    the engine that fitted it), from the run records of the live and
+    archived trees under retro_root; imported replays ran elsewhere and are left out. So is a
     tree whose record shows more than one stretch of running
     (_one_stretch): the record keeps one width, its last start's, so a
     week run before a resume at another width would be priced at the
@@ -585,7 +595,7 @@ def _scan_cost_ratio(retro_root: Path) -> tuple:
         fits, particles, width = _fits_of(s)
         if fits <= 0 or width <= 0 or not _one_stretch(meta):
             continue
-        start = retro.season_bounds(season)[0]
+        start = _fit_start(s, season)
         builds = meta.get("week_engine_builds")
         builds = builds if isinstance(builds, dict) else {}
         ws = meta.get("week_seconds")
@@ -630,7 +640,7 @@ def _seeded_eta(meta: dict, season: str, root: Path,
     weeks = s.get("weeks")
     if not isinstance(weeks, list):
         weeks = retro.season_vintages(season)
-    start = retro.season_bounds(season)[0]
+    start = _fit_start(s, season)
     secs = 0.0
     for w in weeks:
         if retro.week_done(root, w):

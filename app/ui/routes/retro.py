@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 import time
 from contextlib import ExitStack
+from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
@@ -140,15 +141,35 @@ def _runners(text, default: int):
         return None
 
 
+def _priced_start(typed, cost: dict) -> str | None:
+    """The season start the Settings form's cost counts weeks from, as the
+    page's script reads the box (retro_progress.js startOf): a typed date,
+    or the season's own for a box that is blank (as a date box is when
+    given anything but a date); None, so no figure, for a date the run
+    refuses (not before the first week, or before the season's floor).
+    `cost`: the season's entry in _form_costs."""
+    t = str(typed or "").strip()
+    if not re.fullmatch(r"\d{4,}-\d{2}-\d{2}", t, re.ASCII):
+        return cost.get("start", "")
+    try:
+        if len(t) == 10:
+            date.fromisoformat(t)
+    except ValueError:
+        return cost.get("start", "")
+    weeks = cost.get("weeks") or []
+    return t if weeks and cost["floor"] <= t < weeks[0] else None
+
+
 def _form_costs(seasons: list, form: dict, state_names: list,
                 knob_panel: dict) -> dict:
     """What the Settings form needs to price the Oracle preset (F53):
     estimates.page_params for static/estimate.js; per season its start,
-    its weeks and, when the live tree holds part of an Oracle replay, the
-    weeks a resume would run ("left"); this computer's recorded ratio; the
-    option's words for the form as first shown (the page's script
-    recomputes them on every change, by the same rule); and the panel's
-    size, which the script counts for it."""
+    the earliest Season start it takes ("floor"), its weeks and, when the
+    live tree holds part of an Oracle replay, the weeks a resume would
+    run ("left"); this computer's recorded ratio; the option's words for
+    the form as first shown (the page's script recomputes them on every
+    change, by the same rule); and the panel's size, which the script
+    counts for it."""
     from app.core import estimates
     from app.core import retro as _retro
     from app.core.engines.pf import DEFAULT_SHARD_WIDTH, SHARD_WIDTH_CAP
@@ -165,6 +186,8 @@ def _form_costs(seasons: list, form: dict, state_names: list,
             if 0 < len(rest) < len(weeks):
                 left = rest
         costs[name] = {"start": _retro.season_bounds(name)[0],
+                       "floor": _retro.season_start_floor(
+                           name, live if left else None),
                        "weeks": weeks, "left": left}
     # the form as the page first shows it (retro.html)
     names = [s["name"] for s in seasons]
@@ -207,11 +230,13 @@ def _form_costs(seasons: list, form: dict, state_names: list,
         width = max(1, min(width, SHARD_WIDTH_CAP))
     c = costs.get(season) or {}
     weeks = c.get("left") or c.get("weeks") or []
+    start = _priced_start(
+        (rows.get("run.season_start") or {}).get("value"), c)
     reps = knob("pf.replicates", RunSpec.replicates)
     particles = knob("pf.particles", RunSpec.particles)
-    words = "" if reps is None or particles is None or width is None else (
+    words = "" if None in (reps, particles, width, start) else (
         retro_seasons._cost_words(
-            weeks, c.get("start", ""), n * reps, particles, width, ratio,
+            weeks, start, n * reps, particles, width, ratio,
             len(c["left"]) if c.get("left") else 0))
     return {"est": estimates.page_params(DEFAULT_SHARD_WIDTH),
             "rt_costs": costs, "rt_ratio": ratio, "pf_cost": words,
@@ -808,11 +833,12 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                 "analogue" if engine == "analogue" else "all",
                 scope="retro",
                 forecast_date=(vints[0] if vints else None),
-                check_dates=tuple(vints[-1:]),
                 legacy={"particles": particles, "replicates": replicates,
                         "season_start": season_start,
                         **({"drop_same_day": drop_same_day}
                            if _str_field(drop_same_day).strip() else {})})
+            retro.check_season_start(
+                nd, season, _live_root(season) if mode == "resume" else None)
         except ValueError as e:              # KnobError is a ValueError
             # the panel opens on it and says why, once; no second notice
             _last_retro_form["ms_refused"] = str(e) or True
