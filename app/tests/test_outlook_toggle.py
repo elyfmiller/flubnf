@@ -38,6 +38,13 @@ client = TestClient(srv.app)
 OLD_MTIME = (1_000_000_000, 1_000_000_000)          # 2001: always stale
 
 
+def _observed() -> dict:
+    """Four reported weeks to the as-of, rising."""
+    weeks = ("2097-12-13", "2097-12-20", "2097-12-27", "2098-01-03")
+    return {loc: [[w, 106.0 + 7 * i] for i, w in enumerate(weeks)]
+            for loc in ("Ohio", "US")}
+
+
 def _synth_run_all_models(workroot: Path):
     """Drive the real build path with synthetic PF samples and analogue
     quantiles for Ohio and US. `ens_q` (a quantile mean of the two) is for
@@ -55,8 +62,7 @@ def _synth_run_all_models(workroot: Path):
                             + 10 * (int(h) + 1)).tolist()
                         for h in hz.HORIZONS}
                   for loc in ("Ohio", "US")}
-    obs = {loc: [[f"2097-12-{d:02d}", 100.0 + d] for d in (6, 13, 20, 27)]
-           for loc in ("Ohio", "US")}
+    obs = _observed()
     pf_q = {loc: ens.member_quantiles_from_samples(s)
             for loc, s in pf_samples.items()}
     # a deliberately different analogue: shifted samples, distinct grids
@@ -158,8 +164,7 @@ def test_pf_only_run_gets_no_toggle_and_an_honest_label(tmp_path):
                             + 8 * (int(h) + 1)).tolist()
                         for h in hz.HORIZONS}
                   for loc in ("Ohio", "US")}
-    obs = {loc: [[f"2097-12-{d:02d}", 100.0 + d] for d in (6, 13, 20, 27)]
-           for loc in ("Ohio", "US")}
+    obs = _observed()
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "cells.json").write_text(json.dumps(
         [{"location": "Ohio", "last_observed": 127.0},

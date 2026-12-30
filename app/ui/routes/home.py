@@ -15,7 +15,6 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.core import fitted as _fitted
 from app.core import horizons as _hzmod
 from app.core import ttlcache
 from app.ui import shared, state
@@ -96,6 +95,7 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
     model = next((m for m in ("pf", "analogue") if models.get(m)), "pf")
     observed = (res or {}).get("observed", {})
     by_model: dict = {}
+    from app.core import fitted
     models = _hzmod.models_to_canonical(
         models, (res or {}).get(_hzmod.CONVENTION_KEY))
     for mname, md in models.items():
@@ -108,8 +108,8 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
             if len(fips) != 2 or not isinstance(q1, dict) or not obs:
                 continue
             # from the newest week this model used (fitted.KEY)
-            lo = _fitted.basis(obs, _fitted.left_out(res, mname).get(loc),
-                               (res or {}).get("forecast_date"))
+            lo = fitted.basis(obs, fitted.left_out(res, mname).get(loc),
+                              (res or {}).get("forecast_date"))
             if lo.value is None:
                 continue
             probs = categorical_probs_from_quantiles(
@@ -286,7 +286,7 @@ def _outlook_block_cached(rid: str | None, mtime: float,
     outlook_src: dict = {}
     outlook_toggle, us_by_model, span = "", {}, ""
     try:
-        from app.core import report_v2, usmap
+        from app.core import fitted, report_v2, usmap
         from app.core.usmap import map_legend, svg_map
         cards = {}
         try:
@@ -328,7 +328,7 @@ def _outlook_block_cached(rid: str | None, mtime: float,
                 by_model = outlook_src.get("by_model") or {}
             order = report_v2.toggle_models(by_model)
             # the changes over more than one week, of the models shown
-            span = _fitted.span_note(
+            span = fitted.span_note(
                 {m: by_model[m] for m in order}
                 or {outlook_src.get("model"): cards}, report_v2.MODEL_SHORT)
             # the national line follows the toggle, as the states do
