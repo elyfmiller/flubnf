@@ -1185,9 +1185,9 @@ def _own_rows(own_runs: list, today=None) -> list:
                                                or ""), today=today,
                                       hub=False),
                     # the zip a hub takes, once its names are typed
-                    "hub_ready": not hub_export.check(
-                        **hub_export.names(str(ds.get("name") or ""),
-                                           r["wr"])),
+                    "hub_ready": not hub_export.why_not(
+                        r["wr"], hub_export.names(str(ds.get("name") or ""),
+                                                  r["wr"])),
                     "files": exports})
     return own
 
@@ -1458,11 +1458,15 @@ def _own_run(run_id: str):
 @router.post("/runs/{run_id}/hub-names")
 def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
                   model_id: list[str] = Form([]),
-                  model: list[str] = Form([])):
-    """Keep the team, models and target a hub knows your forecasts by
-    (app/core/hub_export.py), then the run's page, whose Files for a hub
-    offers the zip under them. ``model_id`` and ``model`` are pairs: one of
-    this run's exports and the name typed for it."""
+                  model: list[str] = Form([]), first: str = Form(""),
+                  round_date: str = Form(""), date: str = Form("")):
+    """Keep the team, models and target a hub knows your forecasts by, and
+    how it numbers, dates and names its rounds (app/core/hub_export.py),
+    then the run's page, whose Files for a hub offers the zip under them.
+    ``model_id`` and ``model`` are pairs: one of this run's exports and the
+    name typed for it. ``round_date`` is the hub's date for this run's
+    round, kept as its days from the first week forecast. One of the last
+    three left out stays as it was."""
     from fastapi.responses import RedirectResponse
     from app.core import hub_export
     run = _own_run(run_id)
@@ -1470,8 +1474,15 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
         return RedirectResponse("/output?tab=own", status_code=303)
     mine = {e["model"] for e in hub_export.exports(run[0])}
     try:
+        why = hub_export.clash(run[0], date.strip())
+        if why:
+            raise hub_export.HubNameError(why)
         hub_export.remember(team, target, run[1], {
-            k: v for k, v in zip(model_id, model) if k in mine})
+            k: v for k, v in zip(model_id, model) if k in mine},
+            first=(None if not first.strip() else
+                   {"0": 0, "1": 1}.get(first.strip(), -1)),
+            days=(hub_export.days_after(run[0], round_date)
+                  if round_date.strip() else None), date=date)
     except hub_export.HubNameError as e:
         shared._flash(str(e), "warn")
     except OSError as e:

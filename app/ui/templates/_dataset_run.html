@@ -30,7 +30,8 @@
 {# the same forecasts under a hub's names (app/core/hub_export.py): the
    team, model and target typed once and kept, then one zip in the layout
    of a hub's model-output folder. The fields stay open until all are
-   typed, then fold behind Change #}
+   typed, then fold behind Change; how the hub numbers its weeks, dates
+   the round and names that date start as FluSight's #}
 {% if hub_names.models %}
 {% macro hub_form() %}<form method="post" action="/runs/{{ run_id }}/hub-names" class="row out-hubform">
   <div>{{ tips.label("Team", "hub-team", "The team part of the hub's file names: 1 to 16 letters, digits, _ or +, no hyphens.", for_="hub-team") }}
@@ -39,11 +40,17 @@
    <input type="hidden" name="model_id" value="{{ id }}"><input type="text" id="hub-model-{{ loop.index }}" name="model" value="{{ name }}" required maxlength="16" pattern="[A-Za-z0-9_+]{1,16}" title="1 to 16 letters, digits, _ or +" autocomplete="off" spellcheck="false"></div>
   {% endfor %}<div class="out-hubtarget">{{ tips.label("Target", "hub-target", "The target's name exactly as the hub writes it, for example wk inc covid hosp.", for_="hub-target") }}
    <input type="text" id="hub-target" name="target" value="{{ hub_names.target }}" required maxlength="100" autocomplete="off" spellcheck="false"></div>
+  <div>{{ tips.label("Horizons", "hub-first", "The hub's numbers for the four weeks forecast. The first ends " ~ hub_names.week ~ ".", for_="hub-first") }}
+   <select id="hub-first" name="first"><option value="0"{% if not hub_names.first %} selected{% endif %}>0 to 3</option><option value="1"{% if hub_names.first %} selected{% endif %}>1 to 4</option></select></div>
+  <div>{{ tips.label("Round date", "hub-round", "The date the hub gives this round, which its files are named by. For FluSight it is the day the first week forecast ends, " ~ hub_names.week ~ "; for RespiCast, the Wednesday after it. Later files keep the same distance from theirs.", for_="hub-round") }}
+   <input type="date" id="hub-round" name="round_date" value="{{ hub_names.round }}" required></div>
+  <div>{{ tips.label("Date column", "hub-date", "The hub's name for that date, such as reference_date, origin_date or forecast_date.", for_="hub-date") }}
+   <input type="text" id="hub-date" name="date" value="{{ hub_names.date }}" required maxlength="40" pattern="[A-Za-z][A-Za-z0-9_]*" title="a letter, then letters, digits or _" autocomplete="off" spellcheck="false"></div>
   <button type="submit"{% if not hub_names.ready %} class="gold"{% else %} class="quiet"{% endif %}>Save names</button>
  </form>{% endmacro %}
 <div class="card" id="ds-hub">
  {% set hub_dl %}{% if hub_names.ready %}<a class="btn gold" href="/runs/{{ run_id }}/hub-files" download>{{ tips.icon("download") }} Download for the hub (.zip)</a>{% endif %}{% endset %}
- {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take horizons 0 to 3, 23 quantiles and FluSight's column names. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">The hub's rounds, targets and locations are not checked here: run its validation before you submit.</span>{% endcall %}
+ {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take four weekly horizons and FluSight's 23 quantiles. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">The hub's rounds, targets and locations are not checked here: run its validation before you submit.</span>{% endcall %}
  {% if hub_names.ready %}
  <ul class="out-hubfiles" aria-label="Files in the zip">{% for f in hub_names.files %}<li><code>{{ fr.fname(f) }}</code></li>{% endfor %}</ul>
  <p class="hint">The hub also needs a model-metadata file for each.</p>
