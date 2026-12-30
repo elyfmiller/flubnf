@@ -443,14 +443,26 @@ def bng_started(said) -> bool:
     return BNG_BANNER in str(said or "")
 
 
+def _bng_named_by() -> str:
+    """What names the BNG2.pl in use: "FLUBNF_BNG" (this process's
+    variable), "FLUBNF_BNG in .flubnf.env" (the install's record), or ""
+    for the one FluBNF found."""
+    from flubnf import settings
+    src = settings.path_source("FLUBNF_BNG")
+    return {"default": "", "environment": "FLUBNF_BNG"}.get(
+        src, f"FLUBNF_BNG in {src}")
+
+
 def bng_missing_message(bng, _platform: str | None = None) -> str:
     """Operator message for a BNG2.pl that is not where FluBNF looks: every
     run generates its network with it, so no fit can start. FLUBNF_BNG,
-    when set, decides the path, so it is named instead of the install. The
+    when set (_bng_named_by), decides the path, so it is named instead of
+    the install. The
     console's own Python installs BioNetGen (sys.executable: its .venv on
     a student's machine). `_platform` is injectable for tests."""
-    if os.environ.get("FLUBNF_BNG"):
-        how = ("FLUBNF_BNG names that path: point it at BioNetGen's "
+    named = _bng_named_by()
+    if named:
+        how = (f"{named} names that path: point it at BioNetGen's "
                "BNG2.pl, or remove the variable to use the BioNetGen in "
                "FluBNF's .venv")
     elif (_platform or sys.platform) == "win32":
@@ -478,8 +490,9 @@ def bng_broken_message(said: str, _platform: str | None = None) -> str:
     `_platform` is injectable for tests."""
     first = (str(said or "").strip().partition("\n")[0].strip()
              [:BNG_ERR_HEAD].rstrip("."))
-    if os.environ.get("FLUBNF_BNG"):
-        how = ("FLUBNF_BNG names this BNG2.pl: point it at a working "
+    named = _bng_named_by()
+    if named:
+        how = (f"{named} names this BNG2.pl: point it at a working "
                "BioNetGen, or remove the variable to use the one in "
                "FluBNF's .venv")
     elif (_platform or sys.platform) == "win32":
