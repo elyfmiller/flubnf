@@ -15,6 +15,7 @@ from app.core import experiments as X
 from app.core import knobs as K
 from app.core import oracle as O
 from app.core import runs as R
+from app.core.engines import analogue as EA
 
 #: a console run's spec as the ledger held it in November 2026: no `oracle`
 #: key, no settings table, the settings off their defaults under `knobs`
@@ -223,6 +224,95 @@ def test_a_moved_default_is_named(tmp_path, monkeypatch):
     d = _shipped()
     d["engine"] = "analogue"
     assert K.moved_defaults(d) == []
+
+
+@pytest.mark.parametrize("moved", [
+    {"groundhog.aux": "both"}, {"groundhog.aux_weight": 0.25},
+    {"groundhog.own_share": 0.3, "groundhog.kernel_sd": 2.0},
+    {"groundhog.stage_sd": 0.5, "groundhog.trend_sd": 0.2}])
+def test_a_run_that_never_used_a_default_is_not_moved_by_it(
+        tmp_path, monkeypatch, moved):
+    """The bare calendar analogue has no donors and no weighting; a run with
+    donors is re-run on its own bank, whatever the default bank is."""
+    bare = _shipped()
+    for k in ("aux_pools", "analogue_aux", "local_pools"):
+        del bare["extra"][k]
+    rows = [(d, _opened(tmp_path, R.RunSpec(**copy.deepcopy(d))))
+            for d in (bare, _shipped())]
+    _move(monkeypatch, **moved)
+    for d in rows[0]:
+        assert K.moved_defaults(d) == []
+    want = {K.BY_KEY[k].label for k in moved if k != "groundhog.aux"}
+    for d in rows[1]:
+        assert {m[0] for m in K.moved_defaults(d)} == want
+
+
+def test_a_record_that_cannot_be_read_is_left_to_the_re_run(monkeypatch):
+    _move(monkeypatch, **{"groundhog.own_share": 0.3})
+    d = _shipped()
+    d["extra"]["local_pools"] = "yes"
+    assert K.moved_defaults(d) == []
+
+
+# --- the local pools' form ---------------------------------------------------
+
+def test_every_form_that_shipped_stays_a_shipped_one(monkeypatch):
+    """Moving one of the constants in flubnf/analogue.py fails here until the
+    form it leaves is in EARLIER_SHIPPED_LOCAL_POOLS."""
+    forms = [{"own_share": 0.5, "anchor_weight": "kernel", "kernel_sd": 1.0,
+              "ess_floor": 30.0}, {"own_share": 0.5}]
+    says = [", own-state donors 0.50, size-matched donors",
+            ", own-state donors 0.50"]
+
+    def read():
+        out = []
+        for f in forms:
+            d = _shipped()
+            d["extra"]["local_pools"] = f
+            out.append((R.is_research(d), R.local_pools_label(d["extra"])))
+        return out
+    assert read() == [(False, w) for w in says]
+    # as a later version would: a new form ships, the old one is listed
+    new = {**forms[0], "own_share": 0.3, "kernel_sd": 2.0}
+    monkeypatch.setattr(EA, "SHIPPED_LOCAL_POOLS", new)
+    assert read()[1] == (False, says[1])
+    monkeypatch.setattr(EA, "EARLIER_SHIPPED_LOCAL_POOLS", (
+        (forms[0], "2027-01-31"), *EA.EARLIER_SHIPPED_LOCAL_POOLS))
+    forms.append(new)
+    assert read() == [*((False, w) for w in says),
+                      (False, ", own-state donors 0.30, size-matched donors")]
+
+
+# --- a run about to start ----------------------------------------------------
+
+def test_the_live_card_says_what_the_row_will(tmp_path, monkeypatch):
+    """The card is made before the run's row: under today's defaults, in the
+    row's words."""
+    _move(monkeypatch, **MOVED)
+    for d in (copy.deepcopy(STORED), _shipped()):
+        spec = R.RunSpec(**copy.deepcopy(d))
+        card = R.starting_settings(spec)
+        assert spec == R.RunSpec(**d)              # the spec is left alone
+        assert card == R.spec_settings(_opened(tmp_path, spec))
+        assert dict(card)["Oracle step"] == "on, weight 0.25"
+        assert dict(card)["optional hub rows"] == "Horizon -1 rows"
+
+
+def test_a_run_whose_table_was_not_written_takes_todays_optional_rows(
+        monkeypatch):
+    _move(monkeypatch, **MOVED)
+    d = _shipped()                                  # no table
+    key = "output.horizon_minus1"
+    assert K.optional_output(d, key) is False       # a run of its day
+    assert K.optional_output(d, key, live=True) is True
+    d["extra"]["knobs"] = {key: False}
+    assert K.optional_output(d, key, live=True) is False
+
+
+def test_the_weight_is_read_from_the_table_when_nothing_else_has_it(tmp_path):
+    d = _opened(tmp_path, R.RunSpec(**_shipped()))
+    assert R.oracle_ran({}, "", d) == "on, weight 0.5"
+    assert R.oracle_ran({}, "", _shipped()) == "on, weight not recorded"
 
 
 # --- experiments -------------------------------------------------------------

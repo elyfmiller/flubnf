@@ -21,7 +21,7 @@ from pathlib import Path
 
 from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
                            RunSpec, lease_workroot, oracle_applied,
-                           report_settings, settings_html, spec_settings,
+                           report_settings, settings_html, starting_settings,
                            version_pairs)
 from app.ui import run_marker, state, versions
 from app.ui.forms import _knobs
@@ -684,7 +684,7 @@ def _run_all(spec: RunSpec) -> None:
         # here so direct calls are described too. With no engine on this
         # machine both models run as the Groundhog alone: the card says
         # so, as the record will (spec_settings reads it)
-        _status["settings"] = spec_settings(
+        _status["settings"] = starting_settings(
             spec, {"pf_skipped": "engine venv not installed (Tier A)"}
             if spec.engine in ("all", "pf") and _pf_engine_state() == "absent"
             else None)
@@ -1162,8 +1162,8 @@ def _run_all(spec: RunSpec) -> None:
         # output.rate_change_pmf, app/core/optional_outputs.py); both off by
         # default, and then the rows below are exactly the shipped ones.
         # Contained: a raise costs the optional rows, never the files
-        _m1 = _knobs.optional_output(spec, "output.horizon_minus1")
-        _pmf = _knobs.optional_output(spec, "output.rate_change_pmf")
+        _m1, _pmf = (_knobs.optional_output(spec, k, live=True) for k in (
+            "output.horizon_minus1", "output.rate_change_pmf"))
         _opt_counts = None
         # (a run set up before the pair was refused still holds it: the
         # rate-change rows are left out, the horizon -1 rows are not)
