@@ -353,6 +353,34 @@ def test_rerun_refuses_a_spec_the_form_path_cannot_reproduce(tmp_path,
     assert "cannot reproduce" in ui_state._status.get("flash_detail", "")
 
 
+@pytest.mark.parametrize("moved", [{"output.tail_cap": 10.0},
+                                   {"output.tail_hist": 0.99}])
+def test_rerun_refuses_rate_change_rows_with_a_moved_tail(
+        tmp_path, monkeypatch, moved):
+    """The form refuses the pair, and a run of it would leave the rate-change
+    rows out of its files: a re-run says so instead."""
+    from app.core import knobs
+    started = []
+    monkeypatch.setattr(ui_retro_seasons, "RETRO_ROOT", tmp_path / "retro")
+    monkeypatch.setattr(ui_retro_seasons, "RETRO_SEAL", tmp_path / "noseal")
+    monkeypatch.setattr(core_data, "vintage_path", lambda d: tmp_path)
+    monkeypatch.setattr(ui_pipeline, "_run_all", lambda s: started.append(s))
+    for rows in (True, False):
+        ui_state._status.update({"running": None})
+        ui_state._status.pop("flash", None)
+        extra = {}
+        knobs.write_extra({**moved, **({"output.rate_change_pmf": True}
+                                       if rows else {})}, extra)
+        rid = _ledger_row(tmp_path, monkeypatch, runs_mod.RunSpec(
+            engine="all", forecast_date=SATURDAY, locations=["Ohio", "US"],
+            extra=extra))
+        client.post(f"/runs/{rid}/rerun", follow_redirects=False)
+        flash = ui_state._status.get("flash") or ""
+        assert (started == []) is rows, flash
+        assert ("Not re-run: Rate-change rows cannot go with" in flash) \
+            is rows, flash
+
+
 def test_rerun_refused_while_a_retrospective_replays(tmp_path, monkeypatch):
     spec = runs_mod.RunSpec(engine="all", forecast_date=SATURDAY,
                             locations=["Ohio", "US"])

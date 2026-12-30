@@ -47,7 +47,7 @@
    <input type="date" id="hub-round" name="round_date" value="{{ hub_names.round }}" required></div>
   <div>{{ tips.label("Date column", "hub-date", "The hub's name for that date, such as reference_date, origin_date or forecast_date.", for_="hub-date") }}
    <input type="text" id="hub-date" name="date" value="{{ hub_names.date }}" required maxlength="40" pattern="[A-Za-z][A-Za-z0-9_]*" title="a letter, then letters, digits or _" autocomplete="off" spellcheck="false"></div>
-  <div class="out-hubtarget">{{ tips.label("Hub's rules" if rules else "Hub's rules (optional)", "hub-rules", "The hub's hub-config/tasks.json. The files are checked against it, and quantile levels, locations and a week column the hub does not take are left out. It is kept for later files of this dataset's name; give a newer one when the hub changes its rounds.", for_="hub-rules") }}
+  <div class="out-hubtarget">{{ tips.label("Hub's rules" if rules else "Hub's rules (optional)", "hub-rules", "The hub's hub-config/tasks.json. The files are checked against it, and quantile levels, locations and a week column the hub does not take are left out. It is kept for later files of this dataset's name and target; give a newer one when the hub changes its rounds.", for_="hub-rules") }}
    <input type="file" id="hub-rules" name="rules" accept=".json,application/json"></div>
   <button type="submit"{% if not hub_names.ready %} class="gold"{% else %} class="quiet"{% endif %}>Save</button>
   {% if rules %}<button type="submit" class="quiet" name="drop_rules" value="1" formnovalidate>Remove rules</button>{% endif %}

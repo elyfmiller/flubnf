@@ -29,11 +29,11 @@ import io
 import json
 import math
 import os
+import shutil
 import re
 from datetime import date as _date
 from pathlib import Path
 
-from app.core.datasets import name_key
 
 #: the folder, under runs.APP_STATE (read at call time)
 DIR = "hub_rules"
@@ -177,31 +177,42 @@ def _needed(spec: dict) -> bool:
 
 # ------------------------------------------------------------- the memory
 
-def _file(ds_name: str) -> Path:
+def _file(key: str) -> Path:
+    """Where the rules kept under a key (hub_export.key) are."""
     from app.core import runs
-    key = hashlib.sha256(name_key(ds_name).encode("utf-8")).hexdigest()[:16]
-    return Path(runs.APP_STATE) / DIR / f"{key}.json"
+    name = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    return Path(runs.APP_STATE) / DIR / f"{name}.json"
 
 
-def keep(ds_name: str, raw: bytes) -> None:
-    """Keep a hub's tasks.json for a dataset name; HubRulesError for
-    another file, which leaves the one before."""
+def keep(key: str, raw: bytes) -> None:
+    """Keep a hub's tasks.json under a key; HubRulesError for another
+    file, which leaves the one before."""
     tasks(raw)
-    p = _file(ds_name)
+    p = _file(key)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".json.tmp")
     tmp.write_bytes(raw)
     os.replace(tmp, p)
 
 
-def drop(ds_name: str) -> None:
-    _file(ds_name).unlink(missing_ok=True)
+def has(key: str) -> bool:
+    return _file(key).is_file()
 
 
-def kept(ds_name: str) -> dict | None:
-    """{"tasks", "since" (the day it was given)} for a dataset name; None
-    with none, or one no longer read."""
-    p = _file(ds_name)
+def copy(old: str, key: str) -> None:
+    """Keep under ``key`` what is kept under ``old``, if anything is."""
+    if has(old):
+        shutil.copy2(_file(old), _file(key))
+
+
+def drop(key: str) -> None:
+    _file(key).unlink(missing_ok=True)
+
+
+def kept(key: str) -> dict | None:
+    """{"tasks", "since" (the day it was given)} for a key; None with none,
+    or one no longer read."""
+    p = _file(key)
     try:
         return {"tasks": tasks(p.read_bytes()), "since": str(
             _date.fromtimestamp(p.stat().st_mtime))}
@@ -385,6 +396,7 @@ def check(rules: list, data: bytes) -> dict:
                 f"{_some(listed)}.")
 
     # the levels and the values
+    fits = not out["problems"]
     levels = {round(float(r["output_type_id"]), 6) for r in rows}
     asked = {x for t in with_q for x in t["levels"]}
     need = {x for t in with_q for x in t["level_need"]}
@@ -412,7 +424,32 @@ def check(rules: list, data: bytes) -> dict:
     if all(t["whole"] for t in with_q) \
             and not all(v.is_integer() for v in values):
         bad("The hub takes whole numbers only.")
+    # each value is one the hub lists; of the rows kept, each must be one
+    # task's whole
+    if fits and len(with_q) > 1:
+        kept = [r for r in rows
+                if (out["locations"] is None
+                    or r["location"] in out["locations"])
+                and _level(r) in levels & asked]
+        lost = [r for r in kept if not any(_takes(t, r) for t in with_q)]
+        if lost:
+            r = lost[0]
+            bad(f"The hub splits {target} into {len(with_q)} tasks, and none "
+                f"takes {len(lost):,} of your rows, the first for location "
+                f"{r['location']} at horizon {r['horizon']}, level "
+                f"{r['output_type_id']}.")
     return out
+
+
+def _level(r: dict) -> float:
+    return round(float(r["output_type_id"]), 6)
+
+
+def _takes(t: dict, r: dict) -> bool:
+    """Whether one model task lists a row's location, horizon and level."""
+    return _level(r) in t["levels"] and all(
+        r[c] in (t["ids"][c] or ()) for c in ("location", "horizon")
+        if c in t["ids"] and c not in t["derived"])
 
 
 def check_all(rules: list, files: list) -> dict:

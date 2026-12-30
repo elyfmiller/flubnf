@@ -1488,7 +1488,8 @@ def _experiment_go(eid: str, settings: dict, claim: dict) -> None:
         _flash(f"{eid} did not run: {str(e)[:200]}", "error")
     finally:
         if folder.is_dir():
-            retro.clear_flags(folder)   # a leftover STOP would stop the next
+            # a leftover STOP would stop the next
+            retro.clear_own_flags(folder)
         if guard is not None:
             try:
                 guard.terminate()

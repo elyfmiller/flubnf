@@ -1176,6 +1176,13 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
             + (f" and {len(_moved) - 3} more" if _moved[3:] else "") + ".",
             "warn", detail="Set it on the Forecast tab to run it as it ran.")
         return _back(request, "/forecast")
+    # a pair of settings the form no longer takes: the run would leave the
+    # rate-change rows out of its files
+    _pair = _knobs.rate_change_conflict(_rec)
+    if _pair:
+        _flash(f"Not re-run: {_pair}.", "warn",
+               detail="Set it up on the Forecast tab.")
+        return _back(request, "/forecast")
     if _x:
         # the row's own settings table: the new run writes its own
         _x.pop(_knobs.TABLE_KEY, None)

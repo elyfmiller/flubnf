@@ -1432,14 +1432,34 @@ def output_hub_names(team: str = Form(""), member: list[str] = Form([]),
             raise install_ids.IdsError(
                 "A run is in progress: save the names once it ends.")
         install_ids.enter(team, dict(zip(member, model)))
-        shared._flash("Hub names saved. Runs from now on write hub files.",
-                      "ok")
+        unknown = _unregistered(install_ids.read() or {})
+        shared._flash(
+            "Hub names saved. Runs from now on write hub files.",
+            "warn" if unknown else "ok",
+            detail=("" if not unknown else
+                    "Your copy of the hub has no model registered as "
+                    + " or ".join(unknown) + ": check the spelling before a "
+                    "run, after which the names can no longer be changed."))
     except install_ids.IdsError as e:
         shared._flash(str(e), "warn")
     except OSError as e:
         shared._flash("The names could not be saved.", "error",
                       detail=f"{type(e).__name__}: {e}")
     return RedirectResponse("/output?tab=hub", status_code=303)
+
+
+def _unregistered(ids: dict) -> list:
+    """The model ids of ``ids`` (install_ids.read) with no model-metadata
+    file in the hub folder; [] where that folder has none at all."""
+    from flubnf.settings import HUB
+    try:
+        known = {p.stem for p in (Path(HUB) / "model-metadata").iterdir()
+                 if p.suffix in (".yml", ".yaml")}
+    except OSError:
+        return []
+    return [i for name in (ids.get("models") or {}).values()
+            if (i := f"{ids.get('team')}-{name}") not in known] \
+        if known else []
 
 
 def _datasets_stored() -> bool:
@@ -1558,12 +1578,15 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
     if run is None:
         return RedirectResponse("/output?tab=own", status_code=303)
     mine = {e["model"] for e in hub_export.exports(run[0])}
+    own = hub_export.own_target(run[0])
+    ds_id = hub_export.dataset_id(run[0])
     try:
         if drop_rules:
-            hub_rules.drop(run[1])
+            hub_export.set_rules(run[1], own, ds_id, None)
         elif rules is not None and rules.filename:
             # one byte more than it takes, so a larger file is said to be
-            hub_rules.keep(run[1], rules.file.read(hub_rules.MAX_BYTES + 1))
+            hub_export.set_rules(run[1], own, ds_id,
+                                 rules.file.read(hub_rules.MAX_BYTES + 1))
         why = hub_export.clash(run[0], date.strip())
         if why:
             raise hub_export.HubNameError(why)
@@ -1572,7 +1595,8 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
             first=(None if not first.strip() else
                    {"0": 0, "1": 1}.get(first.strip(), -1)),
             days=(hub_export.days_after(run[0], round_date)
-                  if round_date.strip() else None), date=date)
+                  if round_date.strip() else None), date=date, own=own,
+            ds_id=ds_id)
     except (hub_export.HubNameError, hub_rules.HubRulesError) as e:
         shared._flash(str(e), "warn")
     except OSError as e:
@@ -1586,7 +1610,7 @@ def run_hub_files(request: Request, run_id: str):
     """A run on your own data as a hub's files: one zip, under the names
     kept for it and without what its rules, if given, do not take."""
     from fastapi.responses import Response
-    from app.core import hub_export, hub_rules
+    from app.core import hub_export
     run = _own_run(run_id)
     if run is None:
         return _not_found(request)
@@ -1594,7 +1618,8 @@ def run_hub_files(request: Request, run_id: str):
     try:
         name, data = hub_export.bundle(
             w, **hub_export.names(ds_name, w),
-            rules=(hub_rules.kept(ds_name) or {}).get("tasks"))
+            rules=(hub_export.rules(ds_name, hub_export.own_target(w))
+                   or {}).get("tasks"))
     except hub_export.HubNameError as e:
         return _notice(request, 409, "info", str(e),
                        action=(f"/runs/{run_id}#ds-hub", "Open the run"))

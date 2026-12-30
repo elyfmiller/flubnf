@@ -11,8 +11,8 @@ import typer
 
 dataset_app = typer.Typer(
     add_completion=False, no_args_is_help=True,
-    help="Check, import, list and delete custom target data (a grouped "
-         "CSV, a hubverse time series, or a date and a count with no group "
+    help="Check, import, list and delete your own target data (hubverse "
+         "format, a grouped CSV, or a date and a count with no group "
          "column, read as one series; comma, semicolon or tab separated; "
          "UTF-8, UTF-16 or Windows-1252; or a folder of snapshot files, one "
          "per as_of).")
@@ -173,6 +173,8 @@ def dataset_import_cmd(
     except ds.DatasetError as e:
         _print_dataset_problems(label, e.problems, e.report)
         raise typer.Exit(1)
+    from app.core import hub_export
+    hub_export.follow(d)
     print(f"stored {d.name!r} as {d.id}")
     print(f"  groups      {len(d.groups)}: {', '.join(d.groups[:8])}"
           + (" ..." if len(d.groups) > 8 else ""))

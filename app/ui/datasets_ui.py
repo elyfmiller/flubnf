@@ -149,31 +149,9 @@ def stored_when(ds) -> str:
 
 
 def _another(old, new) -> str:
-    """Why a file is more likely another dataset under the same name than
-    the next one, or "": another target, or other values in most of the
-    weeks and groups both hold (two hubs name their files alike)."""
-    was, now = old.meta.get("target"), new.meta.get("target")
-    pw, pn = part_of(old), part_of(new)
-    if pw.casefold() == pn.casefold():
-        pw = pn                                # "Adult", then "adult"
-    if was and now and was != now:
-        why = f"This file's target is {now}; the file before's was {was}"
-    elif pw and pn and pw != pn:
-        why = f"This file is read for {pn}; the file before was for {pw}"
-    elif pw != pn:
-        said = (new if pn else old).meta["options"]["part"]
-        column = " and ".join(said["columns"])
-        why = (f"This file is read for {column} {pn}; the file before had no "
-               f"{column} to choose" if pn else
-               f"This file has no {column} to choose; the file before was "
-               f"read for {pw}")
-    else:
-        a, b = old.truth(), new.truth()
-        both = a.keys() & b.keys()
-        if len(both) < 10 or 2 * sum(a[k] != b[k] for k in both) <= len(both):
-            return ""
-        why = "Most of the values both files hold differ"
-    return f"{why}. If this is another dataset, store it under another name."
+    """datasets.another: why a file is more likely another dataset than
+    the next one, or ""."""
+    return _D().another(old, new)
 
 
 def what_changed(old, new) -> tuple:
@@ -250,8 +228,12 @@ def what_changed(old, new) -> tuple:
 def _after_the_file_before(ds) -> tuple:
     """(line, warnings) for a dataset just stored: what_changed since the
     newest other file of its name, whose Forecast settings the new one
-    takes over (never those of a file that reads as another dataset). ("", []) when there is none, or when one of the stored
-    files cannot be read: the new file is stored whatever they hold."""
+    takes over (never those of a file that reads as another dataset), as it
+    does the names kept for a hub (hub_export.follow). ("", []) when
+    there is none, or when one of the stored files cannot be read: the new
+    file is stored whatever they hold."""
+    from app.core import hub_export
+    hub_export.follow(ds)
     try:
         prev = next((d for d in _D().list_datasets()
                      if d.id != ds.id and _name_of(d) == _name_of(ds)
@@ -634,9 +616,8 @@ def _names_of(form, fs) -> list:
 
 
 def part_of(ds) -> str:
-    """The value of an extra column a dataset was read for ("0-4"), or ""."""
-    part = (ds.meta.get("options") or {}).get("part")
-    return str(part.get("label") or "") if isinstance(part, dict) else ""
+    """datasets.part_of: the extra column's value a dataset was read for."""
+    return _D().part_of(ds)
 
 
 def _chosen_of(run, form) -> tuple:
@@ -1642,12 +1623,12 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
 
 def _hub_rules(workroot: Path, ds_name: str, hub: dict,
                ready: bool) -> dict | None:
-    """The hub's rules kept for a dataset name, None for none: {"since"}
+    """The hub's rules kept for a run's dataset, None for none: {"since"}
     and, once the names are typed, what they say of the files
     ({"problems", "notes", "fewer"}; none for files that cannot be
     read)."""
-    from app.core import hub_export, hub_rules
-    kept = hub_rules.kept(ds_name)
+    from app.core import hub_export
+    kept = hub_export.rules(ds_name, hub_export.own_target(workroot))
     if kept is None:
         return None
     said = {}

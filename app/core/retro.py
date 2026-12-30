@@ -263,6 +263,13 @@ def clear_flags(root: Path) -> None:
     pause_path(root).unlink(missing_ok=True)
 
 
+def clear_own_flags(root: Path) -> None:
+    """clear_flags where a replay ends or is refused, but for a folder
+    another process replays: the flags are for that one."""
+    if not other_worker(read_meta(root)):
+        clear_flags(root)
+
+
 def is_stale(meta: dict, now: float | None = None,
              limit: float = HEARTBEAT_STALE_S) -> bool:
     """True when the record claims a live worker but the heartbeat has gone
@@ -277,17 +284,33 @@ def is_stale(meta: dict, now: float | None = None,
         return True
 
 
+def _pid(meta: dict) -> int:
+    """The process a record names (`pid`); 0 for none, or for no number."""
+    try:
+        return int((meta or {}).get("pid") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def worker_gone(meta: dict) -> bool:
     """True when the record names its worker's process (`pid`, written by
     _start_record) and that process, another than this one, has ended: a
     console closed or killed mid-replay. Known at once, where the heartbeat
     takes HEARTBEAT_STALE_S to go quiet. A live pid (or a recycled one) and
     a record without one leave it to the heartbeat."""
-    pid = (meta or {}).get("pid")
-    if not pid or int(pid) == os.getpid():
+    pid = _pid(meta)
+    if pid in (0, os.getpid()):
         return False
     from flubnf.cli import _pid_alive
-    return not _pid_alive(int(pid))
+    return not _pid_alive(pid)
+
+
+def other_worker(meta: dict) -> int:
+    """The process, another than this one, that the record says is replaying
+    its folder now; 0 for none."""
+    pid = _pid(meta)
+    return pid if pid != os.getpid() \
+        and effective_status(meta) in ACTIVE_STATUSES else 0
 
 
 def effective_status(meta: dict, now: float | None = None,
@@ -1121,6 +1144,18 @@ def run_season(root: Path, season: str, locations: list, replicates=3,
                                       or _weeks_on_disk(root)):
         # a damaged record, or weeks without one: no experiment
         had = {}
+    # two workers would write one week's folders at once, and the second
+    # would clear the first's pause: the console asks before it starts one,
+    # a Terminal has only this
+    if pid := other_worker(meta):
+        raise ResumeMismatch(
+            f"{season} at {root} is being replayed now (process {pid}). "
+            "Stop that replay, or wait for it.")
+    from app.core.replay_bundle import imported_info
+    if imported_info(root):
+        raise ResumeMismatch(
+            f"{season} at {root} is an imported replay, which is read only: "
+            "weeks added to it would not be in its scores.")
     want = (settings or {}).get("experiment")
     if had is not None and had.get("experiment") != want:
         raise ResumeMismatch(

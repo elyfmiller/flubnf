@@ -254,6 +254,50 @@ def test_the_names_are_typed_on_output(state):
     assert _names()["pf"] == "Lab-Mech"
 
 
+def test_the_form_says_before_the_run_that_it_writes_exports(
+        state, tmp_path, monkeypatch):
+    """Names typed after a run do not change its files: the page that starts
+    it says what it writes, for FluSight's form alone."""
+    says = "This run writes export files, not hub files."
+    page = client.get("/forecast?tab=hub").text
+    assert says in page and 'href="/output?tab=hub#h-out-ids"' in page
+    assert 'id="h-out-ids"' in client.get("/output?tab=hub").text
+    from app.core import datasets
+    from test_datasets_ui import stored
+    monkeypatch.setattr(datasets, "ROOT", tmp_path / "datasets")
+    ds = stored()
+    own = client.get(f"/forecast?source={ds.id}").text
+    assert 'class="fc-member' in own and says not in own
+    _type("Lab", "Mech", "Hist")
+    assert says not in client.get("/forecast?tab=hub").text
+
+
+def test_names_the_hub_does_not_know_are_said(state, tmp_path, monkeypatch):
+    """A misspelled name locks once a file carries it: the hub folder's own
+    list of models is asked, where there is one."""
+    from flubnf import settings
+    hub = tmp_path / "hub"
+    monkeypatch.setattr(settings, "HUB", hub)
+    says = "Your copy of the hub has no model registered as "
+    for there in (False, True):
+        (hub / "model-metadata").mkdir(parents=True, exist_ok=True)
+        if there:
+            for n in ("Lab-Mech.yml", "Lab-Hist.yaml", "Lab-Old.txt"):
+                (hub / "model-metadata" / n).write_text("")
+        _type("Lab", "Mech", "Old")
+        page = client.get("/output?tab=hub").text
+        assert "Hub names saved." in page
+        assert (says + "Lab-Old: check" in page) is there
+    _type("Lab", "Mech", "Hist")
+    assert says not in client.get("/output?tab=hub").text
+    # a folder that lists no model says nothing of these
+    for f in (hub / "model-metadata").iterdir():
+        f.unlink()
+    _type("Lab", "Mech", "Old")
+    page = client.get("/output?tab=hub").text
+    assert "Hub names saved." in page and says not in page
+
+
 def test_output_leads_to_a_runs_exports_until_there_are_files(console):  # noqa: F811
     empty = "No forecasts yet"
     assert empty in client.get("/output?tab=hub").text
