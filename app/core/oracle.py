@@ -144,7 +144,8 @@ def _stage_inputs(vb, pool: dict, auxp: dict, aux, pops: dict, T: date,
     the FluSurv-NET bank the half was built from. `back`: the weeks between
     T and the newest report a location's fits used, 0 for one fitted to T;
     donor and location are then both read that many weeks earlier, as the
-    Groundhog reads both at its anchor.
+    Groundhog reads both at its anchor (a donor's total stays its W's
+    season's, also where the earlier week falls before that August 1).
 
     adm / aux: each donor path's stage, ln(its count (rate) at W over its
     location-season's total in that bank), NaN where it cannot be read; the
