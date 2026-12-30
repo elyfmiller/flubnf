@@ -141,8 +141,8 @@ __all__ = ["app", "templates", "VERSIONS", "RUNNING_SHA"]
 # the update the launcher took is said once, on the first page: opened from
 # the Dock or a shortcut, the launcher's own words go to a log
 if versions.UPDATED_FROM:
-    shared._flash(f"FluBNF was updated: build {RUNNING_SHA}, after "
-                  f"{versions.UPDATED_FROM}.")
+    shared._flash(f"FluBNF now runs build {RUNNING_SHA}; the last launch "
+                  f"ran {versions.UPDATED_FROM}.")
 
 
 # === Startup warm (LAST, so every function it reaches is defined) ===

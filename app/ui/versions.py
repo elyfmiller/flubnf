@@ -131,7 +131,7 @@ def _engine_component_versions() -> dict:
     """The components a fit runs on, read now: BioNetGen from the VERSION
     file beside BNG2.pl, pybnf and bngsim from the engine venv's own
     interpreter (_VERSION_PROBE; about half a second). A component that
-    could not be read is not in the answer."""
+    could not be read is "not installed" or not in the answer."""
     import json
     import subprocess
     out = {}
