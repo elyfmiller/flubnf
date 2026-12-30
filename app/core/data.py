@@ -358,12 +358,11 @@ file_sha256 = shipped_vintages.sha256_of
 def copy_whole(path, folder, tries: int = 5) -> Path:
     """A copy of a hub file in `folder`, of one state of it: copied again
     while Update data rewrites the file underneath (the copy's bytes are
-    then no longer the file's) or holds it. FileNotFoundError for a file
-    that is not there; RuntimeError for one that never holds still, or that
-    is there and cannot be copied: a run never goes on with the hub's own
-    file in place of its copy."""
-    if not Path(path).is_file():
-        raise FileNotFoundError(f"no file at {path}")
+    then no longer the file's), holds it, or has it gone for a moment (git
+    removes a file before it writes the new one). FileNotFoundError for a
+    file that stays absent; RuntimeError for one that never holds still, or
+    that is there and cannot be copied: a run never goes on with the hub's
+    own file in place of its copy."""
     dst = Path(folder) / Path(path).name
     why = None
     for k in range(tries):
@@ -377,6 +376,8 @@ def copy_whole(path, folder, tries: int = 5) -> Path:
             why = None
         except OSError as e:
             why = e
+    if why is not None and not Path(path).is_file():
+        raise FileNotFoundError(f"no file at {path}") from why
     if why is not None:
         raise RuntimeError(f"The hub's {dst.name} could not be copied "
                            f"({why.strerror or type(why).__name__}). Start "
