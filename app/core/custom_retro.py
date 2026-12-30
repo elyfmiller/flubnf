@@ -419,6 +419,15 @@ def run(ds, weeks: list, groups: list, *, engine: str = "analogue",
     return meta
 
 
+def _read_named(path) -> pd.DataFrame:
+    """A stored table with its location names as written: a group can be
+    called 04 or NA, which read_csv makes a number or a blank. A blank cell
+    of any other column is no number, as it was written."""
+    cols = pd.read_csv(path, nrows=0).columns
+    return pd.read_csv(path, dtype={"location": str}, keep_default_na=False,
+                       na_values={c: [""] for c in cols if c != "location"})
+
+
 def load(d: Path) -> tuple:
     """(meta, forecasts, cells, coverage) of a stored replay."""
     d = Path(d)
@@ -430,13 +439,11 @@ def load(d: Path) -> tuple:
     except Exception:
         pass
     try:
-        # names as written: a group can be called 04 or NA
-        cells = pd.read_csv(d / "cells.csv.gz", converters={"location": str})
+        cells = _read_named(d / "cells.csv.gz")
     except Exception:
         cells = pd.DataFrame()
     try:
-        cov = pd.read_csv(d / "coverage.csv.gz",
-                          converters={"location": str})
+        cov = _read_named(d / "coverage.csv.gz")
     except Exception:
         cov = pd.DataFrame()
     return meta, fc, cells, cov

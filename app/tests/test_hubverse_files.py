@@ -227,8 +227,10 @@ def test_a_replay_is_read_back_with_its_codes_as_they_were(tmp_path):
     import pandas as pd
 
     from app.core import custom_retro as CRT
-    pd.DataFrame({"location": ["04", "NA", "US"], "wis": [1.0, 2.0, 3.0]}
+    pd.DataFrame({"location": ["04", "NA", "US"],
+                  "wis": [1.0, float("nan"), 3.0]}
                  ).to_csv(tmp_path / "cells.csv.gz", index=False)
     _, _, cells, _ = CRT.load(tmp_path)
     assert list(cells["location"]) == ["04", "NA", "US"]
-    assert list(cells["wis"]) == [1.0, 2.0, 3.0]
+    assert cells["wis"].dtype == float
+    assert cells["wis"].dropna().tolist() == [1.0, 3.0]
