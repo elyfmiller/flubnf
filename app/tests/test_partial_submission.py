@@ -206,6 +206,26 @@ def test_a_block_the_limits_flatten_is_kept_and_named(tmp_path, move):
     assert flat == {f: "horizon 2 is 9 at every quantile"}
 
 
+@pytest.mark.parametrize("move", ["ceiling", "clip"])
+def test_the_one_percent_rule_holds_where_the_limits_flatten(tmp_path, move):
+    """500 to 502 is a range of 0.4%: brought to one value by a limit far
+    under it, the block is refused, as it is when the rounding does it."""
+    from flubnf import tailcap as TC
+    f, g = _fips()[:2]
+    rows = [{**r, "value": 500 + 2 * (r["output_type_id"] > 0.5)}
+            for r in _rows([f])]
+    if move == "clip":
+        rows, _ = TC.cap_rows(rows, {f: 100.0}, mode="clip")
+    else:
+        rows, _ = TC.clip_rows_by_horizon(
+            rows, {f: {h: 100.0 for h in range(4)}})
+    assert {r["value"] for r in rows} == {500}
+    dropped = {}
+    SB.write_submission(rows + _rows([g]), "pf", ASOF, tmp_path,
+                        dropped=dropped)
+    assert "zero-width" in dropped[f]
+
+
 def test_a_point_mass_is_not_vouched_for_by_the_limits(tmp_path):
     """The ceiling and the cap mark a block they flattened, never one that
     came to them with no width."""
