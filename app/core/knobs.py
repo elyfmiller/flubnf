@@ -385,8 +385,9 @@ REGISTRY: tuple = (
          lo=0.0, hi=100.0,
          note=("Research, off at 0: Upper-tail level picks the recent level "
                "and Upper-tail form how the upper tail is pulled in to the "
-               "limit, never below the median; a run records n and the "
-               "cells it touched.")),
+               "limit, never below the median. At 10 it acts in most "
+               "locations, not in rare ones alone; a run records what it did "
+               "to each.")),
     Knob("output.tail_mode", "Upper-tail form", BOTH, "output", "method",
          "choice", TC.MODE_PRODUCTION, "flubnf.tailcap:MODE_PRODUCTION",
          "clip: levels above the median clipped at the limit; shrink: the location-wide exponent form.",

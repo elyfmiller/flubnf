@@ -418,6 +418,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               # the newest week the run read (outcome data_source), which
               # names the run in the header (app/core/run_label)
               "data_through": _run_label_mod.recorded_through(outcome),
+              # the newest week its forecasts use (absent: not recorded)
+              "fitted_through": _run_label_mod.fitted_through(outcome),
               # v2: which model computed the map cards
               "cards_model": cards_model,
               "cards": cards, "details": details,
@@ -894,6 +896,10 @@ def _run_all(spec: RunSpec) -> None:
                         drop_same_day=bool(getattr(spec, "drop_same_day",
                                                    False)))
                     outcome["oracle"] = oprov["bank"]["label"]
+                    # what the step used, so a run says it whatever the
+                    # defaults become (runs.oracle_ran)
+                    outcome["oracle_step"] = {
+                        "w": oprov["w"], "narrow": oprov["narrowing"]["k"]}
                 except pf_engine.RunStopped:
                     raise
                 except Exception as e:
@@ -1135,11 +1141,13 @@ def _run_all(spec: RunSpec) -> None:
             an_rows = [r for loc, q in an_q.items()
                        for r in rows_from_quantiles(q, n2f[loc],
                                                     spec.forecast_date)]
-        # the upper-tail cap (knob output.tail_cap, flubnf/tailcap.py): both
-        # members' quantile rows, levels above the median clipped at n times
-        # the recent level of the weeks each member fitted; off (0) is the
-        # registered form. Recorded with the cells it touched; a location
-        # without observed weeks is left alone.
+        # the upper-tail cap (knob output.tail_cap, flubnf/tailcap.py): in
+        # both members' quantile rows, the levels above the median brought
+        # under n times the recent level of the weeks each member fitted,
+        # clipped there or pulled in by one exponent per location
+        # (output.tail_mode); off (0) is the registered form. Recorded with
+        # what it did to each location; a location without observed weeks is
+        # left alone.
         # the historical ceiling (knob output.tail_hist, flubnf/tailcap.py):
         # before the n-cap, each horizon's levels above the median clipped at
         # the recent level times what history produced at this calendar
@@ -1148,6 +1156,17 @@ def _run_all(spec: RunSpec) -> None:
         # the locations each member forecast, by its rows
         _forecast = {"pf": {loc for loc in pf_samples if loc in n2f},
                      "analogue": {loc for loc in an_q if loc in n2f}}
+        # the weeks each member fitted (_fitted_obs): the cap's levels, and
+        # the newest week the forecasts use, which names the run beside the
+        # file's own newest (run_label.fitted_through)
+        _fit, _level_left = _fitted_obs(obs, spec.weeks_to_drop, outcome,
+                                        _forecast)
+        _newest = max((_run_label_mod.series_through(
+                           {l: _fit[m].get(l) for l in _forecast[m]},
+                           spec.forecast_date) for m in _knobs.MEMBERS),
+                      default="")
+        if _newest:
+            outcome["data_through"] = _newest
         if _hist_q:
             from flubnf import tailcap as _tc
             _ratios = _tc.history_ratios(hist_series, spec.forecast_date,
@@ -1180,8 +1199,6 @@ def _run_all(spec: RunSpec) -> None:
             # rule and no weeks_to_drop that is obs itself, so the limits
             # and files are as before
             _scope = set().union(*_forecast.values())
-            _fit, _level_left = _fitted_obs(
-                obs, spec.weeks_to_drop, outcome, _forecast)
             _weeks = {m: {n2f[loc]: [v for _, v in _fit[m].get(loc, [])]
                           for loc in _scope} for m in _knobs.MEMBERS}
             _lim = {m: {f: _tc.limit_for(float(_cap_n), v, level=_levels[m])

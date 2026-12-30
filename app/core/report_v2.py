@@ -1062,14 +1062,14 @@ def _md(iso: str) -> str:
     return f"{d.strftime('%b')} {d.day}"
 
 
-def report_dates(asof: str, data_through=None) -> dict:
+def report_dates(asof: str, data_through=None, fitted=None) -> dict:
     """The report's dates from its as-of: the reference date (as-of + 7,
     submit.hub_reference_date's rule), the four target weeks (horizons 0
     to 3: the reference date and the three Saturdays after it), and the
     header's words, the run's name in the pages' words
     (app/core/run_label): "line" ("Data through Nov 21 · forecasts for
     weeks ending Nov 28 to Dec 19", from the week the run recorded reading
-    when given), "round" ("FluSight round 2026-11-28") and "title" (the
+    when given, and `fitted`, the newest its forecasts use), "round" ("FluSight round 2026-11-28") and "title" (the
     page title's: the line, then the round, which carries the year).
 
     The line's year rule is taken against the as-of, not the day the page
@@ -1085,7 +1085,7 @@ def report_dates(asof: str, data_through=None) -> dict:
         return {}
     ref = a + _td(days=7)
     targets = [ref + _td(days=7 * h) for h in range(4)]
-    line = run_label.text(a, data_through, today=a)
+    line = run_label.text(a, data_through, today=a, fitted=fitted)
     rnd = run_label.round_text(a)
     # the title's round in brackets after the line; a week the hub takes no
     # files for says so with its reference date, in one pair of brackets
@@ -1191,12 +1191,14 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                  cards_model: str = "",
                  fitted_fips=None, national_in_run=None,
                  gap_fips=None, no_forecast=None, grid=None,
-                 data_through: str = "", tail_cap=None,
+                 data_through: str = "", fitted_through: str = "",
+                 tail_cap=None,
                  withheld: str = "") -> Path:
     """asof: the run's as-of date (the page names the run by it, as every
     page does: the data through it and the target weeks, then its round).
     data_through: the newest week the run recorded reading, when the bundle
-    holds it (else the as-of).
+    holds it (else the as-of); fitted_through: the newest its forecasts
+    use, named beside it where it is earlier.
     state_cards: abbr -> hover-card data (choropleth).
     state_details: abbr -> dict(name, fan=…, cat=…, acc=…, table_rows=[…],
     numbers={model: {time: {level: value}}}, times=[…]).
@@ -1473,7 +1475,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     us_feature = report_grid.us_feature_html(grid, MEMBER_COLORS,
                                              cap=tail_cap)
 
-    dates = report_dates(asof, data_through)
+    dates = report_dates(asof, data_through, fitted_through)
     week_line = dates.get("line") or f"week of {asof}"
     # the run's FluSight round, quieter, under its name
     round_line = (f'<span class="uk-run-sub">{_esc(dates["round"])}</span>'
@@ -1846,6 +1848,7 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
         grid=grid,
         # the week the run recorded reading (absent: its as-of)
         data_through=str(bundle.get("data_through") or ""),
+        fitted_through=str(bundle.get("fitted_through") or ""),
         tail_cap=tail_cap,
         # which file the run withheld, and why (absent: none, or not
         # recorded)

@@ -23,6 +23,7 @@ import subprocess
 import time
 import uuid
 from dataclasses import dataclass, field, asdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -184,7 +185,9 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
         pairs.append(("Oracle step", "not applied (a run from before the "
                                      "step)"))
     else:
-        pairs.append(("Oracle step", oracle_label(extra, d)))
+        pairs.append(("Oracle step", oracle_ran(o, run_id)
+                      if o.get("oracle") not in (None, "", "none")
+                      else oracle_label(extra, d)))
     # only a spec with a knobs record: shipped and older rows are unchanged.
     # The changed values in words, then how the files were named (the
     # override's reason and the digest: the run page's own card)
@@ -371,6 +374,35 @@ def oracle_label(extra: dict | None, spec=None) -> str:
         if any(k.startswith("oracle.") for k in rec):
             return "on"
     return "on (console default)"
+
+
+def oracle_ran(outcome: dict, run_id: str = "") -> str:
+    """The Oracle step a finished run applied, with the weight it used: the
+    one its outcome recorded ("oracle_step"); for a run from before that
+    record, the one in its oracle.json; else "on, weight not recorded" (its
+    files are gone). Never the weight a run started now would use."""
+    from app.core.knobs import _fmt
+    step = outcome.get("oracle_step")
+    w = step.get("w") if isinstance(step, dict) else None
+    if w is None and is_run_id(run_id):
+        w = _recorded_weight(APP_STATE / "workroots" / run_id / "oracle.json")
+    try:
+        return f"on, weight {_fmt(float(w))}"
+    except (TypeError, ValueError):
+        return "on, weight not recorded"
+
+
+def _recorded_weight(path):
+    """The "w" of a run's oracle.json; None when it cannot be read."""
+    try:
+        return _weight_of(str(path), os.stat(path).st_mtime_ns)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+@lru_cache(maxsize=256)
+def _weight_of(path: str, _stamp: int):
+    return json.loads(Path(path).read_text(encoding="utf-8")).get("w")
 
 
 def analogue_donors_label(extra: dict | None) -> str:
@@ -975,6 +1007,9 @@ def results_html(outcome, spec, heading: bool = True,
     arow = anchor_notes_row(o, names, skip=covered)
     if arow:
         rows.append(arow)
+    crow = cap_row(o, names, str(d.get("engine") or ""))
+    if crow:
+        rows.append(crow)
     nrow = zero_anchor_row(o, names, skip=covered)
     if nrow:
         rows.append(nrow)
@@ -1009,6 +1044,23 @@ def results_html(outcome, spec, heading: bool = True,
                  if o.get("report") else "none"))
     body = "".join(f"<tr><th scope=\"row\">{k}</th><td>{v}</td></tr>" for k, v in rows)
     return _results_table(body, d, heading, has_relwis(o))
+
+
+def cap_row(outcome: dict, names: dict, engine: str) -> tuple | None:
+    """The results row for the upper-tail cap: per model that ran, how many
+    locations it pulled in and how hard (tailcap.cap_line, from the run's
+    record per location); None for a run without that record."""
+    import html as _html
+    from flubnf.tailcap import cap_line
+    cap = outcome.get("tail_cap")
+    by = cap.get("by_location") if isinstance(cap, dict) else None
+    out = []
+    for m, name in names.items():
+        line = cap_line((by or {}).get(m), str(cap.get("mode") or "")) \
+            if by and engine in ("all", m) else ""
+        if line:
+            out.append(f"{_html.escape(name)}: {_html.escape(line)}")
+    return ("Upper-tail cap", "<br>".join(out)) if out else None
 
 
 def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
