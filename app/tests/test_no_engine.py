@@ -49,6 +49,17 @@ def _post(data, referer="/forecast"):
                        follow_redirects=False)
 
 
+@pytest.fixture(autouse=True)
+def _nothing_remembered():
+    """The remembered form is module state: a choice another test left
+    would tick other models than a first visit's."""
+    was = dict(ui_state._last_form)
+    ui_state._last_form.clear()
+    yield
+    ui_state._last_form.clear()
+    ui_state._last_form.update(was)
+
+
 # --------------------------------------------------------------- the refusals
 
 def test_oracle_sihrs_only_is_refused_without_the_engine(started, monkeypatch):
