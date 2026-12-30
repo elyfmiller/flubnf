@@ -53,8 +53,11 @@ is what would move the published page.
      the real-time run of the newest week any run was made for. When that
      week has several, the one that matches the hub's files for the round is
      taken; if that does not leave one, or none covers the country, the build
-     stops and names them. It never falls back to an older week. The run and
-     whether it was named are in the payload (`outlook.source`).
+     stops and names them. It stops too while that week's only run is still
+     going or has failed: it never falls back to an older week. A research
+     run or a run on your own data cannot be named, and `--run` does not go
+     with `--season` or `--asof`. The run and whether it was named are in the
+     payload (`outlook.source`).
    - `--season` / `--asof`, pin the home outlook to a specific stored week
      instead of the newest forecast. The default is deliberately *not*
      photogenic: in July the newest week is a quiet summer map, and picking

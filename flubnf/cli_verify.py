@@ -130,8 +130,8 @@ def site_build_cmd(
     run: str = typer.Option(
         "", "--run",
         help="Show this run on the home map instead of the newest week's "
-             "real-time run. Needed when that week has more than one; "
-             "recorded in the payload."),
+             "real-time run. Needed when that week has more than one and the "
+             "hub's files do not tell them apart; recorded in the payload."),
     check: bool = typer.Option(
         False, "--check",
         help="Exit non-zero if any computed score disagrees with the "

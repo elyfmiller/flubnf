@@ -399,6 +399,9 @@ def test_two_runs_of_the_week_are_named_not_chosen(stored, monkeypatch):
     # the one that matches the hub's files for the round is the week's
     monkeypatch.setattr(submitted, "rank", lambda asof, rid: 2 * (rid == A))
     assert sb._newest_run_source()[0] == A
+    # one model's file is not both
+    monkeypatch.setattr(submitted, "rank", lambda asof, rid: 1 + (rid == B))
+    assert sb._newest_run_source()[0] == B
     # both match: named again
     monkeypatch.setattr(submitted, "rank", lambda asof, rid: 2)
     with pytest.raises(sb.BuildError):
@@ -440,12 +443,105 @@ def test_a_named_run_is_shown_and_recorded(stored, monkeypatch):
     old = sb.build_outlook({}, run=C)["source"]
     assert old["mode"] == "vintage" and old["origin"] == "vintage run"
     assert old["modified"] is True
-    assert old["label"].endswith(" · modified settings")
+    assert old["label"].endswith(
+        " · model settings changed from the defaults")
     for bad in ("20980105T190000-abcdef", "../retro"):
         with pytest.raises(sb.BuildError, match="no stored run"):
             sb.build_outlook({}, run=bad)
     with pytest.raises(sb.BuildError, match="give one of them"):
         sb.build_outlook({}, pin=("2097-98", ""), run=A)
+
+
+def _ledger(folder, **rows):
+    """A ledger holding a row per run: (spec, status, outcome)."""
+    import sqlite3
+    con = sqlite3.connect(folder / "ledger.sqlite")
+    con.execute("CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, "
+                "spec_json TEXT, status TEXT, outcome_json TEXT)")
+    for rid, (spec, status, outcome) in rows.items():
+        con.execute("INSERT INTO runs VALUES (?,?,?,?)",
+                    (rid, json.dumps(spec), status, json.dumps(outcome)))
+    con.commit()
+    con.close()
+
+
+def test_a_newer_week_with_no_results_stops_the_build(stored, tmp_path):
+    """A run still going, or one that failed, is that week's run: the week
+    before is not shown in its place."""
+    stored(A)
+    _ledger(tmp_path, **{
+        B: ({"forecast_date": "2097-12-28"}, "failed", {}),
+        "20980112T100000-aaaaaa": ({"forecast_date": "2098-01-11", "extra": {
+            "dataset": "kids"}}, "running", {})})
+    assert sb._newest_run_source()[0] == A
+    _ledger(tmp_path, **{
+        C: ({"forecast_date": "2098-01-11"}, "running", {})})
+    with pytest.raises(sb.BuildError) as e:
+        sb._newest_run_source()
+    said = str(e.value)
+    assert "2098-01-11" in said and A not in said
+    assert f"{C} (no stored results; its status is running)" in said
+    assert sb._named_run_source(A)[0] == A
+
+
+def test_a_folder_that_is_no_runs_is_not_read(stored):
+    stored(A), stored(A + " copy"), stored("notarun", "2098-02-01")
+    assert sb._newest_run_source()[0] == A
+
+
+def test_a_build_reads_the_ledger_and_never_makes_one(stored, tmp_path):
+    stored(A)
+    assert sb._run_words(A, "2098-01-04", {})["label"].startswith(
+        "Data through Jan 4, 2098 ·")
+    assert not (tmp_path / "ledger.sqlite").exists()
+    # the fits left the newest week out: the label says the week they used
+    _ledger(tmp_path, **{A: ({"forecast_date": "2098-01-04"}, "ok", {
+        "data_through": "2097-12-28",
+        "data_source": {"newest_week": "2098-01-04"}})})
+    assert sb._run_words(A, "2098-01-04", {})["label"].startswith(
+        "Data through Dec 28, 2097 (file through Jan 4, 2098) ·")
+
+
+def test_the_label_says_the_year_in_that_year_too(stored):
+    from datetime import date
+    y = date.today().year
+    assert sb._run_words(A, f"{y}-06-06", {})["label"].startswith(
+        f"Data through Jun 6, {y} ·")
+
+
+@pytest.mark.parametrize("spoil", ["models", "version", "cards", "list",
+                                   "extra", "date"])
+def test_a_run_that_cannot_be_read_is_a_reason_not_a_crash(
+        stored, tmp_path, spoil):
+    from app.core import report_v2
+    stored(A)
+    w = tmp_path / "workroots" / A
+    b, res = w / report_v2.BUNDLE_NAME, w / "results.json"
+    bundle, results = json.loads(b.read_text()), json.loads(res.read_text())
+    if spoil == "models":
+        results["models"] = {"analogue": {"Ohio": {}}}
+    elif spoil == "version":
+        bundle["version"] = 0
+    elif spoil == "cards":
+        bundle["cards_by_model"] = {"pf": [1]}
+    elif spoil == "extra":
+        results["spec"] = json.dumps({"forecast_date": "2098-01-04",
+                                      "extra": ["x"]})
+    elif spoil == "date":
+        results["forecast_date"] = "2098-13-45"
+        results["spec"] = "{}"
+    b.write_text(json.dumps(bundle))
+    res.write_text(json.dumps([results] if spoil == "list" else results))
+    if spoil == "extra":                  # nothing says it is not the week's
+        assert sb._newest_run_source()[0] == A
+        return
+    with pytest.raises(sb.BuildError):
+        sb._named_run_source(A)
+    if spoil in ("list", "date"):         # not a week's run at all
+        assert sb._newest_run_source() == (None, None, None)
+    else:
+        with pytest.raises(sb.BuildError, match=A):
+            sb._newest_run_source()
 
 
 def test_the_build_command_passes_the_run_on(monkeypatch):
@@ -483,6 +579,6 @@ def test_the_page_names_the_run_it_shows(site):
     assert f"run {A} · live weekly forecast" in now
     assert "week of · 2098-01-04" in text(pinned=True)
     old = text(pinned=True, mode="vintage",
-               label="Data through Jan 4, 2098 · modified settings")
-    assert "week of · 2098-01-04" in old and "modified settings" in old
+               label="Data through Jan 4, 2098 · settings changed")
+    assert "week of · 2098-01-04" in old and "settings changed" in old
     assert f"run {A} · vintage run, made later on the data of its week" in old
