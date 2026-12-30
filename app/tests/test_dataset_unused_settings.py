@@ -22,6 +22,7 @@ from app.ui import forms
 from test_datasets_ui import client, isolated, stored        # noqa: F401
 
 CHANGED = {"output.tail_cap": "10", "output.tail_mode": "shrink",
+           "output.tail_floor": "0.3",
            "output.tail_level": "last", "output.tail_hist": "0.99",
            "groundhog.own_share": "0.3", "groundhog.kernel_sd": "2",
            "groundhog.stage_sd": "0.5", "groundhog.trend_sd": "0.2"}

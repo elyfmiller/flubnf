@@ -78,8 +78,8 @@ STOP = "STOP"
 #: model settings neither a dataset run nor a dataset replay reads: the upper
 #: tail's limits are FluSight's (its history by state). Runs stored before
 #: they were refused may carry one, recorded and not applied.
-UNREAD = ("output.tail_cap", "output.tail_mode", "output.tail_level",
-          "output.tail_hist")
+UNREAD = ("output.tail_cap", "output.tail_mode", "output.tail_floor",
+          "output.tail_level", "output.tail_hist")
 #: settings of the donor weighting FluSight runs use. A dataset run draws
 #: donors from every group together, unweighted, so their defaults are not
 #: what it runs and a changed one would switch on that half alone.

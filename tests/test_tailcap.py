@@ -506,3 +506,119 @@ def test_the_marks_read_as_sentences():
         "horizon 1's median is 0, which an exponent cannot narrow, so the "
         "levels above stay over the limit of 23.3")
     assert TC.flag_notes({"flags": {}}) == {}
+
+
+# ------------------------------- the shrink exponent's floor (tail_floor)
+
+def _values(rows, loc, h) -> dict:
+    return {r["output_type_id"]: r["value"] for r in rows
+            if (r["location"], r["horizon"]) == (loc, h)}
+
+
+def test_no_floor_is_the_registered_form():
+    """0 is the default; what the default does is every test above's."""
+    assert TC.FLOOR_PRODUCTION == 0.0
+    rows = _hub_rows({**ROUND, ("30", 2): _three(500, 900)})
+    lim = {**LIMIT, "30": 300.0}
+    for mode in TC.MODES:
+        assert TC.cap_rows(rows, lim, mode=mode, floor=0.0) \
+            == TC.cap_rows(rows, lim, mode=mode)
+        assert TC.cap_record(rows, lim, {**LEVEL, "30": 30.0}, mode,
+                             floor=0.0) \
+            == TC.cap_record(rows, lim, {**LEVEL, "30": 30.0}, mode)
+
+
+def test_a_floor_keeps_delawares_upper_range():
+    """Its horizon 3 needs 0.012. Held at 0.4, every horizon keeps a range
+    and horizon 3 stays over the limit; the other states do not move."""
+    rows = _hub_rows(ROUND)
+    free, _ = TC.cap_rows(rows, LIMIT, mode="shrink")
+    held, _ = TC.cap_rows(rows, LIMIT, mode="shrink", floor=0.4)
+    assert _values(free, "10", 0) == {0.025: 77 / 4, 0.5: 77, 0.975: 78}
+    assert _values(held, "10", 0)[0.975] == round(77 * (260 / 77) ** 0.4)
+    assert _values(held, "10", 3)[0.975] == round(225 * (1405 / 225) ** 0.4)
+    assert _values(held, "10", 3)[0.975] > 230
+    for loc in ("16", "02"):
+        for h in (0, 3):
+            assert _values(held, loc, h) == _values(free, loc, h)
+    got = TC.cap_record(rows, LIMIT, LEVEL, "shrink", floor=0.4)
+    assert got["10"] == {"level": 23.0, "limit": 230.0, "k": 0.4,
+                         "horizon": 3, "flags": {"floor_bound": [3]}}
+    assert got["16"]["flags"] == {} and got["02"]["k"] == 1.0
+    assert TC.flag_notes(got["10"], "shrink") == {"floor_bound":
+        "the exponent is the smallest allowed, 0.4, so the 97.5% level of "
+        "horizon 3 stays at or over the limit of 230"}
+
+
+def test_the_exponent_no_longer_jumps_as_the_median_passes_the_limit():
+    """One admission under the limit, at it and over it: held at 0.3 each
+    time, where it was 0.002, then 1 and 1. Never clipped to the median."""
+    tops = []
+    for med in (229, 230, 231):
+        rows = _hub_rows({("10", 0): _three(77, 260),
+                          ("10", 3): _three(med, 1405)})
+        assert TC.exponents(rows, LIMIT, 0.3)["10"][0] == 0.3
+        out, _ = TC.cap_rows(rows, LIMIT, mode="shrink", floor=0.3)
+        v = _values(out, "10", 3)
+        assert v[0.5] == med < v[0.975] == round(med * (1405 / med) ** 0.3)
+        assert _values(out, "10", 0)[0.975] == round(77 * (260 / 77) ** 0.3)
+        tops.append(v[0.975])
+        flags = TC.cap_record(rows, LIMIT, LEVEL, "shrink",
+                              floor=0.3)["10"]["flags"]
+        assert flags["floor_bound"] == [3] and "thin_upper" not in flags
+        assert ("median_over_limit" in flags) == (med >= 230)
+    assert tops == sorted(tops) and tops[-1] - tops[0] <= 3
+
+
+def test_a_block_that_ends_at_the_limit_asks_nothing_of_a_floor():
+    """Median and 97.5% level both at the limit: over nothing."""
+    rows = _hub_rows({("10", 0): _three(77, 200),
+                      ("10", 3): _three(230, 230)})
+    assert TC.exponents(rows, LIMIT, 0.3)["10"] == (1.0, None)
+    assert TC.cap_record(rows, LIMIT, LEVEL, "shrink",
+                         floor=0.3)["10"]["flags"] == {}
+
+
+def test_a_floor_under_the_thin_mark_leaves_it_marked():
+    """On both sides of the limit: the files are nearly the same."""
+    for med, over in ((229, {}), (231, {"median_over_limit": [3]})):
+        got = TC.cap_record(
+            _hub_rows({("10", 0): _three(77, 260), ("10", 3): _three(med, 1405)}),
+            LIMIT, LEVEL, "shrink", floor=0.125)["10"]
+        assert got["k"] == 0.125
+        assert got["flags"] == {"thin_upper": [3], "floor_bound": [3], **over}
+        said = TC.flag_notes(got, "shrink")
+        assert "narrows every horizon" in said["thin_upper"]
+        assert "smallest allowed, 0.125, so" in said["floor_bound"]
+    # the floor's sentence says where the levels end, so this one does not
+    assert said["median_over_limit"] == ("horizon 3's median is at or over "
+                                         "the limit of 230")
+
+
+def test_the_floors_words_name_each_horizon():
+    rec = {"limit": 230.0, "k": 0.3, "flags": {"floor_bound": [1, 2, 3]}}
+    assert TC.flag_notes(rec, "shrink") == {"floor_bound":
+        "the exponent is the smallest allowed, 0.3, so the 97.5% levels of "
+        "horizons 1, 2 and 3 stay at or over the limit of 230"}
+    assert TC.flag_notes({**rec, "k": None}, "shrink")["floor_bound"] \
+        .startswith("the exponent is the smallest allowed, so")
+
+
+def test_a_floor_asks_nothing_where_nothing_is_over_the_limit():
+    """A median over the limit whose 97.5% is too, or neither: only the
+    first needs it. A median of 0 and the clip form have no exponent."""
+    rows = _hub_rows({("10", 0): _three(20, 40), ("16", 0): _three(0, 900),
+                      ("02", 0): _three(500, 500)})
+    ks = TC.exponents(rows, LIMIT, 0.3)
+    assert {f: k for f, (k, _h) in ks.items()} == {"10": 1.0, "16": 1.0,
+                                                   "02": 0.3}
+    assert TC.cap_rows(rows, LIMIT, mode="shrink", floor=0.3)[0] == rows
+    rows = _hub_rows(ROUND)
+    assert TC.cap_rows(rows, LIMIT, mode="clip", floor=0.4) \
+        == TC.cap_rows(rows, LIMIT, mode="clip")
+    assert TC.cap_record(rows, LIMIT, LEVEL, "clip", floor=0.4) \
+        == TC.cap_record(rows, LIMIT, LEVEL, "clip")
+    # a floor of 1 is no shrink at all, so no horizon set it
+    assert TC.cap_rows(rows, LIMIT, mode="shrink", floor=1.0) == (rows, 0)
+    got = TC.cap_record(rows, LIMIT, LEVEL, "shrink", floor=1.0)["10"]
+    assert (got["k"], got["horizon"]) == (1.0, None)

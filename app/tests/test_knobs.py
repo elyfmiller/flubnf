@@ -55,6 +55,7 @@ SOURCES = {
     "oracle.narrow": OR.K_PRODUCTION,
     "output.tail_cap": TC.CAP_PRODUCTION,
     "output.tail_mode": TC.MODE_PRODUCTION,
+    "output.tail_floor": TC.FLOOR_PRODUCTION,
     "output.tail_level": TC.LEVEL_PRODUCTION,
     "output.tail_hist": TC.HIST_PRODUCTION,
     "oracle.w_aux": MX.W_AUX,

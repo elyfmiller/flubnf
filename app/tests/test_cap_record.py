@@ -84,6 +84,35 @@ def test_a_run_records_what_the_cap_did_to_each_location(engines):  # noqa: F811
     assert _ohio_rows(csv.DictReader(open(f, newline=""))) == _ohio_rows(want)
 
 
+def test_a_run_with_a_floor_holds_the_exponent_and_records_it(engines):  # noqa: F811
+    engines["set_ohio"](5.0)
+    _, out = _run()
+    assert "floor" not in out["tail_cap"]
+    assert [c["floor"] for c in engines["seen"]] == [0.0, 0.0]
+    free = out["tail_cap"]["by_location"]
+    assert free["analogue"]["Ohio"]["k"] < 0.6 < free["pf"]["Ohio"]["k"]
+    engines["seen"].clear()
+    _, out = _run(knobs={**CAP, "output.tail_floor": 0.6})
+    assert out["tail_cap"]["floor"] == 0.6
+    assert [c["floor"] for c in engines["seen"]] == [0.6, 0.6]
+    held = out["tail_cap"]["by_location"]
+    assert held["analogue"]["Ohio"]["k"] == 0.6
+    assert "floor_bound" in held["analogue"]["Ohio"]["flags"]
+    assert held["pf"]["Ohio"]["k"] == free["pf"]["Ohio"]["k"]
+    # a run that names none takes the shipped one, whatever it is
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("flubnf.tailcap.FLOOR_PRODUCTION", 0.6)
+        _, out = _run()
+        assert out["tail_cap"]["floor"] == 0.6
+        _, out = _run(knobs={**CAP, "output.tail_floor": 0.0})
+        assert "floor" not in out["tail_cap"]
+    # the clip form has no exponent, so no floor to record
+    _, out = _run(knobs={**CAP, "output.tail_floor": 0.6,
+                         "output.tail_mode": "clip"})
+    assert "floor" not in out["tail_cap"]
+    assert engines["seen"][-1]["floor"] == 0.0
+
+
 def _first_call_fails(monkeypatch):
     """The run's first read of the location list fails: the one its
     observed weeks take."""
@@ -287,6 +316,19 @@ def test_the_national_panel_finds_its_record_under_either_name(key, name):
     assert word == "thin"
 
 
+def test_a_floor_has_a_badge_and_a_line_in_the_key():
+    r = dict(THIN, k=0.3, flags={"floor_bound": [3]})
+    grid = {"panels": [{"key": "OH", "name": "Ohio",
+                        "models": {"pf": {"times": [], "q": []}}}]}
+    got = G.attach_cap(grid, {"mode": "shrink",
+                              "by_location": {"pf": {"Ohio": r}}})
+    ((word, why),) = got["panels"][0]["marks"]
+    assert word == "least exponent" and "smallest allowed, 0.3" in why
+    assert G.marks_key(got) == (
+        "least exponent: the cap's exponent is the smallest allowed, so a "
+        "model's upper levels stay at or over the limit")
+
+
 def test_two_marks_of_one_word_share_a_badge():
     r = dict(THIN, k=1.0, horizon=None,
              flags={"median_over_limit": [3], "median_not_positive": [0]})
@@ -407,6 +449,7 @@ def test_the_run_writes_the_record_into_the_report_bundle(tmp_path,
     def capped(*a, **k):
         a[8].update(more, tail_cap={
             "n": 10.0, "mode": "shrink", "level": "larger", "cells": {},
+            "floor": 0.3,
             "by_location": {"pf": {"Ohio": THIN}},
             "unapplied": {"pf": ["Utah"]}})
         return real(*a, **k)
@@ -416,6 +459,7 @@ def test_the_run_writes_the_record_into_the_report_bundle(tmp_path,
         encoding="utf-8"))
     assert b["run_id"] == "wr"
     assert b["tail_cap"] == {"n": 10.0, "level": "larger", "mode": "shrink",
+                             "floor": 0.3,
                              "by_location": {"pf": {"Ohio": THIN}},
                              "unapplied": {"pf": ["Utah"]}}
     assert {k: b[k] for k in more} == more

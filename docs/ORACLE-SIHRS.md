@@ -648,7 +648,7 @@ The record also says what the cap did to each location
 (`tail_cap["by_location"]`, per member; `flubnf.tailcap.cap_record`): its
 level and limit, and under the shrink form the exponent and the horizon
 that set it. It is read from the rows the cap is given and changes none.
-Four marks say where to look before a file is sent:
+Five marks say where to look before a file is sent:
 
 - `thin_upper`: a horizon needed an exponent under 0.3
   (`flubnf.tailcap.THIN_K`, a level for looking, not a tested one), so
@@ -656,9 +656,13 @@ Four marks say where to look before a file is sent:
   horizon takes that exponent. On the 2026-11-07 round Delaware's horizon-3
   median was 225 against a limit of 230, so the exponent was 0.012 at all
   four horizons.
-- `median_over_limit`: the median is at or over the limit. The shrink form
-  asks no exponent of that horizon, so its levels stay at or over the limit
-  (the exponent falls to 0 as the median nears the limit and is 1 past it).
+- `floor_bound`: the exponent is the smallest allowed (`output.tail_floor`,
+  below), more than a horizon needed, so that horizon stays at or over the
+  limit.
+- `median_over_limit`: the median is at or over the limit. Without a floor
+  the shrink form asks no exponent of that horizon, so its levels stay at or
+  over the limit (the exponent falls to 0 as the median nears the limit and
+  is 1 past it).
 - `median_not_positive`: the median is 0 and the 97.5% level is over the
   limit, which an exponent cannot narrow.
 - `no_level`: no recent level, or one of 0, so no limit.
@@ -671,6 +675,24 @@ horizon), and a run with one is not complete
 (`app/core/archive_record.run_complete`). When a hub file is this run's
 with horizons left out, and one of those set a location's exponent, the
 run page and the report say so: the horizons sent carry its narrowing.
+
+`output.tail_floor = f` (0 = no floor, the registered form
+`flubnf.tailcap.FLOOR_PRODUCTION`) is the smallest exponent the shrink form
+may use: k = max(f, the worst horizon's). A location whose median is just
+under the limit then keeps some of its upper range and stays over the limit,
+instead of losing the range at all four horizons. A positive median at or
+over the limit counts as needing f, so the exponent no longer jumps from 0
+to 1 as the median passes the limit; such a block is narrowed, not clipped.
+For that location any f above 0 narrows where 0 leaves it alone, and the
+smaller f the more: a small f is not almost off. Where f holds, the limit is
+not met, and `scripts/sense_check.py` can find a horizon-3 97.5% quantile
+above 30 times the three-week mean that the cap would have kept under it.
+The clip form has no exponent and ignores it. On 2026-11-07 a floor of 0.3
+would have left Delaware's horizon 3 at 384 for its 97.5% level, against 230
+and an uncapped 1,334. In the files of rounds 2026-11-14, 11-21 and 11-28,
+the first on the `larger` level, the smallest exponent is 0.466 and no
+median is at or over its limit, so a floor of 0.4 or less changes none of
+them.
 
 The historical ceiling, `output.tail_hist` (research, 0 = off), is Spencer
 Fox's bound read on our data: per horizon, the levels above the median are
