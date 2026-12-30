@@ -199,6 +199,15 @@ def test_the_replay_form_names_the_oracle_sihrs(world, pf_engine_ready):
 
 # ------------------------------------------------------- the season page
 
+@pytest.mark.parametrize("oracle", ["", "weeks", "meta"])
+def test_the_player_is_told_what_the_season_stores(world, oracle):
+    """The browser words the US figures by the season's record (pf_oracle),
+    not by what the page calls pf."""
+    _tree(world["live"] / SEASON, oracle=oracle)
+    said = re.findall(r'"pf_oracle": ?(true|false)', _page(SEASON))
+    assert set(said) == {"true" if oracle else "false"}
+
+
 def test_the_season_page_names_pf_for_the_tree_it_shows(world):
     _tree(world["reseal"] / SEASON)
     _tree(world["live"] / OTHER, oracle="weeks", season=OTHER)
