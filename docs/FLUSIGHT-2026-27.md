@@ -130,6 +130,8 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    read and a sparse clone fetches too slowly). Hub clone: `~/GitHub/FluSight-forecast-hub` (Mac/Linux) or
    `%LOCALAPPDATA%\FluBNF\FluSight-forecast-hub` (Windows); override with
    `FLUBNF_HUB`. Wednesday's preliminary NHSN release is the one that counts.
+   If it says the hub's target file cannot be used (repeated rows, for
+   one), no run starts on it: update again in a few minutes.
 3. Forecast tab: the date defaults to the newest Saturday in the data (the
    as-of week); reference_date = as-of + 7 days. Review the Data issues box
    (per-state choices for gaps, zeros, partial weeks) before running.

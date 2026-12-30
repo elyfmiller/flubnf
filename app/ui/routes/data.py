@@ -71,7 +71,8 @@ def trims_of(knobs) -> tuple:
 def _newest_report(knobs=None):
     """Did every jurisdiction report the newest week (app/core/reported.py),
     judged with the "Newest weeks reading 0" setting the Forecast form last
-    held; None without hub data. `knobs` (settings by key: the Forecast
+    held; None without hub data, and a report with an `error` when the
+    check fails. `knobs` (settings by key: the Forecast
     tab's box, a run) judges it with those settings instead, the trims and
     the "Collapsed newest week" setting included."""
     from app.core import reported
@@ -563,7 +564,10 @@ def _wants_json(request: Request) -> bool:
 def _pull_clause(rep, comp: dict) -> str:
     """At most one short clause for what matters after a pull: states not
     reported, a comparator missing, or states reading 0 (counts, never
-    names: the card names them)."""
+    names: the card names them). A check that failed says so; a file no
+    run may read is _pull's own clause."""
+    if rep is not None and rep.error and not rep.refused:
+        return rep.problem[0].lower() + rep.problem[1:]
     if rep is not None and rep.unreported:
         n = len(rep.unreported)
         return f"{n} state{'s' if n != 1 else ''} not reported"
@@ -595,10 +599,23 @@ def _live_values():
         return None
 
 
+def _live_refusal() -> str:
+    """Why no run may read the live target file (app/core/target_file.py);
+    "" for a whole one, an absent one, or a check that fails (the newest
+    week's own check says that)."""
+    from app.core import target_file as _tf
+    try:
+        p = state.data_mod.live_path()
+        return _tf.refusal(p) if p.is_file() else ""
+    except Exception:
+        return ""
+
+
 def _pull_changes(before, after, vals_before, vals_after) -> list:
     """The flash's change clauses after a pull: "+N weeks" when the data
-    moved on, "N revised values" when values already held changed; []
-    when nothing is known to have changed."""
+    moved on, "N revised values" when values already held changed, "N
+    values gone" when the new file no longer reports them; [] when nothing
+    is known to have changed."""
     out = []
     from datetime import date as _d
     try:
@@ -608,10 +625,16 @@ def _pull_changes(before, after, vals_before, vals_after) -> list:
     if n > 0:
         out.append(f"+{n} week{'s' if n != 1 else ''}")
     if vals_before and vals_after:
+        gone = {k for k, v in vals_before.items()
+                if v is not None and vals_after.get(k) is None}
         rev = sum(1 for k, v in vals_before.items()
-                  if k in vals_after and vals_after[k] != v)
+                  if k in vals_after and vals_after[k] != v
+                  and k not in gone)
         if rev:
             out.append(f"{rev:,} revised value{'s' if rev != 1 else ''}")
+        if gone:
+            out.append(f"{len(gone):,} value{'s' if len(gone) != 1 else ''} "
+                       "gone")
     return out
 
 
@@ -686,10 +709,15 @@ def _pull() -> tuple:
     else:
         lead = "Updated"
     bits = [lead]
-    # what changed, in counts: weeks added and earlier values revised
-    bits += _pull_changes(before, after, values_before, _live_values())
+    # a target file no run may read (app/core/target_file.py): its changes
+    # are not counted
+    bad = _live_refusal()
+    # what changed, in counts: weeks added, earlier values revised or gone
+    values_after = None if bad else _live_values()
+    bits += _pull_changes(before, after, values_before, values_after)
     comp_after = state.data_mod.comparators()
-    clause = _pull_clause(_newest_report(), comp_after)
+    rep = _newest_report()
+    clause = _pull_clause(rep, comp_after)
     if clause:
         bits.append(clause)
     # the comparator folders a sparse clone lacked and this pull added
@@ -716,6 +744,18 @@ def _pull() -> tuple:
     why = state.data_mod.live_read_problem()
     if why:
         bits.append(f"the hub's target file could not be read: {why}")
+        kind = "warn"
+    elif bad:
+        from app.core import target_file as _tf
+        bits.append(f"the hub's target file cannot be used: {bad}. "
+                    f"{_tf.ADVICE}")
+        kind = "warn"
+    elif rep is not None and rep.lost_words:
+        if rep.lost:             # in place of the pull's own count of them
+            bits = [b for b in bits if not b.endswith(" gone")]
+        bits.append(rep.lost_words)
+        kind = "warn"
+    elif rep is not None and rep.error:
         kind = "warn"
     _flash(" · ".join(bits), kind)
     # what the pull left, as git reads it: the page it reloads says so, if

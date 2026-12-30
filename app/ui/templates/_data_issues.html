@@ -15,8 +15,19 @@
    disabled fieldset posts nothing). The script keeps what the box last
    sent in the browser (localStorage "fc-di-sent"), for display only: it
    is never posted. Styles: static/tabs/forecast.css.
-   {% import "_data_issues.html" as di %}{{ di.box(issues, sha) }} #}
+   {% import "_data_issues.html" as di %}{{ di.box(issues, sha) }}
+
+   confirm(ask): what a run on this week asks to be confirmed first, the
+   words and one checkbox (routes/forecast.py _data_confirm); hidden and
+   disabled off that week, as the box is. #}
 {% import "_tips.html" as tips %}
+{% macro confirm(ask, hidden=False) -%}
+<fieldset class="ms-group fc-di" id="data-confirm" data-week="{{ ask.week }}"{% if hidden %} hidden disabled{% endif %}>
+ <legend>Data check</legend>
+ <p class="di-flag">{{ ask.words }}.</p>
+ <div class="lblrow"><label class="ck" for="fc-confirm"><input type="checkbox" name="gap._confirm" value="{{ ask.mark }}" id="fc-confirm"> Run anyway</label></div>
+</fieldset>
+{%- endmacro %}
 {% macro box(issues, sha="", hidden=False) -%}
 {% set zeros = issues.rows|selectattr("issue", "equalto", "zero")|list %}
 <fieldset class="ms-group fc-di" id="data-issues" data-week="{{ issues.week }}"{% if hidden %} hidden disabled{% endif %}>

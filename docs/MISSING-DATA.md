@@ -112,6 +112,23 @@ live run asks per state (below), a replay asks on its form, and a season replaye
 is read as `abstain`. The choice is recorded with the run and never marks it modified: the model cards
 state that it is the forecaster's.
 
+## A target file that is not whole
+
+On 2026-11-04 the hub's live target file repeated 724 rows of 17 locations and lacked 491 others for seven
+minutes, until the hub replaced it. `app/core/target_file.py` reads the file before anything is judged on it.
+
+- **Refused:** a repeated location and week, a date that is not a Saturday, a value that is neither a number
+  nor blank, or a file that cannot be read. Update data, the Data tab and the Forecast tab say so, no run
+  starts on it, and a run whose own copy has such a fault stops. None of the 111 archived and shipped files
+  has one.
+- **Confirmed first:** values the newest whole earlier archived file held and this one lacks. A run on the newest
+  week needs Run anyway ticked on the Forecast tab, for that file and those values, and records it
+  (`outcome["data_source"]["confirmed"]`, "data check" on the run page). No archived file has lost a value.
+- **A check that fails** says "Could not check which states reported" and its reason, and asks for the same
+  confirmation; it never refuses a run. So does a comparison with the earlier file that fails, and the states
+  found are kept. A failure of this file check inside a run is recorded
+  (`outcome["data_source"]["unchecked"]`) and the run goes on.
+
 ## Per-state choices (the Data issues box)
 
 The Data tab flags every newest week that reads 0 (of the hub's newest-week zeros since 2023, about three

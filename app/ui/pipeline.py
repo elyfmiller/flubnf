@@ -723,6 +723,21 @@ def _run_all(spec: RunSpec) -> None:
             # the copy's git blob, and whether it is the hub's HEAD file
             # (additive keys; data.blob_record never raises)
             outcome["data_source"].update(_data.blob_record(_snap, src_path))
+            # the copy is whole (app/core/target_file.py), or the run stops
+            # here; a check that itself fails is recorded and stops nothing
+            from app.core import target_file as _tf
+            sure = _tf.confirmed(spec.extra)
+            if sure:
+                outcome["data_source"]["confirmed"] = str(
+                    sure.get("words") or "")[:300]
+            try:
+                bad = _tf.refusal(_snap)
+            except Exception as e:
+                bad = ""
+                outcome["data_source"]["unchecked"] = _step_reason(e)[:300]
+            if bad:
+                raise RuntimeError(f"The hub's target file cannot be used: "
+                                   f"{bad}. {_tf.ADVICE}")
             src_path = _snap
             _data.pin_source(spec, src_path, src_kind)
         except OSError as e:

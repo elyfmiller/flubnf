@@ -120,6 +120,9 @@ def test_missing_comparators_name_their_remedy_and_make_update_data_primary(arch
     monkeypatch.setattr(ui_data, "_live_values", lambda: None)
     ok, msg = ui_data._pull()
     assert ok and "baseline and ensemble comparators added" in msg
+    # (this archive's rows are dated on Fridays, which the target file's own
+    # check refuses: test_target_file.py)
+    monkeypatch.setattr(ui_data, "_newest_report", lambda *a, **k: None)
     html = client.get("/data").text
     assert 'id="comp-ok"' in html and 'class="quiet" id="hub-pull"' in html
 

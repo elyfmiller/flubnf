@@ -205,8 +205,10 @@ def test_the_fold_holds_the_boxes_and_posts_the_same_pick(hub, pick):
     sent = _posted(f.controls)
     assert [v for k, v in sent if k == "locations"] == posted
     # the rest of the form is the form without the fold: the same fields
-    # in the same order whatever the pick
-    names = [k for k, _v in sent if k != "locations"]
+    # in the same order whatever the pick (the Data issues box's fields,
+    # gap.*, aside: this hub's file holds few states)
+    names = [k for k, _v in sent
+             if k != "locations" and not k.startswith("gap.")]
     assert names[:3] == ["mode", "forecast_date", "engine"]
     assert "weeks_to_nowcast" in names and "replicates" in names
 

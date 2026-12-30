@@ -157,6 +157,10 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
     src = source_phrase(o.get("data_source"))
     if src:
         pairs.insert(1, ("data", src))
+    # what the run was started in spite of (app.core.target_file)
+    sure = str((o.get("data_source") or {}).get("confirmed") or "")
+    if sure:
+        pairs.insert(2 if src else 1, ("data check", f"run anyway: {sure}"))
     pairs.append(("weeks dropped", str(int(d.get("weeks_to_drop") or 0))))
     # only when the spec records the choice (older rows would be misdescribed)
     if "drop_same_day" in d:
