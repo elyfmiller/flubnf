@@ -835,9 +835,12 @@ def _read(knob: Knob, spec, extra: Mapping, default):
         cfg = EA.effective_local_pools(extra) or {}
         return float(cfg.get(key.removeprefix("groundhog."), 0.0))
     if key == "groundhog.stage_side":
-        # as the engine ran it: kept only beside a stage weight
+        # read only beside a stage weight, and by the name the record gives:
+        # the engine's own form leaves out the side that is shipped now
         cfg = EA.effective_local_pools(extra) or {}
-        return str(cfg.get("stage_side", default))
+        named = ((extra.get("knobs") or {}).get(key)
+                 or (extra.get("local_pools") or {}).get("stage_side"))
+        return str(named if named and cfg.get("stage_sd") else default)
     # knobs with no engine key yet live in extra["knobs"] (Stage 2)
     return (extra.get("knobs") or {}).get(key, default)
 
@@ -1177,11 +1180,12 @@ DEFAULTS_KEY = "shipped_defaults"
 #: The shipped defaults as they stood on 2026-12-30, the day a run's record
 #: began to keep its own table. A record without one was made under these (of
 #: the defaults that moved before that day, the spec has always held the value:
-#: the jitter, the same-day week, the local pools), so this table never
+#: the jitter, the same-day week, the local pools), so no value here ever
 #: changes: when a default moves, its new value goes in the engine's constant,
 #: and the local pools it leaves in EARLIER_SHIPPED_LOCAL_POOLS too. A setting
-#: that is not here came later and reads its own default. The stage weight's
-#: three later settings are here: runs were made with them before the tables.
+#: that is not here came later and reads its own default. One is added only if
+#: runs without a table were made with it, as the Oracle's stage weight and
+#: the two sides were.
 DEFAULTS_BEFORE_TABLES: Mapping = {
     "pf.particles": 10_000,
     "pf.replicates": 3,
@@ -1285,24 +1289,36 @@ def recorded(spec) -> list:
     return effective(spec, shipped_then(spec))
 
 
+def _acts(key: str, ran: Callable[[str], object]) -> bool:
+    """Whether a setting did anything in a run: not one that acts beside
+    another (NEEDS) where that one ran at 0. `ran`: a key's value there."""
+    return key not in NEEDS or bool(ran(NEEDS[key]))
+
+
 def moved_defaults(spec) -> list:
     """[(label, the default then, the default now)] for the settings a run
     left at a default that has moved since: running its record again would
     take the new one. Not among them: the fields a spec always holds, the
-    donor bank (a re-run asks for the row's own), and a setting of the local
-    pools where the run did not have the shipped one."""
+    donor bank (a re-run asks for the row's own), a setting of the local
+    pools where the run did not have the shipped one, and one that did
+    nothing in the run (_acts)."""
     rec, then, extra = record_of(spec), shipped_then(spec), _extra_of(spec)
     held = {*rec, *_SPEC_FIELDS, "groundhog.aux"}
     if not extra.get("local_pools"):            # the pooled form reads none
-        held |= {"groundhog.stage_sd", "groundhog.stage_side",
-                 "groundhog.trend_sd"}
+        held |= {"groundhog.stage_sd", "groundhog.trend_sd"}
+
+    def value(key):
+        return _read(BY_KEY[key], spec, extra,
+                     then.get(key, BY_KEY[key].default))
     out = []
     for k in REGISTRY:
         if (k.key in held or then.get(k.key, k.default) == k.default
                 or not _applies_to(k, spec)):
             continue
         try:
-            ran = _read(k, spec, extra, then[k.key])
+            if not _acts(k.key, value):
+                continue
+            ran = value(k.key)
         except (KnobError, TypeError, ValueError):
             continue        # unreadable: the re-run's own comparison says so
         if ran == then[k.key]:
@@ -1471,22 +1487,31 @@ def replay_differences(prior: Mapping, knobs: Mapping, *,
     not. Knobs that reach none of the replay's `members`, or the Oracle step
     when it is off, are left out unless one side records them; so is the
     donor preset where the record names it (week_extra), which --aux sets
-    without a knob: retro_settings.donor_change compares those names."""
+    without a knob: retro_settings.donor_change compares those names; so is
+    a setting that did nothing in the replay (_acts)."""
     prior = prior if isinstance(prior, Mapping) else {}
     then = prior.get(DEFAULTS_KEY)
     if not isinstance(then, Mapping):
         then = DEFAULTS_BEFORE_TABLES
     had, want = legacy_settings_knobs(prior), jsonable(knobs)
     named = {"groundhog.aux"} if prior.get("week_extra") else set()
+
+    def now(key):
+        default = BY_KEY[key].default
+        return (MS.ZERO_ANCHOR_LEGACY if key == MS.ZERO_ANCHOR_KEY
+                else None if callable(default) else default)
+
+    def ran(key):
+        return _json_value(had.get(key, then.get(key, now(key))))
     out = []
     for k in REGISTRY:
         if k.key in named or not (k.key in had or k.key in want or (
                 in_scope(k.key, "retro") and applies(k, members, step))):
             continue
-        now = (MS.ZERO_ANCHOR_LEGACY if k.key == MS.ZERO_ANCHOR_KEY
-               else None if callable(k.default) else k.default)
-        a = _json_value(had.get(k.key, then.get(k.key, now)))
-        b = _json_value(want.get(k.key, now))
+        if not _acts(k.key, ran):
+            continue
+        a = ran(k.key)
+        b = _json_value(want.get(k.key, now(k.key)))
         if a != b:
             out.append((k, a, b))
     return out
