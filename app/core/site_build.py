@@ -104,10 +104,12 @@ class BuildError(RuntimeError):
 
 # ---------------------------------------------------------------- discovery
 
-#: the mechanistic column's two names: trees replayed before the Oracle step
-#: (every sealed record) store the plain filter under pf
+#: the mechanistic member's two names: trees replayed before the Oracle step
+#: (every sealed record) store the plain filter under pf; and the season
+#: tables' column where some seasons store the one and some the other
 PF_LABEL_ORACLE = "Oracle SIHRS"
 PF_LABEL_FILTER = "Particle filter alone"
+PF_LABEL_MIXED = "Mechanistic model"
 
 #: the Groundhog column's names: the shipped form (own past weeks at half
 #: of the donor weight since 2026-10-15, donor weeks of a similar size
@@ -167,13 +169,23 @@ def _week_applied(week_dir: Path) -> bool:
         return False
 
 
+def season_pf_label(root) -> str:
+    """What one season tree stores as pf: the member, or the filter alone
+    without the Oracle step."""
+    return (PF_LABEL_ORACLE if tree_carries_oracle(root)
+            else PF_LABEL_FILTER)
+
+
 def pf_label(seasons: dict) -> str:
-    """The season tables' name for pf: the Oracle SIHRS only when every
-    published season stores the member."""
-    if seasons and all(tree_carries_oracle(i["root"])
-                       for i in seasons.values()):
-        return PF_LABEL_ORACLE
-    return PF_LABEL_FILTER
+    """The season tables' name for pf over `seasons`, the published ones
+    that scored it: their trees' own name (season_pf_label) where they
+    agree, PF_LABEL_MIXED where they do not (each row then says its own).
+    With none, the member's, as runs.pf_member_name names a run whose
+    filter never ran."""
+    own = {season_pf_label(i["root"]) for i in seasons.values()}
+    if len(own) > 1:
+        return PF_LABEL_MIXED
+    return own.pop() if own else PF_LABEL_ORACLE
 
 
 def tree_gh_form(root):
@@ -1061,6 +1073,12 @@ def build_payload(seasons: dict | None = None,
     pooled: dict = {}
     for s in scored:
         _accumulate(pooled, s.pop("_totals"))
+        # what the season's tree stores as pf, where it scored one: a season
+        # the Groundhog alone replayed names no filter
+        if "pf" in s["models"]:
+            s["pf_label"] = season_pf_label(seasons[s["season"]]["root"])
+    with_pf = {s["season"]: seasons[s["season"]] for s in scored
+               if "pf_label" in s}
 
     placement = harvest_placement()
     for s in scored:
@@ -1095,11 +1113,12 @@ def build_payload(seasons: dict | None = None,
                    for m, a in sorted(pooled.items()) if _rel(a) is not None},
         "model_order": list(MODEL_ORDER),
         "official_order": list(OFFICIAL_ORDER),
-        "consistency": cross_check(
-            scored, reference_for(placement, pf_label(seasons)),
-            pf_label(seasons)),
+        # each season against the published figure for what its tree stores
+        "consistency": [
+            c for s in scored if "pf_label" in s for c in cross_check(
+                [s], reference_for(placement, s["pf_label"]), s["pf_label"])],
         # the season tables' name for the mechanistic column (pf_label)
-        "pf_label": pf_label(seasons),
+        "pf_label": pf_label(with_pf),
         # and for the Groundhog's, the form its trees replayed (gh_label)
         "gh_label": gh_label(seasons),
         "elapsed_s": round(time.time() - t0, 2),
@@ -1155,6 +1174,9 @@ def build(out_dir: Path | None = None, seasons: dict | None = None,
         "locations": len(payload["fans"]),
         "outlook": payload["outlook"]["source"],
         "pooled": payload["pooled"].get("pf", {}).get("rel"),
+        "pf_label": payload["pf_label"],
+        # the season scores compared with a published figure
+        "compared": len(payload["consistency"]),
         "mismatches": bad,
         "elapsed_s": round(time.time() - t0, 2),
     }

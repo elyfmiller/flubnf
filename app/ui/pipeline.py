@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
-                           RunSpec, lease_workroot, oracle_applied,
+                           RunSpec, lease_workroot, oracle_applied, pf_member_name,
                            report_settings, score_note, settings_html,
                            starting_settings, version_pairs)
 from app.ui import run_marker, state, versions
@@ -289,13 +289,16 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     # the run's own oracle.json says what its US pf is (addendum A3)
     from app.core.us_national import us_step_week
     us_step = us_step_week(workroot)
+    # the filter's member as this run ran it (the run page's name for it)
+    names = dict(report_v2.MODEL_SHORT, pf=pf_member_name(
+        outcome, Path(workroot).name))
     if ran:
         # a member whose scoring failed says why (the step's own error)
         wis_body = "".join(summary_table_html(
             frames.get(m, pd.DataFrame()), model=m, us_step=us_step,
             error=str(outcome.get(f"{m}_score_error")
                       or outcome.get("score_error") or ""),
-            note=score_note(outcome, m))
+            note=score_note(outcome, m), name=names.get(m, ""))
             for m in ran)
     else:
         wis_body = summary_table_html(df, us_step=us_step)
@@ -419,6 +422,10 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               "asof": spec.forecast_date,
               # the run, by which the submitted record names it
               "run_id": Path(workroot).name,
+              # what the run did about the Oracle step, by which the report
+              # names its filter (report_v2.run_names; absent: read from
+              # the run's results.json)
+              "oracle": outcome.get("oracle"),
               "reference_date": str(
                   hub_reference_date(spec.forecast_date).date()),
               # the newest week the run read (outcome data_source), which

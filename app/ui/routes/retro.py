@@ -1648,8 +1648,12 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
                 and "location" in df.columns else None)
     # us_row (member -> relWIS plus provenance) is a ratio of sums, so it is
     # offered to that convention only; `us` resolves either way for the player
-    us_row = (us.as_dict() if (us is not None and us.has_scores
-                               and convention == relwis.RATIO_OF_SUMS)
+    # pf_oracle: whether the season stores the member with its Oracle step,
+    # which the US figures' words about the step go with
+    pf_oracle = {"pf_oracle": _sb.tree_carries_oracle(root)}
+    us_row = ({**us.as_dict(), **pf_oracle}
+              if (us is not None and us.has_scores
+                  and convention == relwis.RATIO_OF_SUMS)
               else None)
     # a sealed record's scores.json predates FluSight's cell rule
     # (retro.SCORES_V); the live scores, and a US row built from the
@@ -1821,8 +1825,8 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
                                           narrowed_word)
                         if "pf_filter" in heads else ""),
         # provenance travels WITH the numbers (fitted vs constructed)
-        "us": (us.as_dict() if us is not None
-               else usn.UsNational(usn.OFFICIALS_ONLY).as_dict()),
+        "us": {**(us if us is not None else usn.UsNational(
+            usn.OFFICIALS_ONLY)).as_dict(), **pf_oracle},
         # the pooled figure's scope: the jurisdictions this replay covers
         "pooled_note": usn.pooled_scope_note(
             pooled_n, us.provenance if us is not None else ""),
@@ -1841,7 +1845,8 @@ def season_page_context(root: Path, season: str, archive: str = "", *,
         "prog": _page_progress(root, season, archive),
         # the settings of the tree the figures come from (a replay going on
         # over a sealed record has its own, in its card)
-        "tree_settings": retro.settings_summary(retro.read_meta(root)),
+        "tree_settings": retro_seasons._tree_settings(
+            root, retro.read_meta(root)),
         "archive": archive,
         "archive_when": _archive_when(archive),
         "imported": imported, **_sealed_facts(root, season, archive),

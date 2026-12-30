@@ -214,6 +214,7 @@
     {%- set run_v %}{% if run_nm and run_nm.text %}{{ tips.runname(run_nm) }}{% else %}{{ (date ~ " · " if date else "") ~ run_when }}{% endif %}{% endset %}
     {{- tips.stat("Latest " ~ run_name, run_v, after=run_link) -}}
    {% endcall %}
+   {% if ran_as %}<p class="hint" id="md-ranas">{{ ran_as }}: this run did not apply the Oracle step.</p>{% endif %}
    {% endif %}
    <div id="mfan">{% if not has_fans %}
     {{- tips.empty("No forecasts from this model yet", "clock", id="md-nofc") }}

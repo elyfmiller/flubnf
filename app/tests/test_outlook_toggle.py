@@ -45,9 +45,10 @@ def _observed() -> dict:
             for loc in ("Ohio", "US")}
 
 
-def _synth_run_all_models(workroot: Path):
+def _synth_run_all_models(workroot: Path, oracle="standard"):
     """Drive the real build path with synthetic PF samples and analogue
-    quantiles for Ohio and US. `ens_q` (a quantile mean of the two) is for
+    quantiles for Ohio and US. `oracle`: what the run records of the Oracle
+    step (its bank, "none", or None for a run from before it). `ens_q` (a quantile mean of the two) is for
     the legacy cases only and never reaches the build path."""
     from app.core import ensemble as ens
     from flubnf.settings import load_locations
@@ -77,7 +78,7 @@ def _synth_run_all_models(workroot: Path):
     (workroot / "cells.json").write_text(json.dumps(
         [{"location": "Ohio", "last_observed": 127.0},
          {"location": "US", "last_observed": 127.0}]))
-    outcome = {}
+    outcome = {"oracle": oracle} if oracle else {}
     ui_pipeline._write_weekly_report(spec, workroot, pf_samples, obs,
                                      pd.DataFrame(), locs, n2f, 42.0, outcome,
                                      an_q=an_q)
@@ -87,6 +88,7 @@ def _synth_run_all_models(workroot: Path):
                       for h, q in qs.items()} for loc, qs in qd.items()}
     (workroot / "results.json").write_text(json.dumps({
         "forecast_date": "2098-01-03", "observed": obs,
+        "oracle": oracle,
         "models": {"pf": cut(pf_q), "analogue": cut(an_q)}}))
     return {"pf_samples": pf_samples, "an_q": an_q, "ens_q": ens_q,
             "pf_q": pf_q, "obs": obs, "outcome": outcome}
@@ -271,6 +273,7 @@ def _results_with_all_models(workroot: Path, parts: dict) -> None:
                       for h, q in qs.items()} for loc, qs in qd.items()}
     (workroot / "results.json").write_text(json.dumps({
         "forecast_date": "2098-01-03", "observed": parts["obs"],
+        "oracle": "standard",
         "models": {"pf": cut(parts["pf_q"]),
                    "analogue": cut(parts["an_q"]),
                    "ensemble": cut(parts["ens_q"])}}))

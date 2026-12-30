@@ -129,13 +129,14 @@ function locLabel(loc, us){
 // note, the host's cfg.us.pf_note_filter (sent only when fitted). A week
 // that does not say, or a payload from before us_step, falls back on the
 // season's note (cfg.us.pf_note), none when every week had the step. It
-// applies only while pf wears the Oracle SIHRS name (a tree without the
-// step already names pf for the filter). US_PF_LABEL, pf's legend entry
+// applies only where the season stores the Oracle SIHRS (cfg.us.pf_oracle:
+// a tree without the step already names pf for the filter). US_PF_LABEL,
+// pf's legend entry
 // in such a week, is us_national.PF_US_SHORT without its article (a test
 // holds them equal).
 var US_PF_LABEL = 'Liu-West filter without the Oracle step';
 function usPfNote(us, pl){
-  if(!(us && us.pf_note && /Oracle/.test(nameOf('pf')))) return '';
+  if(!(us && us.pf_note && us.pf_oracle)) return '';
   // null: an imported replay bundle carries no oracle.json
   if(pl && pl.us_step)
     return pl.us_step === 'filter'

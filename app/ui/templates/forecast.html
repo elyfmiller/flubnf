@@ -434,7 +434,7 @@
        kept current by paintRound); the warning under it says when the
        run's estimate ends after that #}
     {% set wi = (week_info if (week_info is defined and week_info and not dataset) else {}) %}
-    {% if fc_est %}<div id="fc-est" class="fc-est" data-all="{{ fc_est.all }}" data-pf="{{ fc_est.pf }}" data-gh="{{ fc_est.gh }}"{% if fc_est.ratio %} data-ratio="{{ fc_est.ratio }}"{% endif %} data-closes="{{ wi.closes or '' }}" data-closes-et="{{ wi.closes_et or '' }}"{% if not fc_est.text %} hidden{% endif %}>{{ tips.meta([("clock", fc_est.text, "Run time")], label="Run time") }}</div>
+    {% if fc_est %}<div id="fc-est" class="fc-est" data-all="{{ fc_est.all }}" data-models="{{ fc_est.models | tojson | forceescape }}" data-pf="{{ fc_est.pf }}" data-gh="{{ fc_est.gh }}"{% if fc_est.ratio %} data-ratio="{{ fc_est.ratio }}"{% endif %} data-closes="{{ wi.closes or '' }}" data-closes-et="{{ wi.closes_et or '' }}"{% if not fc_est.text %} hidden{% endif %}>{{ tips.meta([("clock", fc_est.text, "Run time")], label="Run time") }}</div>
     {{ tips.alert("warn", "", id="fc-late", hidden=True, cls="fc-late") }}{% endif %}
     {# the form's settings digest (what a Run of it records; POST
        /api/forecast/settings-digest, redone on every change by
