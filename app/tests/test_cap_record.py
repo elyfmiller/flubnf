@@ -172,6 +172,8 @@ def test_an_older_runs_weight_is_the_one_its_files_hold(tmp_path, monkeypatch):
     f.write_text(json.dumps({"w": 0.5}))
     os.utime(f, (2, 2))
     assert said({**ran, "oracle_step": {"w": 1.0}}) == "on, weight 1"
+    (tmp_path / rid).mkdir()
+    (tmp_path / rid / "oracle.json").write_text(json.dumps({"w": 0.7}))
     assert said(run_id="../" + rid) == "on, weight not recorded"
     # a run that has not finished says what it will use
     assert said(outcome=None) == "on (console default)"
@@ -532,9 +534,11 @@ def test_the_run_writes_the_record_into_the_report_bundle(tmp_path,
     real = ui_pipeline._write_weekly_report
     more = {"tail_hist": {"unapplied": {"pf": ["Ohio"]}},
             "submission_withheld": "why", "submission_dropped": {"X": {}}}
+    weeks = {"data_source": {"newest_week": "2098-01-03"},
+             "data_through": "2097-12-27"}
 
     def capped(*a, **k):
-        a[8].update(more, tail_cap={
+        a[8].update(more, **weeks, tail_cap={
             "n": 10.0, "mode": "shrink", "level": "larger", "cells": {},
             "floor": 0.3,
             "by_location": {"pf": {"Ohio": THIN}},
@@ -550,3 +554,11 @@ def test_the_run_writes_the_record_into_the_report_bundle(tmp_path,
                              "by_location": {"pf": {"Ohio": THIN}},
                              "unapplied": {"pf": ["Utah"]}}
     assert {k: b[k] for k in more} == more
+    # the newest week the forecasts use, beside the file's own newest
+    assert (b["data_through"], b["fitted_through"]) == ("2098-01-03",
+                                                        "2097-12-27")
+    line = report_v2.report_dates("2098-01-03", "2098-01-03",
+                                  "2097-12-27")["line"]
+    assert "(file through Jan 3)" in line or "(file through Jan 3," in line
+    assert line in (tmp_path / "wr" / "report.html").read_text(
+        encoding="utf-8")

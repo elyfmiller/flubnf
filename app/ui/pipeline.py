@@ -1163,7 +1163,7 @@ def _run_all(spec: RunSpec) -> None:
         _fit, _level_left = _fitted_obs(obs, spec.weeks_to_drop, outcome,
                                         _forecast)
         _newest = max((_run_label_mod.series_through(
-                           {l: _fit[m].get(l) for l in _forecast[m]},
+                           {loc: _fit[m].get(loc) for loc in _forecast[m]},
                            spec.forecast_date) for m in _knobs.MEMBERS),
                       default="")
         if _newest:
