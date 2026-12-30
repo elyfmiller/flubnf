@@ -729,7 +729,8 @@ each member fitted, so the two members' ceilings can differ; a level that
 ends k weeks before the as-of week meets history's growth over k weeks more,
 from that earlier week to the same target (`flubnf.tailcap.ratios_behind`;
 the record names those levels in `weeks_behind` and their ratios in
-`ratios_behind`).
+`ratios_behind`). A state whose newest week was never reported ends early in
+the same way, with nothing left out.
 Screened post hoc on the Oracle's 44 stage-rule weeks (docs/team/
 submission.md, 2026-10-25): the maximum alone was the best arm, 0.663
 against the clip at 15x's 0.670 with 95% coverage 0.91, and with the
