@@ -369,6 +369,10 @@ def test_every_moved_default_nobody_named_is_named(season, monkeypatch):
     season.refuses(r"with Spread narrowing 1, the default then \(0\.7 now\)\. Set",
                    retro.KnobsMismatch, settings={"knobs": nd},
                    week_extra=K.retro_week_extra(SHIPPED, nd))
+    # so is one that moved beside a setting asked for at another value
+    season.refuses("with Spread narrowing 1, the default then",
+                   retro.KnobsMismatch,
+                   week_extra=K.retro_week_extra(SHIPPED, {"oracle.w": 0.3}))
 
 
 def test_a_stop_from_an_earlier_replay_does_not_end_this_one(season,
@@ -598,6 +602,12 @@ def test_the_form_offers_no_command_that_would_not_match(season, console):
     season.edit(groundhog_local_pools=None)
     started, flash, detail = console()
     assert started == [] and "the pooled Groundhog" in flash
+    assert "flubnf retro" not in detail and "Archive or discard" in detail
+    # nor one that would only be refused in its turn, for the form
+    season.edit(week_extra=PLAIN.__name__, oracle="none")
+    (season.root / "weeks" / W1 / "oracle.json").unlink()
+    started, flash, detail = console()
+    assert started == [] and "without the Oracle step" in flash
     assert "flubnf retro" not in detail and "Archive or discard" in detail
     has = {"locations": ["Ohio"], "week_extra": OTHER.__name__}
     assert retro.command_line_flags(has, "applied")
