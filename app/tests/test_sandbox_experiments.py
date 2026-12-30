@@ -1011,7 +1011,8 @@ def _hand_written(monkeypatch, target, *, overall=None, **over) -> Path:
                 "flubnf_build": "53f1acf"},
         "shipped": {"member": "pf_filter", "root": str(root),
                     "started_utc": X._utc(S1), "replicates": 3,
-                    "particles": 10_000, "engine_build": {}},
+                    "particles": 10_000, "engine_build": {},
+                    "output_floor": None},
         "scored": {"utc": "2026-11-04T16:02:05Z", "truth": "settled",
                    "truth_sha256": sha256_of(target),
                    "scores_v": retro.SCORES_V},
@@ -1081,6 +1082,15 @@ def test_the_compare_page_reads_summary_json_only(world, truth, monkeypatch):
                  f"{retro.SCORES_V}"):
         assert said in ran, said
     assert 'id="sbx-fail"' not in html and "Nothing to compare" not in html
+    # with the step on it was the member compared with
+    shipped = json.loads((folder / X.SUMMARY).read_text(encoding="utf-8"))[
+        "shipped"]
+    _hand_written_again(folder, oracle=True, shipped={**shipped,
+                                                      "member": "pf"})
+    ran = client.get(f"/sandbox/experiments/{BETA}").text.split(
+        'id="sbx-ran"', 1)[1].split("</details>", 1)[0]
+    assert "): the Oracle SIHRS, 3 replicates" in ran
+    _hand_written_again(folder, oracle=False, shipped=shipped)
     floors = "The two sides carry different output floors: the floor is on"
     assert floors in html
     _hand_written_again(folder, shipped={

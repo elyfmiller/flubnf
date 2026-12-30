@@ -367,6 +367,39 @@ def test_a_replay_without_the_step_that_holds_fewer_weeks_comes_second(
     assert X.reference(rr, "2024-25", False, SMOKE_WEEKS[:1])["root"] == off
 
 
+def test_the_replay_without_the_step_that_holds_the_most_weeks_is_taken(
+        tmp_path):
+    """A newer one cut short does not hide a whole older one."""
+    rr = tmp_path / "retro"
+    _replay(rr / "2024-25", oracle=NO_STEP, weeks=SMOKE_WEEKS[:1])
+    whole = _replay(rr / "2024-25__archived_20260201T000000Z", oracle=NO_STEP,
+                    weeks=SMOKE_WEEKS, started=1_790_100_000.0)
+    _replay(rr / "2024-25__archived_20260101T000000Z", weeks=SMOKE_WEEKS,
+            started=1_790_200_000.0)
+    r = X.reference(rr, "2024-25", False, SMOKE_WEEKS)
+    assert (r["root"], r["member"]) == (whole, "pf")
+    # both hold it: the live one, as before
+    r = X.reference(rr, "2024-25", False, SMOKE_WEEKS[:1])
+    assert r["root"] == rr / "2024-25"
+
+
+def test_with_the_step_on_a_replay_without_it_is_never_the_reference(
+        tmp_path):
+    rr = tmp_path / "retro"
+    _replay(rr / "2024-25", oracle=NO_STEP, weeks=SMOKE_WEEKS)
+    assert X.reference(rr, "2024-25", True, SMOKE_WEEKS) is None
+    # by the record's first word: the rest of it has changed before
+    for said in ("none", "none (the plain filter)"):
+        retro.write_meta(rr / "2024-25", {"settings": {
+            **SHIPPED, "oracle": said}})
+        assert X.reference(rr, "2024-25", False, SMOKE_WEEKS)["member"] == "pf"
+        assert X.reference(rr, "2024-25", True, SMOKE_WEEKS) is None
+    for said in (None, "", "nonesuch", ["none"], True):
+        retro.write_meta(rr / "2024-25", {"settings": {
+            **SHIPPED, "oracle": said}})
+        assert X.reference(rr, "2024-25", False, SMOKE_WEEKS) is None, said
+
+
 def test_the_shipped_side_in_words():
     assert X.shipped_words(True, "pf") == "the Oracle SIHRS"
     assert X.shipped_words(False, "pf") == (
@@ -386,6 +419,10 @@ def test_the_floors_are_said_only_where_they_differ():
     assert "not on the shipped replay's" in note("pf", shipped=None)
     assert "only some of the shipped replay's weeks" in note("pf",
                                                              shipped=resumed)
+    # a hand-edited record: empty is not applied, no words are no claim
+    assert "not on the shipped replay's" in note("pf", shipped="")
+    for odd in (3, ["applied"], {"a": 1}):
+        assert note("pf", shipped=odd) == ""
     # a summary that does not say, or that compared with nothing
     assert note("pf", ran=None, shipped=None) == ""
     assert X.floor_note({"ran": {}, "shipped": {"member": "pf"}}) == ""
@@ -1124,6 +1161,9 @@ def test_start_says_when_the_shipped_replay_ran_on_the_other_engine(
                 "SIHRS) on the cells both score.")
     a = X.started(X.preflight(s, retro_root=season))
     assert (a["detail"], a["kind"]) == (compared, "ok")
+    off = X.started(X.preflight({**s, "oracle": False}, retro_root=season))
+    assert off["detail"] == compared.replace(
+        "the Oracle SIHRS", X.shipped_words(False, "pf_filter"))
     _on(monkeypatch, tmp_path, "public")
     a = X.started(X.preflight(s, retro_root=season))
     assert (a["detail"], a["kind"]) == (
