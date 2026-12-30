@@ -367,6 +367,17 @@ def test_the_next_file_opens_on_the_target_of_the_one_before():
     got = check(_targets(1, ("cases", "beds")), target_before="deaths")
     assert not got["ok"] and 'value="" selected>choose' in got["html"]
     assert check(_file(), target_before="deaths")["ok"]
+    # stored without script, and a refusal keeps it
+    r = client.post("/data/datasets", data={
+        "name": "Clinic", "target_before": "deaths", "next": "data"},
+        files={"file": ("clinic.csv", _targets(1))})
+    assert r.status_code == 200
+    assert {d.meta["target"] for d in D.list_datasets()} == {"deaths"}
+    r = client.post("/data/datasets", data={
+        "name": "Clinic", "target_before": "deaths", "next": "data"},
+        files={"file": ("clinic.csv", _targets(1, ("cases", "beds")))})
+    assert r.status_code == 422
+    assert 'name="target_before" value="deaths"' in r.text
     # the other target chosen after all: said, though the values are alike
     b = D.ingest(_targets(1), "Clinic", kind="count", target="cases")
     assert DU.what_changed(a, b)[1] == [
@@ -384,3 +395,29 @@ def test_snapshots_gone_from_the_next_file_are_a_warning():
     (w,) = DU.what_changed(a, b)[1]
     assert w.startswith("The file before held snapshots (as_of)")
     assert DU.what_changed(b, a)[1][0].startswith("The file before held 1 ")
+
+
+def test_a_few_shared_values_say_nothing_of_the_dataset():
+    a = D.ingest(_file(n=20), "Clinic", kind="count")
+    b = D.ingest(_file(LAST + timedelta(weeks=18), n=20,
+                       value=lambda i, k: 900 + i % 7), "Clinic",
+                 kind="count")
+    said, warn = DU.what_changed(a, b)
+    assert "4 earlier values changed" in said
+    assert not any(OTHER in w for w in warn)
+
+
+def test_a_file_whose_record_is_damaged_is_stored_afresh():
+    """Its folder shows on no page, so uploading the file again is the way
+    back: the same id, whole again."""
+    import json
+    a = D.ingest(_file(), "Clinic", kind="count")
+    p = a.path / "meta.json"
+    m = json.loads(p.read_text(encoding="utf-8"))
+    del m["has_as_of"]
+    for bad in (json.dumps(m), "{"):
+        p.write_text(bad, encoding="utf-8")
+        assert D.list_datasets() == []
+        assert "Stored Clinic" in _store(_file())
+        (b,) = D.list_datasets()
+        assert b.id == a.id and b.truth()

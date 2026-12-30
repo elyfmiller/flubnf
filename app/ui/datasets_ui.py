@@ -154,7 +154,7 @@ def _another(old, new) -> str:
     else:
         a, b = old.truth(), new.truth()
         both = a.keys() & b.keys()
-        if 2 * sum(a[k] != b[k] for k in both) <= len(both):
+        if len(both) < 10 or 2 * sum(a[k] != b[k] for k in both) <= len(both):
             return ""
         why = "Most of the values both files hold differ"
     return f"{why}. If this is another dataset, store it under another name."
@@ -613,6 +613,19 @@ def _with_target(run, form) -> tuple:
     return run(target), target
 
 
+def _stored_for(store, form):
+    """store(target)'s dataset, for the target _with_target reads."""
+    target = str(form.get("target") or "").strip() or None
+    before = str(form.get("target_before") or "").strip()
+    if target is None and before:
+        try:
+            return store(before)
+        except _D().DatasetError as e:
+            if e.report is None or "target_unknown" not in e.report.codes:
+                raise
+    return store(target)
+
+
 @router.post("/data/datasets/check")
 async def check(request: Request):
     """Check one upload and store nothing: JSON with the result box's HTML
@@ -728,7 +741,8 @@ async def upload(request: Request):
     nxt = str(form.get("next") or "data")
     then = str(form.get("then") or "")
     back = {"name": name, "kind": kind or "", "target": target or "",
-            "then": then if then in UPLOAD_THEN else then_q}
+            "then": then if then in UPLOAD_THEN else then_q,
+            "target_before": str(form.get("target_before") or "").strip()}
     if not fs:
         return _render_data(request, upload={
             **back, "chk": _message_view(why)}, _code=400)
@@ -738,21 +752,18 @@ async def upload(request: Request):
                                          "or rates.")}, _code=400)
     t0 = time.time()
     try:
-        for f in fs:
-            f.file.seek(0)
-        if len(fs) == 1:
-            f = fs[0]
-            fname = Path(str(f.filename)).name
-            ds = await run_in_threadpool(
-                lambda: D.ingest(f.file, name[:80] or None,
-                                 kind=kind or None, target=target,
-                                 filename=fname, columns=columns))
-        else:
-            ds = await run_in_threadpool(
-                lambda: D.ingest_snapshots(
-                    [(str(f.filename), f.file) for f in fs],
-                    name[:80] or None, kind=kind or None, target=target,
-                    columns=columns))
+        def store(target):
+            for f in fs:
+                f.file.seek(0)
+            if len(fs) == 1:
+                return D.ingest(fs[0].file, name[:80] or None,
+                                kind=kind or None, target=target,
+                                filename=Path(str(fs[0].filename)).name,
+                                columns=columns)
+            return D.ingest_snapshots(
+                [(str(f.filename), f.file) for f in fs], name[:80] or None,
+                kind=kind or None, target=target, columns=columns)
+        ds = await run_in_threadpool(_stored_for, store, form)
     except D.DatasetError as e:
         chk = (check_view(e.report, kind=kind, columns=columns,
                           files=len(fs))
