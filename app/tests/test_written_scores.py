@@ -155,8 +155,13 @@ CAPPED = {"pf_relwis": 0.95, "pf_relwis_cells": 8, "analogue_relwis": 1.2,
      "before the upper-tail cap, not scored after"),
     ({"pf_written_score_error": "no rows", "tail_cap": None}, ""),
     ({"pf_relwis_written": 0.95}, ""),         # moved nothing that shows
-    ({"pf_relwis_written": 0.949, "tail_cap": None},
-     "before rounding, 0.949 after"),
+    ({"pf_relwis_written": 0.949},
+     "before the upper-tail cap and rounding, 0.949 after"),
+    ({"pf_relwis_written": 0.945, "tail_cap": None},
+     "before rounding, 0.945 after"),
+    ({"pf_relwis_written": 0.955, "tail_cap": None},
+     "before rounding, 0.955 after"),
+    ({"pf_relwis_written": 0.946, "tail_cap": None}, ""),
     ({"pf_relwis_written": 0.9, "pf_relwis": None}, "")])
 def test_the_pages_name_the_two(more, says):
     o = {**CAPPED, **more}
