@@ -30,7 +30,8 @@ oracle_app = typer.Typer(
 def oracle_backfill_cmd(
     season: str = typer.Argument(..., help="The season the root holds, e.g. 2025-26."),
     source: Path = typer.Option(
-        ..., "--source", help="A season root of stored weeks. Read only."),
+        ..., "--source",
+        help="A season root of stored weeks of the plain filter. Read only."),
     out: Path = typer.Option(
         ..., "--out",
         help="A NEW season root to write. Never the source or a path under "

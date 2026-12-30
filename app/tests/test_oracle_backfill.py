@@ -209,6 +209,42 @@ def test_backfill_can_leave_the_filter_out_and_skips_a_week_without_pf(source, t
     assert retro.read_meta(out)["backfill"]["weeks_skipped"] == ["2098-01-18"]
 
 
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("says", ["record", "every week", "one week",
+                                  "a week against the record"])
+def test_a_source_that_holds_the_step_is_refused(source, tmp_path, says,
+                                                 force):
+    """The step would be applied to its own result. Nothing is written."""
+    meta = retro.read_meta(source)
+    if says == "record":
+        meta["settings"]["oracle"] = "applied"
+    elif says == "a week against the record":
+        meta["settings"]["oracle"] = "none (the plain filter, a research run)"
+    retro.write_meta(source, meta)
+    if says != "record":
+        for asof in WEEKS:
+            oracle_mod.write_provenance(source / "weeks" / asof, {
+                "applied": says != "one week" or asof == WEEKS[0]})
+    out = tmp_path / "out" / "2097-98"
+    with pytest.raises(ValueError, match="apply it to them a second time"):
+        OBF.backfill_season(source, out, "2097-98", force=force)
+    assert not out.exists()
+
+
+def test_a_replay_of_the_plain_filter_is_a_source(source, tmp_path):
+    meta = retro.read_meta(source)
+    meta["settings"]["oracle"] = "none (the plain filter, a research run)"
+    retro.write_meta(source, meta)
+    for asof in WEEKS:
+        oracle_mod.write_provenance(source / "weeks" / asof,
+                                    {"applied": False})
+    out = tmp_path / "out" / "2097-98"
+    assert OBF.backfill_season(source, out, "2097-98")["weeks"] == list(WEEKS)
+    # and what it wrote is no source: its weeks hold the member
+    with pytest.raises(ValueError, match="a second time"):
+        OBF.backfill_season(out, tmp_path / "again", "2097-98")
+
+
 # --------------------------------------------------------- the tables
 
 def _frame():
@@ -286,10 +322,11 @@ def test_the_cli_backfills_and_refuses_the_wrong_destination(source, tmp_path):
     assert retro.read_meta(out)["backfill"]["source_root"] == str(source.resolve())
     r = runner.invoke(cli_app, ["oracle", "backfill", "2097-98", "--source", str(source),
                                "--out", str(source)])
-    assert r.exit_code == 2 and "own source" in r.output
+    # (the terminal breaks its lines wherever the path's length puts them)
+    assert r.exit_code == 2 and "own source" in " ".join(r.output.split())
     r = runner.invoke(cli_app, ["oracle", "backfill", "2097-98", "--source", str(source),
                                "--out", str(out)])
-    assert r.exit_code == 2 and "not empty" in r.output
+    assert r.exit_code == 2 and "not empty" in " ".join(r.output.split())
 
 
 def test_the_cli_reproduce_refuses_a_source_with_a_stale_sidecar(source, tmp_path):

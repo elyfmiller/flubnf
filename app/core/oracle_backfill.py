@@ -11,7 +11,8 @@ root, through the storage boundary both ways, into a NEW root whose weeks
 carry `pf` (the member), `pf_filter` (the source's pf), `analogue`
 (verbatim), the sidecar, oracle.json and oracle_bank/. The destination may
 not be the source, inside it, under app/state (the sealed and live trees),
-or a non-empty tree unless forced.
+or a non-empty tree unless forced. A source that holds a week with the step
+already applied is refused.
 
 REPRODUCE. retro.score_season on the backfilled root (the console's scorer
 and cell rule; the screens were scored under the earlier rule, truth and
@@ -82,6 +83,13 @@ def backfill_season(source, out, season: str, *, force: bool = False,
         raise ValueError(f"no stored weeks under {src}")
     meta_src = retro.read_meta(src)
     settings = dict(meta_src.get("settings") or {})
+    if retro.stored_oracle_step(src, settings) in ("applied",
+                                                   retro.STEP_MIXED):
+        raise ValueError(
+            f"{src} already holds weeks with the Oracle step (its run record "
+            "or a week's oracle.json says applied), and the backfill would "
+            "apply it to them a second time; name a season root of the plain "
+            f"filter (flubnf retro {season} --oracle none)")
     k_default = int(settings.get("weeks_to_drop") or 0)
     dst.mkdir(parents=True, exist_ok=True)
     done, skipped = [], []
