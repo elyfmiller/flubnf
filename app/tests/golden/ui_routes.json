@@ -26,6 +26,8 @@
   ["POST", "/data/pull", "data_pull", "APIRoute", "console"],
   ["POST", "/freshness", "freshness", "APIRoute", "console"],
   ["GET", "/runs/{run_id}", "run_page", "APIRoute", "console"],
+  ["GET", "/runs/{run_id}/hub-files", "run_hub_files", "APIRoute", "console"],
+  ["POST", "/runs/{run_id}/hub-names", "run_hub_names", "APIRoute", "console"],
   ["GET", "/runs/{run_id}/report", "run_report", "APIRoute", "console"],
   ["GET", "/runs/{run_id}/report/download", "run_report_download", "APIRoute", "console"],
   ["POST", "/runs/{run_id}/rerun", "run_rerun", "APIRoute", "console"],

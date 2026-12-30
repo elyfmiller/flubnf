@@ -77,7 +77,8 @@ def test_every_export_name_has_a_legal_hub_name():
             abbr = HX.model_abbr(CR.export_id(m, modified))
             assert hubcheck._ABBR.match(abbr), abbr
             assert abbr.endswith("_mod") == modified
-    assert set(HX.MODELS) == set(CR.EXPORT_IDS.values())
+    assert HX.MODELS == {"FluBNF-Groundhog": "Groundhog",
+                         "FluBNF-SIHRS-PF": "SIHRS"}
     assert K.MODIFIED_SUFFIX.startswith("-")       # why it is not kept
 
 

@@ -36,7 +36,8 @@ from app.core.knobs import MODIFIED_SUFFIX
 NAME = "hub_names.json"
 #: an export's model id -> the model part of a hub's file name; a run with
 #: changed model settings adds MODIFIED ("-" is not allowed there)
-MODELS = {"FluBNF-Groundhog": "Groundhog", "FluBNF-SIHRS-PF": "SIHRS"}
+MODELS = {i: i.removeprefix("FluBNF-").removesuffix("-PF")
+          for i in custom_run.EXPORT_IDS.values()}
 MODIFIED = "_mod"
 #: the longest target name taken
 TARGET_MAX = 100
