@@ -127,6 +127,11 @@ def site_build_cmd(
         "", "--asof",
         help="Pin the home outlook to this forecast week (YYYY-MM-DD). "
              "Requires the week to exist in the chosen season."),
+    run: str = typer.Option(
+        "", "--run",
+        help="Show this run on the home map instead of the newest week's "
+             "real-time run. Needed when that week has more than one; "
+             "recorded in the payload."),
     check: bool = typer.Option(
         False, "--check",
         help="Exit non-zero if any computed score disagrees with the "
@@ -136,14 +141,14 @@ def site_build_cmd(
     """Read the app's state and write the static site.
 
     Everything on the page is computed here from the stored forecasts: the
-    outlook map from the newest full-country forecast, the season table from
+    outlook map from the newest week's real-time run, the season table from
     whichever retrospective seasons exist on disk, and Methods from the
     console's own templates. Nothing is copied from a note.
     """
     from app.core import site_build as sb
     pin = (season, asof) if (season or asof) else None
     try:
-        res = sb.build(out_dir=out, pin=pin)
+        res = sb.build(out_dir=out, pin=pin, run=run or None)
     except sb.BuildError as e:
         console.print(f"[red]site build: {e}[/red]")
         raise typer.Exit(2)
@@ -155,7 +160,8 @@ def site_build_cmd(
                   "   (site.json, review this diff)")
     console.print(f"  plotly    {res['plotly_bytes']:>9,} bytes"
                   "   (cached sibling, not inlined)")
-    console.print(f"  outlook   {src['label']}")
+    console.print(f"  outlook   {src['label']}"
+                  + (f" (run {src['run_id']})" if src.get("run_id") else ""))
     console.print(f"  locations {res['locations']}")
     console.print(f"  seasons   {', '.join(res['seasons']) or 'none'}")
     if res["pooled"] is not None:

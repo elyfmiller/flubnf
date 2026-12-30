@@ -49,6 +49,12 @@ is what would move the published page.
 
    - `--check`, exit non-zero if any computed score disagrees with the
      console. Worth using before you commit.
+   - `--run <run id>`, show this run on the home map. Without it the map is
+     the real-time run of the newest week any run was made for. When that
+     week has several, the one that matches the hub's files for the round is
+     taken; if that does not leave one, or none covers the country, the build
+     stops and names them. It never falls back to an older week. The run and
+     whether it was named are in the payload (`outlook.source`).
    - `--season` / `--asof`, pin the home outlook to a specific stored week
      instead of the newest forecast. The default is deliberately *not*
      photogenic: in July the newest week is a quiet summer map, and picking
@@ -77,7 +83,7 @@ Lab members do not push; the site would change only when you push.
 
 | On the page | Read from |
 | --- | --- |
-| Outlook map, per-model cards | the newest run bundle covering ≥40 jurisdictions, else the newest stored retrospective week |
+| Outlook map, per-model cards | the newest week's real-time run covering ≥40 jurisdictions, or the run `--run` names; with no stored run, the newest stored retrospective week |
 | Forecast fans, settled overlays | the same week's playback payload (or the run's `results.json`), with truth after the forecast date |
 | Season table, per-member scores | every stored week of every discovered season, rescored here |
 | Published relWIS, for the drift alarm; FluSight placements when the table carries them (it does not, as of 2026-08-24) | the `<table class="perf">` in `app/ui/templates/home.html` |

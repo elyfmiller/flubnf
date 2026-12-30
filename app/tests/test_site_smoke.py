@@ -341,28 +341,148 @@ def test_timestamps_read_as_dates():
         == "5 October 2026, 18:21 UTC"
 
 
-def test_a_research_run_is_never_the_sites(tmp_path, monkeypatch):
-    """The newest run that is not a research run is the home map's, though
-    a research run (the Oracle step off, one tick on Forecast) is newer."""
-    from app.core import report_v2
+@pytest.fixture
+def stored(tmp_path, monkeypatch):
+    """store(run id, forecast date, extra) writes a run the home map can
+    show, on a map that needs one location."""
+    from app.core import report_v2, submitted
     monkeypatch.setattr(sb, "APP_STATE", tmp_path)
     monkeypatch.setattr(sb, "MIN_OUTLOOK_LOCATIONS", 1)
+    monkeypatch.setattr(submitted, "rank", lambda asof, rid: None)
 
-    def store(rid, extra, **said):
+    def store(rid, asof="2098-01-04", extra=None, cards=True, **said):
         w = tmp_path / "workroots" / rid
         w.mkdir(parents=True)
         (w / report_v2.BUNDLE_NAME).write_text(json.dumps({
             "version": max(report_v2.SUPPORTED_BUNDLE_VERSIONS),
             "cards_by_model": {"pf": {"Ohio": {
-                "fips": "39", "probs": {"stable": 1.0}}}}}))
+                "fips": "39", "name": "Ohio",
+                "probs": {"stable": 1.0}}} if cards else {}}}))
         (w / "results.json").write_text(json.dumps({
-            "models": {"pf": {"Ohio": {}}}, **said, "spec": json.dumps({
-                "engine": "all", "forecast_date": "2098-01-03",
-                "locations": ["Ohio"], "extra": extra})}))
-    store("20980103T100000-abcdef", {"mode": "realtime"})
-    assert sb._newest_run_source()[0] == "20980103T100000-abcdef"
-    store("20980103T110000-abcdef", {"mode": "realtime", "oracle": "none"})
-    store("20980103T120000-abcdef", {"mode": "realtime"}, research=True)
-    assert sb._newest_run_source()[0] == "20980103T100000-abcdef"
-    store("20980103T130000-abcdef", {"mode": "realtime"})
-    assert sb._newest_run_source()[0] == "20980103T130000-abcdef"
+            "models": {"pf": {"Ohio": {}}}, "forecast_date": asof, **said,
+            "spec": json.dumps({
+                "engine": "all", "forecast_date": asof,
+                "locations": ["Ohio"],
+                "extra": {"mode": "realtime", **(extra or {})}})}))
+        return rid
+    return store
+
+
+A, B, C = (f"20980105T1{n}0000-abcdef" for n in range(3))
+
+
+def test_a_research_run_is_never_the_sites(stored):
+    """The week's real-time run is the home map's, though a research run
+    (the Oracle step off, one tick on Forecast) is newer."""
+    stored(A)
+    assert sb._newest_run_source()[0] == A
+    stored(B, extra={"oracle": "none"})
+    stored(C, research=True)
+    assert sb._newest_run_source()[0] == A
+
+
+def test_a_vintage_copy_with_a_newer_id_is_not_the_sites(stored):
+    stored(A)
+    stored(B, extra={"mode": "vintage"})
+    # a vintage run of an older week, made last
+    stored(C, "2097-12-28", extra={"mode": "vintage"})
+    assert sb._newest_run_source()[0] == A
+
+
+def test_two_runs_of_the_week_are_named_not_chosen(stored, monkeypatch):
+    from app.core import submitted
+    stored(A), stored(B), stored(C, "2097-12-28")
+    with pytest.raises(sb.BuildError) as e:
+        sb._newest_run_source()
+    assert A in str(e.value) and B in str(e.value) and "--run" in str(e.value)
+    assert C not in str(e.value)
+    # the one that matches the hub's files for the round is the week's
+    monkeypatch.setattr(submitted, "rank", lambda asof, rid: 2 * (rid == A))
+    assert sb._newest_run_source()[0] == A
+    # both match: named again
+    monkeypatch.setattr(submitted, "rank", lambda asof, rid: 2)
+    with pytest.raises(sb.BuildError):
+        sb._newest_run_source()
+
+
+def test_a_week_with_no_run_to_show_stops_the_build(stored):
+    """Never the week before in its place."""
+    stored(A, "2097-12-28")
+    stored(B, extra={"mode": "vintage"}), stored(C, cards=False)
+    with pytest.raises(sb.BuildError) as e:
+        sb._newest_run_source()
+    said = str(e.value)
+    assert "2098-01-04" in said and A not in said
+    assert f"{B} (a vintage run)" in said
+    assert f"{C} (0 locations, and the map needs 1)" in said
+
+
+def test_a_run_on_your_own_data_is_no_week_of_the_sites(stored):
+    stored(A)
+    stored(B, "2098-02-01", extra={"dataset": "kids"})
+    assert sb._newest_run_source()[0] == A
+    with pytest.raises(sb.BuildError, match="own data"):
+        sb._named_run_source(B)
+
+
+def test_a_named_run_is_shown_and_recorded(stored, monkeypatch):
+    from app.core import usmap
+    monkeypatch.setattr(sb, "_fans_from_results", lambda r, b: {})
+    monkeypatch.setattr(usmap, "state_swap_payload", lambda c: dict(c))
+    stored(A), stored(B)
+    stored(C, "2097-12-28", extra={"mode": "vintage", "knobs": {
+        "oracle.w": 0.25}})
+    src = sb.build_outlook({}, run=A)["source"]
+    assert src["run_id"] == A and src["pinned"] is True
+    assert src["mode"] == "realtime" and src["modified"] is False
+    assert src["label"] == ("Data through Jan 4, 2098 · forecasts for weeks "
+                            "ending Jan 11 to Feb 1, 2098")
+    old = sb.build_outlook({}, run=C)["source"]
+    assert old["mode"] == "vintage" and old["origin"] == "vintage run"
+    assert old["modified"] is True
+    assert old["label"].endswith(" · modified settings")
+    for bad in ("20980105T190000-abcdef", "../retro"):
+        with pytest.raises(sb.BuildError, match="no stored run"):
+            sb.build_outlook({}, run=bad)
+    with pytest.raises(sb.BuildError, match="give one of them"):
+        sb.build_outlook({}, pin=("2097-98", ""), run=A)
+
+
+def test_the_build_command_passes_the_run_on(monkeypatch):
+    from typer.testing import CliRunner
+    from flubnf.cli import app as cli
+    got = {}
+
+    def build(**kw):
+        got.update(kw)
+        raise sb.BuildError("stop here")
+    monkeypatch.setattr(sb, "build", build)
+    r = CliRunner().invoke(cli, ["site", "build", "--run", A])
+    assert r.exit_code == 2 and got["run"] == A and got["pin"] is None
+    CliRunner().invoke(cli, ["site", "build"])
+    assert got["run"] is None
+
+
+def test_the_page_names_the_run_it_shows(site):
+    _o, _res, _html, payload = site
+    src = {"kind": "run", "run_id": A, "asof": "2098-01-04", "season": None,
+           "pinned": False, "mode": "realtime", "modified": False,
+           "origin": "live run", "label": "Data through Jan 4, 2098",
+           "pf_label": payload["outlook"]["source"]["pf_label"]}
+
+    def text(**said):
+        p = dict(payload, outlook=dict(payload["outlook"],
+                                       source=dict(src, **said)))
+        return " ".join(_pages(site_page.render_page(
+            p, map_svg="<svg></svg>", methods_html="",
+            bibliography=sb.harvest_bibliography(),
+            bngl=sb.harvest_bngl())).values())
+    now = text()
+    assert "this week · 2098-01-04" in now
+    assert "Data through Jan 4, 2098" in now
+    assert f"run {A} · live weekly forecast" in now
+    assert "week of · 2098-01-04" in text(pinned=True)
+    old = text(pinned=True, mode="vintage",
+               label="Data through Jan 4, 2098 · modified settings")
+    assert "week of · 2098-01-04" in old and "modified settings" in old
+    assert f"run {A} · vintage run, made later on the data of its week" in old
