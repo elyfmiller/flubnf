@@ -1199,7 +1199,7 @@ def _run_all(spec: RunSpec) -> None:
             _by_loc = {m: {_f2n.get(f, f): r for f, r in sorted(
                                _tc.cap_record(rows, _lim[m], _at[m],
                                               mode=str(_mode)).items())}
-                       for m, rows in (("pf", pf_rows), ("analogue", an_rows))}
+                       for m, rows in zip(_knobs.MEMBERS, (pf_rows, an_rows))}
             pf_rows, _cap_pf = _tc.cap_rows(pf_rows, _lim["pf"], mode=str(_mode))
             an_rows, _cap_an = _tc.cap_rows(an_rows, _lim["analogue"], mode=str(_mode))
             outcome["tail_cap"] = {"n": float(_cap_n), "mode": str(_mode),
