@@ -57,8 +57,12 @@ if [ -d .git ] && [ "${FLUBNF_UPDATE:-}" != "off" ]; then
     echo "  so this copy cannot update, running the copy on disk. FluBNF ships"
     echo "  from main; to follow it:"
     echo "      git -C \"$PWD\" checkout main"
-  elif FF="$(git merge --ff-only "$UP" 2>&1)"; then
-    echo "· up to date with origin"
+  elif WAS="$(git rev-parse HEAD 2>/dev/null)" && FF="$(git merge --ff-only "$UP" 2>&1)"; then
+    if [ "$(git rev-parse HEAD 2>/dev/null)" = "$WAS" ]; then
+      echo "· up to date with origin"
+    else
+      echo "· updated: $(git rev-list --count "$WAS..HEAD" 2>/dev/null) new commit(s), build $(git rev-parse --short "$WAS" 2>/dev/null) to $(git rev-parse --short HEAD 2>/dev/null)"
+    fi
   else
     AHEAD="$(git rev-list --count "$UP..HEAD" 2>/dev/null || echo 0)"
     DIRTY="$(git status --porcelain --untracked-files=no 2>/dev/null)"

@@ -44,7 +44,7 @@ from app.ui.retro_seasons import (_RETRO_ACTIVE, _archive_progress,
                                   _sealed_label, _season_status,
                                   _valid_archive, _valid_season)
 from app.ui.shared import (_back, _flash, _invalidate_scans,
-                           _sandbox_live_reason)
+                           _refuse_if_restart_pending, _sandbox_live_reason)
 from app.ui.state import REPO, _engine_lock, _status
 from app.ui.templating import (_member_colors, _name_fn, _names_for_root,
                                _pf_name, templates)
@@ -709,6 +709,8 @@ def retro_season_resume(request: Request, season: str):
     if not _valid_season(season):
         _flash("Not resumed: unrecognized season name.", "warn")
         return _back(request, "/retro")
+    if _refuse_if_restart_pending("Not resumed"):
+        return _back(request, "/retro")
     retro.clear_pause(_live_root(season))
     _flash(f"Resuming {season}.", "ok")
     return _back(request, "/retro")
@@ -763,6 +765,9 @@ def retro_run(background: BackgroundTasks, season: str = Form(...),
                          knob_fields=knob_fields, knobs=knobs)
     if not _valid_season(season):
         return _refused("Not started: unrecognized season name.")
+    # before a tree is moved or removed for it
+    if _refuse_if_restart_pending():
+        return RedirectResponse("/retro", status_code=303)
     # busy checks, the archive/discard move and the claim all run under
     # _engine_lock (the move is part of claiming the tree); the worker does not
     with _engine_lock, ExitStack() as held:

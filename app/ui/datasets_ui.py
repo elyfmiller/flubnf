@@ -1429,6 +1429,8 @@ def _start_run(request, background, ds_id, forecast_date, locations, engine,
                     "flusurv": want_fs,
                     "knobs": {k: v for k, v in kraw.items()
                               if isinstance(v, str)}, "ms_refused": False}
+    if shared._refuse_if_restart_pending("Not run"):
+        return RedirectResponse(here, status_code=303)
     try:
         nd = forms._knobs.resolve(
             kraw, engine, scope="forecast", forecast_date=fd,
@@ -2006,6 +2008,8 @@ def replay_start(background: BackgroundTasks, dataset: str = Form(...),
                             else "/retro?tab=own", status_code=303)
     if ds is None:
         shared._flash("Not started: that dataset no longer exists.", "warn")
+        return back
+    if shared._refuse_if_restart_pending():
         return back
     if engine not in CX.ENGINES:
         shared._flash(f"Not started: choose {GROUNDHOG}, alone or with the "

@@ -1427,6 +1427,8 @@ def _run_all(spec: RunSpec) -> None:
             outcome["score_error"] = str(e)[:200]
         # 5b. weekly report from its inputs bundle; contained
         _phase_mark("writing the weekly report")
+        # the report names the build from the row, as the run page does
+        ledger.note_build(run_id)
         try:
             _write_weekly_report(spec, workroot, pf_samples, obs, df, locs,
                                  n2f, _time.time() - t_start, outcome,

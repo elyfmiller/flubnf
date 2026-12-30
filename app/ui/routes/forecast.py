@@ -1083,6 +1083,8 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     import json as _json
     from dataclasses import asdict as _asdict
     from datetime import date as _date
+    if shared._refuse_if_restart_pending("Not re-run"):
+        return _back(request, "/forecast")
     row = _runs.run_row(run_id)
     try:
         d = _json.loads((row or {}).get("spec") or "")
@@ -1664,6 +1666,9 @@ def run_models(request: Request,
                            **kept_fields})
         # kept across a restart (its non-date fields; display memory only)
         _fa.save_last_form(_last_form)
+    # after the form is kept, so the reopened app has these settings
+    if shared._refuse_if_restart_pending("Not run"):
+        return _back(request, "/forecast")
     # the newest week any hub file holds: a run anchored there is real-time
     # and may read the live target file (app.core.data.observed_source)
     try:

@@ -44,7 +44,9 @@ APP_STATE = Path(os.environ.get("FLUBNF_STATE_DIR")
 #                                run_display, derive_seed,
 #                                default_season_start
 #   RunSpec                      RunSpec
-#   ledger and workroots         _git_sha, Ledger, run_order, lease_workroot
+#   ledger and workroots         _git_sha, same_commit, app_build,
+#                                app_build_words, Ledger, run_order,
+#                                lease_workroot
 
 
 # --- phrasing and settings rows ------------------------------------------------
@@ -532,7 +534,7 @@ def version_pairs(build: str = "", versions: dict | None = None) -> list:
     v = versions or {}
     pairs = []
     if build:
-        pairs.append(("app build", str(build)))
+        pairs.append(("app build", app_build_words(build, v.get("app_build"))))
     for key, label in (("pybnf", "pybnf"), ("bngsim", "bngsim"),
                        ("bionetgen", "BioNetGen")):
         if v.get(key):
@@ -1329,6 +1331,75 @@ def _git_sha(repo: Path) -> str:
         return "unknown"
 
 
+def same_commit(a, b) -> bool:
+    """Whether two short commit ids name one commit: git lengthens its
+    short ids as a clone grows, so one may be the start of the other. An
+    id that is missing or "unknown" says nothing, and counts as the same."""
+    a, b = str(a or ""), str(b or "")
+    if not a or not b or "unknown" in (a, b):
+        return True
+    return a.startswith(b) or b.startswith(a)
+
+
+#: the edited files a build record names; it counts them all
+EDITS_NAMED = 10
+
+
+def app_build(running: str = "", repo: Optional[Path] = None) -> dict:
+    """The app's build as a run records it when it opens (engine_versions'
+    app_build): `running`, the commit this process was started on, "disk",
+    the commit now checked out (part of the code is read from there while
+    the process runs), "edited", how many tracked files differ from it, and
+    "files", the first of them by name. "edited" is None when git could not
+    say. The status is read without git's index lock, so it never stands
+    in the way of a git command in the clone."""
+    repo = Path(repo or Path(__file__).resolve().parents[2])
+    disk = _git_sha(repo)
+    rec = {"running": str(running or "") or disk, "disk": disk,
+           "edited": None}
+    try:
+        r = subprocess.run(
+            ["git", "--no-optional-locks", "-c", "core.quotePath=false",
+             "status", "--porcelain", "--untracked-files=no"],
+            cwd=repo, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=10)
+    except Exception:
+        return rec
+    if r.returncode == 0:
+        files = [ln[3:].strip() for ln in r.stdout.splitlines() if ln[3:]]
+        rec["edited"] = len(files)
+        if files:
+            rec["files"] = files[:EDITS_NAMED]
+    return rec
+
+
+def app_build_words(build: str, rec=None) -> str:
+    """The build a run's pages name: the commit its row holds, and what its
+    record (app_build) says beside it: local edits, a process started on
+    another commit, a commit that moved while the run was going. The commit
+    alone for a row without the record."""
+    out = str(build)
+    if not isinstance(rec, dict):
+        return out
+    try:
+        n = int(rec.get("edited") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n:
+        files = [str(f) for f in rec.get("files") or []
+                 if isinstance(f, str)][:3]
+        more = n - len(files)
+        named = ", ".join(files) + (f" and {more} more"
+                                    if files and more > 0 else "")
+        out += (f" with local edits to {named}" if files else
+                f" with {n} local edit{'' if n == 1 else 's'}")
+    if not same_commit(rec.get("running"), build):
+        out += f"; the app was started on {rec['running']}"
+    if not same_commit(rec.get("ended"), build):
+        out += f"; the code moved to {rec['ended']} while the run was going"
+    return out
+
+
 def _pybnf_sha() -> str:
     """The engine build a ledger row names (pybnf_sha): on the public
     engine, the default, the commit of its installed build (pip's record
@@ -1470,9 +1541,33 @@ class Ledger:
                          (str(workroot), run_id))
         self._db.commit()
 
+    def note_build(self, run_id: str) -> None:
+        """Record on a run's row the commit now checked out when it is not
+        the one the run opened on: the code changed under the run
+        (app_build's "ended"). Nothing on a row without the record. Never
+        raises: a run never fails for its record."""
+        try:
+            r = self._db.execute("SELECT flubnf_sha, engine_versions FROM runs "
+                                 "WHERE run_id=?", (run_id,)).fetchone()
+            ev = json.loads(r[1] or "{}")
+            rec = ev.get("app_build")
+            if not isinstance(rec, dict):
+                return
+            now = _git_sha(Path(__file__).resolve().parents[2])
+            if same_commit(now, rec.get("ended") or r[0]):
+                return
+            rec["ended"] = now
+            self._db.execute("UPDATE runs SET engine_versions=? WHERE run_id=?",
+                             (json.dumps(ev), run_id))
+            self._db.commit()
+        except Exception:
+            pass
+
     def close_run(self, run_id: str, status: str, outcome: dict) -> None:
         """Record the outcome and wall time (elapsed_s derived in SQL from
-        the row's own created_utc)."""
+        the row's own created_utc), and the build when it moved while the
+        run was going (note_build)."""
+        self.note_build(run_id)
         now = time.time()
         self._db.execute(
             "UPDATE runs SET status=?, outcome_json=?, finished_utc=?, "

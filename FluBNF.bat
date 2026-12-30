@@ -88,6 +88,18 @@ git rev-parse -q --verify "refs/remotes/origin/%BRANCH%" >nul 2>&1
 if errorlevel 1 goto :upstreamgone
 if not defined MERGED goto :updateblocked
 :uptodate
+rem The merge on line 65 is frozen, so what it brought is read afterwards,
+rem from git's own record of where this copy stood two minutes ago.
+set "CAME=0"
+set "WAS="
+set "NOW="
+for /f "delims=" %%n in ('git rev-list --count "HEAD@{2.minutes.ago}..HEAD" 2^>nul') do set "CAME=%%n"
+if "%CAME%"=="0" goto :nothingnew
+for /f "delims=" %%n in ('git rev-parse --short "HEAD@{2.minutes.ago}" 2^>nul') do set "WAS=%%n"
+for /f "delims=" %%n in ('git rev-parse --short HEAD 2^>nul') do set "NOW=%%n"
+echo   updated: %CAME% new commit(s), build %WAS% to %NOW%
+goto :deps
+:nothingnew
 echo   up to date with origin
 goto :deps
 :upstreamgone
