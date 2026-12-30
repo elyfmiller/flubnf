@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.core import datasets                                # noqa: E402
 from app.core import knobs as K                              # noqa: E402
 from app.core import runs                                    # noqa: E402
+from app.ui import datasets_ui                               # noqa: E402
 from app.ui import forecast_aids as FA                       # noqa: E402
 from app.ui import state as ui_state                         # noqa: E402
 
@@ -222,3 +223,19 @@ def test_the_rows_say_no_score(started):  # noqa: F811
     assert not re.search(r"relWIS|\d\.\d", box)
     assert box.count("Baseline: FluSight-baseline.") == 1
     assert runs.SIHRS_FILTER in box
+
+
+@pytest.mark.parametrize("kept", ["1", ""])
+def test_a_datasets_page_opens_on_the_donors_it_last_ran(started, monkeypatch,  # noqa: F811
+                                                         tmp_path, kept):
+    page = _dataset(monkeypatch, tmp_path)
+    ds = re.search(r'name="dataset" value="([^"]+)"', page).group(1)
+    monkeypatch.setitem(datasets_ui._LAST, ds, {
+        "forecast_date": "", "locations": ["all"], "engine": "all",
+        "weeks_to_drop": 0, "replicates": 3, "season_start": "",
+        "flusurv": bool(kept)})
+    page = _client().get(f"/forecast?source={ds}").text
+    tick = re.search(r'<input type="checkbox" name="flusurv"[^>]*>', page)
+    assert ("checked" in tick.group(0).split()[-1]) == bool(kept)
+    said = re.findall(r'<span data-bank="(\w+)"( hidden)?>', page)
+    assert [w for w, hidden in said if not hidden] == ["on" if kept else "off"]

@@ -572,6 +572,8 @@ def test_the_served_form_drives_the_time_line(tmp_path, hub, monkeypatch):
       set("#model-pick", "pf"); out.push(time());
       set("#model-pick", "all"); anchor(""); out.push(time());
       anchor(%s); set("#ck-all", true); out.push(time());
+      set("#oracle-pick", "none"); out.push(time());
+      set("#model-pick", "pf"); out.push(time());
       return out;""" % json.dumps(W3))
     rw = FC.run_words
     want = [rw("all", 53, 3, 10_000, W3), rw("all", 1, 3, 10_000, W3),
@@ -581,8 +583,13 @@ def test_the_served_form_drives_the_time_line(tmp_path, hub, monkeypatch):
             rw("all", 5, 1, 40_000, W3, "2025-09-06"),
             "Groundhog, 5 locations: about a minute",
             rw("pf", 5, 1, 40_000, W3, "2025-09-06"), "",
-            rw("all", 53, 1, 40_000, W3, "2025-09-06")]
+            rw("all", 53, 1, 40_000, W3, "2025-09-06"),
+            # the Oracle step off: the filter by its own name
+            rw("all", 53, 1, 40_000, W3, "2025-09-06", oracle="none"),
+            rw("pf", 53, 1, 40_000, W3, "2025-09-06", oracle="none")]
     assert got == want
+    assert got[-2].startswith("SIHRS (Liu-West filter) and Groundhog, 53 ")
+    assert got[-1].startswith("SIHRS (Liu-West filter), 53 ")
     assert got[0] == served and served.startswith(
         "Oracle SIHRS and Groundhog, 53 locations: about ")
     # each change is seen (blank and unreadable Independent Runs are
