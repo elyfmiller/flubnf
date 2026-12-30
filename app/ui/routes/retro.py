@@ -746,7 +746,8 @@ def retro_season_resume(request: Request, season: str):
             and retro.pause_path(_live_root(season)).exists()):
         _flash(f"Not resumed: {season} is not paused.", "warn",
                detail="" if status in _RETRO_ACTIVE else
-               "To go on with a stopped replay, press Run.")
+               "To go on with a stopped replay, use Resume on its card or "
+               "Run in the form.")
         return _back(request, "/retro")
     retro.clear_pause(_live_root(season))
     _flash(f"Resuming {season}.", "ok")

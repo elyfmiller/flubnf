@@ -222,10 +222,19 @@ def _season_meta(season: str) -> dict:
     return retro.read_meta(root)
 
 
+def _claimed_lately(season: str) -> bool:
+    """Whether the season was claimed too recently for its worker to have
+    opened its record (a clock set back since then makes a claim old)."""
+    claimed_at = _retro_claim_at.get(season)
+    return (claimed_at is not None
+            and abs(time.time() - claimed_at) <= _CLAIM_GRACE_S)
+
+
 def _season_status(season: str) -> str:
     """One status per season: running, paused, stopping, stopped, done,
     interrupted, error: …, or "". Across restarts the record's heartbeat
-    decides, not the in-memory claim."""
+    decides, not the in-memory claim; a record that shows a live worker
+    outranks how this console last saw the season end."""
     from app.core import retro
     mem = _retro_status.get(season, "")
     meta = _season_meta(season)
@@ -233,11 +242,15 @@ def _season_status(season: str) -> str:
     if mem not in _RETRO_ACTIVE:
         _retro_claim_at.pop(season, None)   # stamp never outlives its claim
     if mem in _RETRO_ACTIVE:
-        if disk == "interrupted":
-            # the worker died without releasing the in-memory claim
+        claimed_at = _retro_claim_at.get(season)
+        if disk == "interrupted" and not (
+                _claimed_lately(season)
+                and float(meta.get("heartbeat_utc") or 0) < claimed_at):
+            # the worker died without releasing the in-memory claim (a
+            # record older than a fresh claim is the last worker's: this
+            # one has not opened its own yet)
             _retro_status[season] = "interrupted"
             return "interrupted"
-        claimed_at = _retro_claim_at.get(season)
         finished = float((meta or {}).get("finished_utc") or 0)
         if (disk and (disk in ("stopped", "done") or disk.startswith("error"))
                 and claimed_at and finished >= claimed_at):
@@ -248,8 +261,7 @@ def _season_status(season: str) -> str:
             _retro_stop.discard(season)
             _retro_claim_at.pop(season, None)
             return disk
-        if (not meta and claimed_at
-                and time.time() - claimed_at > _CLAIM_GRACE_S):
+        if not meta and claimed_at and not _claimed_lately(season):
             # no record two minutes after the claim: the worker never started
             _retro_status[season] = ""
             _retro_stop.discard(season)
@@ -259,7 +271,7 @@ def _season_status(season: str) -> str:
             return "stopping"
         # the record refines running into paused as the worker holds
         return disk if disk in ("running", "paused") else mem
-    return mem or disk
+    return disk if disk in _RETRO_ACTIVE else (mem or disk)
 
 
 def _worker_live(season: str) -> bool:
@@ -270,9 +282,7 @@ def _worker_live(season: str) -> bool:
     if retro.effective_status(
             retro.read_meta(_live_root(season))) in _RETRO_ACTIVE:
         return True
-    claimed_at = _retro_claim_at.get(season)
-    return (claimed_at is not None
-            and time.time() - claimed_at <= _CLAIM_GRACE_S)
+    return _claimed_lately(season)
 
 
 # === Retrospective: remaining-time estimate for a live replay ===

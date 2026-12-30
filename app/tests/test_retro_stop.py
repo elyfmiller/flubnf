@@ -79,6 +79,8 @@ def test_a_second_stop_leaves_a_live_replay_stopping(rr):
     RS._retro_claim_at[SEASON] = time.time() - 3600
     assert _post(f"/retro/{SEASON}/stop")[0].startswith("Stopping")
     for _again in range(2):
+        # the worker's opening can take a flag for an earlier replay's
+        retro.clear_flags(root)
         said, more = _post(f"/retro/{SEASON}/stop")
         assert said == f"{SEASON} is already stopping."
         assert "after the fits in flight" in more
@@ -115,6 +117,51 @@ def test_a_claim_counts_until_its_worker_had_time_to_say_so(rr):
     RS._retro_claim_at[SEASON] = time.time() - RS._CLAIM_GRACE_S - 1
     _post(f"/retro/{SEASON}/stop")
     assert RS._season_status(SEASON) == "stopped"
+
+
+def test_a_clock_set_back_does_not_hold_a_season(rr):
+    _record(rr, status="stopped", finished_utc=time.time())
+    RS._retro_status[SEASON] = "stopping"
+    RS._retro_claim_at[SEASON] = time.time() + 3600
+    _post(f"/retro/{SEASON}/stop")
+    assert RS._season_status(SEASON) == "stopped"
+
+
+@pytest.mark.parametrize("beat, pid", [(1.0, os.getpid()),
+                                       (None, 999_999_999)])
+def test_a_resumed_season_is_not_called_interrupted(rr, beat, pid):
+    """The page Run goes back to asks before the worker has opened its
+    record: the one there is the last worker's."""
+    before = time.time() - 5 if beat is None else beat
+    _record(rr, beat=before, pid=pid)
+    RS._retro_status[SEASON] = "running"
+    RS._retro_claim_at[SEASON] = time.time()
+    assert RS._season_status(SEASON) == "running"
+    _record(rr)                                 # the worker's own
+    assert RS._season_status(SEASON) == "running"
+    assert _post(f"/retro/{SEASON}/stop")[0].startswith("Stopping")
+    # a worker that died after the claim, or never opened its record
+    RS._retro_status[SEASON] = "running"
+    _record(rr, beat=time.time() + 1, pid=999_999_999)
+    assert RS._season_status(SEASON) == "interrupted"
+    _record(rr, beat=before, pid=pid)
+    RS._retro_status[SEASON] = "running"
+    RS._retro_claim_at[SEASON] = time.time() - RS._CLAIM_GRACE_S - 1
+    assert RS._season_status(SEASON) == "interrupted"
+
+
+@pytest.mark.parametrize("last", ["stopped", "done", "interrupted",
+                                  "error: x"])
+def test_a_replay_started_again_elsewhere_can_be_stopped(rr, last):
+    """This console saw the season end; a terminal replays it again."""
+    RS._retro_status[SEASON] = last
+    root = _record(rr)
+    assert RS._season_status(SEASON) == "running" and _replaying() == [SEASON]
+    assert SEASON in _post("/retro/stop")[0]
+    assert retro.stop_path(root).exists()
+    _record(rr, status="stopped", finished_utc=time.time())
+    RS._retro_status[SEASON] = last
+    assert RS._season_status(SEASON) == last
 
 
 def test_stop_all_reaches_a_replay_this_console_did_not_start(rr):
