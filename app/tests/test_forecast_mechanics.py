@@ -105,12 +105,16 @@ def test_the_forecast_tab_draws_the_newest_run_with_modified_settings(state):
     assert ui_shared._latest_results(newest=True)[0] == modified
 
 
-def test_the_forecast_page_says_the_rounds_window_before_its_script_runs():
-    from app.ui import forecast_aids
+def test_the_forecast_page_says_the_rounds_window_before_its_script_runs(
+        monkeypatch):
+    # a round of its own: the form's first week is whatever the hub holds
+    from app.ui.routes import output
+    status = output._date_status("2026-10-10", now=datetime(
+        2026, 10, 6, 16, 30, tzinfo=timezone.utc))
+    monkeypatch.setattr(output, "_date_status", lambda *a, **k: dict(status))
     html = client.get("/forecast").text
-    week = html.split('" id="fc-date-in"', 1)[0][-10:]
-    window = forecast_aids.week_info(week)["window"]
-    assert window and f'<span id="fc-win"> · {window}</span>' in html
+    assert ('<span id="fc-win"> · due Wed 2026-10-07, 11 PM ET · '
+            f'{status["left"]}</span>') in html
     assert "win.textContent = d.window ? ' · ' + d.window : '';" in html
     assert "urg.hidden = !d.urgent;" in html
 
