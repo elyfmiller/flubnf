@@ -122,6 +122,17 @@ def run_words(engine: str, locations: int, replicates, particles,
     return f"{RUN_MODELS[engine]}, {where}: {words}{' here' if ratio else ''}"
 
 
+def _shown_engine(form: dict, pf_state: str) -> str:
+    """The engine the Forecast tab's model select shows as it draws
+    (forecast.html): the remembered one, or the first choice (Both) when
+    that is unknown, or is the particle filter alone while the engine is
+    not ready (that option is off)."""
+    engine = form.get("engine")
+    if engine not in ENGINES or (engine == "pf" and pf_state != "ready"):
+        engine = "all"
+    return engine
+
+
 def _run_estimate(form: dict, all_locs: list, panel, anchor: str,
                   pf_state: str, us_checked: bool) -> dict:
     """The Run row's time line for the form as first shown (run_words),
@@ -159,11 +170,8 @@ def _run_estimate(form: dict, all_locs: list, panel, anchor: str,
     n_all = len(all_locs) + 1 if all_locs else 53
     n = n_all if "all" in locs else (
         len({l for l in locs if l in all_locs}) + (1 if us_checked else 0))
-    # the select shows the first choice (Both) when the remembered one is
-    # off or unknown
-    engine = form.get("engine")
-    if engine not in ENGINES or (engine == "pf" and pf_state != "ready"):
-        engine = "all"
+    # as the select shows it
+    engine = _shown_engine(form, pf_state)
     season = str((rows.get("run.season_start") or {}).get("value") or "")
     return {"est": estimates.page_params(None),
             "text": run_words(engine, n, knob("pf.replicates"),
@@ -334,8 +342,11 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     # the per-state choices for that week (the Data issues box)
     data_issues, data_issues_sha = _data_issues_context(newest_report, form)
     pf_state = pipeline._pf_engine_state()
+    # the panel counts only what the page's script counts for the engine
+    # the select shows
     knob_panel = _knob_panel("forecast", form, season_auto=_season_auto(
-        form.get("forecast_date", ""), _anchor))
+        form.get("forecast_date", ""), _anchor),
+        engine=_shown_engine(form, pf_state))
     # the Run row's time line: display only, so a fault here leaves the
     # page without the line rather than without the page
     try:
