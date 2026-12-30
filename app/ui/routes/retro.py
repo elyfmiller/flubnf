@@ -302,7 +302,16 @@ def retro_index(request: Request, dataset: str = "", tab: str = ""):
     form = dict(_last_retro_form)
     _last_retro_form.pop("ms_refused", None)
     state_names = _retro_state_names()
-    knob_panel = _knob_panel("retro", form)
+    # a half-installed engine cannot run the Oracle preset either
+    engine_ok = pipeline._pf_engine_state() == "ready"
+    # the panel counts only what the page's script counts for the engine
+    # the select shows (retro.html): the analogue alone when remembered,
+    # or when the engine is not ready and the Oracle preset was not asked
+    # for; else the Oracle preset, which runs both members
+    asked = _knobs.ENGINE_MEMBERS.get(form.get("engine"))
+    shown = (_knobs.GH_ONLY if asked == _knobs.GH_ONLY
+             or (not engine_ok and asked != _knobs.PF_ONLY) else _knobs.BOTH)
+    knob_panel = _knob_panel("retro", form, engine=shown)
     # the Oracle option's cost: display only, so a fault here (a posted
     # form is remembered before it is checked, and can carry any number)
     # leaves the option without its figure rather than the page without
@@ -328,10 +337,7 @@ def retro_index(request: Request, dataset: str = "", tab: str = ""):
                                            s["done"] > 0 or s["active"]
                                            or s["status"] or s["archives"]
                                            for s in seasons),
-                                       # a half-installed engine cannot
-                                       # run the Oracle preset either
-                                       "engine_ok": pipeline._pf_engine_state()
-                                       == "ready",
+                                       "engine_ok": engine_ok,
                                        # the switch to the private engine
                                        # when the default is missing and
                                        # the fallback is installed here
