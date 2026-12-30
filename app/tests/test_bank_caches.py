@@ -262,7 +262,9 @@ def test_an_empty_bank_leaves_the_committed_one(delphi, tmp_path):
 # ------------------------------------------------- which replies are kept
 
 def _issue(weeks_ago: int) -> int:
-    return nrevss._ew(date.today() - timedelta(weeks=weeks_ago))
+    """By the caches' clock, which is UTC's day and not always this one."""
+    return nrevss._ew(datetime.now(timezone.utc).date()
+                      - timedelta(weeks=weeks_ago))
 
 
 def _at(monkeypatch, **ago):
@@ -322,6 +324,42 @@ def test_an_empty_file_from_before_is_not_believed(delphi, mod, read):
     assert [r["epiweek"] for r in read(issue)] == WEEKS
 
 
+@pytest.mark.parametrize("text", [
+    "", "{", "[]", '{"epiweeks": [202340, 202410]}',
+    json.dumps({"issue": 202410, "epiweeks": [202340, 202410], "asked": "?",
+                "response": NO_RESULTS}),
+    json.dumps({"issue": 202410, "epiweeks": 3, "response": NO_RESULTS}),
+    json.dumps({"issue": 202410, "epiweeks": [202340, 202410],
+                "asked": "2026-12-30T00:00:00", "response": NO_RESULTS})],
+    ids=["empty", "cut", "list", "no answer", "no time", "no weeks", "no zone"])
+@READERS
+def test_a_file_that_cannot_be_read_is_asked_for_again(
+        delphi, mod, read, text):
+    path = mod.CACHE_DIR / "ca_202410.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    assert len(read(202410)) == 3 and len(read(202410)) == 3
+    assert len(delphi.asked) == 1
+    assert [p.name for p in path.parent.iterdir()] == [path.name]
+
+
+def test_an_error_from_delphi_leaves_the_kept_answer(delphi, monkeypatch):
+    """As offline: what is kept stands for a minute, then it is asked for."""
+    issue = _issue(0)
+    delphi.reply = dict(NO_RESULTS)
+    assert nrevss._snapshot("ca", issue, 202340, issue) == []
+    _at(monkeypatch, days=-1)
+    delphi.reply = {"result": -1, "message": "database error"}
+    for _ in range(3):
+        assert nrevss._snapshot("ca", issue, 202340, issue) == []
+    assert len(delphi.asked) == 2
+    with pytest.raises(RuntimeError, match="database error"):
+        nrevss._snapshot("co", issue, 202340, issue)
+    nrevss._failed["at"] -= nrevss.RETRY_AFTER_S
+    delphi.reply = None
+    assert len(nrevss._snapshot("ca", issue, 202340, issue)) == 3
+
+
 @pytest.mark.parametrize("asked, issue, final", [
     ("2026-01-07", 202550, True), ("2026-01-07", 202551, True),
     ("2026-01-07", 202552, False), ("2026-01-21", 202553, True),
@@ -346,7 +384,7 @@ def test_a_run_offline_reads_what_it_read_online(delphi, monkeypatch):
     channel comes from last week's, with or without the network."""
     delphi.out = {_issue(1)}
     delphi.weeks = [nrevss._ew_shift(_issue(0), -k) for k in (5, 4, 3)]
-    asof = date.today()
+    asof = datetime.now(timezone.utc).date()
 
     def series():
         return nrevss.a_share_series("California",
@@ -370,12 +408,12 @@ def test_a_vintage_build_asks_in_batches_and_then_not_at_all(
     delphi.places = set(names) - {"r03"}
     delphi.out = {_issue(1)}
     delphi.weeks = [nrevss._ew_shift(_issue(0), -k) for k in (5, 4, 3)]
-    start = date.today() - timedelta(weeks=20)
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(weeks=20)
 
     def build():
         n = len(delphi.asked)
-        bank = iliplus.build_bank(start, date.today(), regions=names,
-                                  pause_s=0)
+        bank = iliplus.build_bank(start, today, regions=names, pause_s=0)
         return bank, len(delphi.asked) - n
     bank, asked = build()
     assert {r for r, _ in bank} == set(names) - {"r03"} and len(bank) == 69

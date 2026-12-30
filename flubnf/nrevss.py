@@ -24,6 +24,7 @@ holiday publishing gaps. HTTP via urllib, MMWR arithmetic inline.
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -174,7 +175,7 @@ def _now() -> datetime:
 def keep(path: Path, region: str, issue, epiweeks: list, env: dict) -> None:
     """Write one (region, issue) answer, with the time it was given."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")     # two runs may write it
     tmp.write_text(json.dumps({
         "region": region, "issue": issue, "epiweeks": epiweeks,
         "asked": _now().isoformat(timespec="seconds"), "response": env,
@@ -188,20 +189,24 @@ def kept(path: Path, ew_start: int, ew_end: int) -> tuple:
     final (given SETTLED_WEEKS or more after the issue's own week; never so
     for the latest issue) nor RECHECK_HOURS young, so it stands only when
     Delphi cannot be asked. A file from before the time was kept is not
-    good either: some hold "no results" for an issue published since."""
-    if not path.exists():
+    good either: some hold "no results" for an issue published since. A file
+    that cannot be read is none."""
+    try:
+        blob = json.loads(path.read_text(encoding="utf-8"))
+        rows = blob["response"].get("epidata") or []
+        issue, (a, b) = blob.get("issue"), blob.get("epiweeks", (0, -1))
+        asked = blob.get("asked") and datetime.fromisoformat(blob["asked"])
+        if asked and asked.tzinfo is None:
+            asked = None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None, False
-    blob = json.loads(path.read_text(encoding="utf-8"))
-    issue, (a, b) = blob.get("issue"), blob.get("epiweeks", (0, -1))
     # the latest issue is asked for open-ended, so only its start is checked
     if not (a <= ew_start and (issue is None or ew_end <= b)):
         return None, False
-    rows = blob["response"].get("epidata") or []
     if rows:
         return [r for r in rows if ew_start <= r["epiweek"] <= ew_end], True
-    if not blob.get("asked"):
+    if not asked:
         return [], False
-    asked = datetime.fromisoformat(blob["asked"])
     final = issue is not None and int(issue) <= _ew_shift(
         _ew(asked.date()), -SETTLED_WEEKS)
     return [], final or _now() - asked < timedelta(hours=RECHECK_HOURS)

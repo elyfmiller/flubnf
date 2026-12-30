@@ -74,6 +74,10 @@ the committed files alone: try again later, the committed bank is still good.
 `build` also writes nothing when a location of the old bank is missing from
 the new one, unless given `--fewer-locations`.
 
+A run's own requests are different: an answer with rows is kept and used
+again, and one without rows is asked for again after six hours until the
+issue is three weeks old. A new issue can so be missed for up to six hours.
+
 ## 2. What ILI+ is
 
 `flubnf/iliplus.py`. Per state and week,
