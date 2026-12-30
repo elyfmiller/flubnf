@@ -369,7 +369,8 @@ def test_the_dataset_routes_come_last():
 def test_a_wrong_method_names_the_first_matching_route(method, path, allow):
     r = client.request(method, path, follow_redirects=False)
     assert r.status_code == 405
-    assert r.headers["allow"] == allow
+    # fastapi 0.170 answers HEAD on every GET route, and says so here
+    assert set(r.headers["allow"].split(", ")) - {"HEAD"} == {allow}
 
 
 @pytest.mark.parametrize("path", ["/forecast/", "/retro/", "/storage/"])
