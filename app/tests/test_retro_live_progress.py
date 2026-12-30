@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient                   # noqa: E402
 
 from app.core import playback, retro, scoring               # noqa: E402
 from app.core import ttlcache                               # noqa: E402
+from app.core.engines import analogue as EA                 # noqa: E402
 from app.ui import server as srv                            # noqa: E402
 from app.ui import retro_prep as ui_retro_prep              # noqa: E402
 from app.ui import retro_seasons as ui_retro_seasons        # noqa: E402
@@ -105,7 +106,8 @@ def _record(root: Path, status: str, **extra):
     root.mkdir(parents=True, exist_ok=True)
     meta = {"season": SEASON, "status": status, "total_weeks": 3,
             "elapsed_s": 20.0, "heartbeat_utc": time.time(),
-            "settings": dict(SETTINGS)}
+            "settings": {**SETTINGS, "groundhog_local_pools":
+                         EA.shipped_local_pools()}}
     meta.update(extra)
     retro.write_meta(root, meta)
 
@@ -209,7 +211,9 @@ def test_a_replay_over_a_sealed_season_counts_its_own_weeks(tmp_path):
 def test_a_finished_replay_that_gained_weeks_offers_its_resume(monkeypatch):
     live = ui_retro_seasons.RETRO_ROOT / SEASON
     _weeks(live, [W1, W2])
-    _record(live, "done", total_weeks=2, finished_utc=time.time())
+    _record(live, "done", total_weeks=2, finished_utc=time.time(), settings={
+        **SETTINGS, "particles": 10_000, "replicates": 3,
+        "groundhog_local_pools": EA.shipped_local_pools()})
     monkeypatch.setattr(retro, "season_vintages", lambda s: [W1, W2, W3])
     p = ui_retro_seasons._retro_progress(SEASON)
     assert p["status"] == "done" and p["added"] == [W3]

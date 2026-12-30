@@ -1155,7 +1155,8 @@ DEFAULTS_KEY = "shipped_defaults"
 #: made after that day joins at the value that changes nothing, which is what
 #: these runs did (the filter's narrowing): without it they would follow its
 #: default when that moves. A table without a key is older than the setting
-#: and reads it from here too.
+#: and reads it from here too; so a setting a replay's table leaves out
+#: (replay_defaults) is brought in before its default moves, not after.
 DEFAULTS_BEFORE_TABLES: Mapping = {
     "pf.particles": 10_000,
     "pf.replicates": 3,

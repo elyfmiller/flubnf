@@ -256,9 +256,8 @@
      <button class="gold" data-guard="retro-run">Resume</button>
     </form>
    </div>
-   {% elif s.resume_refused and s.status != 'done' and not s.stop_reason %}
-   {# where the button would be; a finished replay's badge says it, and a
-      replay that stopped on its own has said why above #}
+   {% elif s.resume_refused and s.status != 'done' %}
+   {# where the button would be; a finished replay's badge says it #}
    <p class="hint" id="rt-refused-{{ sid }}">Resume cannot go on with it: {{ s.resume_refused[0] }}. {{ s.resume_refused[1] }}</p>
    {% endif %}
    {% if s.active %}

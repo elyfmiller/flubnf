@@ -671,7 +671,7 @@ def _tree_refusal(season: str, live: Path, engine: str, asked: dict,
     from app.core import retro
     existing = retro_seasons._weeks_done(live)
     held = f"{season} has {existing} week{'' if existing == 1 else 's'} "
-    over = "archive or discard the existing results to run it."
+    over = "archive or discard the existing results to replay the season."
     # one configuration per tree: completed weeks were built with the
     # recorded model settings (a pre-registry record: its particles and
     # replicates); a different set starts over
@@ -761,7 +761,7 @@ def _resume_refusal(season: str) -> tuple[str, str] | None:
              if k in post}, live)
     except ValueError as e:
         return (f"its settings are refused now ({e})",
-                "Archive or discard the existing results to run it.")
+                "Archive or discard the existing results to replay the season.")
     why = _tree_refusal(season, live, engine, nd, _posted_names(
         post["locations"], post["custom_locations"], post["national"]))
     # no run is asking on these pages

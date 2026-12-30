@@ -436,7 +436,9 @@ def test_a_resume_refuses_to_mix_the_groundhog_forms(tmp_path, monkeypatch):
     def pooled(asof, i, vintages):
         return {}
     pooled.__name__ = meta["settings"]["week_extra"]     # the same donors
-    with pytest.raises(_retro.GroundhogFormMismatch, match="own_share 0.5"):
+    with pytest.raises(_retro.GroundhogFormMismatch,
+                       match="own-state Groundhog; this run asks for the "
+                             "pooled"):
         retro.run_season(root2, "2098-99", ["Ohio"], width=1, engine="analogue",
                          week_extra=pooled)
 
