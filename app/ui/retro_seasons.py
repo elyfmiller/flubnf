@@ -245,6 +245,14 @@ def _claimed_lately(season: str) -> bool:
             and abs(time.time() - claimed_at) <= _CLAIM_GRACE_S)
 
 
+def _beat(meta: dict) -> float:
+    """A run record's last heartbeat; 0 when it has none that reads."""
+    try:
+        return float((meta or {}).get("heartbeat_utc") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _season_status(season: str) -> str:
     """One status per season: running, paused, stopping, stopped, done,
     interrupted, error: …, or "". Across restarts the record's heartbeat
@@ -259,8 +267,7 @@ def _season_status(season: str) -> str:
     if mem in _RETRO_ACTIVE:
         claimed_at = _retro_claim_at.get(season)
         if disk == "interrupted" and not (
-                _claimed_lately(season)
-                and float(meta.get("heartbeat_utc") or 0) < claimed_at):
+                _claimed_lately(season) and _beat(meta) < claimed_at):
             # the worker died without releasing the in-memory claim (a
             # record older than a fresh claim is the last worker's: this
             # one has not opened its own yet)

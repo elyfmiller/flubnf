@@ -183,6 +183,7 @@ def pending(monkeypatch):
     monkeypatch.delenv("FLUBNF_STALE_RUNS", raising=False)
     monkeypatch.setattr(versions, "_restart_needed", lambda fresh=False: fresh)
     before, seasons = dict(state._status), dict(retro_seasons._retro_status)
+    claims = dict(retro_seasons._retro_claim_at)
     for k in ("flash", "flash_kind", "flash_detail"):
         state._status.pop(k, None)
     state._status["running"] = None
@@ -205,6 +206,8 @@ def pending(monkeypatch):
     # a replay let start holds its season, which refuses the next module's
     retro_seasons._retro_status.clear()
     retro_seasons._retro_status.update(seasons)
+    retro_seasons._retro_claim_at.clear()
+    retro_seasons._retro_claim_at.update(claims)
     shared._invalidate_scans()
 
 

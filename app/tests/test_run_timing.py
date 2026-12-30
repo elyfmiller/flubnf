@@ -265,6 +265,7 @@ def test_season_status_stops_claiming_a_dead_run(tmp_path, monkeypatch):
     root = tmp_path / SEASON
     root.mkdir(parents=True)
     ui_retro_seasons._retro_status[SEASON] = "running"      # the claim the dead worker left
+    ui_retro_seasons._retro_claim_at.pop(SEASON, None)      # long ago
     retro.write_meta(root, {"status": "running", "elapsed_s": 12.0,
                             "heartbeat_utc": time.time() - 10})
     assert ui_retro_seasons._season_status(SEASON) == "running"
