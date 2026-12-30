@@ -14,10 +14,8 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.core import fitted as _fitted
 from app.core import horizons as _hzmod
 from app.core import ttlcache
-from app.core import written as _written
 from app.ui import shared, state
 from app.ui.templating import templates
 from app.ui.versions import VERSION_PENDING, VERSIONS
@@ -40,8 +38,8 @@ def _outlook_ready() -> bool:
 def _as_written(bundle: dict, folder) -> dict:
     """The bundle with its maps read from the run's files in `folder`, as
     its weekly report draws them (app/core/written.cards)."""
-    from app.core import report_grid
-    return _written.cards(bundle, report_grid.submitted_fans(folder))
+    from app.core import report_grid, written
+    return written.cards(bundle, report_grid.submitted_fans(folder))
 
 
 def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
@@ -103,6 +101,7 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
     model = next((m for m in ("pf", "analogue") if models.get(m)), "pf")
     observed = (res or {}).get("observed", {})
     by_model: dict = {}
+    from app.core import fitted, written
     models = _hzmod.models_to_canonical(
         models, (res or {}).get(_hzmod.CONVENTION_KEY))
     for mname, md in models.items():
@@ -115,8 +114,8 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
             if len(fips) != 2 or not isinstance(q1, dict) or not obs:
                 continue
             # from the newest week this model used (fitted.KEY)
-            lo = _fitted.basis(obs, _fitted.left_out(res, mname).get(loc),
-                               (res or {}).get("forecast_date"))
+            lo = fitted.basis(obs, fitted.left_out(res, mname).get(loc),
+                              (res or {}).get("forecast_date"))
             if lo.value is None:
                 continue
             probs = categorical_probs_from_quantiles(
@@ -125,7 +124,7 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
                 continue
             vals = [float(v) for v in q1.values()]
             med1 = float(q1.get("0.5", vals[len(vals) // 2]))
-            hover = _written.hover(loc, lo, med1, _first_week(res), probs)
+            hover = written.hover(loc, lo, med1, _first_week(res), probs)
             cards[fips] = {"probs": probs, "name": loc,
                            "abbr": n2a.get(loc, ""),
                            "fips": fips, "hover_html": hover,
@@ -163,15 +162,22 @@ def _first_week(res: dict | None) -> str:
         return ""
 
 
+def _map_week(res: dict | None) -> str:
+    """That week as the page writes it ("Jan 2"); "" without one."""
+    from app.core import written
+    return written.week_words(_first_week(res))
+
+
 def _map_from(rid: str | None, approx: bool) -> str:
     """What the map reads, for its tip: the run's files where the cap or
     the ceiling narrowed them, else the forecast before it; "" for a run
     with neither."""
+    from app.core import written
     from app.core.runs import APP_STATE
     tail = shared._run_tail(rid)
     if not tail:
         return ""
-    if not approx and _written.has_files(APP_STATE / "workroots" / str(rid)):
+    if not approx and written.has_files(APP_STATE / "workroots" / str(rid)):
         return f"from the run's files, after {tail}"
     return f"before {tail}"
 
@@ -314,7 +320,7 @@ def _outlook_block_cached(rid: str | None, mtime: float,
     outlook_src: dict = {}
     outlook_toggle, us_by_model, span = "", {}, ""
     try:
-        from app.core import report_v2, usmap
+        from app.core import fitted, report_v2, usmap
         from app.core.usmap import map_legend, svg_map
         cards = {}
         try:
@@ -356,7 +362,7 @@ def _outlook_block_cached(rid: str | None, mtime: float,
                 by_model = outlook_src.get("by_model") or {}
             order = report_v2.toggle_models(by_model)
             # the changes over more than one week, of the models shown
-            span = _fitted.span_note(
+            span = fitted.span_note(
                 {m: by_model[m] for m in order}
                 or {outlook_src.get("model"): cards}, report_v2.MODEL_SHORT)
             # the national line follows the toggle, as the states do
@@ -616,7 +622,8 @@ def home(request: Request, tab: str = ""):
         "outlook_modified": bool(ob["outlook_date"]) and _modified(res),
         "outlook_n": ob["outlook_n"], "outlook_us": ob.get("outlook_us", ""),
         # the week the map is about, and whether it reads the run's files
-        "outlook_week": _written.week_words(_first_week(res)),
+        # (once the map is drawn, as above)
+        "outlook_week": _map_week(res) if ob["outlook_date"] else "",
         "outlook_from": (_map_from(rid, ob["approx"])
                          if ob["outlook_date"] else ""),
         "outlook_us_by_model": ob.get("us_by_model", {}),

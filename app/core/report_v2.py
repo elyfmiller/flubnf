@@ -1340,7 +1340,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     # the states whose change is over more than one week, under the map
     span = fitted.span_note({m: cbm[m] for m in order}
                             or {default: state_cards}, MODEL_SHORT)
-    span_html = f'<p class="hint rp-span" id="map-span">{_esc(span)}</p>' \
+    span_html = f'\n <p class="hint rp-span" id="map-span">{_esc(span)}</p>' \
         if span else ""
     sections = []
     back_btn = ('<button type="button" class="backbtn" '
@@ -1561,8 +1561,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
  <div class="rp-legends">
   {legend_html}
   <span class="rp-conf"><span class="rp-lbl" aria-hidden="true">Confidence</span>{conf_html}</span>
- </div>
- {span_html}
+ </div>{span_html}
  </div>
  {us_feature}
 </div>

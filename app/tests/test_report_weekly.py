@@ -237,18 +237,19 @@ def test_a_state_with_data_but_no_forecast_is_named_in_the_legend(tmp_path):
 
 
 def test_state_panel_and_national_card_use_the_hub_rate_change_rule():
-    """The one-week-ahead state panel reads hub horizon 0, the same cuts as
-    its map card, and the national card uses the hub's US population rather
-    than a rounded constant."""
+    """The one-week-ahead state panel reads hub horizon 0, with the same cuts
+    as its map card (one week's, or those for the length of the change from
+    an older week: fitted.Basis), and the national card uses the hub's US
+    population rather than a rounded constant."""
     src = (Path(__file__).resolve().parents[2]
            / "app/ui/pipeline.py").read_text(encoding="utf-8")
     assert 'pop_l = us_pop if fips_l == "US" else int(n2p.get(loc, 1e6))' \
         in src
     # both fan sources (PF samples, Groundhog grid) read horizon 0
-    assert 'src["0"], float), lo_l, pop_l, 0)' in src
-    assert "grid[0], lo_l, pop_l, 0)" in src
-    assert "q1, lo_us, us_pop, 0)" in src
-    assert "q1, lo_us, 340_000_000, 0)" not in src
+    assert 'src["0"], float), lo_l, pop_l, b_l.horizon)' in src
+    assert "grid[0], lo_l, pop_l, b_l.horizon)" in src
+    assert "q1, lo_us.value, us_pop, lo_us.horizon)" in src
+    assert "q1, lo_us.value, 340_000_000" not in src
 
 
 def test_weekly_report_carries_the_ui_kit(tmp_path):

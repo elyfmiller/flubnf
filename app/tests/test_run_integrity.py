@@ -377,6 +377,8 @@ def test_no_underreporting_headsup_on_run(tmp_path, monkeypatch):
     monkeypatch.setattr(core_data, "vintage_path",
                         lambda d: reads.append(d) or vint)
     monkeypatch.setattr(ui_pipeline, "_run_all", lambda spec: None)
+    # this run's messages only: the log is the process's
+    monkeypatch.setitem(ui_state._status, "log", [])
     r = client.post("/run", data={"forecast_date": "2098-01-04",
                                   "locations": ["Ohio"]},
                     follow_redirects=False)

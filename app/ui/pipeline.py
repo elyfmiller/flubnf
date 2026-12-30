@@ -20,8 +20,6 @@ import shutil
 import sys
 from pathlib import Path
 
-from app.core import fitted as _fitted
-from app.core import written as _written
 from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
                            RunSpec, lease_workroot, oracle_applied,
                            report_settings, settings_html, spec_settings,
@@ -159,6 +157,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     `left_out`: {model: {location: [weeks]}} of `obs` each model left out
     of its fit (fitted.by_member); its categories are measured from the newest
     week it used. Mutates `outcome`; the caller contains failures."""
+    from app.core import fitted as _fitted
+    from app.core import written as _written
     import json as _json
     from datetime import date as _dd
     from datetime import timedelta as _tdd
@@ -643,6 +643,7 @@ def _run_all(spec: RunSpec) -> None:
     standalone submissions (no blend; each under its own hub identity,
     submit.MODEL_ABBR), scoring and the weekly report. One workroot, one
     ledger row."""
+    from app.core import fitted as _fitted
     import pandas as pd
     from app.core import rescale as _rescale
     from app.core import run_label as _run_label_mod
