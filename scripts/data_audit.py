@@ -1,6 +1,5 @@
 """OPS: multi-season data-processing audit: every known trap, checked empirically."""
 import glob
-import json
 import sys
 
 import numpy as np
@@ -36,27 +35,23 @@ gaps = d.diff().dt.days
 for i, g in enumerate(gaps):
     if g and g > 14:
         issues.append(f"vintage gap {d[i-1].date()} -> {d[i].date()} ({int(g)} d) — seed dates must avoid; preflight exists")
-cfg = HUB/'hub-config/tasks.json'
-if cfg.is_file():
-    ref = set()
-    for r in json.loads(cfg.read_text(encoding='utf-8')).get('rounds') or []:
-        for m in r.get('model_tasks') or []:
-            t = (m.get('task_ids') or {}).get('reference_date') or {}
-            ref |= {str(x) for k in ('required', 'optional') for x in t.get(k) or []}
-    # a round's data is as of the Saturday before its reference date; the
-    # weeks before the first vintage have no archive to be missing from.
-    # The list names every date a round could take, held or not
-    asof = sorted(str((pd.Timestamp(x) - 7*DAY).date()) for x in ref)
-    known, none = set(vints), D.no_data_weeks()
-    lost = [w for w in asof if vints[0] <= w <= vints[-1] and w not in known and w not in none]
-    if lost:
-        issues.append(f"FluSight round dates whose as-of week has no vintage: {', '.join(lost)}")
-    else:
-        ok.append("every FluSight round date so far has its as-of week's vintage, or no published data")
+# a round was held where the clone has a forecast file for it (the baseline's,
+# in every clone); its data is as of the Saturday before its reference date
+held = sorted({f.name[:10] for f in (HUB/'model-output').glob('*/????-??-??-*')})
+asof = {str((pd.Timestamp(r) - 7*DAY).date()): r for r in held}
+lost = [f"{w} (round {r})" for w, r in asof.items() if vints[0] <= w <= vints[-1] and w not in set(vints)]
+if not held:
+    issues.append(f"no forecast files to read the rounds from ({HUB/'model-output'})")
+elif lost:
+    issues.append(f"weeks FluSight held a round on, with no vintage: {', '.join(lost)}")
 else:
-    issues.append(f"no round list to check the vintages against ({cfg})")
+    ok.append(f"every one of the {len(held)} rounds held has its week's vintage")
 for w in shipped:
-    twin = D.archive_twin(w)
+    try:
+        twin = D.archive_twin(w)
+    except Exception as e:
+        issues.append(f"the hub archive's {w} could not be compared with the shipped snapshot ({type(e).__name__})")
+        continue
     if twin is None:
         continue
     if twin['differ']:

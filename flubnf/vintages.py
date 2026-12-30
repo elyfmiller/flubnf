@@ -5,9 +5,9 @@ target-data-archive does not hold, as repo artefacts.
 
 The hub archives `target-data/target-hospital-admissions.csv` by hand as
 `auxiliary-data/target-data-archive/target-hospital-admissions_<Saturday>.csv`
-and skipped nine weeks that FluSight scored. Each skipped week's published
-file exists in the hub's commit history; the copies here are those files,
-bytes unchanged, renamed to the archive's naming. A shallow hub clone
+and skipped ten weeks that FluSight scored. Each skipped week's published
+file exists in the hub's commit history; the copies here are nine of those
+files (not 2026-05-23's), bytes unchanged, renamed to the archive's naming. A shallow hub clone
 (setup.sh) cannot reach that history, so FluBNF ships them.
 
 Each file is listed in manifest.json (as-of week, reference date, season,

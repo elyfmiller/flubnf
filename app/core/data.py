@@ -154,17 +154,21 @@ def archive_twin(date: str) -> dict | None:
     """The hub archive's own file for a week FluBNF ships a snapshot of,
     beside that snapshot: {"values", "differ"}, how many reported (date,
     location) values the two hold between them and how many are not the same
-    in both. By value: the archive writes the same numbers in other bytes.
-    None for a week with only one of the two."""
+    in both, or are given twice with two values in one. By value: the archive
+    writes the same numbers in other bytes. None for a week with only one of
+    the two."""
     p = ARCHIVE / f"target-hospital-admissions_{date}.csv"
     if str(date) not in shipped_weeks() or not p.is_file():
         return None
-    mine, theirs = (
-        load_vintage(date, f).drop_duplicates(["date", "location"])
-        .set_index(["date", "location"])["value"]
-        for f in (shipped_vintages.shipped_path(date, SHIPPED), p))
-    both = pd.concat([mine, theirs], axis=1)
+    key, sides, twice = ["date", "location"], [], []
+    for f in (shipped_vintages.shipped_path(date, SHIPPED), p):
+        s = (load_vintage(date, f).drop_duplicates([*key, "value"])
+             .set_index(key)["value"])
+        twice += list(s.index[s.index.duplicated()])
+        sides.append(s[~s.index.duplicated()])
+    both = pd.concat(sides, axis=1)
     same = both.iloc[:, 0] == both.iloc[:, 1]       # one side absent: not
+    same &= ~both.index.isin(twice)
     return {"values": int(len(both)), "differ": int((~same).sum())}
 
 

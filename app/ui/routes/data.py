@@ -147,6 +147,9 @@ def _data_context(loc: str = "", vintage: str = "", freshness=None) -> dict:
            "shipped": shipped, "n_shipped": len(shipped),
            "shipped_labels": {w: state.data_mod.vintage_source(w)["label"]
                               for w in shipped},
+           # shipped weeks the archive has since gained a file for, with
+           # other values: a run reads the shipped one
+           "revised": [w for w in shipped if "differ" in _twin_words(w)],
            "latest": None, "vintages": list(reversed(vs)),
            "sel_vintage": "", "sel_loc": "", "loc_names": [],
            # the live target file's newest week, when the archive has not
