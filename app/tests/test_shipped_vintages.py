@@ -122,6 +122,11 @@ SAME = ('"date","location","location_name","value","weekly_rate"\n'
      "1 of 2 values differ; runs read the snapshot"),
     (SAME.replace("5.0", ""), {"values": 2, "differ": 1},
      "1 of 2 values differ; runs read the snapshot"),
+    # a row given twice: the same value is one row, another value is not
+    (SAME + '"2098-10-11","39","Ohio",10,0.1\n', {"values": 2, "differ": 0},
+     "the same values"),
+    (SAME + '"2098-10-11","39","Ohio",99,0.1\n', {"values": 2, "differ": 1},
+     "1 of 2 values differ; runs read the snapshot"),
 ])
 def test_an_archive_twin_is_compared_by_value(tmp_path, monkeypatch, archived,
                                               want, words):
@@ -145,6 +150,9 @@ def test_an_archive_twin_is_compared_by_value(tmp_path, monkeypatch, archived,
     page = client.get("/data", params={"vintage": "2098-10-11"}).text
     line = page.split("Hub archive&#39;s file", 1)[1].split("</dd>", 1)[0]
     assert words in line
+    # and named under the archive's "?", whichever week is chosen
+    said = "gained a file with other values for 2098-10-11; runs read"
+    assert (said in client.get("/data").text) == bool(want["differ"])
     assert "Hub archive&#39;s file" not in client.get(
         "/data", params={"vintage": "2098-10-04"}).text
 
@@ -184,7 +192,13 @@ def test_pinned_digests_match_the_manifest_and_the_files(shipped_vintages):
         assert e["source_path"] == "target-data/target-hospital-admissions.csv"
         assert len(e["hub_commit_sha"]) == 40
         assert e["hub_commit_sha"].startswith(e["hub_commit"])
-        assert e["location_count"] == 53 and e["rows"] > 7000
+        t = pd.read_csv(p, dtype={"location": str})
+        assert (e["rows"], e["location_count"]) == (len(t), t.location.nunique())
+        assert e["location_count"] == 53 and t["date"].max() == asof
+        day = pd.Timestamp(asof)
+        assert e["reference_date"] == f"{day + pd.Timedelta(days=7):%Y-%m-%d}"
+        first = day.year - (day.month < 8)
+        assert e["season"] == f"{first}-{(first + 1) % 100}"
     # the two weeks with nothing to fill, with their reference dates
     nd = shipped.no_data_weeks()
     assert {w: e["reference_date"] for w, e in nd.items()} == {
@@ -406,23 +420,35 @@ def test_the_audit_names_a_round_with_no_vintage(tmp_path):
     (hub / "auxiliary-data" / "locations.csv").write_text(
         "abbreviation,location,location_name,population\n"
         "OH,39,Ohio,1\nUT,49,Utah,1\nUS,US,US,2\n")
-    # eleven Saturdays, one of them skipped
+    # eleven Saturdays, two of them skipped
     weeks = [f"{t:%Y-%m-%d}" for t in pd.date_range(
-        "2026-11-14", periods=11, freq="7D") if f"{t:%m-%d}" != "11-28"]
+        "2026-11-14", periods=11, freq="7D")
+        if f"{t:%m-%d}" not in ("11-28", "12-26")]
     for w in weeks:
         (arch / f"target-hospital-admissions_{w}.csv").write_text(
             ROWS.replace("2098-10-04", w).replace('"Ohio",10', '"Ohio",')
             + f'{w},"US","US",15,0.1\n2026-10-03,"39","Ohio",,\n')
-    (hub / "hub-config").mkdir()
-    (hub / "hub-config" / "tasks.json").write_text(json.dumps(
-        {"rounds": [{"model_tasks": [{"task_ids": {"reference_date": {
-            "required": None, "optional": [
-                "2026-11-14", "2026-11-28", "2026-12-05", "2026-12-12",
-                "2026-12-26"]}}}]}]}))
+    # a round is one the hub holds a forecast file for: 11-28's data has no
+    # vintage, and nobody forecast 01-02 from 12-26, skipped too
+    weeks = weeks + ["2026-11-28"]
+    held = hub / "model-output" / "FluSight-baseline"
+    held.mkdir(parents=True)
+    for w in weeks:
+        ref = f"{pd.Timestamp(w) + pd.Timedelta(days=7):%Y-%m-%d}"
+        (held / f"{ref}-FluSight-baseline.csv").write_text("")
+    # a file the archive gained for a shipped week, cut short
+    (arch / "target-hospital-admissions_2026-11-07.csv").write_text("")
     ok, found = _audit(hub)
-    assert ("FluSight round dates whose as-of week has no vintage: 2026-11-28"
-            in found)
+    assert ("weeks FluSight held a round on, with no vintage: 2026-11-28 "
+            "(round 2026-12-05)\n") in found
+    assert ("the hub archive's 2026-11-07 could not be compared with the "
+            "shipped snapshot (EmptyDataError)") in found
     assert "median 0.0% of cells" in ok
+    (arch / "target-hospital-admissions_2026-11-28.csv").write_text(
+        (arch / f"target-hospital-admissions_{weeks[0]}.csv").read_text())
+    ok, found = _audit(hub)
+    assert "every one of the 10 rounds held has its week's vintage" in ok
+    assert "with no vintage" not in found
     # a hub with nothing in its archive is audited on the shipped weeks
     empty = tmp_path / "none"
     (empty / "auxiliary-data" / "target-data-archive").mkdir(parents=True)
@@ -430,4 +456,4 @@ def test_the_audit_names_a_round_with_no_vintage(tmp_path):
         (hub / "auxiliary-data" / "locations.csv").read_text())
     ok, found = _audit(empty)
     assert "(9 shipped with FluBNF)" in ok
-    assert "no round list to check the vintages against" in found
+    assert "no forecast files to read the rounds from" in found

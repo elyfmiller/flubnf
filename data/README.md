@@ -21,7 +21,7 @@ Every read goes through `flubnf/bank.py`, which checks the manifest digest and r
 
 # data/vintages/: shipped truth snapshots
 
-Retrospectives replay a season week by week, and each week reads the hub's dated truth vintage `auxiliary-data/target-data-archive/target-hospital-admissions_<Saturday>.csv`. The hub keeps that archive by hand and skipped nine weeks that FluSight scored. The published file for each of those weeks exists in the hub's commit history; `data/vintages/` holds those files, bytes unchanged, renamed to the archive's naming, so a shallow hub clone (the one `setup.sh` makes) replays those weeks too.
+Retrospectives replay a season week by week, and each week reads the hub's dated truth vintage `auxiliary-data/target-data-archive/target-hospital-admissions_<Saturday>.csv`. The hub keeps that archive by hand and skipped ten weeks that FluSight scored. The published file for each exists in the hub's commit history; `data/vintages/` holds nine of those files, bytes unchanged, renamed to the archive's naming, so a shallow hub clone (the one `setup.sh` makes) replays those weeks too.
 
 | As-of week | Reference date | Season | Hub commit |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Retrospectives replay a season week by week, and each week reads the hub's dated
 
 A filled week is replayed and scored like any other: against the settled truth, relative to the FluSight baseline submitted for that reference date. The player and the season report caption such a week with its source ("data: hub snapshot, commit 1c8e1141"), and the Data tab marks it as a shipped snapshot.
 
-One more skipped week is not shipped yet: as-of 2026-05-23 (reference 2026-05-30), published in hub commit `0521314f`. A 2025-26 replay has no such week, and `scripts/data_audit.py` names it.
+The tenth, as-of 2026-05-23 (reference 2026-05-30, hub commit `0521314f`), is not shipped yet: a 2025-26 replay has no such week, and `scripts/data_audit.py` names it.
 
 Two weeks have no published data anywhere and no FluSight round, so there is nothing to fill and nothing to score: as-of 2024-05-04 (reference 2024-05-11; HHS hospital reporting ended) and as-of 2025-01-18 (reference 2025-01-25; federal communications pause). The manifest lists them under `no_data_weeks`; the player and the season report show a placeholder for them ("No data published; no FluSight round this week") instead of skipping the date.
 

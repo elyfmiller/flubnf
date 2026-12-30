@@ -107,7 +107,7 @@
     Its "?" holds the page's one rule (a past week's run reads that
     week's vintage) and what "shipped" means #}
  <div><div class="card dt-archive">
-  {% call tips.heading("Archive", "archive", gloss="vintage") %}A run on a past week reads that week's archived vintage, never later revisions.{% if n_shipped %} Shipped: weeks the hub archive skipped, taken from the hub's own published target-data and committed with FluBNF (data/vintages/); replays read them like archived vintages.{% endif %}{% endcall %}
+  {% call tips.heading("Archive", "archive", gloss="vintage") %}A run on a past week reads that week's archived vintage, never later revisions.{% if n_shipped %} Shipped: weeks the hub archive skipped, taken from the hub's own published target-data and committed with FluBNF (data/vintages/); replays read them like archived vintages.{% endif %}{% if revised %} The hub's archive has since gained a file with other values for {{ revised | join(", ") }}; runs read the shipped one.{% endif %}{% endcall %}
   {% if n_vintages %}
   {% call tips.stats("dt-archstats", label="Archive") %}
    {% set shp %}{% if n_shipped %}{{ tips.badge("info", n_shipped ~ " shipped", id="n-shipped") }}{% endif %}{% endset %}

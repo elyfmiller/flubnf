@@ -10,8 +10,8 @@
   * The Model settings panel lists only what a student can set, with hints
     free of engine names; Methods lists the fixed values.
   * The Settings "i" and the archive-gap refusal say the rule as it works:
-    a Saturday the archive skipped is refused, and holidays are named only
-    for a gap of a week or two.
+    a Saturday the archive skipped is refused with how wide the gap is, and
+    no guess at why.
   * The Real-time and Vintage pills are a group of pressed buttons.
   * The run page says how a modified run's files were named once, under
     one heading.
