@@ -302,7 +302,9 @@ def normalize(text: str, paths: dict) -> str:
 
 def _paths(root: Path, env: dict) -> dict:
     from flubnf.settings import BNG
-    return {root: "<ROOT>", BNG: "<BNG>", env["carry"]: "<CARRY>"}
+    # as the conf names it: another path only where BNG is conda's link
+    return {root: "<ROOT>", pf.bng_file(BNG): "<BNG>",
+            env["carry"]: "<CARRY>"}
 
 
 def _read(path: Path, paths: dict):

@@ -21,7 +21,7 @@ in the console does it today.
 1. Install FluBNF ([README](../README.md#quick-start)). The Groundhog
    needs no engine. The Liu-West filter needs the engine, which
    `./setup_engine.sh` installs, as the first open of FluBNF does.
-2. Set the header's switch to **Your data** (a new install opens on it),
+2. Set the header's switch to **Your data** (the console first opens on it),
    then on the Data tab upload your CSV, or the upload box's **Template CSV** or **hubverse template** to see one that works. The check reads
    the file, stores nothing, and lists what it read and what it refused.
 3. Store it from the check, then forecast a week on the Forecast tab, or

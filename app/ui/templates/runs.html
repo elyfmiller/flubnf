@@ -47,7 +47,7 @@
   <strong class="st-lcount">{{ n_led }} run{{ "" if n_led == 1 else "s" }}
   recorded</strong>
   <span class="st-newest">{{ tips.icon("clock") }} newest {{ ledger[0].label }}
-  <span class="uk-sr">(</span>{{ tips.badge(ST.get(ledger[0].status, "error"), ledger[0].status) }}<span class="uk-sr">)</span></span></summary>
+  {%- if ledger[0].status != "ok" %} <span class="uk-sr">(</span>{{ tips.badge(ST.get(ledger[0].status, "error"), ledger[0].status) }}<span class="uk-sr">)</span>{% endif %}</span></summary>
 {# a filter on the rows the page holds (a script: every row shows without
    it): a status or kind, and a date typed in part ("10-03") #}
 <div class="st-filter" id="st-filter" hidden>
