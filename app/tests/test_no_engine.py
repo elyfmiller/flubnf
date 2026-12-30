@@ -31,7 +31,7 @@ from test_data_source import (W1, W2, W3, _capture, _hub,     # noqa: E402,F401
                               _isolated, client)
 
 NO_ENGINE = ("Not run: the Oracle SIHRS needs the particle-filter engine, "
-             "which is not installed on this machine. Choose Groundhog only.")
+             "which is not installed on this machine. The Groundhog runs without it.")
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def test_oracle_sihrs_only_is_refused_without_the_engine(started, monkeypatch):
     assert started == []
     assert ui_state._status["flash"] == (
         "Not run: the Oracle SIHRS needs the particle-filter engine, whose "
-        "install is incomplete. Choose Groundhog only.")
+        "install is incomplete. The Groundhog runs without it.")
 
 
 def test_a_research_run_is_refused_without_the_engine(started):
