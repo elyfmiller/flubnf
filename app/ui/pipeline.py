@@ -676,6 +676,7 @@ def _run_all(spec: RunSpec) -> None:
     submit.MODEL_ABBR), scoring and the weekly report. One workroot, one
     ledger row."""
     import pandas as pd
+    from app.core import run_label as _run_label_mod
     from app.core import scoring
     from app.core.engines import analogue as an_engine
     from app.core.engines import pf as pf_engine

@@ -19,6 +19,7 @@ import html
 import json
 import os
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -31,8 +32,10 @@ import flubnf.settings as fs                                 # noqa: E402
 import flubnf.tailcap as tc                                  # noqa: E402
 from app.core import archive_record as AR                    # noqa: E402
 from app.core import coverage as C                           # noqa: E402
+from app.core import knobs as K                              # noqa: E402
 from app.core import report_grid as G                        # noqa: E402
 from app.core import report_v2, submitted                    # noqa: E402
+from app.core import run_label as RL                         # noqa: E402
 from app.core import submit as SB                            # noqa: E402
 from app.core.runs import Ledger                             # noqa: E402
 
@@ -111,6 +114,90 @@ def test_a_run_with_a_floor_holds_the_exponent_and_records_it(engines):  # noqa:
                          "output.tail_mode": "clip"})
     assert "floor" not in out["tail_cap"]
     assert engines["seen"][-1]["floor"] == 0.0
+
+
+def test_a_run_records_the_newest_week_its_forecasts_use(engines):  # noqa: F811
+    engines["set_ohio"](5.0)
+    _, out = _run()
+    assert out["data_through"] == ASOF
+    # Ohio's newest week set aside: the others still use it
+    _, out = _run(SET_ASIDE)
+    assert out["data_flags"]["pf"]
+    assert out["data_through"] == ASOF
+    # the newest week dropped everywhere: the week before
+    _, out = _run(weeks_to_drop=1)
+    before = (date.fromisoformat(ASOF) - timedelta(days=7)).isoformat()
+    assert out["data_through"] == before
+    assert RL.fitted_through(out) == before
+
+
+def test_a_run_records_the_oracle_step_it_applied(engines):  # noqa: F811
+    engines["set_ohio"](5.0)
+    spec, out = _run(knobs={"oracle.w": 0.25, "oracle.narrow": 0.7})
+    assert out["oracle_step"] == {"w": 0.25, "narrow": 0.7}
+    said = dict(runs_mod.spec_settings(spec, out))
+    assert said["Oracle step"] == "on, weight 0.25"
+    # a run that named no weight records the shipped one, and keeps it
+    spec, out = _run(knobs={})
+    w = out["oracle_step"]["w"]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("flubnf.oracle.W_PRODUCTION", 0.9)
+        assert dict(runs_mod.spec_settings(spec, out))["Oracle step"] == \
+            f"on, weight {w:g}" != "on, weight 0.9"
+
+
+def test_an_older_runs_weight_is_the_one_its_files_hold(tmp_path, monkeypatch):
+    """A run from before the record: its oracle.json, else the weight its
+    settings named, else no number."""
+    monkeypatch.setattr(runs_mod, "APP_STATE", tmp_path)
+    rid = "20261125T221251-f9f105"
+    ran = {"oracle": "admissions-fbase@x", "pf_cells": 3}
+
+    def said(outcome=ran, knobs=None, run_id=rid):
+        spec = {"engine": "all", "forecast_date": "2026-11-21",
+                "extra": K.write_extra(dict(knobs or {}), {})}
+        return dict(runs_mod.spec_settings(spec, outcome, run_id))["Oracle step"]
+    assert said() == "on, weight not recorded"
+    assert said(knobs={"oracle.w": 0.25}) == "on, weight 0.25"
+    assert said(knobs={"oracle.narrow": 0.7}) == "on, weight not recorded"
+    f = tmp_path / "workroots" / rid / "oracle.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({"w": 0.5}))
+    assert said() == "on, weight 0.5"
+    f.write_text("{")
+    os.utime(f, (1, 1))
+    assert said() == "on, weight not recorded"
+    # what the outcome recorded comes first; an id that is not a run's opens
+    # nothing
+    f.write_text(json.dumps({"w": 0.5}))
+    os.utime(f, (2, 2))
+    assert said({**ran, "oracle_step": {"w": 1.0}}) == "on, weight 1"
+    assert said(run_id="../" + rid) == "on, weight not recorded"
+    # a run that has not finished says what it will use
+    assert said(outcome=None) == "on (console default)"
+
+
+def test_the_results_say_how_far_the_cap_pulled_each_model_in():
+    def rec(**ks):
+        return {n: dict(THIN, k=k, flags={}) for n, k in ks.items()}
+    out = {"tail_cap": {"mode": "shrink", "by_location": {
+        "pf": rec(Ohio=0.4712, Utah=0.8, Iowa=0.9, Maine=1.0),
+        "analogue": rec(Ohio=1.0, Utah=1.0)}}}
+    spec = json.dumps({"engine": "all", "forecast_date": "2026-11-21"})
+    page = html.unescape(runs_mod.results_html(out, spec))
+    assert '<th scope="row">Upper-tail cap</th>' in page
+    assert ("pulled in at 3 of 4 locations, median exponent 0.8, smallest "
+            "0.47 (Ohio)") in page
+    assert "pulled in at none of 2 locations" in page
+    # one model's run says one line; the clip form and a run without the
+    # record none
+    one = html.unescape(runs_mod.results_html(out, json.dumps(
+        {"engine": "analogue", "forecast_date": "2026-11-21"})))
+    assert "none of 2" in one and "3 of 4" not in one
+    for cap in ({"mode": "clip", "by_location": out["tail_cap"]["by_location"]},
+                {"n": 10.0, "mode": "shrink"}, None):
+        assert "Upper-tail cap</th>" not in runs_mod.results_html(
+            {"tail_cap": cap}, spec)
 
 
 def _first_call_fails(monkeypatch):

@@ -185,7 +185,7 @@ def spec_settings(spec, outcome=None, run_id: str = "") -> list:
         pairs.append(("Oracle step", "not applied (a run from before the "
                                      "step)"))
     else:
-        pairs.append(("Oracle step", oracle_ran(o, run_id)
+        pairs.append(("Oracle step", oracle_ran(o, run_id, d)
                       if o.get("oracle") not in (None, "", "none")
                       else oracle_label(extra, d)))
     # only a spec with a knobs record: shipped and older rows are unchanged.
@@ -377,16 +377,19 @@ def oracle_label(extra: dict | None, spec=None) -> str:
     return "on (console default)"
 
 
-def oracle_ran(outcome: dict, run_id: str = "") -> str:
+def oracle_ran(outcome: dict, run_id: str = "", spec=None) -> str:
     """The Oracle step a finished run applied, with the weight it used: the
     one its outcome recorded ("oracle_step"); for a run from before that
-    record, the one in its oracle.json; else "on, weight not recorded" (its
-    files are gone). Never the weight a run started now would use."""
-    from app.core.knobs import _fmt
+    record, the one in its oracle.json, else the one its settings named;
+    else "on, weight not recorded" (the weight of the day, and its files are
+    gone). Never the weight a run started now would use."""
+    from app.core.knobs import _fmt, model_record
     step = outcome.get("oracle_step")
     w = step.get("w") if isinstance(step, dict) else None
     if w is None and is_run_id(run_id):
         w = _recorded_weight(APP_STATE / "workroots" / run_id / "oracle.json")
+    if w is None and spec is not None:
+        w = model_record(spec).get("oracle.w")
     try:
         return f"on, weight {_fmt(float(w))}"
     except (TypeError, ValueError):

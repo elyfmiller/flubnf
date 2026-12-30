@@ -191,6 +191,19 @@ def test_groundhog_run_writes_results_exports_and_scores(tmp_path):
     assert max(d for d, _ in res["observed"]["Adult"]) == FD
 
 
+def test_the_newest_week_the_forecasts_use_is_recorded(tmp_path):
+    """Beside the data's own newest: a week dropped, or treated as
+    unreported, is not one the forecasts use."""
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    got = []
+    for k in (0, 1):
+        w = tmp_path / str(k)
+        w.mkdir()
+        outcome, _ = CR.run(spec_for(ds, weeks_to_drop=k), ds, w)
+        got.append(outcome["data_through"])
+    assert got == [FD, "2023-11-25"]
+
+
 def test_thin_donor_pool_abstains_and_is_recorded(tmp_path):
     raw = grouped_bytes(start=date(2023, 8, 5), end=date(2024, 2, 24))
     ds = D.ingest(raw, "one season", kind="count")

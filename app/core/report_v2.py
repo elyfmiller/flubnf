@@ -1069,8 +1069,9 @@ def report_dates(asof: str, data_through=None, fitted=None) -> dict:
     header's words, the run's name in the pages' words
     (app/core/run_label): "line" ("Data through Nov 21 · forecasts for
     weeks ending Nov 28 to Dec 19", from the week the run recorded reading
-    when given, and `fitted`, the newest its forecasts use), "round" ("FluSight round 2026-11-28") and "title" (the
-    page title's: the line, then the round, which carries the year).
+    when given, and `fitted`, the newest its forecasts use), "round"
+    ("FluSight round 2026-11-28") and "title" (the page title's: the line,
+    then the round, which carries the year).
 
     The line's year rule is taken against the as-of, not the day the page
     is built: a stored or shared report reads the same whenever it is

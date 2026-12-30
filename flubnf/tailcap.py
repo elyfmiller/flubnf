@@ -18,19 +18,20 @@ Either way the median and every lower quantile are untouched, order is
 preserved, no level goes below the block's own median, and a location whose
 recent level is 0 or unknown is left alone.
 
-It is not only a backstop for implausible values. At 10 times the larger
-level the shrink form set the largest 97.5% quantile in most locations of
-the 2026-11-28 round: all 53 of one member's (median exponent 0.58) and 37
-of the other's (0.84). A run records what it did to each (cap_record).
+It is not only a backstop for implausible values. In runs of the 2026-11-28
+and 2026-12-19 rounds, at 10 times the larger level, the shrink form pulled
+in all 53 locations of one member, and 37 and then 6 of the other's. A run
+records what it did to each (cap_record).
 
- It runs on the hub rows at the output stage, after
+It runs on the hub rows at the output stage, after
 the Oracle step, the narrowing and the output floor, so the run record and
 the files agree. Each member's level reads the weeks that member fitted
 (app/ui/pipeline.py _fitted_obs): a week set aside in the Data issues box,
 treated as unreported by a missing-data rule, or trimmed by weeks_to_drop
 is left out of it. The rows arrive in whole admissions (app.core.submit), so
 the levels the cap moves are rounded back to whole admissions and the block
-kept monotone: the limit is met to within half an admission.
+kept monotone: the limit is met to within half an admission, unless the
+shrink form's floor holds the exponent.
 
 Screened post hoc on the stored replays (docs/team/submission.md,
 2026-10-22): on the Oracle member's 44 stage-rule weeks a cap at 15-20x
