@@ -202,6 +202,7 @@ def test_the_weekly_reports_panel_is_marked():
     assert marks["39"] and marks["39"][0][0] == report_grid.RESCALED[0]
     assert "multiplied by 0.47" in marks["39"][0][1]
     assert not marks["49"]
+    assert report_grid.marks_key(got) == ": ".join(report_grid.RESCALED)
     # drawn without the filter's model: nothing of its own to mark
     alone = {"panels": [{"key": "39", "name": "Ohio",
                          "models": {"analogue": f}}]}
@@ -209,12 +210,42 @@ def test_the_weekly_reports_panel_is_marked():
         "panels"][0].get("marks")
 
 
-def test_the_report_keeps_the_record_in_its_inputs():
+def test_the_report_keeps_the_record_in_its_inputs_and_draws_it(tmp_path):
     import inspect
 
+    from app.core import report_v2
     from app.ui import pipeline as P
-    src = inspect.getsource(P._write_weekly_report)
-    assert '"rescale"' in src
+    from test_cap_record import _marked
+    assert '"rescale"' in inspect.getsource(P._write_weekly_report)
+    bundle = _marked()
+    name = next(p["name"] for p in bundle["grid"]["panels"]
+                if "pf" in p["models"])
+    plain = report_v2.render_bundle(bundle, tmp_path / "a.html").read_text()
+    entry = ONE["by_location"]["pf"]["Ohio"]
+    bundle["rescale"] = {"by_location": {"pf": {name: entry}}}
+    page = report_v2.render_bundle(bundle, tmp_path / "b.html").read_text()
+    said = "the newest report is 17"          # the panel's mark
+    assert said in page and said not in plain
+
+
+def test_an_own_data_run_records_the_rescale_too(tmp_path, monkeypatch):
+    from app.core import custom_run as CR
+    from app.core import datasets as D
+    from test_custom_run import _fake_pf, grouped_bytes, spec_for
+    monkeypatch.setattr(D, "ROOT", tmp_path / "datasets")
+    ds = D.ingest(grouped_bytes(), "wave", kind="count")
+    _fake_pf(monkeypatch, ds.groups)
+    fixed = pf_engine.collect
+
+    def collect(w):
+        d = pf_engine.Draws(fixed(w))
+        d.rescale = {ds.groups[0]: [(17.0, 34.0, True)]}
+        return d
+    monkeypatch.setattr(pf_engine, "collect", collect)
+    out, _ = CR.run(spec_for(ds, engine="all"), ds, tmp_path / "w",
+                    pf_state="ready")
+    assert out["rescale"]["by_location"]["pf"] == {ds.groups[0]: {
+        "reported": 17.0, "fitted": 34.0, "factor": 0.5, "cells": [0.5]}}
 
 
 def test_draws_are_a_plain_mapping_to_everything_else():

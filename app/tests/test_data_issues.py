@@ -628,6 +628,15 @@ def test_a_run_with_dropped_weeks_is_judged_on_the_weeks_it_uses(
     st = started[-1].extra["data_choices"]["states"]
     assert st["Ohio"]["from_week"] == NEW
     assert st["Utah"]["from_week"] == WEEKS[-2]
+    # a 0 left after the trim is chosen for on its own week
+    live = tmp_path / "hub" / data.LIVE_TARGET
+    live.write_text(live.read_text().replace(f"{WEEKS[-2]},39,Ohio,40",
+                                             f"{WEEKS[-2]},39,Ohio,0"))
+    _post({"weeks_to_drop": "1", "gap.39": "level"})
+    st = started[-1].extra["data_choices"]["states"]
+    assert st["Ohio"]["from_week"] == WEEKS[-2]
+    live.write_text(live.read_text().replace(f"{WEEKS[-2]},39,Ohio,0",
+                                             f"{WEEKS[-2]},39,Ohio,40"))
     # the page shows the box the kept form's run would record
     _form(weeks_to_drop="1")
     box = _box()

@@ -266,9 +266,22 @@ def test_the_box_judges_the_weeks_the_run_uses(tmp_path, monkeypatch):
     r = reported.check(drop_same_day=True)
     (g,) = r.gaps
     assert (g.location, g.from_week) == ("Nebraska", WEEKS[-2])
+    assert g.reported[-1][0] == WEEKS[-2]
     # every reported week dropped: no week to judge, and no fault
     assert [g.location for g in reported.check(weeks_to_drop=6).gaps] == [
         "Nebraska"]
+
+
+def test_a_zero_left_after_the_trims_is_judged_there(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "0"})
+    live = root / data.LIVE_TARGET
+    live.write_text(live.read_text().replace(f"{WEEKS[-2]},39,Ohio,40",
+                                             f"{WEEKS[-2]},39,Ohio,0"))
+    (g,) = reported.check().gaps
+    assert (g.flag(), g.from_week) == ("0, 0 after 40, 40", NEW)
+    for trim in ({"drop_same_day": True}, {"weeks_to_drop": 1}):
+        (g,) = reported.check(**trim).gaps
+        assert (g.flag(), g.from_week) == ("0 after 40, 40, 40", WEEKS[-2])
 
 
 def test_the_walk_takes_the_collapsed_week_setting_too(tmp_path, monkeypatch):
