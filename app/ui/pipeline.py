@@ -15,13 +15,13 @@ _pf_engine_state, _optional_rows, _run_all) | the forecast archive
 """
 from __future__ import annotations
 
-import html as _htmlmod
 import math as _math
 import shutil
 import sys
 from pathlib import Path
 
 from app.core import fitted as _fitted
+from app.core import written as _written
 from app.core.runs import (HUB_MEMBER_NAMES, ORACLE_FAILED, Ledger,
                            RunSpec, lease_workroot, oracle_applied,
                            report_settings, settings_html, spec_settings,
@@ -171,7 +171,6 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     from app.core import run_label as _run_label_mod
     from app.core.report import (categorical_probs,
                                  categorical_probs_from_quantiles)
-    from app.core.report_v2 import CATS
     from app.core.scoring import summary_table_html
     from app.core.submit import hub_reference_date
     n2a = dict(zip(locs.location_name, locs.abbreviation))
@@ -202,6 +201,10 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                     return float(c.get("last_observed", 0.0)), ""
         return lo, note and f" {note}"
 
+    # the week the maps are about: one after the as-of (hub horizon 0)
+    _week1 = (_dd.fromisoformat(spec.forecast_date)
+              + _tdd(days=7)).isoformat()
+
     def _q1_of(qd):
         q1 = (qd or {}).get("0", (qd or {}).get(0))   # one week ahead
         return q1 if isinstance(q1, dict) and q1 else None
@@ -220,12 +223,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                 continue
             med1 = float(min(q1.items(),
                              key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-            # hover_html reaches innerHTML: escape the name
-            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>latest: {lo:,.0f}"
-                     f"{lo_note}<br>next week's median: {med1:,.0f}<br>" +
-                     "<br>".join(f"{c.replace('_',' ')}: "
-                                 f"{probs.get(c,0):.0%}" for c in CATS
-                                 if probs.get(c, 0) >= 0.005))
+            hover = _written.hover(loc, lo, lo_note, med1, _week1, probs)
             out[n2a[loc]] = {"probs": probs, "name": loc,
                              "abbr": n2a[loc], "fips": n2f.get(loc, ""),
                              "hover_html": hover}
@@ -248,8 +246,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
             return None
         med_us = float(min(q1.items(),
                            key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-        hover_us = ("<b>United States</b><br>latest: "
-                    f"{lo_us:,.0f}{us_note}<br>next week's median: {med_us:,.0f}")
+        hover_us = _written.hover("United States", lo_us, us_note, med_us,
+                                  _week1)
         return {"probs": probs_us, "name": "United States",
                 "abbr": "US", "fips": "US", "hover_html": hover_us}
 

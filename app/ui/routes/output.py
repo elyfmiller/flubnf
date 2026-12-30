@@ -2016,13 +2016,14 @@ def run_supersession(run_id: str) -> dict:
             "one_model": one, "on_output": bool(order)}
 
 
-def median_table(models: dict) -> dict:
+def median_table(models: dict, convention=None) -> dict:
     """A run's median forecasts for the run page: {"hs": ["h0".."h3"],
     "models": {model: [(location, [cells])]}}, the stored horizons read as
-    the hub's (app/core/horizons.py), US first, values with thousands
+    the hub's (app/core/horizons.py; `convention`: the one results.json
+    recorded, else told from the keys), US first, values with thousands
     separators."""
     from app.core.horizons import HORIZONS, models_to_canonical
-    canon = models_to_canonical(models or {})
+    canon = models_to_canonical(models or {}, convention)
     out = {}
     for model, locs in (canon or {}).items():
         if not isinstance(locs, dict):

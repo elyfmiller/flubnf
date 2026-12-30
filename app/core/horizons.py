@@ -148,6 +148,14 @@ def models_to_canonical(models, convention=None) -> dict:
     return out
 
 
+def stored_models(res) -> dict:
+    """A run artefact's "models" in the stored horizons (h weeks after the
+    as-of), whatever convention it recorded: what the charts place."""
+    res = res if isinstance(res, dict) else {}
+    return models_to_stored(models_to_canonical(
+        res.get("models") or {}, res.get(CONVENTION_KEY)))
+
+
 def models_to_stored(models) -> dict:
     """The inverse of :func:`models_to_canonical`, for writing a run
     artefact in the convention every existing one already uses."""

@@ -227,6 +227,8 @@
 {{ model_detail }}
 <script>
  const FANQ = {{ fanq_json | safe }};
+ // whether they are the run's files (forecast_aids.written_fans)
+ const FACTS = {{ fan_facts_json | default('{}', true) | safe }};
  const ROBS = {{ run_obs_json | safe }};
  // member -> loc -> the weeks it treated as unreported (outcome data_flags)
  const RASIDE = {{ run_aside_json | safe }};
@@ -277,7 +279,8 @@
      '<div class="carousel"><button type="button" class="quiet cnav" id="pv" aria-label="Previous location">◀</button>'
      +'<span class="hint" id="pos" aria-live="polite"></span>'
      +'<button type="button" class="quiet cnav" id="nx" aria-label="Next location">▶</button></div>'
-     +'<div id="plot" style="min-height:420px"></div>';
+     +'<div id="plot" style="min-height:420px"></div>'
+     +'<p class="hint" id="md-files" hidden></p>';
    document.getElementById('pv').onclick=()=>{IDX--;draw();};
    document.getElementById('nx').onclick=()=>{IDX++;draw();};
  }
@@ -293,6 +296,15 @@
      Object.assign(SERIES, await r.json());
    }
    if(tok!==drawSeq) return;            // a later flip draws its own location
+   // the run's file, or the model's own forecast where the file lacks the
+   // location, in the Forecast tab's words
+   const kept=((FACTS.kept||{})[MNAME]||[]).includes(loc),
+         cap=(FACTS.tail||'').split(' ').pop(),
+         words=kept?(cap?'Shown before the '+cap+": not in the run's files."
+                        :(FACTS.files||[]).includes(MNAME)?"Not in the run's files.":'')
+                   :cap?"From the run's files, after "+FACTS.tail+'.':'';
+   const fl=document.getElementById('md-files');
+   fl.textContent=words; fl.hidden=!words;
    const s=SERIES[loc]||{dates:[],values:[]};
    const hs=Object.keys(qs).sort();
    const FD={{ date | tojson }};

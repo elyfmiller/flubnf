@@ -10,7 +10,7 @@ from markupsafe import Markup
 
 from app.core import oracle_text as ot
 from app.core import runs as _runs
-from app.ui import pipeline, shared, templating
+from app.ui import forecast_aids, pipeline, shared, templating
 from app.ui.forms import _default_forecast_date, _knobs
 from app.ui.shared import _run_label, _run_name
 from app.ui.state import REPO, _last_form, _status
@@ -213,10 +213,18 @@ def model_page(request: Request, name: str):
     # produced nothing) is on the Forecast tab: the card says so beside the
     # run it keeps to
     newest_rid, _ = shared._latest_results(newest=True)
-    fanq = {}
+    fanq, fan_facts = {}, {}
     if res and name in res.get("models", {}):
-        fanq = {loc: qs for loc, qs in res["models"][name].items()
+        from app.core.horizons import stored_models
+        fanq = {loc: qs for loc, qs in stored_models(res)[name].items()
                 if all(isinstance(v, dict) for v in qs.values())}
+        # from the run's files where they hold the location, as the
+        # Forecast tab draws them (the two-strain view has no hub file)
+        from app.core.report_grid import MODELS
+        if name in MODELS:
+            fans, fan_facts = forecast_aids.written_fans(
+                {name: fanq}, rid, res.get("forecast_date", ""))
+            fanq = fans[name]
     # the member overlay belonged to the retired blend's page: always empty
     overlay = {}
     # after a restart the remembered form comes back here too, not only
@@ -263,6 +271,7 @@ def model_page(request: Request, name: str):
         "newer_run": bool(newest_rid and newest_rid != rid),
         "date": (res or {}).get("forecast_date", ""),
         "fanq_json": _script_json(fanq), "has_fans": bool(fanq),
+        "fan_facts_json": _script_json(fan_facts),
         "overlay_json": _script_json(overlay),
         "run_obs_json": _script_json((res or {}).get("observed", {})),
         # the weeks each member set aside: the fan starts before them

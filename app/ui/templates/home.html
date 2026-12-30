@@ -90,7 +90,7 @@
  {% set _nm = outlook_name if (outlook_name is defined and outlook_name) else (run_name_for(outlook_date) if outlook_date else none) %}
  {% call tips.heading("US categorical forecast",
                       "hm-map", rich=True, tip_label="reading the map") %}
-  <span class="uk-tt-line">Most likely direction of admissions next week.</span>
+  <span class="uk-tt-line">Most likely direction of admissions{% if outlook_week is defined and outlook_week %} in the week ending {{ outlook_week }}{% else %} in the first week forecast{% endif %}{% if outlook_from is defined and outlook_from %}, {{ outlook_from }}{% endif %}.</span>
   <span class="uk-tt-line">Each state takes the color of its most likely
   category; the stronger the color, the more likely that category.</span>
   {% if outlook_date %}

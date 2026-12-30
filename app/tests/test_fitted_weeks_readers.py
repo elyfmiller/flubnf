@@ -158,7 +158,7 @@ def test_results_and_report_name_the_weeks_left_out(seen):
     # Home, from the same results file without the report's cards
     cards, _ = home._outlook_cards(res)
     hover = cards[FIPS["Ohio"]]["hover_html"]
-    assert f"current: {was:.0f} (Dec 28, the newest week used)<br>" in hover
+    assert f"latest: {was:.0f} (Dec 28, the newest week used)<br>" in hover
     assert "newest week used" not in cards[FIPS["Utah"]]["hover_html"]
 
 

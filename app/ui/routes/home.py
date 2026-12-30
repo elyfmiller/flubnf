@@ -7,7 +7,6 @@ outlook through _outlook_block here. An APIRouter server.py includes.
 """
 from __future__ import annotations
 
-import html as _htmlmod
 import sys
 import time
 from pathlib import Path
@@ -18,6 +17,7 @@ from fastapi.responses import HTMLResponse
 from app.core import fitted as _fitted
 from app.core import horizons as _hzmod
 from app.core import ttlcache
+from app.core import written as _written
 from app.ui import shared, state
 from app.ui.templating import templates
 from app.ui.versions import VERSION_PENDING, VERSIONS
@@ -37,6 +37,13 @@ def _outlook_ready() -> bool:
 
 
 # === Home (/): outlook map, diagram feed -> home.html ===
+def _as_written(bundle: dict, folder) -> dict:
+    """The bundle with its maps read from the run's files in `folder`, as
+    its weekly report draws them (app/core/written.cards)."""
+    from app.core import report_grid
+    return _written.cards(bundle, report_grid.submitted_fans(folder))
+
+
 def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
     """(fips -> hover card for svg_map, source meta) for the home outlook.
 
@@ -51,14 +58,14 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
 
     from app.core import report_v2
     from app.core.report import categorical_probs_from_quantiles
-    from app.core.report_v2 import CATS
     from app.core.runs import APP_STATE
     bundle_cards = bundle_meta = None
     if rid:
         try:
             b = APP_STATE / "workroots" / rid / report_v2.BUNDLE_NAME
             if b.is_file():
-                bundle = _json.loads(b.read_text(encoding="utf-8"))
+                bundle = _as_written(
+                    _json.loads(b.read_text(encoding="utf-8")), b.parent)
                 if (bundle.get("version")
                         in report_v2.SUPPORTED_BUNDLE_VERSIONS):
                     cards = {c["fips"]: c
@@ -117,11 +124,8 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
                 continue
             vals = [float(v) for v in q1.values()]
             med1 = float(q1.get("0.5", vals[len(vals) // 2]))
-            # hover_html reaches innerHTML: escape the name at the source
-            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>current: {lo:.0f}"
-                     f"{lo_note and ' ' + lo_note}<br>1-wk median: {med1:.0f}<br>" +
-                     "<br>".join(f"{c.replace('_',' ')}: {probs.get(c,0):.0%}"
-                                 for c in CATS))
+            hover = _written.hover(loc, lo, lo_note, med1, _first_week(res),
+                                   probs)
             cards[fips] = {"probs": probs, "name": loc,
                            "abbr": n2a.get(loc, ""),
                            "fips": fips, "hover_html": hover}
@@ -146,6 +150,31 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
                    "by_model": by_model}
 
 
+def _first_week(res: dict | None) -> str:
+    """The first week a run forecasts, the one the map is about (ISO; ""
+    for no readable forecast date)."""
+    import datetime as _dt
+    try:
+        return (_dt.date.fromisoformat(str((res or {}).get("forecast_date"))
+                                       [:10])
+                + _dt.timedelta(days=7)).isoformat()
+    except ValueError:
+        return ""
+
+
+def _map_from(rid: str | None, approx: bool) -> str:
+    """What the map reads, for its tip: the run's files where the cap or
+    the ceiling narrowed them, else the forecast before it; "" for a run
+    with neither."""
+    from app.core.runs import APP_STATE
+    tail = shared._run_tail(rid)
+    if not tail:
+        return ""
+    if not approx and _written.has_files(APP_STATE / "workroots" / str(rid)):
+        return f"from the run's files, after {tail}"
+    return f"before {tail}"
+
+
 def _outlook_models(rid: str | None) -> dict:
     """{model: {fips: card}} from the bundle's cards_by_model (v3), models
     with data only; {} for older bundles (home then uses _outlook_cards'
@@ -160,7 +189,8 @@ def _outlook_models(rid: str | None) -> dict:
         b = APP_STATE / "workroots" / rid / report_v2.BUNDLE_NAME
         if not b.is_file():
             return {}
-        bundle = _json.loads(b.read_text(encoding="utf-8"))
+        bundle = _as_written(
+            _json.loads(b.read_text(encoding="utf-8")), b.parent)
         if bundle.get("version") not in report_v2.SUPPORTED_BUNDLE_VERSIONS:
             return {}
         out = {}
@@ -580,6 +610,10 @@ def home(request: Request, tab: str = ""):
         # import the cold paint avoids)
         "outlook_modified": bool(ob["outlook_date"]) and _modified(res),
         "outlook_n": ob["outlook_n"], "outlook_us": ob.get("outlook_us", ""),
+        # the week the map is about, and whether it reads the run's files
+        "outlook_week": _written.week_words(_first_week(res)),
+        "outlook_from": (_map_from(rid, ob["approx"])
+                         if ob["outlook_date"] else ""),
         "outlook_us_by_model": ob.get("us_by_model", {}),
         "outlook_model_label": ob["label"],
         "outlook_approx": ob["approx"],

@@ -1753,12 +1753,14 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     gives each detail fan the other member's interval (its whole-admission
     quantiles) and the forecast numbers; an older bundle draws the one
     member its detail stored."""
-    from app.core import report_grid
+    from app.core import report_grid, written
     # this run's files, read from its own folder beside the report (the
     # files it wrote: what the hub took is the submitted record's, on
     # Output); where a file differs from the model's own (the upper-tail
     # cap), a location opens on the file and switches to the model's own
     submitted = report_grid.submitted_fans(Path(out_path).parent)
+    # its maps and category bars read those files too (app/core/written)
+    bundle = written.cards(bundle, submitted)
     grid = report_grid.attach_submitted(bundle.get("grid"), submitted)
     # the run's own upper-tail cap (None for none): the tail figures go red
     # above it. A bundle written since the cap was recorded in it says so
@@ -1866,7 +1868,7 @@ def builder_sources_mtime() -> float:
     stale."""
     srcs = [Path(__file__).with_name(m + ".py")
             for m in ("report_v2", "report_grid", "html_page", "scoring",
-                      "us_national", "usmap", "run_label")]
+                      "us_national", "usmap", "run_label", "written")]
     kit = [html_page.KIT_CSS, html_page.KIT_JS, html_page.TIPS_TPL,
            html_page.FONTS_CSS, html_page.LOGOS_CSS]
     return max([0.0] + [p.stat().st_mtime
