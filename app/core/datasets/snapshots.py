@@ -261,8 +261,11 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
     late = []
     for f, r, recs, how in dated:
         if how == "name":
-            late += [(f, x[0], x[1], x[3], r.summary["date_shift_days"])
-                     for x in recs if x[3] > x[0]]
+            sh = r.summary["date_shift_days"]
+            # the week as the file writes it, when that is the later
+            back = timedelta(days=max(0, -sh))
+            late += [(f, x[0], x[1], x[3] + back, sh) for x in recs
+                     if x[3] + back > x[0]]
     if late:
         files_late = list(dict.fromkeys(x[0] for x in late))
         moved = all(sh and d - timedelta(days=sh) <= a

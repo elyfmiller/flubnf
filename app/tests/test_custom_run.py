@@ -68,7 +68,7 @@ def test_grouped_export_is_keyed_by_target_group_and_valid(tmp_path):
     assert set(df.target_end_date) == {"2023-12-09"}         # horizon 0
     assert set(df.target) == {"custom"}
     assert SB.validate(df, key_col="target_group") == []
-    p = CR.write_export(rows, "FluBNF-Groundhog", FD, tmp_path, "target_group")
+    p = CR.write_export(rows, "FluBNF-Groundhog", tmp_path, "target_group")
     assert p == tmp_path / "export" / "FluBNF-Groundhog" / \
         "2023-12-09-FluBNF-Groundhog.csv"
     assert not (tmp_path / "submission").exists()
@@ -83,7 +83,7 @@ def test_exports_are_lf_on_every_platform(tmp_path, monkeypatch):
     ds = D.ingest(grouped_bytes(), "wave", kind="count")
     q = {"0": {float(L): 10.0 + i for i, L in enumerate(SB.QUANTILES)}}
     rows = CR.export_rows({"Adult": q}, ds, FD, integer=True)
-    p = CR.write_export(rows, "FluBNF-Groundhog", FD, tmp_path, "target_group")
+    p = CR.write_export(rows, "FluBNF-Groundhog", tmp_path, "target_group")
     assert b"\r" not in p.read_bytes()
     hub = SB.write_submission(SB.rows_from_quantiles(q, "01", FD), "analogue",
                               FD, tmp_path / "hub")

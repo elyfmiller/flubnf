@@ -53,7 +53,11 @@ dataset`` all read through it):
   * dates: YYYY-MM-DD, YYYY/MM/DD, M/D/YYYY, M/D/YY and MM-DD-YYYY, with or
     without a time ("2024-01-06 00:00:00"). Every date of a file must fall
     on one weekday; it is moved to the MMWR week-ending Saturday of its
-    Sunday-to-Saturday week, with a notice. Mixed weekdays and day-first
+    Sunday-to-Saturday week, with a notice; in a column whose header names
+    week ENDS ('week ending (Sunday)', 'target_end_date') a Sunday, Monday
+    or Tuesday moves back to the Saturday before it, whose week holds most
+    of its days. Export files are dated the day the file's own weeks end
+    (custom_run.week_end_offset). Mixed weekdays and day-first
     dates are refused, and so are dates written M/D that read both ways
     when either reading puts them on one weekday with no week missing (a
     single week, or one week per group), an as_of written M/D that reads
@@ -61,12 +65,10 @@ dataset`` all read through it):
     with a day over 12 (1/13/2024; 05/05/2024 proves neither order) and
     each such snapshot's newest week then ends 0 to MAX_ASOF_LAG days
     before it (read month-first on the dates' word alone, with a notice;
-    which reading fits the snapshots more closely proves nothing), a
-    column whose header names week ENDS ('week ending (Sunday)',
-    'period_end') whose dates are Sundays, Mondays or Tuesdays, and one
-    naming week STARTS whose dates are Thursdays, Fridays or Saturdays
-    (most of such a week lies in the MMWR week before, or after, so moving
-    it would label it a week late, or early).
+    which reading fits the snapshots more closely proves nothing), and a
+    column whose header names week STARTS whose dates are Thursdays,
+    Fridays or Saturdays (most of such a week lies in the MMWR week after,
+    so keeping it would label it a week early).
 
 Every problem is reported at once, each with its row numbers (the
 spreadsheet's rows: the header is row 1) and an example; ``problem_groups``

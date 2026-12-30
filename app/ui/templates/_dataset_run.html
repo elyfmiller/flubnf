@@ -24,6 +24,7 @@
  <div class="fc-file"><span class="fc-file-model">{{ e.model }}</span>
   <a href="/output/download?path={{ e.path | urlencode }}" download>{{ tips.icon("download") }} {{ e.name }}</a></div>
  {% else %}{{ tips.empty("No export files for this run", "folder", compact=True, id="run-noexports") }}{% endfor %}
+ {% if export_days %}<p class="hint">{{ export_days }}</p>{% endif %}
 </div>
 
 {# the same forecasts under a hub's names (app/core/hub_export.py): the

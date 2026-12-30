@@ -37,7 +37,6 @@ from .parsing import (
     grouping_or_decimal,
     number_style,
     parse_date,
-    saturday_on_or_before,
     week_ending,
 )
 from .report import MAX_EXAMPLES, Report, _examples, _rows, _Tally, _vis
@@ -346,21 +345,9 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
         side = cols.get("_date_side")
         if side == "end" and shift >= 4:
             # a week ENDING on a Sunday, Monday or Tuesday lies mostly in
-            # the MMWR week before: moving it forward labels it a week late
-            lines = [ln for ln, _, _ in parsed]
-            ln, t, d = parsed[0]
-            rep.add("weekday_end", f"The '{col}' column names the end of "
-                    f"each week, but its dates are {WEEKDAYS[weekday]}s "
-                    f"({_rows(lines)}; e.g., {cells([(ln, t)], date=False)})."
-                    " A week ending on a "
-                    f"{WEEKDAYS[weekday]} lies mostly in the MMWR week that "
-                    f"ends the Saturday before ({t} -> "
-                    f"{saturday_on_or_before(d).isoformat()}); moving it to "
-                    "the Saturday after would label every week a week "
-                    "late. Write each week's MMWR week-ending Saturday, or "
-                    "name the column date if its dates start their weeks.",
-                    lines)
-            shift = 0
+            # the MMWR week before: back to that week's Saturday (moving it
+            # forward would label it a week late)
+            shift -= 7
         elif side == "start" and shift <= 2:
             # a week STARTING on a Thursday, Friday or Saturday lies mostly
             # in the MMWR week after: keeping it labels it a week early
@@ -408,11 +395,18 @@ def _check_rows(rep: Report, raw_rows: list, cols: dict, *, kind,
                 f"{', '.join(what)} ({_rows(lines)}; e.g., {ex}). Every "
                 "date must be the same day of its week."
                 + hint, lines)
-    if shift:
+    if shift < 0:
+        rep.warnings.insert(0, f"Dates moved to week-ending Saturdays: "
+                            f"{shift} day{'s' if shift != -1 else ''} "
+                            f"(each {WEEKDAYS[weekday]} to the Saturday "
+                            "before, whose week holds most of its days). "
+                            f"Export files keep your {WEEKDAYS[weekday]}s.")
+    elif shift:
         rep.warnings.insert(0, f"Dates moved to week-ending Saturdays: "
                             f"+{shift} day{'s' if shift != 1 else ''} "
                             f"(each {WEEKDAYS[weekday]} to the Saturday that "
                             "ends its week).")
+    if shift:
         rows = [(ln, a, n, k, d + timedelta(days=shift), v, p)
                 for ln, a, n, k, d, v, p in rows]
     if bad_asof:
@@ -880,7 +874,8 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
         else:
             seen[k] = ln
         series.setdefault((a, name), {})[d] = ln
-        if a is not None and d > a:
+        # the week as the file writes it, when that is the later
+        if a is not None and max(d, d - timedelta(days=shift)) > a:
             late.append((ln, a, name, d))
     gaps = []
     for (a, name), ds in sorted(series.items(),
@@ -946,7 +941,9 @@ def _check_structure(rep: Report, rows: list, cols: dict, *, shift: int = 0,
         lines = [x[0] for x in late]
         rep.add("as_of_before_date", f"{len(late)} row(s) hold a week after "
                 f"their snapshot's as_of ({_rows(lines)}; e.g., "
-                + _examples(f"{week(d, ln)} in as_of {a.isoformat()} ({name})"
+                # a week moved back is late by the day it is written with
+                + _examples(f"{written.get(ln) if shift < 0 else week(d, ln)}"
+                            f" in as_of {a.isoformat()} ({name})"
                             for ln, a, name, d in late)
                 + ")."
                 # on or before the as_of as written, after it once moved
