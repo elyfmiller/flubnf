@@ -117,7 +117,7 @@ var innerHeight = 900;
 function addEventListener(){}
 function fetch(){ return Promise.resolve({json: function(){
   return Promise.resolve({}); }}); }
-var FluCharts = {react: function(el, traces){
+var FluCharts = {broken: function(t){ return t; }, react: function(el, traces){
   calls.push({id: el && el.id, traces: traces}); }};
 """
 

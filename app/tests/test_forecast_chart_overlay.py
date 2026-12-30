@@ -332,6 +332,7 @@ function addEventListener(){}
 function fetch(){ return Promise.resolve({json: function(){
   return Promise.resolve({}); }}); }
 var FluCharts = {
+  broken: function(t){ return t; },
   react: function(el, traces, layout){
     el.data = traces; el.layout = layout;
     calls.push({id: el && el.id, traces: traces, layout: layout}); },

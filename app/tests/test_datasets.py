@@ -564,8 +564,8 @@ def test_duplicates_and_gaps_are_per_snapshot():
     only(D.validate(hub_csv(rows2), kind="count"), "duplicate")
     rows3 = [r for r in rows if not r.startswith("2025-06-14,wk inc flu hosp,"
                                                  "2025-05-17,01")]
-    p = only(D.validate(hub_csv(rows3), kind="count"), "gap")
-    assert "as_of 2025-06-14" in p.message
+    (w,) = ok(D.validate(hub_csv(rows3), kind="count")).warnings
+    assert w.startswith("1 week has no row, in ")
 
 
 def test_bad_as_of_dates():

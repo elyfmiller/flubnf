@@ -20,7 +20,7 @@ NA_TOKENS = {"", "na", "n/a", "nan", "null", "none", "-"}
 #: canonical pairs that resolve by precedence.
 ROLE_ALIASES = {
     "date": ("targetenddate", "date", "week", "weekend", "weekending",
-             "enddate", "weekenddate", "weekendingdate"),
+             "enddate", "weekenddate", "weekendingdate", "truthdate"),
     "group": ("targetgroup", "location", "group", "locationname", "region",
               "jurisdiction"),
     "value": ("observation", "value", "count", "counts", "cases",
@@ -45,11 +45,12 @@ EXTRA_ALIASES = {"as_of": ("asof",), "target": ("target",),
 ROLES = ("date", "group", "value", "population")
 REQUIRED = ("date", "group", "value")
 #: the pairs FluBNF always read by precedence (the first wins, silently)
-PRECEDENCE = {"date": ("targetenddate", "date"),
+PRECEDENCE = {"date": ("targetenddate", "date", "truthdate"),
               "value": ("observation", "value")}
-#: date headers that name the END of each week (see _week_side)
+#: date headers that name the END of each week (see _week_side);
+#: truth_date is the RespiCast hubs' name for it
 END_HEADERS = ("targetenddate", "weekend", "weekending", "enddate",
-               "weekenddate", "weekendingdate")
+               "weekenddate", "weekendingdate", "truthdate")
 #: separators tried when sniffing, with their names
 DELIMITERS = {",": "comma", ";": "semicolon", "\t": "tab"}
 #: encodings, as notices and summaries name them

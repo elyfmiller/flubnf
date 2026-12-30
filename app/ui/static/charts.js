@@ -173,6 +173,36 @@
     return pr;
   }
 
+  // a weekly line that is not drawn across weeks nobody reported: a break
+  // where two points stand more than 8 days apart (on an axis of week
+  // numbers, more than one week). A week alone between two breaks has no
+  // line to be on, so it gets a marker
+  function broken(t){
+    var xs = t.x || [], n = xs.length, x = [], y = [], c = t.customdata ? [] : null;
+    var size = [], alone = false;
+    function far(i){
+      if(i < 1 || i >= n) return true;
+      if(typeof xs[i] === 'number') return xs[i] - xs[i - 1] > 1.5;
+      return parse(xs[i]) - parse(xs[i - 1]) > 8 * DAY;
+    }
+    for(var i = 0; i < n; i++){
+      if(i && far(i)){ x.push(xs[i]); y.push(null); size.push(0); if(c) c.push(''); }
+      var one = far(i) && far(i + 1);
+      x.push(xs[i]); y.push(t.y[i]); size.push(one ? 5 : 0);
+      if(c) c.push(t.customdata[i]);
+      alone = alone || one;
+    }
+    var out = {}, k;
+    for(k in t) out[k] = t[k];
+    out.x = x; out.y = y;
+    if(c) out.customdata = c;
+    if(alone && t.mode === 'lines'){
+      out.mode = 'lines+markers';
+      out.marker = {size: size, color: (t.line || {}).color};
+    }
+    return out;
+  }
+
   // drop-in for Plotly.react / Plotly.newPlot on a chart that may be dated
   function react(gd, traces, layout, config){
     return plot('react', gd, traces, layout, config);
@@ -213,6 +243,7 @@
 
   var API = {conf: conf, weekTicks: weekTicks, anchorFor: anchorFor,
              applyLayout: applyLayout, react: react, newPlot: newPlot,
+             broken: broken,
              refit: refit, watch: watch, adopt: adopt, adoptAll: adoptAll,
              SATURDAY: SAT0, WEEK_MS: WEEK, STEPS: STEPS.slice()};
   root.FluCharts = API;

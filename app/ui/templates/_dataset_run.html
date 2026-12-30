@@ -102,16 +102,16 @@
     const mc = (M === 'analogue' && css('--model-analogue')) || COLS[M] || css('--gold');
     const fs = rootPx(), surf = css('--card');
     const traces = [
-      {x: ob.map(p=>p[0]), y: ob.map(p=>p[1]), mode:'lines+markers',
-       name:'observed (as of '+F.date+')', line:{color:css('--ink')}},
+      FluCharts.broken({x: ob.map(p=>p[0]), y: ob.map(p=>p[1]), mode:'lines+markers',
+       name:'observed (as of '+F.date+')', line:{color:css('--ink')}}),
       {x: fx, y: pick('0.9'), mode:'lines', line:{width:0}, showlegend:false, hoverinfo:'skip'},
       {x: fx, y: pick('0.1'), mode:'lines', fill:'tonexty', fillcolor: rgba(mc,.2),
        line:{width:0}, name:'10-90% interval'},
       {x: fx, y: pick('0.5'), mode:'lines+markers', name:'median', line:{color:mc, width:2.5}}];
     const af = (F.after||{})[loc] || [];
-    if(af.length) traces.push({x: af.map(p=>p[0]), y: af.map(p=>p[1]),
+    if(af.length) traces.push(FluCharts.broken({x: af.map(p=>p[0]), y: af.map(p=>p[1]),
       mode:'lines+markers', name:'later data', line:{color:css('--ink'), dash:'dot', width:1.4},
-      marker:{size:4}});
+      marker:{size:4}}));
     FluCharts.react('dsf-plot', traces, {
       title:{text: loc+' · '+(F.names[M]||M), font:{size:Math.round(fs*.95)}},
       height:380, margin:{l:8,r:8,t:Math.round(fs*2.2),b:8},
