@@ -125,10 +125,14 @@ def test_a_clock_set_back_does_not_hold_a_season(rr):
     RS._retro_claim_at[SEASON] = time.time() + 3600
     _post(f"/retro/{SEASON}/stop")
     assert RS._season_status(SEASON) == "stopped"
+    # a claim whose worker never wrote a record
+    RS._retro_status[OTHER] = "running"
+    RS._retro_claim_at[OTHER] = time.time() + 3600
+    assert RS._season_status(OTHER) == "" and not _replaying()
 
 
-@pytest.mark.parametrize("beat, pid", [(1.0, os.getpid()),
-                                       (None, 999_999_999)])
+@pytest.mark.parametrize("beat, pid", [
+    (1.0, os.getpid()), (None, 999_999_999), ("soon", os.getpid())])
 def test_a_resumed_season_is_not_called_interrupted(rr, beat, pid):
     """The page Run goes back to asks before the worker has opened its
     record: the one there is the last worker's."""
