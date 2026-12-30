@@ -1179,7 +1179,7 @@ def _run_all(spec: RunSpec) -> None:
             # (_fitted_obs); with no Data issues choice, no missing-data
             # rule and no weeks_to_drop that is obs itself, so the limits
             # and files are as before
-            _scope = _forecast["pf"] | _forecast["analogue"]
+            _scope = set().union(*_forecast.values())
             _fit, _level_left = _fitted_obs(
                 obs, spec.weeks_to_drop, outcome, _forecast)
             _weeks = {m: {n2f[loc]: [v for _, v in _fit[m].get(loc, [])]
