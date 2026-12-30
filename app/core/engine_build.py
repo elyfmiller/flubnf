@@ -456,10 +456,10 @@ def engine_record(build) -> dict:
 
 
 def change(prior: dict | None, now: dict | None) -> str | None:
-    """None when a resume over `now` keeps the recorded build (commit and
-    edited state), when none was recorded, or when the record names only
-    its engine (engine_record) and `now` is a build of that engine; else
-    the difference in plain words."""
+    """None when a resume over `now` keeps the recorded build (commit,
+    edited state, and bngsim where both name one), when none was recorded,
+    or when the record names only its engine (engine_record) and `now` is a
+    build of that engine; else the difference in plain words."""
     if not isinstance(prior, dict):
         return None
     if not known(prior):
@@ -470,9 +470,20 @@ def change(prior: dict | None, now: dict | None) -> str | None:
                     f"be read); this machine's engine is {here}")
         return None
     p, n = record(prior), record(now)
-    if n and p["commit"][:8] == n["commit"][:8] and p["dirty"] == n["dirty"]:
+    # the simulator under the filter: another version, or another build of it
+    # (a commit, as long as either record has it)
+    sims = [k for k in ("bngsim", "bngsim_build")
+            if p.get(k) and n.get(k) and p[k] != n[k]
+            and not (k == "bngsim_build" and
+                     (p[k].startswith(n[k]) or n[k].startswith(p[k])))]
+    if n and p["commit"][:8] == n["commit"][:8] and p["dirty"] == n["dirty"] \
+            and not sims:
         return None
     had = label(p)
+    if sims == ["bngsim_build"]:         # the labels name the version alone
+        return (f"were fitted by engine {had}, bngsim build "
+                f"{str(p['bngsim_build'])[:8]}; this machine's engine is "
+                f"{label(n)}, bngsim build {str(n['bngsim_build'])[:8]}")
     if (now or {}).get("source") == "unreadable":
         return (f"were fitted by engine {had}; git could not read this "
                 f"machine's engine ({warning(now)} {fix(now)})")

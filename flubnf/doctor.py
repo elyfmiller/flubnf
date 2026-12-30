@@ -6,8 +6,9 @@ packages, the engine venv and PyBNF fork, the NumPy 2.0 / pybnf patch, the
 FluSight hub clone, BNG2.pl and the Perl that runs it, disk space) and
 prints a pass/warn/fail report,
 so a broken install shows before a long run can blow up midway. It reads no
-config: every path comes from flubnf.settings (the FLUBNF_* variables and
-the install's record of its engine, .flubnf.env or .flubnf.env.cmd).
+config: every path comes from flubnf.settings (the FLUBNF_* variables, then
+the install's record, .flubnf.env or .flubnf.env.cmd), and the paths row says
+where each came from.
 """
 
 from __future__ import annotations
@@ -150,6 +151,54 @@ def _check_engine_choice() -> "CheckResult":
                            f"from {src}): the lab's PyBNF fork, fit_type = pf")
     return CheckResult(name, Status.OK,
                        "public (the default): lanl/PyBNF's job_type = lwf")
+
+
+def _check_paths() -> "CheckResult":
+    """The folders and programs this process uses, one a line, each with
+    where it came from (settings.path_source): the environment, the
+    install's record or the default place. A record that names another path
+    than the environment is said. WARN when a path named by either is not
+    there, and when a line of the record can only be followed by a shell:
+    an open from the launcher uses it, a Terminal start does not."""
+    from flubnf import settings
+    record = settings.record_file(settings.INSTALL_ROOT).name
+    rows = [("FluSight data", "FLUBNF_HUB", settings.HUB),
+            ("BNG2.pl", "FLUBNF_BNG", settings.BNG)]
+    if settings.engine_public():
+        rows.append(("engine Python", "FLUBNF_PY_ENGINE_PUBLIC",
+                     settings.py_engine_public()))
+    else:
+        rows += [("engine Python", "FLUBNF_PY_ENGINE", settings.PY_ENGINE),
+                 ("PyBNF fork", "FLUBNF_PYBNF", settings.PYBNF)]
+    lines, hints, unread = [], [], []
+    for words, var, used in rows:
+        src, recorded = settings.path_source(var), settings.recorded_path(var)
+        where = {"environment": f"{var} in the environment",
+                 "default": "the usual place"}.get(src, f"{var} in {src}")
+        named = Path(settings.named_path(var)).expanduser()
+        if src == "default":
+            if var in settings.record_unread():
+                unread.append(var)
+        elif var == "FLUBNF_PYBNF" and Path(used) != named:
+            # settings._first_checkout passes over a folder with no engine
+            where = f"found here; {where} names {named}, which holds no engine"
+        elif not Path(used).exists():
+            where += "; not there"
+            hints.append(f"Correct {where.split(';')[0]}, remove it to use "
+                         "the usual place, or run setup again.")
+        if src == "environment" and recorded and Path(recorded) != Path(used):
+            where += f"; {record} names {recorded}"
+        lines.append(f"{words}: {used} ({where})")
+    if unread:
+        load = (f"call {record}" if record.endswith(".cmd")
+                else f". ./{record}")
+        names = ", ".join(unread)
+        lines.append(f"{record} sets {names} in a way only the launcher can "
+                     "follow, so this Terminal does not use it")
+        hints.append(f"Write {names} in {record} as one whole path on a line "
+                     f"of its own, or run `{load}` in the FluBNF folder first.")
+    return CheckResult("paths", Status.WARN if hints else Status.OK,
+                       "\n".join(lines), " ".join(hints))
 
 
 def _check_public_venv() -> "CheckResult":
@@ -617,6 +666,7 @@ def run_doctor(*, online: bool = False) -> DoctorReport:
     """
     rep = DoctorReport()
     rep.add(_check_engine_choice())      # which engine runs, and from where
+    rep.add(_check_paths())              # which folders, and from where
     rep.add(_check_python())
     rep.add(_check_platform())
     for c in _check_imports():

@@ -102,7 +102,7 @@ def test_a_whole_file_is_read(tmp_path):
     p = _file(tmp_path, "1,2098-10-04,39,Ohio,40,1\n2,2098-10-11,39,Ohio,,1\n",
               head="X," + HEAD)
     assert TF.refusal(p) == ""
-    assert TF.read(p).reported == {("2098-10-04", "39")}
+    assert TF.read(p).reported == {("2098-10-04", "39"): 40.0}
 
 
 @pytest.mark.parametrize("body, words", [
@@ -570,7 +570,8 @@ def test_a_run_goes_on_when_the_check_itself_fails(live, monkeypatch):
 def test_a_run_records_what_was_confirmed(live):
     said = "3 values the hub reported by 2098-01-04 are missing"
     spec, row, outcome = _ran(**{TF.KEY: {
-        "week": ASOF, "source_sha256": "x", "words": said}})
+        "week": ASOF, "source_sha256": data.file_sha256(live),
+        "words": said}})
     assert row["status"] == "ok"
     assert outcome["data_source"]["confirmed"] == said
     assert "unchecked" not in outcome["data_source"]

@@ -20,6 +20,8 @@
     a real clone opts in through FLUBNF_TEST_HUB.
   * the checkout's top folder: the session ends by checking no test left a
     file there (a fake BNG2.pl once wrote m.net beside pyproject.toml).
+  * FLUBNF_STALE_RUNS=1: a commit made while the suite runs must not stop
+    the tests that start runs.
   * runner.STUDENTS -> a missing tmp folder: every test sees a computer
     without a runner, a suite run inside a student's clone on the Mac
     Studio included (its ~/Students/.runner would turn the queue on).
@@ -53,6 +55,11 @@ os.environ["FLUBNF_STATE_DIR"] = str(TEST_STATE)
 #: cloned, here and (through FLUBNF_HUB) in every process a test starts
 NO_HUB = TEST_STATE / "no-hub"
 os.environ["FLUBNF_HUB"] = str(NO_HUB)
+#: a commit in this checkout while the suite runs, or a fixture's stand-in
+#: that answers git too, reads as an update waiting for a restart, which
+#: refuses every start (shared._refuse_if_restart_pending; the refusal's
+#: own tests unset it)
+os.environ["FLUBNF_STALE_RUNS"] = "1"
 
 from app.core import runs as _runs                       # noqa: E402
 

@@ -443,16 +443,28 @@ def bng_started(said) -> bool:
     return BNG_BANNER in str(said or "")
 
 
+def _bng_named_by() -> tuple:
+    """What names the BNG2.pl in use, and how to stop it: this process's
+    FLUBNF_BNG, or its line in the install's record; ("", "") for the one
+    FluBNF found."""
+    from flubnf import settings
+    src = settings.path_source("FLUBNF_BNG")
+    return {"default": ("", ""),
+            "environment": ("FLUBNF_BNG", "remove the variable")}.get(
+        src, (f"FLUBNF_BNG in {src}", "delete that line"))
+
+
 def bng_missing_message(bng, _platform: str | None = None) -> str:
     """Operator message for a BNG2.pl that is not where FluBNF looks: every
     run generates its network with it, so no fit can start. FLUBNF_BNG,
-    when set, decides the path, so it is named instead of the install. The
+    when set (_bng_named_by), decides the path, so it is named instead of
+    the install. The
     console's own Python installs BioNetGen (sys.executable: its .venv on
     a student's machine). `_platform` is injectable for tests."""
-    if os.environ.get("FLUBNF_BNG"):
-        how = ("FLUBNF_BNG names that path: point it at BioNetGen's "
-               "BNG2.pl, or remove the variable to use the BioNetGen in "
-               "FluBNF's .venv")
+    named, drop = _bng_named_by()
+    if named:
+        how = (f"{named} names that path: point it at BioNetGen's "
+               f"BNG2.pl, or {drop} to use the BioNetGen in FluBNF's .venv")
     elif (_platform or sys.platform) == "win32":
         how = ("open FluBNF.bat again, which installs BioNetGen when BNG2.pl "
                "is missing, or run "
@@ -478,10 +490,10 @@ def bng_broken_message(said: str, _platform: str | None = None) -> str:
     `_platform` is injectable for tests."""
     first = (str(said or "").strip().partition("\n")[0].strip()
              [:BNG_ERR_HEAD].rstrip("."))
-    if os.environ.get("FLUBNF_BNG"):
-        how = ("FLUBNF_BNG names this BNG2.pl: point it at a working "
-               "BioNetGen, or remove the variable to use the one in "
-               "FluBNF's .venv")
+    named, drop = _bng_named_by()
+    if named:
+        how = (f"{named} names this BNG2.pl: point it at a working "
+               f"BioNetGen, or {drop} to use the one in FluBNF's .venv")
     elif (_platform or sys.platform) == "win32":
         how = ("reinstall BioNetGen: in Command Prompt run "
                f'"{sys.executable}" -m pip install --force-reinstall '
@@ -970,7 +982,8 @@ def prepare(spec, workroot: Path) -> list:
                                   seed_stage,
                                   write_exp)
     from flubnf.settings import BNG
-    from app.core.data import LOCATIONS, spec_source, vintage_path
+    from app.core.data import (LOCATIONS, spec_locations, spec_source,
+                               vintage_path)
     from app.core.runs import derive_seed
 
     # Run-level preflight, once, before any location. The workroot is
@@ -1004,7 +1017,7 @@ def prepare(spec, workroot: Path) -> list:
         # the dated vintage, or the live target file for a real-time run
         # (app.core.data.observed_source, the one resolver)
         vintage = spec_source(spec, archive=vintage_path)[0]
-        loc_csv = LOCATIONS
+        loc_csv = spec_locations(spec, LOCATIONS)
         tag_of = _hub_tag
     else:
         bad = [k for k in DATASET_REFUSED

@@ -901,6 +901,17 @@ def run_page(request: Request, run_id: str):
     except (ValueError, TypeError):
         _sd = {}
     _sd = _sd if isinstance(_sd, dict) else {}
+    # what the run recorded about its own limits (a live run: nothing yet;
+    # a damaged record: no list, as for a run that kept none)
+    from app.core.coverage import to_check
+    try:
+        checks = to_check(o, str(_sd.get("engine") or "all"))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        checks = None
+    if checks:
+        # a run that ended early, or lost its rescale's record, may have
+        # had more to say
+        checks["partial"] = status != "ok" or bool(o.get("rescale_error"))
     hub_live = bool(spec_json) and not dsx and not is_research(spec_json) \
         and _spec_mode(_sd) == "realtime"
     # the header shows the run's own source: its dataset's, or the hub; a
@@ -958,6 +969,8 @@ def run_page(request: Request, run_id: str):
         "can_rerun": (bool(spec_json) and status in RERUN_STATUSES
                       and not dsx),
         "pf_failures": pf_failures, "step_errors": step_errors,
+        "to_check": checks,
+        "check_names": {_knobs.MEMBERS[0]: _runs.pf_member_name(o, run_id)},
         # a refusal recorded under a retired hub name reads as its model
         "subs": subs,
         "sub_errors": {output_routes.model_display(m, w): why
@@ -1045,6 +1058,42 @@ def run_report_download(request: Request, run_id: str):
         route=f"/runs/{run_id}/report/download")
 
 
+def _data_moved(run_id: str, row: dict, choices, week: str) -> str:
+    """How the file a re-run of `week` would read differs from the one the
+    run read, as a clause: how many of its values changed, or that it is
+    another file when the run's own copy is gone (two files can hold the
+    same values: the hub quotes the dates of its archived copies). "" when
+    the values are the same, when the run recorded no file, and when there
+    is none to read now."""
+    import json as _json
+    from app.core import target_file as _tf
+    try:
+        src = (_json.loads(row.get("outcome") or "{}") or {}).get(
+            "data_source") or {}
+    except (ValueError, AttributeError):
+        src = {}
+    was = str(src.get("sha256")
+              or (choices or {}).get("source_sha256") or "")
+    try:
+        now, _ = state.data_mod.observed_source(
+            week, "realtime" if week == state.data_mod.newest_week()
+            else "vintage")
+        if not was or state.data_mod.file_sha256(now) == was:
+            return ""
+        copy = (output_routes._run_folder(run_id) / "observed"
+                / Path(str(src.get("path") or "x")).name)
+        if not copy.is_file() or _tf.refusal(copy) or _tf.refusal(now):
+            return ("the hub's file is not the one that run read, whose copy "
+                    "is gone")
+        n = _tf.changed(copy, now)
+        return (f"the hub's data changed since that run ({n:,} "
+                f"value{'s' if n != 1 else ''})" if n else "")
+    except Exception as e:
+        _status["log"].append(f"{run_id}: the hub's file was not compared "
+                              f"with the one that run read ({e})")
+        return ""
+
+
 @router.post("/runs/{run_id}/rerun")
 def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     """Re-run a recorded console run: a FRESH run (no checkpoint) with the
@@ -1053,6 +1102,8 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     import json as _json
     from dataclasses import asdict as _asdict
     from datetime import date as _date
+    if shared._refuse_if_restart_pending("Not re-run"):
+        return _back(request, "/forecast")
     row = _runs.run_row(run_id)
     try:
         d = _json.loads((row or {}).get("spec") or "")
@@ -1135,6 +1186,33 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
                detail="The console cannot reproduce this run's recorded "
                "settings. Re-run it from a script using its ledger row.")
         return _back(request, "/forecast")
+    # the data as it stands now against the file that run read. On the
+    # newest week a re-run starts only where nothing is to be chosen: the
+    # earlier choices were made on other numbers, and one the changed file
+    # calls for would be made for someone who never saw it
+    _cc = _cx.get("data_choices")
+    _wk = candidate.forecast_date
+    moved = _data_moved(run_id, row, _cc, _wk)
+    if moved and _wk == state.data_mod.newest_week():
+        _why = ("its Data issues choices were made on the earlier file"
+                if (_cc or {}).get("states") else "")
+        if not _why:
+            _asks = ((_data_choices(
+                _wk, _wk, candidate.engine, locs, {},
+                {**_nd, "run.weeks_to_drop": candidate.weeks_to_drop,
+                 "run.drop_same_day": candidate.drop_same_day})[0]
+                or {}).get("states") or {})
+            if _asks:
+                _who = sorted(_asks)
+                _why = ("Data issues now asks about " + ", ".join(_who[:4])
+                        + (f" and {len(_who) - 4} more" if _who[4:] else ""))
+        if _why:
+            _flash(f"Not re-run: {moved}, and {_why}.", "warn",
+                   detail="Choose on the Forecast tab.")
+            return _back(request, "/forecast")
+    if moved:
+        _flash(f"{moved[0].upper()}{moved[1:]}; this one reads the file as "
+               "it is now.")
     if had_override:
         _flash("This re-run's files carry the non-hub name.",
                detail="The earlier run used the hub names by override; an "
@@ -1622,6 +1700,9 @@ def run_models(request: Request,
                            **kept_fields})
         # kept across a restart (its non-date fields; display memory only)
         _fa.save_last_form(_last_form)
+    # after the form is kept, so the reopened app has these settings
+    if shared._refuse_if_restart_pending("Not run"):
+        return _back(request, "/forecast")
     # the newest week any hub file holds: a run anchored there is real-time
     # and may read the live target file (app.core.data.observed_source)
     try:

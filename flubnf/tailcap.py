@@ -388,6 +388,14 @@ def _limit_word(v) -> str:
     return f"{v:,.0f}" if v >= 100 or float(v).is_integer() else f"{v:,.1f}"
 
 
+def exponent_word(k) -> str:
+    """An exponent under 1 in words; never "1" or "0", which would say the
+    cap did nothing, or left nothing."""
+    k = float(k)
+    return ("under 0.001" if k < 0.001 else f"{k:.2g}" if k < 0.0995
+            else f"{min(k, 0.99):.2f}")
+
+
 def flag_notes(rec: Mapping, mode: str = MODE_PRODUCTION) -> dict:
     """{flag: sentence}, in FLAGS' order, for one location of a run's
     record (cap_record): the words the run page, Output and the weekly
@@ -412,8 +420,8 @@ def flag_notes(rec: Mapping, mode: str = MODE_PRODUCTION) -> dict:
         if f == "thin_upper":
             out[f] = f"{limit} cuts most of the range above {whose}"
             if shrink and rec.get("k") is not None:
-                out[f] += (f"; the exponent, {float(rec['k']):.2g}, narrows "
-                           "every horizon")
+                out[f] += (f"; the exponent, {exponent_word(rec['k'])}, "
+                           "narrows every horizon")
         elif f == "floor_bound":
             at = rec.get("k")
             out[f] = ("the exponent is the smallest allowed"

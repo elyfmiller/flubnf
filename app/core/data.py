@@ -19,6 +19,7 @@ import hashlib
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import threading
@@ -316,14 +317,16 @@ def spec_mode(spec) -> str:
     return "vintage" if str(extra.get("mode") or "") == "vintage" else "realtime"
 
 
-#: (forecast date, mode) -> (path, kind) a console run pinned for its whole
-#: length (one run at a time holds the engine): every step of the run reads
-#: the same bytes even if Update data rewrites the hub mid-run
+#: what a console run pinned for its whole length (one run at a time holds
+#: the engine), so every step of it reads the same bytes even if Update data
+#: rewrites the hub meanwhile: (forecast date, mode) -> (its copy of the
+#: target file, the kind, its copy of the locations table or None)
 _PINNED: dict = {}
 
 
-def pin_source(spec, path, kind: str) -> None:
-    _PINNED[(str(spec.forecast_date), spec_mode(spec))] = (Path(path), kind)
+def pin_source(spec, path, kind: str, locations=None) -> None:
+    _PINNED[(str(spec.forecast_date), spec_mode(spec))] = (
+        Path(path), kind, Path(locations) if locations else None)
 
 
 def unpin_source(spec) -> None:
@@ -336,19 +339,60 @@ def spec_source(spec, asof: Optional[str] = None, *, archive=None) -> tuple:
     if asof is None or str(asof) == str(spec.forecast_date):
         hit = _PINNED.get((str(spec.forecast_date), spec_mode(spec)))
         if hit is not None:
-            return hit
+            return hit[:2]
     return observed_source(asof or spec.forecast_date, spec_mode(spec),
                            archive=archive)
+
+
+def spec_locations(spec, default=LOCATIONS) -> Path:
+    """The hub's locations table for a run spec: the run's pinned copy
+    while one is pinned, else `default` (a module passes the name it
+    imported, as with spec_source's `archive`)."""
+    hit = _PINNED.get((str(spec.forecast_date), spec_mode(spec)))
+    return hit[2] if hit is not None and hit[2] is not None else default
 
 
 file_sha256 = shipped_vintages.sha256_of
 
 
-def source_record(path, kind: str) -> dict:
+def copy_whole(path, folder, tries: int = 5) -> Path:
+    """A copy of a hub file in `folder`, of one state of it: copied again
+    while Update data rewrites the file underneath (the copy's bytes are
+    then no longer the file's), holds it, or has it gone for a moment (git
+    removes a file before it writes the new one). FileNotFoundError for a
+    file that stays absent; RuntimeError for one that never holds still, or
+    that is there and cannot be copied: a run never goes on with the hub's
+    own file in place of its copy."""
+    dst = Path(folder) / Path(path).name
+    why = None
+    for k in range(tries):
+        if k:
+            time.sleep(0.3)
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, dst)
+            if file_sha256(path) == file_sha256(dst):
+                return dst
+            why = None
+        except OSError as e:
+            why = e
+    if why is not None and not Path(path).is_file():
+        raise FileNotFoundError(f"no file at {path}") from why
+    if why is not None:
+        raise RuntimeError(f"The hub's {dst.name} could not be copied "
+                           f"({why.strerror or type(why).__name__}). Start "
+                           "the run again.") from why
+    raise RuntimeError(f"The hub's {dst.name} kept changing while it was "
+                       "copied. Run again once Update data has finished.")
+
+
+def source_record(path, kind: str, copy=None) -> dict:
     """What a run records about its data: kind, path, sha256, newest week;
-    for a shipped snapshot also the hub commit it was taken from."""
-    rec = {"kind": kind, "path": str(path), "sha256": file_sha256(path),
-           "newest_week": newest_row_week(path) or ""}
+    for a shipped snapshot also the hub commit it was taken from. The
+    bytes are read from `copy`, the run's own copy of the file, when given."""
+    held = path if copy is None else copy
+    rec = {"kind": kind, "path": str(path), "sha256": file_sha256(held),
+           "newest_week": newest_row_week(held) or ""}
     commit = shipped_commit(path)
     if commit:
         rec["snapshot_commit"] = commit

@@ -135,6 +135,7 @@ def test_holiday_gap_falls_back_to_earlier_issue(cache):
     # (holiday publishing gap) -> fall back to issue 202401.
     (cache / "pa_202402.json").write_text(json.dumps({
         "region": "pa", "issue": 202402, "epiweeks": [202340, 202402],
+        "asked": "2024-06-01T12:00:00+00:00",        # long after: final
         "response": {"result": -2, "message": "no results", "epidata": []},
     }))
     df = nrevss.fetch_typed("pa", SEASON_START, "2024-01-13")

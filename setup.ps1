@@ -1448,9 +1448,9 @@ if ($EngineRoute -eq "public") {
         }
     }
     if ($LockOk -and (Test-Path -LiteralPath $PublicPy)) {
-        # Ready means the Liu-West filter imports, bngsim is the version the
-        # lock pins, and pybnf came from the lock's wheel.
-        $chk = Invoke-Captured $PublicPy @($LockTool, "check", $EngineLock)
+        # Ready means the Liu-West filter imports, pybnf came from the lock's
+        # wheel, and every other package is at the version the lock pins.
+        $chk = Invoke-Captured $PublicPy @("-I", $LockTool, "check", $EngineLock)
         if ($chk.Code -eq 0) {
             $PublicReady = $true
             Ok "public engine ready: $PublicVenv"
@@ -1503,7 +1503,7 @@ if ($EngineRoute -eq "public") {
                 Info "  `"$PublicConda\python.exe`" -m venv `"$PublicVenv`""
             }
             Info "  `"$PublicPy`" -m pip install --require-hashes --only-binary :all:$force -r `"$EngineLock`""
-            Info "  `"$PublicPy`" `"$LockTool`" check `"$EngineLock`""
+            Info "  `"$PublicPy`" -I `"$LockTool`" check `"$EngineLock`""
             Info "(In PowerShell, put & and a space in front of a line that starts with a quote.)"
         }
     }

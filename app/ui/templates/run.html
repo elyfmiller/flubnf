@@ -204,6 +204,8 @@
  {{ tips.heading("Weekly report", "run-report", aside=report_actions, cls="fc-flush") }}
 </div>{% endif %}
 
+{% if to_check %}{% include "_to_check.html" %}{% endif %}
+
 {% if not dataset and not live %}
 {# each file as Output shows it (_filerow.html): the hub checks, the
    coverage, Download, Show in folder and the copy buttons; the Oracle
@@ -220,7 +222,7 @@
  {% if s.submittable or s.modified %}{% set fi = loop.index %}
  {% set tag %}{% if s.modified and not s.submittable and not modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="run-sub-mod-" ~ fi) }}</span>{% elif s.settings_modified and not modified %}<span class="out-bt">{{ tips.badge("warn", "modified settings · hub names by override", id="run-sub-mod-" ~ fi) }}</span>{% endif %}{% endset %}
  {% set status %}{% if s.check_head %}{{ fr.checks(s.check_ok, s.check_head, s.problems, "run-chk-" ~ fi, flags=s.flags or [], flag_state=s.flag_state or "warn", name=s.name) }}{% endif %}
- {% if s.cov %}<div class="out-cov">{{ covm.line(s.cov) }}</div>{% endif %}
+ {% if s.cov %}<div class="out-cov">{{ covm.line(s.cov, limits=not to_check) }}</div>{% endif %}
  {% if s.hub_line %}<div class="out-cov out-hub">{{ s.hub_line }}</div>{% endif %}{% endset %}
  {{ fr.filerow(s.model, s.name, s.path, tag=tag, status=status, validate=validator_command(s.path)) }}
  {% endif %}

@@ -138,6 +138,13 @@ templates.env.globals["dataset_upload_mb"] = _datasets_ui.max_mb
 __all__ = ["app", "templates", "VERSIONS", "RUNNING_SHA"]
 
 
+# the update the launcher took is said once, on the first page: opened from
+# the Dock or a shortcut, the launcher's own words go to a log
+if versions.UPDATED_FROM:
+    shared._flash(f"FluBNF now runs build {RUNNING_SHA}; the last launch "
+                  f"ran {versions.UPDATED_FROM}.")
+
+
 # === Startup warm (LAST, so every function it reaches is defined) ===
 state._trace("import complete, starting background warm")
 _start_background_warm()

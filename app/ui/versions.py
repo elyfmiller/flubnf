@@ -7,8 +7,9 @@ the templates, /api/versions, site_build and the ledger all hold that one
 dict. ENGINE_BUILD (the engine's build: the public engine's wheel, or the
 private fork's branch and commit) is cached the same way. The snapshot
 names the engine it was made under, and a launch under the other engine
-discards it. _engine_versions_for_ledger records the engine versions on a
-run.
+discards it. _engine_versions_for_ledger records the engine versions and
+the app's build on a run. UPDATED_FROM is the build the last launch ran,
+when it is not this one's.
 """
 from __future__ import annotations
 
@@ -19,11 +20,11 @@ from app.core import ttlcache
 
 
 # === Build SHA and restart banner ===
-def _repo_sha(short: bool = True) -> str:
+def _repo_sha() -> str:
     import subprocess
     try:
-        r = subprocess.run(["git", "rev-parse", "--short" if short else "HEAD",
-                            "HEAD"], capture_output=True, text=True, timeout=5,
+        r = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                           capture_output=True, text=True, timeout=5,
                            cwd=str(Path(__file__).resolve().parents[2]))
         return r.stdout.strip() if r.returncode == 0 else ""
     except Exception:
@@ -40,11 +41,21 @@ def _repo_sha_on_disk() -> str:
     return _repo_sha()
 
 
-def _restart_needed() -> bool:
+def _same(a: str, b: str) -> bool:
+    """app.core.runs.same_commit: short ids of one commit, whatever length
+    git gives them today."""
+    from app.core.runs import same_commit
+    return same_commit(a, b)
+
+
+def _restart_needed(fresh: bool = False, running: str = RUNNING_SHA) -> bool:
     """True when a pull landed but this process still runs the old build
-    (templates and static files reload; server logic does not)."""
-    sha = _repo_sha_on_disk()
-    return bool(sha and RUNNING_SHA and sha != RUNNING_SHA)
+    (templates and static files reload; server logic does not, except what
+    it first loads later). `fresh` reads the disk now, not the cached
+    answer: what a start asks (shared._refuse_if_restart_pending)."""
+    if fresh:
+        getattr(_repo_sha_on_disk, "cache_clear", lambda: None)()
+    return not _same(_repo_sha_on_disk(), running)
 
 
 # === Component versions ===
@@ -62,6 +73,13 @@ for p in ("pybnf", "bngsim"):
         d[p] = version(p)
     except Exception:
         d[p] = "not installed"
+d["engine_runtime"] = {}
+for p in ("numpy", "scipy", "pandas", "dask", "distributed", "msgpack",
+          "pyparsing", "tornado", "libroadrunner", "python-libsbml"):
+    try:
+        d["engine_runtime"][p] = version(p)
+    except Exception:
+        pass
 try:
     import pybnf
     src = open(os.path.join(os.path.dirname(pybnf.__file__), "pybnf.py")).read()
@@ -91,21 +109,8 @@ def _component_versions() -> dict:
         except PackageNotFoundError:
             out[pkg] = "not installed"
     out["bionetgen"] = "not installed"
-    try:
-        from flubnf.settings import BNG
-        if Path(BNG).exists():
-            out["bionetgen"] = "installed"
-        # beside BNG2.pl, or beside the file a link to it points at (conda's)
-        for vf in (Path(BNG).parent / "VERSION",
-                   Path(BNG).resolve().parent / "VERSION"):
-            if vf.is_file():
-                out["bionetgen"] = vf.read_text(encoding="utf-8").strip()
-                break
-    except Exception:
-        pass
     # Perl: BNG2.pl needs it (without it every location fails at preparation);
     # its version, as the other rows read, not the path it was found at
-    import json
     import shutil as _shutil
     import subprocess
     out["perl"] = "not installed"
@@ -125,6 +130,33 @@ def _component_versions() -> dict:
         except Exception:
             pass
     out["pybnf"] = out["bngsim"] = "not installed"
+    now = _engine_component_versions()
+    now.pop("engine_runtime", None)          # a run's record, not a page's row
+    out.update(now)
+    return out
+
+
+def _engine_component_versions() -> dict:
+    """The components a fit runs on, read now: BioNetGen from the VERSION
+    file beside BNG2.pl, pybnf and bngsim from the engine venv's own
+    interpreter (_VERSION_PROBE; about half a second), and, under
+    engine_runtime, the packages those two compute with. A component that
+    could not be read is "not installed" or not in the answer."""
+    import json
+    import subprocess
+    out = {}
+    try:
+        from flubnf.settings import BNG
+        if Path(BNG).exists():
+            out["bionetgen"] = "installed"
+        # beside BNG2.pl, or beside the file a link to it points at (conda's)
+        for vf in (Path(BNG).parent / "VERSION",
+                   Path(BNG).resolve().parent / "VERSION"):
+            if vf.is_file():
+                out["bionetgen"] = vf.read_text(encoding="utf-8").strip()
+                break
+    except Exception:
+        pass
     try:
         from flubnf.settings import PY_ENGINE, PYBNF, engine_public
         if engine_public():
@@ -168,6 +200,23 @@ def _engine_now() -> str | None:
         return engine_choice()
     except Exception:
         return None
+
+
+def _updated_from(running: str = RUNNING_SHA) -> str:
+    """The build the last launch ran, when this process runs another: the
+    app was updated (or its clone moved) since. "" for the same build, a
+    first launch, or a build that is not known."""
+    import json as _json
+    try:
+        was = _json.loads(
+            _VERSIONS_SNAPSHOT.read_text(encoding="utf-8"))["app_build"]
+    except Exception:
+        return ""
+    return "" if _same(was, running) else str(was)
+
+
+#: read once, before the warm thread writes this launch's own
+UPDATED_FROM = _updated_from()
 
 
 def _snapshot_engine(snap: dict) -> str:
@@ -261,15 +310,40 @@ def versions_resolved() -> bool:
 def _engine_versions_for_ledger(engines: str) -> dict:
     """engine_versions for a new ledger row: {"engines": ...} (the key
     historical rows hold) plus each resolved engine component version.
-    Pending/'not installed' are probe states, never recorded as versions.
-    The engine build (pybnf_build: branch, commit, local edits) is read
-    fresh, so the row names the checkout the run actually used."""
+    'not installed' is a probe state, never recorded as a version.
+    The versions and the engine build (pybnf_build: branch, commit, local
+    edits) are read as the run starts, so the row names what it used and
+    not what the app found when it was opened; one that cannot be read now
+    is left out. app_build is the app's own (runs.app_build); console, the
+    Python, numpy and pandas that make every row of a hub file here;
+    engine_runtime, the packages under the filter, and engine_lock, the
+    sha256 of the lock that pins them on the public engine."""
+    import platform
     from app.core import engine_build as _eb
+    from app.core import runs as _runs
     out = {"engines": engines}
+    now = _engine_component_versions()
+    runtime = now.pop("engine_runtime", None)
+    VERSIONS.update(now)
+    # as loaded here, never VERSIONS' (the last launch's until the warm ends)
+    import numpy
+    import pandas
+    out["console"] = {"python": platform.python_version(),
+                      "numpy": numpy.__version__, "pandas": pandas.__version__}
+    if runtime:
+        out["engine_runtime"] = runtime
+    try:
+        from flubnf.settings import engine_public
+        if engine_public():
+            from app.core.engines import lwf
+            out["engine_lock"] = lwf.lock_sha256()
+    except Exception:
+        pass
     for key in ("pybnf", "bngsim", "bionetgen"):
-        v = VERSIONS.get(key)
-        if v and v not in (VERSION_PENDING, "not installed", "installed"):
+        v = now.get(key)
+        if v and v not in ("not installed", "installed"):
             out[key] = str(v)
+    out["app_build"] = _runs.app_build(RUNNING_SHA)
     rec = _eb.record(refresh_engine_build())
     if rec:
         out["pybnf_build"] = rec
@@ -291,6 +365,8 @@ def _warm_versions() -> None:
         snap = dict(VERSIONS, engine_build=dict(ENGINE_BUILD))
         if engine:
             snap["engine"] = engine
+        if RUNNING_SHA:
+            snap["app_build"] = RUNNING_SHA
         tmp.write_text(_json.dumps(snap), encoding="utf-8")
         _os.replace(tmp, _VERSIONS_SNAPSHOT)
     except Exception:

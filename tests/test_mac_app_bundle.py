@@ -1709,6 +1709,7 @@ def test_a_dock_launch_end_to_end_never_blocks_the_update(tmp_path):
         return git(work, "rev-parse", "HEAD")
 
     for n in (2, 3):
+        was = git(clone, "rev-parse", "--short", "HEAD")
         head = origin_moves(n)
         r = subprocess.run(["bash", str(clone / "FluBNF.app/Contents/MacOS/flubnf-launch")],
                            env=_env(FLUBNF_HOST_ANY_OS=1, HOME=tmp_path),
@@ -1718,7 +1719,7 @@ def test_a_dock_launch_end_to_end_never_blocks_the_update(tmp_path):
         assert r.returncode == 0, log + r.stdout + r.stderr
         assert _read(rec, "open") is None and _read(rec, "osascript") is None, log
         assert git(clone, "rev-parse", "HEAD") == head, log
-        assert "up to date with origin" in log
+        assert f"updated: 1 new commit(s), build {was} to " in log
         assert (clone / HOST_REL).is_file()
         assert git(clone, "status", "--porcelain", "--untracked-files=all") == ""
         runs = [json.loads(line) for line in (rec / "console.json").read_text().splitlines()]

@@ -33,7 +33,8 @@ from app.ui.retro_seasons import _RETRO_ACTIVE, _season_status
 from app.ui.routes.data import _wants_json
 from app.ui.shared import (_LOCAL_HOSTNAMES, _authority_hostname,
                            _experiment_live, _flash, _invalidate_scans,
-                           _sandbox_live, _sandbox_live_reason)
+                           _refuse_if_restart_pending, _sandbox_live,
+                           _sandbox_live_reason)
 from app.ui.state import _engine_lock, _sandbox_status, _status
 from app.ui.templating import _script_json, templates
 from app.ui.versions import RUNNING_SHA
@@ -833,6 +834,8 @@ def _sandbox_start(name: str, *, particles: int, jitter: float,
     """Claim the engine (under _engine_lock, before preparing), prepare the
     run, then fit it on a background thread. Stop during preparation
     cancels the run before the engine sees it."""
+    if _refuse_if_restart_pending():
+        return _sandbox_redirect(name)
     with _engine_lock:
         why = _sandbox_busy_reason()
         if why:
@@ -1190,6 +1193,8 @@ def sandbox_run_oracle(run_id: str, w: str = Form("")):
     try:
         model = str(sandbox_mod.results(sandbox_mod.run_dir(run_id))["meta"]
                     .get("model", ""))
+        if _refuse_if_restart_pending("Oracle step not applied"):
+            return _sandbox_redirect(model, run_id)
         try:
             wv = float(w) if str(w).strip() else None
         except ValueError:
@@ -1358,6 +1363,11 @@ def _experiment_start(raw: dict, as_json: bool):
             return refused(e.findings, "Not queued")
         except Exception as e:                  # the computer, not the model
             return refused([finding("MACHINE", str(e)[:300])], "Not queued")
+    # not for a queued experiment (above): the runner is its own process
+    stale = _refuse_if_restart_pending(flash=False)
+    if stale:
+        return refused([finding("MACHINE", f"{stale}: quit the app fully and "
+                                "reopen it first")])
     with _engine_lock:
         why, one = _sandbox_busy_reason(), "run"
         if not why:

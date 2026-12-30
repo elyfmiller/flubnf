@@ -181,7 +181,10 @@ def test_the_engine_venv_and_its_pin_are_credited_to_the_real_installers():
     home = (TEMPLATES / "_setup.html").read_text(encoding="utf-8")
     assert "bngsim {{ bngsim_pin }} (pinned by every engine installer)" in home
     assert "(setup_engine.sh)" not in home
-    # each installer really pins it
+    # each installer really pins it (setup_engine.sh names the pin once)
     repo = Path(__file__).resolve().parents[2]
-    for name in ("setup_engine.sh", "FluBNF.bat"):
-        assert "bngsim==0.15.1" in (repo / name).read_text(encoding="utf-8")
+    bat, sh = ((repo / name).read_text(encoding="utf-8")
+               for name in ("FluBNF.bat", "setup_engine.sh"))
+    assert '"bngsim==0.15.1"' in bat
+    assert 'PRIVATE_BNGSIM="0.15.1"' in sh
+    assert 'install -q "bngsim==$PRIVATE_BNGSIM"' in sh
