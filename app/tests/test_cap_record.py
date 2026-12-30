@@ -135,7 +135,7 @@ def test_weeks_that_cannot_be_read_are_recorded_and_the_run_incomplete(
     page = html.unescape(TestClient(srv.app).get(
         f"/runs/{Ledger().rows(1)[0]['run_id']}").text)
     assert "the list is gone" in page
-    assert "the historical ceiling had no history to read" in page
+    assert "the historical ceiling had no recent level or no history" in page
 
 
 def test_without_the_hubs_list_the_names_come_from_the_packaged_one(
@@ -159,10 +159,12 @@ def test_a_level_of_zero_is_marked_and_the_run_is_whole(
     with open(vf, "w", newline="") as fh:
         csv.writer(fh, lineterminator="\n").writerows(rows)
     monkeypatch.setattr(AR, "file_complete", lambda *a, **k: True)
-    _, out = _run()
+    _, out = _run(knobs={**CAP, "output.tail_hist": 1.0})
     r = out["tail_cap"]["by_location"]["analogue"]["Ohio"]
     assert r["level"] == 0 and r["flags"] == {"no_level": []}
     assert "unapplied" not in out["tail_cap"] and _complete(out)
+    # nor does the ceiling, whose limit is a multiple of it too
+    assert "unapplied" not in out["tail_hist"]
 
 
 # -------------------------------------------------------------- the pages
@@ -183,7 +185,7 @@ def test_a_files_coverage_names_the_locations_the_cap_marked():
     assert set(cap) == {"Delaware", "Utah"}      # Iowa is not in the file
     assert "the exponent, 0.012, narrows every horizon; the historical" \
         in cap["Delaware"]
-    assert cap["Utah"].startswith("the historical ceiling had no history")
+    assert cap["Utah"].startswith("the historical ceiling had no recent level")
     # the other model, and runs from before the record
     for o in (o, {}, {"tail_cap": {"n": 10.0}}, {"tail_cap": None}):
         assert C.file_coverage(o, "analogue", "X", ["Ohio"],
@@ -262,9 +264,9 @@ def _panel(page, key) -> str:
 def test_the_report_marks_a_location_and_its_key_says_what_it_means(tmp_path):
     page = _write(tmp_path, _marked())
     assert ">thin</span>" in _panel(page, "OH")
-    assert "Oracle SIHRS: the limit of 230 leaves little" in _panel(page, "OH")
+    assert "Oracle SIHRS: the limit of 230 cuts most of" in _panel(page, "OH")
     assert ">thin</span>" not in _panel(page, "AL")
-    assert "thin: the upper-tail cap left little of a model's range" in page
+    assert "thin: the upper-tail cap cut most of a model's range" in page
     # a run that marked nothing, and one from before the record
     for rec in ({"n": 10.0, "level": "larger", "mode": "shrink",
                  "by_location": {"pf": {"Ohio": WELL}}},
@@ -295,9 +297,9 @@ def test_two_marks_of_one_word_share_a_badge():
     ((word, why),) = got["panels"][0]["marks"]
     assert word == "over the cap" and why.count("horizon 3's median") == 2
     assert why.count("horizon 0's median is 0") == 2
-    assert G.marks_key(got) == ("over the cap: a model's levels stay over "
-                                "the cap's limit, its median at or over it, "
-                                "or 0")
+    assert G.marks_key(got) == ("over the cap: a model's upper levels stay "
+                                "at or over the cap's limit, its median "
+                                "there too, or 0")
     assert G.attach_cap(None, {}) is None
     assert G.marks_key(None) == ""
 
@@ -317,10 +319,8 @@ def test_a_location_a_file_lacks_and_a_model_without_one_are_said(tmp_path):
     assert ">not in the file</span>" not in _panel(page, "OH")
     assert "not in the file: the location is not in a model's file" in page
     drawn = {m for p in b["grid"]["panels"] for m in p.get("models") or {}}
-    said = "no Groundhog file" in page
-    assert said == ("analogue" in drawn)
-    if said:
-        assert 'title="the Oracle step was not applied"' in page
+    assert "analogue" in drawn and "no Groundhog file" in page
+    assert 'title="the Oracle step was not applied"' in page
 
 
 def test_the_switch_names_each_model_without_a_file():

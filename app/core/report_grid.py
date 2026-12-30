@@ -178,10 +178,10 @@ def attach_submitted(grid: dict | None, sub: dict) -> dict | None:
 #: a panel's word for each mark of the cap's record (tailcap.FLAGS), and
 #: what it means on the panels' key
 CAP_WORDS = {
-    "thin_upper": ("thin", "the upper-tail cap left little of a model's "
+    "thin_upper": ("thin", "the upper-tail cap cut most of a model's "
                            "range above its median"),
-    "median_over_limit": ("over the cap", "a model's levels stay over the "
-                          "cap's limit, its median at or over it, or 0"),
+    "median_over_limit": ("over the cap", "a model's upper levels stay at or "
+                          "over the cap's limit, its median there too, or 0"),
     "median_not_positive": ("over the cap", ""),
     "no_level": ("no cap", "the cap had no level to work from there")}
 NO_ROWS = ("not in the file", "the location is not in a model's file")

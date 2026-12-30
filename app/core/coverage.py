@@ -103,8 +103,8 @@ def cap_notes(outcome: dict, member: str) -> dict:
     hist = outcome.get("tail_hist")
     if isinstance(hist, dict):
         for loc in (hist.get("unapplied") or {}).get(member) or ():
-            bit = "the historical ceiling had no history to read, so it " \
-                  "was not applied"
+            bit = "the historical ceiling had no recent level or no " \
+                  "history to read, so it was not applied"
             out[loc] = f"{out[loc]}; {bit}" if loc in out else bit
     return out
 
