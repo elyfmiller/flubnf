@@ -154,15 +154,22 @@ _SOURCES = {"flusurv": (("FluSurv-NET", "cache_dir"),),
 
 
 def _received(folder: Path) -> dict:
-    """The rows of the replies kept in `folder`: how many, and the first and
-    last epiweek (0 with no rows)."""
+    """The rows of the replies kept in `folder`: how many, the first and last
+    epiweek (0 with no rows), the day the last one ended and how many whole
+    weeks ago that was."""
     weeks = []
     for f in sorted(folder.glob("*.json")):
         blob = json.loads(f.read_text(encoding="utf-8"))
         if isinstance(blob, dict):                # not flusurv's site list
             weeks += [r["epiweek"] for r in blob["response"]["epidata"] or []]
-    return {"rows": len(weeks), "first": min(weeks, default=0),
-            "last": max(weeks, default=0)}
+    out = {"rows": len(weeks), "first": min(weeks, default=0),
+           "last": max(weeks, default=0)}
+    if weeks:
+        from .nrevss import week_ending
+        out["ended"] = week_ending(*divmod(out["last"], 100))
+        out["behind"] = (date.today()
+                         - date.fromisoformat(out["ended"])).days // 7
+    return out
 
 
 def build_fresh(stream: str, say=None) -> tuple:
@@ -171,7 +178,8 @@ def build_fresh(stream: str, say=None) -> tuple:
     Each source's own cache is read whatever its age, so a bank built from it
     would be compared with the replies the committed bank came from. This
     build keeps its replies in a new folder and drops them afterwards. What
-    came back is a list, one ``{source, rows, first, last}`` per source.
+    came back is a list, one ``{source, rows, first, last, ended, behind}``
+    per source (_received).
     Raises when a source sent no rows: there is then nothing to compare or
     to write.
     """
@@ -184,9 +192,11 @@ def build_fresh(stream: str, say=None) -> tuple:
         got = [{"source": name, **_received(folders[arg])}
                for name, arg in _SOURCES[stream]]
     none = [g["source"] for g in got if not g["rows"]]
-    if none or not bank:
-        raise ValueError(
-            f"Delphi Epidata sent no {' or '.join(none) or stream} rows")
+    if none:
+        raise ValueError(f"Delphi Epidata sent no {' or '.join(none)} rows")
+    if not bank:
+        raise ValueError(f"no week of what Delphi Epidata sent can go into "
+                         f"the {stream} bank")
     return bank, url, got
 
 

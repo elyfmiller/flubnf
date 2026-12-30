@@ -85,10 +85,10 @@ def test_a_site_outside_the_cache_is_not_invented(cache):
         flusurv.build_bank(201740, locations=["ca", "co", "mn", "ny_albany"])
 
 
-def test_an_empty_bank_raises(cache, tmp_path):
-    empty = dict(FIXTURE)
-    empty["response"] = {"result": 1, "epidata": []}
-    (tmp_path / "snapshot.json").write_text(json.dumps(empty))
+def test_an_empty_bank_raises(cache, tmp_path, monkeypatch):
+    (tmp_path / "snapshot.json").unlink()
+    monkeypatch.setattr(flusurv, "_http_json",
+                        lambda url: {"result": 1, "epidata": []})
     with pytest.raises(ValueError, match="empty"):
         flusurv.build_bank(201740)
 

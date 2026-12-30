@@ -66,9 +66,13 @@ every run record that used it (section 6), which is the point.
 
 `build` and `verify` ask Delphi again every time. They use none of the
 replies kept under `app/state/`, whatever their age, and print how many rows
-came back and the epiweeks they cover. When Delphi sends no rows, or cuts an
-answer short, both stop with an error: `verify` says "identical" only of
-data it has just received, and `build` leaves the committed files alone.
+came back, the epiweeks they cover and how old the newest is. "identical"
+means the bank matches what Delphi serves now, which can itself be months
+behind (FluSurv-NET was 12 weeks behind on 2026-12-30). When Delphi sends no
+rows, or cuts an answer short, both stop with an error, and `build` leaves
+the committed files alone: try again later, the committed bank is still good.
+`build` also writes nothing when a location of the old bank is missing from
+the new one, unless given `--fewer-locations`.
 
 ## 2. What ILI+ is
 

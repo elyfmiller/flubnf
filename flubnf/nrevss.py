@@ -10,8 +10,10 @@ Source: Delphi Epidata's ``fluview_clinical`` endpoint,
 Rows carry ``epiweek, issue, lag, total_specimens, total_a, total_b,
 release_date``. Regions: lowercase state abbreviations ('pa'),
 'hhs1'..'hhs10', or 'nat'. ``issues=<i>`` returns the data as published at
-issue i; weeks a snapshot lacks are absent (never imputed), and every raw
-response is cached on disk so replays never re-hit the network.
+issue i; weeks a snapshot lacks are absent (never imputed), and raw
+responses are cached on disk, so a replay reads its rows without the
+network. An answer without rows is asked for again until it is final
+(read_through).
 
 Issue ``<ew>`` is published the Friday after epiweek ``<ew>`` ends; for
 data strictly before a midweek deadline pass an ``asof`` a week earlier.
@@ -22,10 +24,11 @@ holiday publishing gaps. HTTP via urllib, MMWR arithmetic inline.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -140,9 +143,17 @@ def _http_json(url: str, timeout: float = HTTP_TIMEOUT) -> dict:
 #: error (-1) or an answer cut short (2).
 DATA, NO_RESULTS = 1, -2
 
-#: Weeks after an issue's own week when "no results" for it is final. Delphi
-#: says the same of an issue it has not published yet.
+#: Weeks after an issue's own week when an answer without rows is final.
+#: Delphi says "no results" of an issue it has not published yet too.
 SETTLED_WEEKS = 3
+
+#: Hours for which an answer without rows that is not final is used as it is.
+RECHECK_HOURS = 6
+
+#: Seconds after a failed request in which kept answers are used without
+#: asking, so a build offline waits for one timeout, not one per location.
+RETRY_AFTER_S = 60.0
+_failed = {"at": None}
 
 
 def reply_rows(env: dict, url: str) -> list:
@@ -156,49 +167,86 @@ def reply_rows(env: dict, url: str) -> list:
     return env.get("epidata") or []
 
 
-def may_store(env: dict, issue=None) -> bool:
-    """Whether a cache may keep this reply for good: data, or "no results"
-    for an `issue` old enough that none will come. With no issue (the latest
-    of each week) "no results" is never kept."""
-    if env.get("result") == DATA:
-        return True
-    return (env.get("result") == NO_RESULTS and issue is not None
-            and int(issue) <= _ew_shift(_ew(date.today()), -SETTLED_WEEKS))
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def keep(path: Path, region: str, issue, epiweeks: list, env: dict) -> None:
+    """Write one (region, issue) answer, with the time it was given."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({
+        "region": region, "issue": issue, "epiweeks": epiweeks,
+        "asked": _now().isoformat(timespec="seconds"), "response": env,
+    }, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def kept(path: Path, ew_start: int, ew_end: int) -> tuple:
+    """``(rows, good)`` of a kept answer that covers the weeks asked for,
+    ``(None, False)`` with none. Not `good`: it has no rows and is neither
+    final (given SETTLED_WEEKS or more after the issue's own week; never so
+    for the latest issue) nor RECHECK_HOURS young, so it stands only when
+    Delphi cannot be asked. A file from before the time was kept is not
+    good either: some hold "no results" for an issue published since."""
+    if not path.exists():
+        return None, False
+    blob = json.loads(path.read_text(encoding="utf-8"))
+    issue, (a, b) = blob.get("issue"), blob.get("epiweeks", (0, -1))
+    # the latest issue is asked for open-ended, so only its start is checked
+    if not (a <= ew_start and (issue is None or ew_end <= b)):
+        return None, False
+    rows = blob["response"].get("epidata") or []
+    if rows:
+        return [r for r in rows if ew_start <= r["epiweek"] <= ew_end], True
+    if not blob.get("asked"):
+        return [], False
+    asked = datetime.fromisoformat(blob["asked"])
+    final = issue is not None and int(issue) <= _ew_shift(
+        _ew(asked.date()), -SETTLED_WEEKS)
+    return [], final or _now() - asked < timedelta(hours=RECHECK_HOURS)
+
+
+def asked_in_vain() -> bool:
+    """Whether a request failed within the last RETRY_AFTER_S."""
+    at = _failed["at"]
+    return at is not None and time.monotonic() - at < RETRY_AFTER_S
+
+
+def read_through(path: Path, region: str, issue, ew_start: int, ew_end: int,
+                 url: str, http) -> list:
+    """Rows of one (region, issue) answer: the kept one when it is good, else
+    Delphi's, which is then kept. When Delphi cannot be asked, a kept answer
+    without rows stands, so a caller goes on to the issue before as it did
+    online."""
+    rows, good = kept(path, ew_start, ew_end)
+    if good or (rows is not None and asked_in_vain()):
+        return rows
+    try:
+        env = http(url)
+        fresh = reply_rows(env, url)
+    except RuntimeError:
+        if rows is None:
+            raise
+        _failed["at"] = time.monotonic()
+        return rows
+    # the latest issue: what was covered, not the open-ended request
+    upper = ew_end if issue is not None else max(
+        (r["epiweek"] for r in fresh), default=ew_start)
+    keep(path, region, issue, [ew_start, upper], env)
+    return fresh
 
 
 def _snapshot(region: str, issue: int, ew_start: int, ew_end: int,
               cache_dir=None) -> list:
-    """Rows of the (region, issue) snapshot covering [ew_start, ew_end].
-
-    A raw response that may_store (a settled holiday gap's empty one too) is
-    cached at ``<cache_dir>/<region>_<issue>.json`` BEFORE any fallback, so a
-    replay is served from disk. The file records its epiweek range; a request
-    outside it misses and refetches, storing the new request's range.
+    """Rows of the (region, issue) snapshot covering [ew_start, ew_end],
+    kept at ``<cache_dir>/<region>_<issue>.json`` (read_through). The file
+    records its epiweek range; a request outside it is asked again.
     """
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
-    path = cache_dir / f"{region}_{issue}.json"
-    if path.exists():
-        blob = json.loads(path.read_text(encoding="utf-8"))
-        a, b = blob.get("epiweeks", (0, -1))
-        if a <= ew_start and ew_end <= b:
-            env = blob["response"]
-            rows = env.get("epidata") or []
-            return [r for r in rows if ew_start <= r["epiweek"] <= ew_end]
-    url = build_url(region, ew_start, ew_end, issue)
-    env = _http_json(url)
-    rows = reply_rows(env, url)
-    if not may_store(env, issue):
-        return rows
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({
-        "region": region,
-        "issue": issue,
-        "epiweeks": [ew_start, ew_end],
-        "response": env,
-    }, indent=1), encoding="utf-8")
-    tmp.replace(path)
-    return rows
+    return read_through(cache_dir / f"{region}_{issue}.json", region, issue,
+                        ew_start, ew_end,
+                        build_url(region, ew_start, ew_end, issue), _http_json)
 
 
 # ---------------------------------------------------------------------------
