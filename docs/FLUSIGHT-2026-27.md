@@ -237,7 +237,9 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
      to be renamed.
 
    The hub clone can be the sparse one that setup makes: the script reads the
-   hub's rules from the clone's own commit and leaves the clone as it was.
+   hub's rules from the clone's own commit and leaves the clone as it was. So
+   bring the clone up to date first (the Data tab's Update data): an old clone
+   checks against old rules.
 7. Upload: put each final file in `model-output/NAU_PyBNF-<model>/` in a fork
    of the hub and open a PR before 11 PM Eastern Wednesday; fix anything the
    validation comment flags.

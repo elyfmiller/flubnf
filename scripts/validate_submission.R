@@ -63,11 +63,14 @@ if (!file.exists(sub_csv)) {
 }
 
 fname <- basename(sub_csv)
-if (!grepl("^\\d{4}-\\d{2}-\\d{2}-.+\\.csv$", fname)) {
-  cat("RED: file name does not look like <reference_date>-<model_id>.csv:",
-      fname, "\n")
-  quit(status = 2)
+stop_unless_named <- function(name) {
+  if (!grepl("^\\d{4}-\\d{2}-\\d{2}-.+\\.csv$", name)) {
+    cat("RED: file name does not look like <reference_date>-<model_id>.csv:",
+        name, "\n")
+    quit(status = 2)
+  }
 }
+stop_unless_named(fname)
 # the name the file is checked under: its own, or with --as-hub-name its hub
 # name (app/core/knobs.py's MODIFIED_SUFFIX taken off)
 check_name <- fname
@@ -76,20 +79,29 @@ if (as_hub_name) {
   if (identical(check_name, fname)) {
     cat("NOTE: --as-hub-name changes nothing: the name has no -modified.\n")
   } else {
+    stop_unless_named(check_name)
     cat("NOTE: checking", fname, "as", check_name, "\n")
   }
 }
 model_id <- sub("\\.csv$", "", substring(check_name, 12))
 
+if (!nzchar(Sys.which("git"))) {
+  cat("RED: git was not found on this computer's PATH.\n")
+  quit(status = 2)
+}
+
 # what the hub's checks read, beside the submitted file: a clone's HEAD holds
 # them even where its sparse patterns keep them off the disk
 RULES <- c("hub-config", "src/validations", "auxiliary-data/locations.csv")
 CARD <- paste0("model-metadata/", model_id, ".yml")
-held <- suppressWarnings(
-  system2("git", c("-C", shQuote(hub), "ls-tree", "-r", "--name-only", "HEAD",
-                   "--", shQuote(c(RULES, CARD))),
-          stdout = TRUE, stderr = FALSE))
-if (!any(startsWith(held, "hub-config/"))) {
+git_lines <- function(...) suppressWarnings(
+  system2("git", c("-C", shQuote(hub), ...), stdout = TRUE, stderr = FALSE))
+# quotePath off: a file name with an accent comes as it is written
+held <- git_lines("-c", "core.quotePath=false", "ls-tree", "-r",
+                  "--name-only", "HEAD", "--", shQuote(c(RULES, CARD)))
+# a folder inside another repository is no clone of its own
+inside <- any(nzchar(git_lines("rev-parse", "--show-prefix")))
+if (inside || !any(startsWith(held, "hub-config/"))) {
   cat("RED: not a hub clone (its git HEAD holds no hub-config/):", hub, "\n")
   quit(status = 2)
 }
@@ -112,15 +124,18 @@ remove_worktree <- function() {
 # a worktree takes the clone's sparse patterns, so what they leave out (the
 # rules, in the clone setup.sh makes) is read from HEAD into the worktree
 fill_in <- function() {
+  said <- tempfile()
   for (f in held[!file.exists(file.path(wt, held))]) {
     to <- file.path(wt, f)
     dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
     rc <- system2("git", c("-C", shQuote(hub), "cat-file", "blob",
                            shQuote(paste0("HEAD:", f))),
-                  stdout = to, stderr = FALSE)
+                  stdout = to, stderr = said)
     if (rc != 0) {
-      cat("RED: could not read", f, "from the hub clone. A clone made",
-          "without file contents downloads it: check the connection.\n")
+      cat("RED: could not read", f, "from the hub clone. git says:",
+          paste(readLines(said, warn = FALSE), collapse = " "), "\n")
+      cat("A clone made without file contents downloads them as they are",
+          "read: if git names the remote, check the connection.\n")
       return(FALSE)
     }
   }
@@ -178,10 +193,9 @@ for (w in names(v)) {
     verdict <- switch(cls,
                       check_success = "pass",
                       check_info = "info",
-                      check_failure = "FAIL",
-                      check_error = "FAIL",
-                      check_exec_error = "FAIL",
-                      cls)
+                      # the hub accepts nothing else, a check that could
+                      # not run (check_exec_warn) included
+                      "FAIL")
     cat(sprintf("  [%s] %s: %s\n", verdict, n, msg))
     if (verdict == "FAIL") bad <- c(bad, sprintf("%s: %s", n, msg))
   }

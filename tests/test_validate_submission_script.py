@@ -38,8 +38,8 @@ STUB = '''validate_submission <- function(hub_path, file_path,
                        no.. = TRUE), out, recursive = TRUE)
   writeLines(c(file_path, as.character(skip_submit_window_check)),
              file.path(out, "called.txt"))
-  cls <- if (nzchar(Sys.getenv("STUB_FAIL"))) "check_failure" else
-    "check_success"
+  cls <- Sys.getenv("STUB_FAIL")
+  if (!nzchar(cls)) cls <- "check_success"
   chk <- structure(class = c(cls, "message", "condition"),
                    list(message = "a check"))
   list(one = list(the_check = chk))
@@ -218,14 +218,72 @@ def test_as_hub_name_on_a_hub_name_changes_nothing(tmp_path, rlib, hub):
 
 
 @needs_r
-def test_a_failed_check_is_red_and_leaves_no_worktree(tmp_path, rlib, hub):
+@pytest.mark.parametrize("cls", ["check_failure", "check_error",
+                                 "check_exec_error", "check_exec_warn"])
+def test_a_failed_check_is_red_and_leaves_no_worktree(tmp_path, rlib, hub,
+                                                      cls):
+    """Anything but a pass or an info is a failure, as on the hub: a check
+    that could not run is not a check that passed."""
     _sparse(hub)
     before = _state(hub)
     code, text, _ = _run(tmp_path, rlib, MODIFIED, hub, "--as-hub-name",
-                         fail="1")
+                         fail=cls)
     assert code == 1 and "failed 1 of 1 hubValidations checks" in text
     assert "Rename the file" not in text
     assert _state(hub) == before
+
+
+@needs_r
+@pytest.mark.parametrize("name", ["2026-11-28-modified.csv",
+                                  "2026-11-28--modified.csv"])
+def test_a_name_with_no_model_under_its_hub_name_is_refused(
+        tmp_path, rlib, hub, name):
+    code, text, given = _run(tmp_path, rlib, name, hub, "--as-hub-name")
+    assert code == 2 and "RED: file name does not look like" in text
+    assert not given.exists()
+
+
+@needs_r
+def test_a_rule_the_clone_cannot_read_stops_it_with_gits_words(
+        tmp_path, rlib, hub):
+    _sparse(hub)
+    before = _state(hub)
+    blob = _git(hub, "rev-parse", "HEAD:hub-config/tasks.json").strip()
+    lost = hub / ".git" / "objects" / blob[:2] / blob[2:]
+    lost.chmod(0o644)
+    lost.unlink()
+    code, text, given = _run(tmp_path, rlib, HUB_NAME, hub)
+    assert code == 2 and "RED: could not read hub-config/tasks.json" in text
+    assert "git says: " in text and "HEAD:hub-config/tasks.json" in text
+    assert not given.exists() and _state(hub) == before
+
+
+@needs_r
+def test_a_rule_file_with_an_accent_in_its_name_is_read(tmp_path, rlib, hub):
+    name = "src/validations/R/v\u00e9rif.R"
+    (hub / name).write_bytes(b"g <- 1\n")
+    _git(hub, "add", "-A")
+    _git(hub, "commit", "-q", "-m", "an accent")
+    _sparse(hub)
+    code, text, given = _run(tmp_path, rlib, HUB_NAME, hub)
+    assert code == 0, text
+    assert len(list((given / "src/validations/R").iterdir())) == 2
+
+
+@needs_r
+@pytest.mark.skipif(os.name == "nt", reason="a PATH of links")
+def test_a_computer_without_git_is_told_so(tmp_path, rlib, hub, monkeypatch):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for d in os.environ["PATH"].split(os.pathsep):
+        for p in Path(d).iterdir() if Path(d).is_dir() else ():
+            to = tools / p.name
+            if not p.name.startswith("git") and not to.is_symlink():
+                to.symlink_to(p)
+    monkeypatch.setenv("PATH", str(tools))
+    code, text, given = _run(tmp_path, rlib, HUB_NAME, hub)
+    assert code == 2 and "RED: git was not found" in text
+    assert not given.exists()
 
 
 @needs_r
@@ -234,7 +292,13 @@ def test_a_folder_that_is_no_hub_clone_is_refused(tmp_path, rlib, hub):
     (plain / "hub-config").mkdir(parents=True)
     _git(tmp_path, "init", "-q", str(tmp_path / "other"))
     _git(tmp_path / "other", "commit", "-q", "--allow-empty", "-m", "x")
-    for d in (plain, tmp_path / "other", tmp_path / "missing"):
+    # a hub's files kept in a folder of another repository
+    within = tmp_path / "parent" / "vend"
+    shutil.copytree(hub, within, ignore=shutil.ignore_patterns(".git"))
+    _git(tmp_path, "init", "-q", str(within.parent))
+    _git(within.parent, "add", "-A")
+    _git(within.parent, "commit", "-q", "-m", "x")
+    for d in (plain, tmp_path / "other", tmp_path / "missing", within):
         code, text, given = _run(tmp_path, rlib, HUB_NAME, d)
         assert code == 2 and "RED: not a hub clone" in text, d
         assert not given.exists()
