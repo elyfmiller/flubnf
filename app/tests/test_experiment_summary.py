@@ -405,7 +405,8 @@ def _experiment(own: dict, *, oracle=False, locations=AT, replicates=1,
         "settings": {"experiment": "e" * 64, "model_fingerprint": "m" * 64,
                      "model": "beta2@3", "weeks": list(own),
                      "locations": list(locations), "replicates": replicates,
-                     "particles": 10_000, "engine_build": dict(BUILD)}})
+                     "particles": 10_000, "engine_build": dict(BUILD),
+                     "output_floor": "applied"}})
     for w, q in own.items():
         if q is not None:
             _store(folder, w, {"pf": q},
@@ -913,7 +914,8 @@ def test_a_replay_without_the_step_is_scored_with_its_us(sandbox_root,
                   oracle=retro.ORACLE_STEP_WORDS["none"])
     folder = _experiment({w: _q(10.0, locs) for w in WEEKS}, locations=locs)
     got = X.score(folder, retro_root=rr)
-    assert (got["shipped"]["member"], got["shipped"]["output_floor"]) == (
-        "pf", "applied")
+    assert (got["shipped"]["member"], got["shipped"]["output_floor"],
+            got["ran"]["output_floor"]) == ("pf", "applied", "applied")
+    assert X.floor_note(got) == ""
     assert got["shipped"]["root"].endswith("20260101T000000Z")
     assert got["us"] is not None and got["cells"]["shipped_only"] == 0
