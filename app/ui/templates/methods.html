@@ -755,7 +755,7 @@
   {% if active is defined %}
   {# what knobs.modified counts: the settings that change a model; an
      optional output (tagged "optional" in Model settings) adds rows only #}
-  {{ tips.stat("Modified settings", "A run made with a Model setting changed from its default, other than one tagged optional: those only add rows, and the upper-tail cap's form, level and floor count only while the cap is on. A hub run's files are then named <hub id>-modified, which is not a hub name, unless exported under the hub names with a reason; an export file's model name ends in _mod.", anchor="g-modified") }}
+  {{ tips.stat("Modified settings", "A run made with a Model setting changed from its default, other than one tagged optional: those only add rows, and the upper-tail cap's form, level and floor count only while the cap is on. A hub run's files are then named <hub id>-modified, which is not a hub name, unless exported under the hub names with a reason. An export file's model name ends in _mod.", anchor="g-modified") }}
   {% endif %}
   {{ tips.stat("Oracle step", "The filter's forecast growth blended with past seasons' near the same calendar week.", anchor="g-oracle-step") }}
   {{ tips.stat("Quantile", "A forecast is sent as 23 quantiles of each week's admissions. The 50% quantile is the median, and the 97.5% quantile a count the week should stay under 39 times in 40; the 2.5% and 97.5% quantiles bound the central 95% interval.", anchor="g-quantile") }}
