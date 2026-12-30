@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO))
 import app.core.runs as runs                                 # noqa: E402
 from app.core import retro                                   # noqa: E402
 from app.core.runs import Ledger, RunSpec                    # noqa: E402
-from app.ui import datasets_ui, pipeline                     # noqa: E402
+from app.ui import datasets_ui, pipeline, retro_seasons      # noqa: E402
 from app.ui import server as srv                             # noqa: E402
 from app.ui import shared, state, versions                   # noqa: E402
 from app.ui.routes import retro as retro_routes              # noqa: E402
@@ -182,7 +182,7 @@ def pending(monkeypatch):
     recorded instead."""
     monkeypatch.delenv("FLUBNF_STALE_RUNS", raising=False)
     monkeypatch.setattr(versions, "_restart_needed", lambda fresh=False: fresh)
-    before = dict(state._status)
+    before, seasons = dict(state._status), dict(retro_seasons._retro_status)
     for k in ("flash", "flash_kind", "flash_detail"):
         state._status.pop(k, None)
     state._status["running"] = None
@@ -202,6 +202,9 @@ def pending(monkeypatch):
     yield started
     state._status.clear()
     state._status.update(before)
+    # a replay let start holds its season, which refuses the next module's
+    retro_seasons._retro_status.clear()
+    retro_seasons._retro_status.update(seasons)
     shared._invalidate_scans()
 
 
