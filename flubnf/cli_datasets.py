@@ -173,6 +173,8 @@ def dataset_import_cmd(
     except ds.DatasetError as e:
         _print_dataset_problems(label, e.problems, e.report)
         raise typer.Exit(1)
+    from app.core import hub_export
+    hub_export.follow(d)
     print(f"stored {d.name!r} as {d.id}")
     print(f"  groups      {len(d.groups)}: {', '.join(d.groups[:8])}"
           + (" ..." if len(d.groups) > 8 else ""))

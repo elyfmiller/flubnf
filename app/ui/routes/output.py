@@ -1579,13 +1579,14 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
         return RedirectResponse("/output?tab=own", status_code=303)
     mine = {e["model"] for e in hub_export.exports(run[0])}
     own = hub_export.own_target(run[0])
+    ds_id = hub_export.dataset_id(run[0])
     try:
         if drop_rules:
-            hub_export.drop_rules(run[1], own)
+            hub_export.set_rules(run[1], own, ds_id, None)
         elif rules is not None and rules.filename:
             # one byte more than it takes, so a larger file is said to be
-            hub_rules.keep(hub_export.key(run[1], own),
-                           rules.file.read(hub_rules.MAX_BYTES + 1))
+            hub_export.set_rules(run[1], own, ds_id,
+                                 rules.file.read(hub_rules.MAX_BYTES + 1))
         why = hub_export.clash(run[0], date.strip())
         if why:
             raise hub_export.HubNameError(why)
@@ -1594,7 +1595,8 @@ def run_hub_names(run_id: str, team: str = Form(""), target: str = Form(""),
             first=(None if not first.strip() else
                    {"0": 0, "1": 1}.get(first.strip(), -1)),
             days=(hub_export.days_after(run[0], round_date)
-                  if round_date.strip() else None), date=date, own=own)
+                  if round_date.strip() else None), date=date, own=own,
+            ds_id=ds_id)
     except (hub_export.HubNameError, hub_rules.HubRulesError) as e:
         shared._flash(str(e), "warn")
     except OSError as e:

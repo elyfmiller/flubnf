@@ -29,6 +29,7 @@ import io
 import json
 import math
 import os
+import shutil
 import re
 from datetime import date as _date
 from pathlib import Path
@@ -192,6 +193,16 @@ def keep(key: str, raw: bytes) -> None:
     tmp = p.with_suffix(".json.tmp")
     tmp.write_bytes(raw)
     os.replace(tmp, p)
+
+
+def has(key: str) -> bool:
+    return _file(key).is_file()
+
+
+def copy(old: str, key: str) -> None:
+    """Keep under ``key`` what is kept under ``old``, if anything is."""
+    if has(old):
+        shutil.copy2(_file(old), _file(key))
 
 
 def drop(key: str) -> None:

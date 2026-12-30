@@ -48,6 +48,7 @@ PLAIN = ["date", "target_group", "value"]
 def _run(raw, name="Kids", week=FD) -> tuple:
     """(run id, workroot) of a Groundhog run posted through the console."""
     ds = D.ingest(raw, name, kind="count")
+    HX.follow(ds)                                   # as each upload does
     client.post("/run/dataset", data={"dataset": ds.id, "forecast_date": week,
                                       "locations": "all",
                                       "engine": "analogue"})
@@ -141,7 +142,8 @@ def test_the_team_is_typed_once_and_the_target_once_per_dataset():
     assert HX.names("One", w)["target"] == "t1"
     assert HX.names("Two", w2)["target"] == "t2"
     # next week's upload under the same name: a new dataset, the same names
-    later, _ = _run(_file(PLAIN, ["A", "B"], n=231), "One")
+    later, _ = _run(_file(PLAIN, ["A", "B"], n=231, last="2026-12-26"),
+                    "One", week="2026-12-26")
     assert len([d for d in D.list_datasets() if d.name == "One"]) == 2
     assert f'href="/runs/{later}/hub-files"' in client.get(
         f"/runs/{later}").text
@@ -172,7 +174,8 @@ def test_a_damaged_memory_asks_again():
     HX._path().parent.mkdir(parents=True)
     for text in ("[]", "{", '{"team": 4, "targets": "x"}',
                  '{"team": "My Lab", "targets": {"d": 3}}',
-                 '{"shapes": 3}', '{"held": 3}', '{"held": [3, "e"]}', '{"shapes": {"d": 1}}',
+                 '{"shapes": 3}', '{"shapes": {"d": 1}}',
+                 '{"for": 3}', '{"for": {"d": 3}}', '{"for": {"d": [3]}}',
                  '{"shapes": {"d": {"first": 1, "date": "origin_date"}}}',
                  *('{"shapes": {"d": {"first": %s, "days": %s, "date": "%s"}}}'
                    % x for x in ((2, 0, "day"), ("true", 0, "day"),
@@ -304,6 +307,7 @@ def test_files_an_earlier_version_named_are_read_as_todays():
     p = HX._path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"team": "Lab", "targets": {"kids": "t"},
+                             "for": {"kids": [HX.dataset_id(w)]},
                              "models": {"FluBNF-SIHRS-PF": "Ours",
                                         "FluBNF-SIHRS-PF-modified": "Late",
                                         "FluBNF-SIHRS_mod": "Tuned"}}))
@@ -455,7 +459,7 @@ def test_a_date_column_named_as_one_of_the_data_is_said():
     assert said in client.post(f"/runs/{rid}/hub-names", data=form).text
     assert not HX._path().exists()
     # kept by an earlier file that had no such column
-    HX.remember("Lab", "t", "Kids", date="Origin_Date")
+    HX.remember("Lab", "t", "Kids", date="Origin_Date", ds_id=ds.id)
     page = client.get(f"/runs/{rid}").text
     assert said in page and "/hub-files" not in page
     assert "/hub-files" not in client.get("/output?tab=own").text
@@ -499,68 +503,171 @@ def test_another_targets_file_under_the_same_name_starts_afresh():
     assert HX.rules("time-series", FLU)
 
 
-def test_names_kept_under_the_name_alone_are_their_own_targets():
-    """An earlier version kept them by the dataset's name: they are read for
-    the target they were typed for, and for no other."""
-    _, w = _run(_file(HUB, ["04", "06"], target=FLU))
-    _, other = _run(_file(HUB, ["04", "06"], target=COVID))
-    shape = {"first": 1, "days": 3, "date": "origin_date"}
+@pytest.mark.parametrize("target", [FLU, COVID])
+def test_names_an_earlier_version_kept_are_shown_and_held(target):
+    """It kept them by the dataset's name alone, for no dataset it said: they
+    are shown for whatever target the file names, and none goes out under
+    them before a save."""
+    rid, w = _run(_file(HUB, ["04", "06"], target=target))
+    shape = {"first": 1, "days": 4, "date": "origin_date"}
     HX._path().write_text(json.dumps({
         "team": "Lab", "targets": {"kids": FLU}, "shapes": {"kids": shape}}))
     R.keep("kids", _tasks(FLU))
-    assert shape.items() <= HX.names("Kids", w).items()
-    assert HX.rules("Kids", FLU) and HX.rules("Kids")
-    got = HX.names("Kids", other)
-    assert got["target"] == COVID and got["first"] == 0
-    assert HX.rules("Kids", COVID) is None
-    HX.drop_rules("Kids", COVID)
-    assert HX.rules("Kids", FLU)
-    # saved again, then removed: the older ones do not come back
-    R.keep(HX.key("Kids", FLU), _tasks(FLU))
-    HX.drop_rules("Kids", FLU)
-    assert HX.rules("Kids", FLU) is None
+    got = HX.names("Kids", w)
+    assert got["held"] and got["target"] == FLU and shape.items() <= got.items()
+    assert HX.rules("Kids", target)
+    assert client.get(f"/runs/{rid}/hub-files").status_code == 409
+    client.post(f"/runs/{rid}/hub-names", data={"team": "Lab", "target": "t2"})
+    got = HX.names("Kids", w)
+    assert not got["held"] and got["target"] == "t2" and got["first"] == 1
+    # the rules shown with them are this target's now
+    R.drop("kids")
+    assert HX.rules("Kids", target)
+    # and what a file with no target column saves is no other target's
+    _, plain = _run(_file(HUB, ["04", "06"]))
+    assert HX.names("Kids", plain)["held"]
+    HX.remember("Lab", "t3", "Kids", ds_id=HX.dataset_id(plain))
+    _, third = _run(_file(HUB, ["04", "06"], target="third"))
+    assert HX.names("Kids", third)["target"] == "third"
+    assert not HX.names("Kids", third)["held"]
+
+
+def test_rules_removed_do_not_come_back_from_an_earlier_version():
+    rid, w = _run(_file(HUB, ["04", "06"], target=FLU))
+    HX._path().write_text(json.dumps({
+        "team": "Lab", "targets": {"kids": FLU}}))
+    R.keep("kids", _tasks(FLU))
+    client.post(f"/runs/{rid}/hub-names", data={
+        "team": "Lab", "target": FLU, "drop_rules": "1"})
+    assert HX.rules("Kids", FLU) is None and not HX.names("Kids", w)["held"]
 
 
 @pytest.mark.parametrize("target", ["", FLU])
 def test_a_file_that_reads_as_another_dataset_waits_for_a_save(target):
     """No column says so, the values do: the names are shown, and no file
-    goes out under them until they are saved again."""
+    goes out under them until they are saved on it. The first dataset's runs
+    keep theirs until a save changes them."""
     raw = _file(HUB, ["04", "06"], target=target)
     a, _ = _run(raw)
     form = {"team": "Lab", "target": FLU}
     client.post(f"/runs/{a}/hub-names", data=form)
     # next week's file, one value revised: nothing to ask
-    _post_file(raw.replace(b",40", b",41", 1))
-    assert client.get(f"/runs/{a}/hub-files").status_code == 200
-    _post_file(_other_values(raw))
-    b = runs_mod.Ledger().rows(1)[0]["run_id"]
-    for rid in (a, b):
-        page = html.unescape(client.get(f"/runs/{rid}").text)
-        assert HX.HELD in page and f'value="{FLU}"' in page
-        r = client.get(f"/runs/{rid}/hub-files")
-        assert r.status_code == 409 and HX.HELD in html.unescape(r.text)
-    assert "/hub-files" not in client.get("/output?tab=own").text
+    a2 = _post_file(raw.replace(b",40", b",41", 1))
+    b = _post_file(_other_values(raw))
+    assert _held(b) and not _held(a) and not _held(a2)
+    page = html.unescape(client.get(f"/runs/{b}").text)
+    assert HX.HELD in page and f'value="{FLU}"' in page
+    listed = client.get("/output?tab=own").text
+    assert f"/runs/{a}/hub-files" in listed
+    assert f"/runs/{b}/hub-files" not in listed
+    # the same names saved again on the first say nothing of the second
+    client.post(f"/runs/{a}/hub-names", data=form)
+    assert _held(b)
     client.post(f"/runs/{b}/hub-names", data=form)
-    assert _zip(client.get(f"/runs/{b}/hub-files"))
-    assert HX.HELD not in html.unescape(client.get(f"/runs/{b}").text)
+    assert not _held(b) and not _held(a)
+    # each one's next file takes them over, whichever came last
+    assert not _held(_post_file(raw.replace(b",40", b",42", 1)))
+    assert not _held(_post_file(_other_values(raw).replace(b"400", b"401", 1)))
+    # other names are for the dataset they are saved on, and its files
+    client.post(f"/runs/{b}/hub-names", data={**form, "target": "t2"})
+    assert not _held(b) and _held(a) and _held(a2)
+
+
+def test_names_saved_this_week_are_last_weeks_too():
+    raw = _file(HUB, ["04", "06"])
+    a, a2 = (_run(raw)[0], _post_file(raw.replace(b",40", b",41", 1)))
+    b = _post_file(_other_values(raw))
+    client.post(f"/runs/{a2}/hub-names", data={"team": "Lab", "target": FLU})
+    assert not _held(a) and not _held(a2) and _held(b)
+
+
+def test_a_deleted_datasets_names_wait_for_a_save():
+    """The next file of the name has none before it to be read beside."""
+    raw = _file(HUB, ["04", "06"], target=FLU)
+    a, w = _run(raw)
+    client.post(f"/runs/{a}/hub-names", data={"team": "Lab", "target": FLU},
+                files={"rules": ("tasks.json", _tasks(FLU))})
+    D.delete(HX.dataset_id(w))
+    b = _post_file(_other_values(raw))
+    assert _held(b) and "hub-refuses" not in client.get(f"/runs/{b}").text
+    # the same file again is the same dataset
+    D.delete(D.list_datasets()[0].id)
+    assert not _held(_post_file(raw))
+
+
+@pytest.mark.parametrize("later,held", [(False, True), (True, False)])
+def test_a_file_imported_in_a_terminal_is_read_beside_the_ones_before(
+        later, held, tmp_path):
+    from typer.testing import CliRunner
+
+    from flubnf.cli import app
+    raw = _file(HUB, ["04", "06"], target=FLU)
+    a, _ = _run(raw)
+    client.post(f"/runs/{a}/hub-names", data={"team": "Lab", "target": FLU})
+    csv_file = tmp_path / "k.csv"
+    csv_file.write_bytes(raw.replace(b",40", b",41", 1) if later
+                         else _other_values(raw))
+    had = {d.id for d in D.list_datasets()}
+    r = CliRunner().invoke(app, ["dataset", "import", str(csv_file),
+                                 "--name", "kids"])
+    assert r.exit_code == 0, r.output
+    (new,) = [d for d in D.list_datasets() if d.id not in had]
+    assert _held(_forecast(new)) is held
+
+
+def test_a_file_with_too_little_in_common_waits_for_a_save():
+    """Ten weeks and groups shared tell two datasets apart; fewer cannot."""
+    raw = _file(HUB, ["04", "06"])
+    a, _ = _run(raw)
+    client.post(f"/runs/{a}/hub-names", data={"team": "Lab", "target": FLU})
+    assert _held(_post_file(_file(HUB, ["08", "09"])))
+
+
+def test_rules_changed_from_another_datasets_run_hold_the_first():
+    """A tasks.json saved with names the form refuses is kept: it is no
+    other dataset's rules unseen."""
+    raw = _file(HUB, ["04", "06"])
+    a, _ = _run(raw)
+    client.post(f"/runs/{a}/hub-names", data={"team": "Lab", "target": FLU})
+    b = _post_file(_other_values(raw))
+    client.post(f"/runs/{b}/hub-names", data={"team": "no good", "target": "t"},
+                files={"rules": ("tasks.json", _tasks("t"))})
+    assert HX.rules("Kids") and _held(a) and _held(b)
+    # nor are rules kept before any names were
+    HX._path().unlink()
+    HX.remember("Lab", FLU, "Another name")
+    assert _held(a)
+
+
+def test_a_zip_is_cut_by_its_own_targets_rules():
+    """The download reads the rules of the run's target, not the name's."""
+    a, _ = _run(_file(HUB, ["04", "06"], target=FLU))
+    form = {"team": "Lab", "target": FLU, "first": "1", "date": "origin_date",
+            "round_date": "2026-12-30"}
+    client.post(f"/runs/{a}/hub-names", data=form,
+                files={"rules": ("tasks.json", _tasks(FLU))})
+    ((_, data),) = _zip(client.get(f"/runs/{a}/hub-files")).items()
+    assert {r["location"] for r in _rows(data)} == {"04"}
+    assert {r["output_type_id"] for r in _rows(data)} == {"0.5"}
 
 
 def test_a_file_back_to_its_own_target_is_not_held():
     """Two hubs' files stored in turn under one name: each is compared with
-    its own target's last."""
+    its own target's."""
     flu = _file(HUB, ["04", "06"], target=FLU)
     a, w = _run(flu)
     client.post(f"/runs/{a}/hub-names", data={"team": "Lab", "target": FLU})
     _post_file(_other_values(flu).replace(FLU.encode(), COVID.encode()))
-    _post_file(flu.replace(b",40", b",41", 1))
+    assert not _held(_post_file(flu.replace(b",40", b",41", 1)))
     assert not HX.names("Kids", w)["held"]
 
 
 def test_nothing_is_held_for_a_name_with_no_hub():
     raw = _file(HUB, ["04", "06"])
     _post_file(raw)
-    _post_file(_other_values(raw))
+    b = _post_file(_other_values(raw))
     assert not HX._path().exists()
+    assert not HX.names("Kids", runs_mod.APP_STATE / "workroots" / b)["held"]
 
 
 def _tasks(target) -> bytes:
@@ -589,11 +696,27 @@ def _other_values(raw) -> bytes:
                               for c in cells), ""]).encode()
 
 
-def _post_file(raw):
-    """A file uploaded through the console, then forecast."""
+def _post_file(raw) -> str:
+    """The run id of a file uploaded through the console, then forecast."""
     had = {d.id for d in D.list_datasets()}
     upload(raw)
     (ds,) = [d for d in D.list_datasets() if d.id not in had]
+    return _forecast(ds)
+
+
+def _forecast(ds) -> str:
     client.post("/run/dataset", data={
         "dataset": ds.id, "forecast_date": FD, "locations": "all",
         "engine": "analogue"})
+    row = runs_mod.Ledger().rows(1)[0]
+    assert row["status"] == "ok", row
+    return row["run_id"]
+
+
+def _held(rid) -> bool:
+    """Whether a run's names wait for a save; its zip says the same."""
+    r = client.get(f"/runs/{rid}/hub-files")
+    assert r.status_code in (200, 409), r.status_code
+    held = HX.names("Kids", runs_mod.APP_STATE / "workroots" / rid)["held"]
+    assert held is (r.status_code == 409)
+    return held

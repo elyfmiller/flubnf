@@ -193,7 +193,8 @@ def test_a_season_another_process_replays_is_left_alone(season):
     import subprocess
     root = season["root"]
     root.mkdir(parents=True)
-    worker = subprocess.Popen(["sleep", "60"])
+    worker = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"])
     try:
         for status in ("running", "paused", "stopping"):
             meta = {"season": SEASON, "status": status, "pid": worker.pid,
@@ -206,6 +207,9 @@ def test_a_season_another_process_replays_is_left_alone(season):
                 _run(season)
             assert season["calls"] == [] and retro.pause_path(root).exists()
             assert retro.meta_path(root).read_bytes() == was
+            # nor by the caller, whose replay was refused
+            retro.clear_own_flags(root)
+            assert retro.pause_path(root).exists()
     finally:
         worker.kill()
         worker.wait()
@@ -213,7 +217,16 @@ def test_a_season_another_process_replays_is_left_alone(season):
     # this process's own record, as a console that resumes has
     retro.write_meta(root, {**retro.read_meta(root), "status": "running",
                             "pid": os.getpid()})
+    retro.stop_path(root).write_text("")
+    retro.clear_own_flags(root)
+    assert not retro.stop_path(root).exists()
     assert _run(season) == []
+    # a record that names no process is no other's
+    for pid in (None, "none"):
+        retro.write_meta(root, {**retro.read_meta(root), "pid": pid,
+                                "status": "running",
+                                "heartbeat_utc": retro._now()})
+        assert _run(season) == []
 
 
 def test_an_imported_replay_gains_no_weeks(season):

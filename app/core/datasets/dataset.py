@@ -520,6 +520,47 @@ def name_key(name) -> str:
     return " ".join(str(name).split()).casefold()
 
 
+def part_of(ds) -> str:
+    """The value of an extra column a dataset was read for ("0-4"), or ""."""
+    part = (ds.meta.get("options") or {}).get("part")
+    return str(part.get("label") or "") if isinstance(part, dict) else ""
+
+
+def another(old, new) -> str:
+    """Why a file is more likely another dataset under the same name than
+    the next one, or "": another target, or other values in most of the
+    weeks and groups both hold (two hubs name their files alike)."""
+    was, now = old.meta.get("target"), new.meta.get("target")
+    pw, pn = part_of(old), part_of(new)
+    if pw.casefold() == pn.casefold():
+        pw = pn                                # "Adult", then "adult"
+    if was and now and was != now:
+        why = f"This file's target is {now}; the file before's was {was}"
+    elif pw and pn and pw != pn:
+        why = f"This file is read for {pn}; the file before was for {pw}"
+    elif pw != pn:
+        said = (new if pn else old).meta["options"]["part"]
+        column = " and ".join(said["columns"])
+        why = (f"This file is read for {column} {pn}; the file before had no "
+               f"{column} to choose" if pn else
+               f"This file has no {column} to choose; the file before was "
+               f"read for {pw}")
+    else:
+        a, b = old.truth(), new.truth()
+        both = a.keys() & b.keys()
+        if len(both) < 10 or 2 * sum(a[k] != b[k] for k in both) <= len(both):
+            return ""
+        why = "Most of the values both files hold differ"
+    return f"{why}. If this is another dataset, store it under another name."
+
+
+def alike(old, new) -> bool:
+    """Whether two stored files can be told to be one dataset's: nothing
+    says another(), and they share enough weeks and groups to see it."""
+    return not _pkg.another(old, new) and \
+        len(old.truth().keys() & new.truth().keys()) >= 10
+
+
 def get(dataset_id: str) -> Dataset:
     """The stored dataset; DatasetError for a bad or unknown id, or a
     record that is not one."""

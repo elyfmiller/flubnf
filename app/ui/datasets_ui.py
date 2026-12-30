@@ -149,31 +149,9 @@ def stored_when(ds) -> str:
 
 
 def _another(old, new) -> str:
-    """Why a file is more likely another dataset under the same name than
-    the next one, or "": another target, or other values in most of the
-    weeks and groups both hold (two hubs name their files alike)."""
-    was, now = old.meta.get("target"), new.meta.get("target")
-    pw, pn = part_of(old), part_of(new)
-    if pw.casefold() == pn.casefold():
-        pw = pn                                # "Adult", then "adult"
-    if was and now and was != now:
-        why = f"This file's target is {now}; the file before's was {was}"
-    elif pw and pn and pw != pn:
-        why = f"This file is read for {pn}; the file before was for {pw}"
-    elif pw != pn:
-        said = (new if pn else old).meta["options"]["part"]
-        column = " and ".join(said["columns"])
-        why = (f"This file is read for {column} {pn}; the file before had no "
-               f"{column} to choose" if pn else
-               f"This file has no {column} to choose; the file before was "
-               f"read for {pw}")
-    else:
-        a, b = old.truth(), new.truth()
-        both = a.keys() & b.keys()
-        if len(both) < 10 or 2 * sum(a[k] != b[k] for k in both) <= len(both):
-            return ""
-        why = "Most of the values both files hold differ"
-    return f"{why}. If this is another dataset, store it under another name."
+    """datasets.another: why a file is more likely another dataset than
+    the next one, or ""."""
+    return _D().another(old, new)
 
 
 def what_changed(old, new) -> tuple:
@@ -250,19 +228,19 @@ def what_changed(old, new) -> tuple:
 def _after_the_file_before(ds) -> tuple:
     """(line, warnings) for a dataset just stored: what_changed since the
     newest other file of its name, whose Forecast settings the new one
-    takes over (never those of a file that reads as another dataset, and
-    then the names kept for a hub wait to be saved again). ("", []) when
+    takes over (never those of a file that reads as another dataset), as it
+    does the names kept for a hub (hub_export.follow). ("", []) when
     there is none, or when one of the stored files cannot be read: the new
     file is stored whatever they hold."""
+    from app.core import hub_export
+    hub_export.follow(ds)
     try:
-        before = [d for d in _D().list_datasets()
-                  if d.id != ds.id and _name_of(d) == _name_of(ds)
-                  and not damaged(d)]
-        if not before:
+        prev = next((d for d in _D().list_datasets()
+                     if d.id != ds.id and _name_of(d) == _name_of(ds)
+                     and not damaged(d)), None)
+        if prev is None:
             return "", []
-        prev = before[0]
         said = what_changed(prev, ds)
-        _hold_hub_names(before, ds)
     except Exception:
         return "", []
     kept = _LAST.get(prev.id)
@@ -275,17 +253,6 @@ def _after_the_file_before(ds) -> tuple:
                         "forecast_date": dates[-1] if dates else "",
                         "ms_refused": False}
     return said
-
-
-def _hold_hub_names(before: list, ds) -> None:
-    """Hold back the names kept for a hub (hub_export.hold) when a file just
-    stored reads as another dataset than the newest of its name and target.
-    Another target's are kept apart from its own already."""
-    from app.core import hub_export
-    own = ds.meta.get("target")
-    prev = next((d for d in before if d.meta.get("target") == own), None)
-    if prev is not None and _another(prev, ds):
-        hub_export.hold(ds.name, own or "")
 
 
 def dataset_rows() -> list:
@@ -649,9 +616,8 @@ def _names_of(form, fs) -> list:
 
 
 def part_of(ds) -> str:
-    """The value of an extra column a dataset was read for ("0-4"), or ""."""
-    part = (ds.meta.get("options") or {}).get("part")
-    return str(part.get("label") or "") if isinstance(part, dict) else ""
+    """datasets.part_of: the extra column's value a dataset was read for."""
+    return _D().part_of(ds)
 
 
 def _chosen_of(run, form) -> tuple:

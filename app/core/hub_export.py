@@ -27,9 +27,10 @@ MODELS; the target and the round's three are kept per dataset name and the
 target its upload names (key), so next week's file keeps them and dates its
 files a week on, and another target's under the same name starts afresh. The
 target is the file's own when the upload had a target column, until another
-is typed. A file that reads as another dataset with nothing in its target to
-say so holds the files back until the names are saved again (hold). All are
-in app/state/hub_names.json.
+is typed. The datasets they were saved for are kept beside them: a file that
+reads as the next one of these takes them over (follow), and a run on any
+other dataset of the name shows them and makes no hub file until they are
+saved on it. All are in app/state/hub_names.json.
 
 Nothing here knows the hub, unless its tasks.json was given (hub_rules):
 then found() holds the files against it, and the zip leaves out the levels,
@@ -71,9 +72,11 @@ OTHERS = ("target", "horizon", "target_end_date", "target_group",
           "location", "output_type", "output_type_id", "value")
 
 
-#: why names kept for a dataset are not used yet (hold)
-HELD = ("These were kept for a file that reads as another dataset under this "
-        "name. Check them, the hub's rules too, and save.")
+#: why names kept under a dataset's name are not used for a run yet
+HELD = ("These may be for another dataset of this name. Check them, the "
+        "hub's rules too, and save.")
+#: how many stored files of a name a save compares with its own
+FILES = 12
 
 
 class HubNameError(ValueError):
@@ -125,41 +128,81 @@ def key(ds_name: str, own: str = "") -> str:
     return json.dumps([name, own], ensure_ascii=False) if own else name
 
 
+def _slot(had: dict, ds_name: str, own: str) -> str:
+    """The key of what is kept for a dataset name and target: its own, else
+    the name alone where an earlier version kept it there, for whatever
+    target (its record names no dataset)."""
+    k, name = key(ds_name, own), name_key(ds_name)
+    targets, saved_for = had.get("targets"), had.get("for")
+    old = isinstance(targets, dict) and k not in targets \
+        and name in targets and not (isinstance(saved_for, dict)
+                                     and name in saved_for)
+    return name if old else k
+
+
 def _kept(had: dict, section: str, ds_name: str, own: str):
     """What a section of the memory holds for a dataset name and target;
-    None for nothing. What an earlier version kept under the name alone is
-    this target's when it was typed for it."""
+    None for nothing."""
     kept = had.get(section)
-    if not isinstance(kept, dict):
-        return None
-    if (k := key(ds_name, own)) in kept:
-        return kept[k]
-    return kept.get(name_key(ds_name)) if by_name(had, ds_name, own) else None
+    return kept.get(_slot(had, ds_name, own)) if isinstance(kept, dict) \
+        else None
 
 
-def by_name(had: dict, ds_name: str, own: str) -> bool:
-    """Whether what is kept under the dataset name alone is for the target
-    ``own``."""
-    targets = had.get("targets")
-    return not own or (isinstance(targets, dict)
-                       and targets.get(name_key(ds_name)) == own)
-
-
-def hold(ds_name: str, own: str = "") -> None:
-    """Hold back the files of a dataset name until its hub's names are saved
-    again: a file of it reads as another dataset (datasets_ui). Nothing for
-    a name with none kept."""
-    had = _load()
-    k = key(ds_name, own)
-    if _kept(had, "targets", ds_name, own) is None or k in _held(had):
-        return
-    _write({**had, "held": sorted([*_held(had), k])})
-
-
-def _held(had: dict) -> list:
-    got = had.get("held")
-    return [k for k in got if isinstance(k, str)] \
+def _saved_for(had: dict, k: str) -> list:
+    """The ids of the datasets the names kept under a key were saved for."""
+    kept = had.get("for")
+    got = kept.get(k) if isinstance(kept, dict) else None
+    return [i for i in got if isinstance(i, str)] \
         if isinstance(got, list) else []
+
+
+def dataset_id(workroot: Path) -> str:
+    """The id of the dataset a run was made on, "" when it says none."""
+    try:
+        got = json.loads((Path(workroot) / "results.json").read_text(
+            encoding="utf-8"))["dataset"]["id"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return got if isinstance(got, str) else ""
+
+
+def _own(ds) -> str:
+    """own_target() of the runs on a stored dataset."""
+    said = custom_run.target_name(ds)
+    return "" if said == custom_run.NO_TARGET else said
+
+
+def _of_name(ds_name: str, own: str) -> list:
+    """The stored datasets of a name and target, newest first."""
+    from app.core import datasets as D
+    return [d for d in D.list_datasets()
+            if name_key(d.name) == name_key(ds_name)
+            and _own(d) == own]
+
+
+def _next_of(old, new) -> bool:
+    """datasets.alike, no for a file that cannot be read."""
+    from app.core import datasets as D
+    try:
+        return D.alike(old, new)
+    except Exception:
+        return False
+
+
+def follow(ds) -> None:
+    """Let a file just stored take over the names kept for the datasets of
+    its name and target, where it reads as the next file of one of them
+    (datasets.alike). Else, or where that cannot be told, its runs wait for
+    a save."""
+    own = _own(ds)
+    had, k = _load(), key(ds.name, own)
+    ids = _saved_for(had, k)
+    if ids and ds.id not in ids and any(
+            _next_of(d, ds) for d in _of_name(ds.name, own) if d.id in ids):
+        try:
+            _write({**had, "for": {**had["for"], k: [*ids, ds.id]}})
+        except OSError:
+            pass                # the file is stored; its names wait
 
 
 def exports(workroot: Path) -> list:
@@ -176,18 +219,21 @@ def names(ds_name: str, workroot: Path) -> dict:
     upload's target, the target else the upload's own; "" for one still to
     be typed. ``models`` is {export's model id: name}, the typed name else
     model_abbr's; the round's three are FluSight's until others are chosen;
-    ``held``: they are to be saved again first (hold)."""
+    ``held``: they were kept for other datasets than the run's, and are to
+    be saved on it first."""
     had = _load()
     team, own = had.get("team"), own_target(workroot)
     typed = had.get("models") if isinstance(had.get("models"), dict) else {}
-    target = _kept(had, "targets", ds_name, own) or own
+    kept = _kept(had, "targets", ds_name, own)
+    kept = kept if isinstance(kept, str) else ""
+    held = (bool(kept) or hub_rules.has(_slot(had, ds_name, own))) \
+        and dataset_id(workroot) not in _saved_for(had, key(ds_name, own))
     models = {}
     for e in exports(workroot):
         m = typed.get(e["model"])
         models[e["model"]] = m if _legal(m) else model_abbr(e["model"])
     return {"team": team if _legal(team) else "",
-            "target": target if isinstance(target, str) else "",
-            "models": models, "held": key(ds_name, own) in _held(had),
+            "target": kept or own, "models": models, "held": held,
             **_shape(had, ds_name, own)}
 
 
@@ -295,12 +341,15 @@ def days_after(workroot: Path, text: str) -> int:
 def remember(team: str, target: str, ds_name: str,
              models: dict | None = None, first: int | None = None,
              days: int | None = None, date: str | None = None,
-             own: str = "") -> dict:
+             own: str = "", ds_id: str = "") -> dict:
     """Keep the names for the next runs; HubNameError on ones no hub
     takes. The stored names, spaces trimmed and runs of white space one
     space. ``models`` is names()'s, and may name some of them only;
     ``first``, ``days`` and ``date`` left out stay as they were; ``own`` is
-    the target the run's upload names (own_target)."""
+    the target the run's upload names (own_target) and ``ds_id`` the run's
+    dataset, which they are saved for, with the stored files that read as
+    the same one. The datasets they were saved for before stay so only
+    where nothing changed."""
     team, target = str(team or "").strip(), " ".join(str(target or "").split())
     models = {k: str(v or "").strip() for k, v in (models or {}).items()}
     had = _load()
@@ -322,14 +371,33 @@ def remember(team: str, target: str, ds_name: str,
                 == models[m].casefold():
             raise HubNameError("Two models cannot have one name: "
                                f"{models[m]} is {other}'s.")
+    same = _kept(had, "targets", ds_name, own) == target and was == shape
+    ids = _saved_for(had, k) if same else []
+    ids += [i for i in _alike(ds_name, own, ds_id, ids) if i not in ids]
+    if (old := _slot(had, ds_name, own)) != k and not hub_rules.has(k):
+        hub_rules.copy(old, k)
+    saved_for = had.get("for")
     kept = {**had, "team": team, "models": named,
             "targets": {**(targets if isinstance(targets, dict) else {}),
                         k: target},
             "shapes": {**(shapes if isinstance(shapes, dict) else {}),
                        k: shape},
-            "held": [h for h in _held(had) if h != k]}
+            "for": {**(saved_for if isinstance(saved_for, dict) else {}),
+                    k: ids}}
     _write(kept)
     return {"team": team, "target": target, "models": models, **shape}
+
+
+def _alike(ds_name: str, own: str, ds_id: str, have: list) -> list:
+    """A dataset's id and those of the newest stored files that read as the
+    same dataset, ``have`` aside: last week's file keeps the names saved on
+    this week's."""
+    if not ds_id:
+        return []
+    files = _of_name(ds_name, own)
+    mine = next((d for d in files if d.id == ds_id), None)
+    others = [d for d in files if d.id not in (ds_id, *have)][:FILES]
+    return [ds_id, *(d.id for d in others if mine and _next_of(d, mine))]
 
 
 def _write(kept: dict) -> None:
@@ -345,16 +413,24 @@ def _write(kept: dict) -> None:
 def rules(ds_name: str, own: str = "") -> dict | None:
     """The hub's rules kept for a dataset name and target (hub_rules.kept);
     None for none."""
-    return hub_rules.kept(key(ds_name, own)) or (
-        hub_rules.kept(name_key(ds_name))
-        if by_name(_load(), ds_name, own) else None)
+    return hub_rules.kept(key(ds_name, own)) \
+        or hub_rules.kept(_slot(_load(), ds_name, own))
 
 
-def drop_rules(ds_name: str, own: str = "") -> None:
-    """Forget the rules that rules() reads."""
-    if by_name(_load(), ds_name, own):
-        hub_rules.drop(name_key(ds_name))
-    hub_rules.drop(key(ds_name, own))
+def set_rules(ds_name: str, own: str, ds_id: str, raw: bytes | None) -> None:
+    """Keep a hub's tasks.json for a dataset name and target, or with None
+    forget the one kept; HubRulesError for another file. A run on a dataset
+    the names were not saved for changes them for every other, which then
+    wait for a save."""
+    had, k = _load(), key(ds_name, own)
+    if raw is None:
+        hub_rules.drop(k)
+        hub_rules.drop(_slot(had, ds_name, own))
+    else:
+        hub_rules.keep(k, raw)
+    ids = _saved_for(had, k)
+    if ids and ds_id not in ids:
+        _write({**had, "for": {**had["for"], k: []}})
 
 
 def _other(model_id: str) -> str:

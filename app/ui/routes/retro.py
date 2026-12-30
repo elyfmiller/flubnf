@@ -600,7 +600,7 @@ def _retro_bg(season: str, locations: list, width: int,
         _retro_stop.discard(season)
         _invalidate_scans()
         # flags are requests: a leftover one would stop the NEXT replay
-        retro.clear_flags(root)
+        retro.clear_own_flags(root)
         if guard is not None:
             try:
                 guard.terminate()
