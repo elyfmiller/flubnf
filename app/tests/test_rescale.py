@@ -184,8 +184,13 @@ def test_a_run_records_the_rescale_and_its_pages_flag_it(
             "own median for that week 37")
     for url in ("/output", f"/runs/{rid}"):
         page = client.get(url).text
-        assert "1 rescaled far" in page, url
-        assert f"<b>Ohio</b>: {said}" in page, url
+        # on Output with its file, on the run's page once for the run
+        if url == "/output":
+            assert "1 rescaled far" in page
+            assert f"<b>Ohio</b>: {said}" in page
+        else:
+            assert "rescaled far" not in page
+            assert f"<b>Ohio</b> <span>Oracle SIHRS: {said}" in page
     page = client.get(f"/runs/{rid}").text
     assert "1 of 4 locations outside 0.8 to 1.25: Ohio 0.46" in page
 

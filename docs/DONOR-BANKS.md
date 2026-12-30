@@ -64,6 +64,20 @@ against the previously committed bank and reminds you to git-commit both
 rebuilt and committed bank changes the digest, and the digest is part of
 every run record that used it (section 6), which is the point.
 
+`build` and `verify` ask Delphi again every time. They use none of the
+replies kept under `app/state/`, whatever their age, and print how many rows
+came back, the epiweeks they cover and how old the newest is. "identical"
+means the bank matches what Delphi serves now, which can itself be months
+behind (FluSurv-NET was 12 weeks behind on 2026-12-30). When Delphi sends no
+rows, or cuts an answer short, both stop with an error, and `build` leaves
+the committed files alone: try again later, the committed bank is still good.
+`build` also writes nothing when a location of the old bank is missing from
+the new one, unless given `--fewer-locations`.
+
+A run's own requests are different: an answer with rows is kept and used
+again, and one without rows is asked for again after six hours until the
+issue is three weeks old. A new issue can so be missed for up to six hours.
+
 ## 2. What ILI+ is
 
 `flubnf/iliplus.py`. Per state and week,

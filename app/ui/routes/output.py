@@ -300,7 +300,7 @@ def _deadline_utc(last):
     return (wall - off).replace(tzinfo=_dt.timezone.utc)
 
 
-#: under this many hours left, the due badge turns from warn to error
+#: under this many hours left, the time left is marked
 URGENT_HOURS = 12
 
 
@@ -346,25 +346,19 @@ def _window_text(due, today=None, now=None) -> str:
     return _window(due, today=today, now=now)[1]
 
 
-#: a window state's badge on a date card: (kit state, words); "due" and
-#: "soon" show their own sentence, less the period
-_WINDOW_BADGE = {"due": ("warn", ""), "soon": ("pending", ""),
-                 "closed": ("neutral", "Window closed"),
-                 "record": ("neutral", "Not a FluSight round")}
-
-
 def _date_status(ref: str, today=None, now=None) -> dict:
     """A forecast date's window for its card: {"state": due, soon, closed,
     or record (the reference date is not a FluSight round:
     hub-config/tasks.json, vendored), "text": the one-line sentence,
-    "badge": (kit state, words)}; {} when the rules cannot be read. A due or
+    "window": the same after the round's name, in its line ("due Wed
+    2026-10-07, 11 PM ET", "closed Wed 2026-10-07"; "" for a record, whose
+    line says it is no round)}; {} when the rules cannot be read. A due or
     coming round also carries "deadline" (the close as ISO UTC, for the
     page to name in the reader's own time) and "deadline_et" (the same
-    close in Eastern words, shown until the page script runs), and "flips"
-    (the instants, ISO UTC, at which its badge changes next); a due one
-    "left" (time left,
-    _time_left; "" when `today` stands in for the clock) and "urgent"
-    (under URGENT_HOURS left: the badge turns error)."""
+    close in Eastern words), and "flips" (the instants, ISO UTC, at which
+    its line changes next); a due one "left" (time left, _time_left; ""
+    when `today` stands in for the clock) and "urgent" (under URGENT_HOURS
+    left: the time left is marked)."""
     import datetime as _dt
     from app.core import hubcheck
     window = None
@@ -378,8 +372,14 @@ def _date_status(ref: str, today=None, now=None) -> dict:
             state, text = _window(window, today=today, now=now)
     except Exception:
         return {}
-    kind, words = _WINDOW_BADGE[state]
-    out = {"state": state, "text": text, "left": "", "urgent": False,
+    words = "" if state == "record" else (
+        text.rstrip(".").replace("The window closed", "closed")
+        .replace("Due ", "due ", 1))
+    if state == "soon":        # not open yet: said, or it reads as open
+        words = (f"opens {window[0]:%a %Y-%m-%d}, "
+                 f"due {window[1]:%a %Y-%m-%d}, 11 PM ET")
+    out = {"state": state, "text": text, "window": words, "left": "",
+           "urgent": False,
            "deadline": "", "deadline_et": "", "flips": []}
     if window and state in ("due", "soon"):
         close = _deadline_utc(window[1])
@@ -387,7 +387,7 @@ def _date_status(ref: str, today=None, now=None) -> dict:
         out["deadline_et"] = f"{window[1]:%a %Y-%m-%d}, 11 PM ET"
         if today is None:
             clock = now or _dt.datetime.now(_dt.timezone.utc)
-            # when the badge next changes (the window opens at midnight
+            # when the line next changes (the window opens at midnight
             # Eastern on its first day, turns urgent, closes): a page left
             # open reloads then (output.html)
             opens = (_deadline_utc(window[0] - _dt.timedelta(days=1))
@@ -400,12 +400,6 @@ def _date_status(ref: str, today=None, now=None) -> dict:
             out["left"] = _time_left(close, clock)
             out["urgent"] = bool(out["left"]) and (
                 close - clock).total_seconds() < URGENT_HOURS * 3600
-            if out["urgent"]:
-                kind = "error"
-    words = words or text.rstrip(".")
-    if out["left"]:
-        words = f"{words} · {out['left']}"
-    out["badge"] = (kind, words)
     return out
 
 

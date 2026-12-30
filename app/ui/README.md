@@ -72,7 +72,7 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | POST | `/run/stop` | `routes/forecast.py` | `run_stop` | redirect | `forecast.html` form, `base.html` guard modal |
 | GET | `/api/progress` | `routes/forecast.py` | `api_progress` | | `forecast.html` progress poll |
 | GET | `/api/series` | `routes/forecast.py` | `api_series` (`source=<dataset>`: `datasets_ui.api_series`) | | `forecast.html`, `model.html` charts |
-| GET | `/api/forecast/week-info` | `routes/forecast.py` | `api_week_info` (the anchor week's round, its window badge and close) | | `forecast.html` round row |
+| GET | `/api/forecast/week-info` | `routes/forecast.py` | `api_week_info` (the anchor week's round, its window and close) | | `forecast.html` round row |
 | POST | `/api/forecast/settings-digest` | `routes/forecast.py` | `api_settings_digest` (read-only: the settings digest a Run of the posted form records) | JSON | `static/forecast_form.js` digest line |
 | GET | `/runs/{run_id}` | `routes/forecast.py` | `run_page` | `run.html` | links in `forecast.html`, `runs.html` |
 | GET | `/runs/{run_id}/report` | `routes/forecast.py` | `run_report` (a run id's shape only, else the 404 notice) | the run's `report.html` | `forecast.html`, `run.html`, `output.html` (the latest report, by its run) |

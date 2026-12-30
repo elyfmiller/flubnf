@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -36,12 +36,19 @@ def test_week_info_names_the_reference_date_and_window():
     assert w["label"] == ("Data through Oct 3 · forecasts for weeks ending "
                           "Oct 10 to Oct 31")
     assert w["round"] == "FluSight round 2026-10-10"
-    assert w["badge"][0] == "warn" and "2026-10-07" in w["badge"][1]
+    assert w["window"] == "due Wed 2026-10-07, 11 PM ET"
     r = FA.week_info("2026-09-26", today=date(2026, 10, 5))
     assert r["reference"] == "2026-10-03"
-    assert r["badge"] == ["neutral", "Not a FluSight round"]
+    # which its line says: no window after it
+    assert r["window"] == ""
     assert r["round"] == "Not a FluSight round (2026-10-03)"
     assert FA.week_info("soon") == {}
+    # with a clock, the time left; none once it has closed
+    at = datetime(2026, 10, 5, 19, tzinfo=timezone.utc)
+    assert FA.week_info("2026-10-03", now=at)["window"] == (
+        "due Wed 2026-10-07, 11 PM ET · 2 days 8 h left")
+    assert FA.week_info("2026-10-03", now=at + timedelta(days=7))[
+        "window"] == "closed Wed 2026-10-07"
     got = client.get("/api/forecast/week-info?week=2026-09-26").json()
     assert got["reference"] == "2026-10-03"
     assert got["label"] == run_label.text("2026-09-26")

@@ -27,6 +27,7 @@ donors and the vintage path is the only defensible one.
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -36,7 +37,8 @@ from pathlib import Path
 import pandas as pd
 
 from . import nrevss
-from .nrevss import _as_date, _ew, _ew_shift, mmwr_week, week_ending
+from .nrevss import (_as_date, _ew, _ew_shift, keep, kept, mmwr_week,
+                     read_through, reply_rows, week_ending)
 
 BASE_URL = "https://api.delphi.cmu.edu/epidata/fluview/"
 HTTP_TIMEOUT = nrevss.HTTP_TIMEOUT
@@ -93,12 +95,14 @@ def _http_json(url: str, timeout: float = HTTP_TIMEOUT) -> dict:
 
 def _retry_429(fn, *args, **kw):
     """Run a fetch that raises RuntimeError on HTTP failure, retrying when the
-    message carries a 429. For the NREVSS half, whose fetcher has no retry."""
+    message says HTTP 429 (the address in it may hold a 429 of its own: issue
+    202429). For the NREVSS half, whose fetcher has no retry."""
     for attempt in range(RETRY_ON_429):
         try:
             return fn(*args, **kw)
         except RuntimeError as e:
-            if "429" in str(e) and attempt < RETRY_ON_429 - 1:
+            if (re.search(r"HTTP (Error )?429", str(e))
+                    and attempt < RETRY_ON_429 - 1):
                 time.sleep(RETRY_BACKOFF_S * (2 ** attempt))
                 continue
             raise
@@ -106,38 +110,17 @@ def _retry_429(fn, *args, **kw):
 
 def _snapshot(region: str, issue, ew_start: int, ew_end: int,
               cache_dir=None) -> list:
-    """Rows of the (region, issue) snapshot covering [ew_start, ew_end].
-
-    Mirrors ``nrevss._snapshot``, caching the raw response BEFORE any
-    fallback so a replay is served entirely from disk.
+    """Rows of the (region, issue) snapshot covering [ew_start, ew_end], kept
+    as ``nrevss._snapshot`` keeps its own. Rows of the latest issue are read
+    from their file whatever its age (else every build refetches: 429).
+    Delete the file to refresh it; `flubnf bank` builds from an empty folder
+    instead.
     """
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
     tag = "latest" if issue is None else str(issue)
-    path = cache_dir / f"{region}_{tag}.json"
-    if path.exists():
-        blob = json.loads(path.read_text(encoding="utf-8"))
-        a, b = blob.get("epiweeks", (0, -1))
-        # A "latest" snapshot is requested open-ended, so only the lower bound
-        # is checked (else every build misses and refetches: 429). Delete the
-        # file to refresh it.
-        covered = a <= ew_start and (issue is None or ew_end <= b)
-        if covered:
-            rows = (blob["response"].get("epidata") or [])
-            return [r for r in rows if ew_start <= r["epiweek"] <= ew_end]
-    env = _http_json(build_url(region, ew_start, ew_end, issue))
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    rows_seen = env.get("epidata") or []
-    upper = max((r["epiweek"] for r in rows_seen), default=ew_start)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({
-        "region": region,
-        "issue": issue,
-        # record what was covered, not the open-ended request
-        "epiweeks": [ew_start, ew_end if issue is not None else upper],
-        "response": env,
-    }, indent=1), encoding="utf-8")
-    tmp.replace(path)
-    return env.get("epidata") or []
+    return read_through(cache_dir / f"{region}_{tag}.json", region, issue,
+                        ew_start, ew_end,
+                        build_url(region, ew_start, ew_end, issue), _http_json)
 
 
 def fetch_ili(region: str, season_start_iso, asof_iso=None,
@@ -180,70 +163,89 @@ def fetch_ili(region: str, season_start_iso, asof_iso=None,
 
 
 def _warm(url: str, regions, issue, ew_start: int, ew_end: int,
-          cache_dir: Path, name_issue) -> None:
+          cache_dir: Path, name_issue) -> bool:
     """Fetch several regions in ONE request and write per-region cache files.
 
     Writes the exact layout ``nrevss._snapshot`` and ``_snapshot`` read, so
     it only WARMS those caches; the per-region readers stay the authority on
-    parsing and vintages. A region absent from the response gets an empty
-    file, or it would be refetched forever.
+    parsing and vintages. A region absent from the response gets a file
+    without rows, or each would be asked for on its own. An error or a reply
+    cut short says nothing about any one region, so it writes no file and
+    the per-region readers ask again: False.
     """
     env = _http_json(url)
-    rows = env.get("epidata") or []
+    try:
+        rows = reply_rows(env, url)
+    except RuntimeError:
+        return False
     by_region: dict = {r: [] for r in regions}
     for row in rows:
         by_region.setdefault(str(row.get("region", "")).lower(), []).append(row)
-    cache_dir.mkdir(parents=True, exist_ok=True)
     for region in regions:
-        path = cache_dir / f"{region}_{name_issue}.json"
-        if path.exists():
-            continue
-        tmp = path.with_suffix(".json.tmp")
         mine = by_region.get(region, [])
-        tmp.write_text(json.dumps({
-            "region": region,
-            "issue": issue,
-            "epiweeks": [ew_start,
-                         ew_end if issue is not None
-                         else max((r["epiweek"] for r in mine),
-                                  default=ew_start)],
-            "response": {"result": 1, "message": "warmed", "epidata": mine},
-        }, indent=1), encoding="utf-8")
-        tmp.replace(path)
+        upper = ew_end if issue is not None else max(
+            (r["epiweek"] for r in mine), default=ew_start)
+        keep(cache_dir / f"{region}_{name_issue}.json", region, issue,
+             [ew_start, upper], {**env, "epidata": mine})
+    return True
 
 
 def warm_caches(regions, season_start_iso, asof_iso=None, *,
                 cache_dir=None, nrevss_cache_dir=None,
-                batch: int = BATCH, pause_s: float = 0.4) -> None:
+                batch: int = BATCH, pause_s: float = 0.4,
+                say=None) -> None:
     """Populate both response caches for `regions` in batched requests.
 
-    ``build_bank`` calls this. Cached regions are skipped, so a rerun after
-    a partial failure fetches only what is missing.
+    ``build_bank`` calls this. Regions with a good kept answer
+    (``nrevss.kept``) are skipped, so a rerun after a partial failure fetches
+    only what is missing. With an as-of, a region whose issue has no rows is
+    asked for at the two issues before, as the per-region readers do. `say`
+    is given a line after each request.
     """
     ew_start = _ew(season_start_iso)
     icache = Path(cache_dir) if cache_dir is not None else CACHE_DIR
     ncache = (Path(nrevss_cache_dir) if nrevss_cache_dir is not None
               else nrevss.CACHE_DIR)
-    if asof_iso is None:
-        issue, tag, ew_end = None, "latest", 999999
-    else:
-        issue = _ew(asof_iso)
-        tag, ew_end = str(issue), min(_ew(asof_iso), issue)
-    todo_i = [r for r in regions if not (icache / f"{r}_{tag}.json").exists()]
-    todo_n = [r for r in regions if not (ncache / f"{r}_{tag}.json").exists()]
-    for src, todo, base, cdir in (
-            ("ilinet", todo_i, BASE_URL, icache),
-            ("clinical", todo_n, nrevss.BASE_URL, ncache)):
-        for i in range(0, len(todo), batch):
-            grp = todo[i:i + batch]
-            params = {"regions": ",".join(grp),
-                      "epiweeks": f"{ew_start}-{ew_end}"}
-            if issue is not None:
-                params["issues"] = str(issue)
-            url = base + "?" + urllib.parse.urlencode(params)
-            _retry_429(_warm, url, grp, issue, ew_start, ew_end, cdir, tag)
-            if pause_s:
-                time.sleep(pause_s)
+    asof = None if asof_iso is None else _ew(asof_iso)
+    issues = ([None] if asof is None
+              else [_ew_shift(asof, -back) for back in range(3)])
+    for src, base, cdir in (("ILINet", BASE_URL, icache),
+                            ("clinical labs", nrevss.BASE_URL, ncache)):
+        left = list(regions)
+        for issue in issues:
+            tag, ew_end = (("latest", 999999) if issue is None
+                           else (str(issue), issue))
+
+            def read(r):
+                return kept(cdir / f"{r}_{tag}.json", ew_start, ew_end)
+            todo = [r for r in left if not read(r)[1]]
+            for i in range(0, len(todo), batch):
+                grp = todo[i:i + batch]
+                # offline, what is kept stands (nrevss.read_through)
+                spare = all(read(r)[0] is not None for r in grp)
+                if spare and nrevss.asked_in_vain():
+                    continue
+                params = {"regions": ",".join(grp),
+                          "epiweeks": f"{ew_start}-{ew_end}"}
+                if issue is not None:
+                    params["issues"] = str(issue)
+                url = base + "?" + urllib.parse.urlencode(params)
+                try:
+                    whole = _retry_429(_warm, url, grp, issue, ew_start,
+                                       ew_end, cdir, tag)
+                except RuntimeError:
+                    if not spare:
+                        raise
+                    nrevss._failed["at"] = time.monotonic()
+                    continue
+                if say is not None:
+                    at = "" if issue is None else f", issue {issue}"
+                    say(f"{src}{at}: asked for {i + len(grp)} of {len(todo)} "
+                        "locations" + ("" if whole else "; no full answer, so "
+                                       "each is asked for on its own"))
+                if pause_s:
+                    time.sleep(pause_s)
+            left = [r for r in left if read(r)[0] == []]
 
 
 def state_regions(locations_csv=None) -> list:
@@ -292,7 +294,7 @@ def _reported_pct(region: str, asof_iso, cache_dir=None) -> dict:
 def build_bank(season_start_iso, asof_iso=None, *, regions=None,
                locations_csv=None, cache_dir=None, nrevss_cache_dir=None,
                min_specimens: int = 1, pause_s: float = 0.4,
-               percent_positive: str = "derived") -> dict:
+               percent_positive: str = "derived", say=None) -> dict:
     """(region, date) -> ILI+, the auxiliary donor bank.
 
     Keys are (lowercase region code, epiweek-Saturday ``datetime.date``),
@@ -317,7 +319,7 @@ def build_bank(season_start_iso, asof_iso=None, *, regions=None,
     regions = state_regions(locations_csv) if regions is None else list(regions)
     # One batched pass fills both caches; every read below is then local.
     warm_caches(regions, season_start_iso, asof_iso, cache_dir=cache_dir,
-                nrevss_cache_dir=nrevss_cache_dir, pause_s=pause_s)
+                nrevss_cache_dir=nrevss_cache_dir, pause_s=pause_s, say=say)
     bank: dict = {}
     for region in regions:
         ili = _retry_429(fetch_ili, region, season_start_iso, asof_iso,
@@ -363,21 +365,10 @@ def _latest_typed(region: str, season_start_iso, cache_dir):
     vintage-true."""
     ew_start = _ew(season_start_iso)
     cache_dir = Path(cache_dir) if cache_dir is not None else nrevss.CACHE_DIR
-    path = cache_dir / f"{region}_latest.json"
-    if path.exists():
-        blob = json.loads(path.read_text(encoding="utf-8"))
-        rows = blob["response"].get("epidata") or []
-    else:
-        url = (nrevss.BASE_URL + "?" + urllib.parse.urlencode(
-            {"regions": region, "epiweeks": f"{ew_start}-999999"}))
-        env = nrevss._http_json(url)
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps({"region": region, "issue": None,
-                                   "epiweeks": [ew_start, 999999],
-                                   "response": env}, indent=1), encoding="utf-8")
-        tmp.replace(path)
-        rows = env.get("epidata") or []
+    url = nrevss.BASE_URL + "?" + urllib.parse.urlencode(
+        {"regions": region, "epiweeks": f"{ew_start}-999999"})
+    rows = read_through(cache_dir / f"{region}_latest.json", region, None,
+                        ew_start, 999999, url, nrevss._http_json)
     best: dict = {}
     for r in rows:
         k = r["epiweek"]

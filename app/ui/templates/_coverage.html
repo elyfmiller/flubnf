@@ -11,24 +11,27 @@
    asked for. Kit components (docs/UI-KIT.md); an open
    fold's two lists link the Output sheet themselves (static/tabs/
    output.css), as the run page does not. `lead` is markup that opens the
-   same row (a badge).
+   same row (a badge). limits=False leaves out what the run page lists for
+   the whole run (_to_check.html): the cap's marks and the rescale.
 
    {% import "_coverage.html" as covm %}{{ covm.line(f.cov) }} #}
 {% import "_tips.html" as tips %}
-{% macro line(c, lead="") -%}
+{% macro line(c, lead="", limits=True) -%}
 {% if c %}
+{%- set cap = c.cap if limits else [] -%}
+{%- set rescaled = c.rescaled if limits else [] -%}
 {%- set word = "location" if c.of == 1 else "locations" -%}
 {%- set count = c.n ~ " of " ~ c.of ~ " " ~ word -%}
 {%- set cid = c.id or "cov" -%}
 {%- set total = c.of + c.not_requested -%}
-{% if c.missing or c.partial or c.flat or c.cut or c.cap or c.rescaled or c.moved %}
+{% if c.missing or c.partial or c.flat or c.cut or cap or rescaled or c.moved %}
 {%- set kinds -%}
 {% if c.missing %}{{ tips.badge("warn", c.missing | length ~ " missing") }}{% endif %}
 {% if c.partial %}{{ tips.badge("warn", c.partial | length ~ " without every horizon") }}{% endif %}
 {% if c.flat %}{{ tips.badge("warn", c.flat | length ~ " with no spread") }}{% endif %}
 {% if c.cut %}{{ tips.badge("warn", c.cut | length ~ " without optional rows") }}{% endif %}
-{% if c.cap %}{{ tips.badge("warn", c.cap | length ~ " marked by the cap") }}{% endif %}
-{% if c.rescaled %}{{ tips.badge("warn", c.rescaled | length ~ " rescaled far") }}{% endif %}
+{% if cap %}{{ tips.badge("warn", cap | length ~ " marked by the cap") }}{% endif %}
+{% if rescaled %}{{ tips.badge("warn", rescaled | length ~ " rescaled far") }}{% endif %}
 {% if c.moved %}{{ tips.badge("info", c.moved | length ~ " anchored earlier") }}{% endif %}
 {% if c.not_requested %}{{ tips.tag(c.of ~ " of " ~ total ~ " asked") }}{% endif %}
 {%- endset -%}
@@ -52,13 +55,13 @@
  <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} In this file without its optional rows</p>
  <ul class="out-cov-list">{% for loc, why in c.cut %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
  {% endif %}
- {% if c.cap %}
+ {% if cap %}
  <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} Marked by the upper-tail cap</p>
- <ul class="out-cov-list">{% for loc, why in c.cap %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
+ <ul class="out-cov-list">{% for loc, why in cap %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
  {% endif %}
- {% if c.rescaled %}
+ {% if rescaled %}
  <p class="out-cov-h uk-c-warn">{{ tips.icon("warning") }} Rescaled far to meet the newest report</p>
- <ul class="out-cov-list">{% for loc, why in c.rescaled %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
+ <ul class="out-cov-list">{% for loc, why in rescaled %}<li><b>{{ loc }}</b>: {{ why }}</li>{% endfor %}</ul>
  {% endif %}
  {% if c.moved %}
  <p class="out-cov-h uk-c-info">{{ tips.icon("info") }} Anchored on an earlier week</p>

@@ -12,6 +12,22 @@ from rich.console import Console
 
 console = Console()
 
+
+def _fetch(stream: str):
+    """``(bank, source url)`` from replies fetched now (bank.build_fresh),
+    with what came back printed."""
+    from flubnf import bank as bankmod
+    console.print("  asking Delphi Epidata; nothing kept from an earlier "
+                  "build is used")
+    bank, url, got = bankmod.build_fresh(
+        stream, say=lambda s: console.print(f"  {s}"))
+    for g in got:
+        console.print(f"  received  {g['rows']:>9,} {g['source']} rows, "
+                      f"epiweeks {g['first']} to {g['last']}: the newest week "
+                      f"ended {g['ended']}, {g['behind']} weeks ago")
+    return bank, url
+
+
 bank_app = typer.Typer(
     add_completion=False, no_args_is_help=True,
     help="Build, inspect and verify the committed auxiliary donor banks.")
@@ -22,6 +38,9 @@ def bank_build_cmd(
     stream: str = typer.Argument(..., help="flusurv or iliplus"),
     out: Optional[Path] = typer.Option(
         None, "--out", help="Write here instead of data/banks/."),
+    fewer: bool = typer.Option(
+        False, "--fewer-locations",
+        help="Write the bank even when it lacks locations the old one has."),
 ):
     """Build a donor bank from its upstream source and commit it.
 
@@ -38,7 +57,7 @@ def bank_build_cmd(
         raise typer.Exit(2)
     console.print(f"[bold]building[/bold] the {stream} donor bank")
     try:
-        b, url = bankmod.build_from_source(stream)
+        b, url = _fetch(stream)
     except Exception as e:
         console.print(f"[red]build failed: {e}[/red]")
         raise typer.Exit(1)
@@ -47,6 +66,13 @@ def bank_build_cmd(
         prev, _ = bankmod.read(stream, out)
     except Exception:
         pass                       # no committed bank yet, or an unusable one
+    gone = sorted({r for r, _ in prev or ()} - {r for r, _ in b})
+    if gone and not fewer:
+        console.print(f"[red]nothing written: Delphi Epidata sent no usable "
+                      f"rows for {', '.join(gone)}, which the committed bank "
+                      "has.[/red] Try again later, or add --fewer-locations "
+                      "to do without.")
+        raise typer.Exit(1)
     man = bankmod.write(stream, b, source_url=url,
                         built_utc=datetime.now(timezone.utc).isoformat(
                             timespec="seconds"),
@@ -64,6 +90,8 @@ def bank_build_cmd(
         else:
             console.print(f"  [yellow]changed: +{d['added']} cells, "
                           f"-{d['removed']}, {d['changed']} revised[/yellow]")
+            console.print("  A forecast that takes donors from this bank "
+                          "changes with it.")
     console.print("\n[bold]commit both files.[/bold] The bank is only "
                   "reproducible if the manifest travels with it.")
 
@@ -85,16 +113,18 @@ def bank_verify_cmd(
     except Exception as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(2)
-    console.print(f"[bold]committed[/bold] {man['cells']:,} cells, built "
+    console.print(f"[bold]committed[/bold] {man['cells']:,} cells, "
+                  f"{man['span'][0]} to {man['span'][1]}, built "
                   f"{man['built_utc']}, digest {man['digest'][:16]}")
     try:
-        fresh, _ = bankmod.build_from_source(stream)
+        fresh, _ = _fetch(stream)
     except Exception as e:
         console.print(f"[red]could not rebuild from source: {e}[/red]")
         raise typer.Exit(1)
     d = bankmod.compare(committed, fresh)
     if d["identical"]:
-        console.print("[green]identical: the committed bank is current[/green]")
+        console.print("[green]identical: the committed bank matches what "
+                      "Delphi Epidata serves now[/green]")
         return
     console.print(f"[yellow]DRIFT[/yellow]  fresh {d['fresh_cells']:,} cells "
                   f"against committed {d['committed_cells']:,}")

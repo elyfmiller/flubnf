@@ -355,7 +355,7 @@ def test_the_form_says_what_the_date_gives_and_posts_it_unchanged():
     tpl = (Path(__file__).resolve().parents[1] / "ui" / "templates"
            / "forecast.html").read_text(encoding="utf-8")
     # under the date: the run's name for it, the round on the line under
-    # (the hub's only), the window badge beside the round
+    # (the hub's only), the round's window after it
     assert '<p class="fc-gives" id="fc-label">{{ wi.label or "" }}</p>' in tpl
     assert ('<p class="uk-run-sub fc-round"><span id="fc-ref">'
             '{{ wi.round or "" }}</span>') in tpl

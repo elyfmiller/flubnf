@@ -14,8 +14,8 @@ Every read goes through `flubnf/bank.py`, which checks the manifest digest and r
 | Command | Does |
 |---|---|
 | `flubnf bank show <stream>` | prints the manifest, digest verified |
-| `flubnf bank verify <stream>` | rebuilds from Delphi and reports what moved |
-| `flubnf bank build <stream> [--out DIR]` | rebuilds and writes the bank and manifest; commit both |
+| `flubnf bank verify <stream>` | asks Delphi again and reports what moved |
+| `flubnf bank build <stream> [--out DIR] [--fewer-locations]` | rebuilds and writes the bank and manifest; commit both |
 
 `data/covidhub/` and `data/historical_priors/`, if present, are leftovers of removed code (the COVID research cache and the legacy workspace CLI); nothing creates them now.
 

@@ -16,6 +16,8 @@ failed a check), data_flags
 left_out (states left out of both files on the Forecast tab, with the
 reason), tail_cap (the locations the upper-tail cap marked) and tail_hist
 (those the historical ceiling could not act on). Nothing is recomputed.
+to_check puts the last two, and the rescale to the newest report, in one
+list for a whole run.
 """
 from __future__ import annotations
 
@@ -89,6 +91,11 @@ def moved_notes(outcome: dict, member: str) -> dict:
     return out
 
 
+#: what the pages say of a location the historical ceiling skipped
+NO_CEILING = ("the historical ceiling had no recent level or no history to "
+              "read, so it was not applied")
+
+
 def cap_notes(outcome: dict, member: str) -> dict:
     """{location: note} for the locations the run's upper-tail cap marked
     in `member`'s forecast (tail_cap["by_location"], flubnf.tailcap
@@ -106,10 +113,98 @@ def cap_notes(outcome: dict, member: str) -> dict:
     hist = outcome.get("tail_hist")
     if isinstance(hist, dict):
         for loc in (hist.get("unapplied") or {}).get(member) or ():
-            bit = "the historical ceiling had no recent level or no " \
-                  "history to read, so it was not applied"
-            out[loc] = f"{out[loc]}; {bit}" if loc in out else bit
+            out[loc] = (f"{out[loc]}; {NO_CEILING}" if loc in out
+                        else NO_CEILING)
     return out
+
+
+#: the run page's list, in its order: each kind's heading, what it means for
+#: a reader, and the marks of the cap's record (tailcap.FLAGS) that put a
+#: location under it. A location is under the first that fits, with
+#: everything its record says
+CHECKS = (
+    ("thin", "Most of the upper range cut",
+     "The upper-tail cap left little above the middle of the forecast, so "
+     "it may be too sure of itself.", ("thin_upper",)),
+    ("over", "Still at or over the cap's limit",
+     "The cap could not bring the high end down to its limit; each row says "
+     "why.", ("floor_bound", "median_over_limit", "median_not_positive")),
+    ("no_limit", "Limit not applied",
+     "One of the limits on the high end had nothing to work from here, so "
+     "it was not applied.", ("no_level",)),
+    ("moved", "Rescaled far to meet the newest report",
+     "The newest report and the model's own estimate for that week "
+     "disagree, and the forecast starts from the report. That "
+     "report may be incomplete.", ()))
+
+
+def to_check(outcome: dict, engine: str = "all") -> dict | None:
+    """What a run recorded that a reader should look at before sending or
+    using its forecasts, over all its locations and the models it was a run
+    of (`engine`: a run of one model reads the other for its pages only):
+
+    {"n": locations listed, "warn": whether a limit is behind one of them
+     (a far rescale alone is common where counts are small), "groups":
+     [{"key", "what", "means", "rows": [(member, location, why)]}] in
+     CHECKS' order, without the empty ones, the farthest cut or moved
+     first; "pulled": [{"member", "of": locations, "rows":
+     [(location, exponent in words)], the smallest exponent first}], every
+     location the cap's shrink form narrowed}.
+
+    None for a run with none of these records (no cap and no rescale, or a
+    run from before they were kept), which a page must not call clear."""
+    from app.core import rescale
+    from app.core.knobs import MEMBERS
+    from flubnf import tailcap
+
+    def members(d):                 # as the pages order them
+        return sorted(d, key=lambda m: (m not in MEMBERS, MEMBERS.index(m)
+                                        if m in MEMBERS else 0, m))
+    cap, hist = (outcome.get(k) if isinstance(outcome.get(k), dict) else {}
+                 for k in ("tail_cap", "tail_hist"))
+
+    def ran(d):
+        return {m: x for m, x in d.items() if x and engine in ("all", m)} \
+            if isinstance(d, dict) else {}
+    by, moved = ran(cap.get("by_location")), ran(rescale.of(outcome))
+    unapplied = ran(hist.get("unapplied"))
+    if not (by or moved or unapplied):
+        return None
+    mode = str(cap.get("mode") or "")
+    rows: dict = {key: [] for key, *_ in CHECKS}
+    skipped = {m: list(locs) for m, locs in unapplied.items()}
+    pulled = []
+    for m in members(by):
+        for loc in sorted(by[m]):
+            notes = tailcap.flag_notes(by[m][loc], mode)
+            if loc in (skipped.get(m) or ()):
+                skipped[m].remove(loc)
+                was = notes.get("no_level")
+                notes["no_level"] = f"{was}; {NO_CEILING}" if was \
+                    else NO_CEILING
+            key = next((k for k, *_, marks in CHECKS
+                        if any(f in notes for f in marks)), None)
+            if key:
+                rows[key].append((m, loc, "; ".join(notes.values())))
+        ks = sorted((float(r["k"]), loc) for loc, r in by[m].items()
+                    if r.get("k") is not None and float(r["k"]) < 1)
+        if ks:                      # (never "1", which is no pull at all)
+            pulled.append({"member": m, "of": len(by[m]), "rows": [
+                (loc, tailcap.exponent_word(k)) for k, loc in ks]})
+    for m in members(skipped):
+        rows["no_limit"] += [(m, loc, NO_CEILING) for loc in skipped[m]]
+    k_of = {(m, loc): float(r.get("k") or 0)
+            for m, d in by.items() for loc, r in d.items()}
+    rows["thin"].sort(key=lambda r: k_of[r[:2]])
+    for m in members(moved):
+        rows["moved"] += [(m, loc, rescale.words(e))
+                          for loc, e in rescale.outside(moved[m])]
+    return {"n": len({loc for rs in rows.values() for _, loc, _ in rs}),
+            "warn": any(rs for k, rs in rows.items() if k != "moved"),
+            "groups": [{"key": k, "what": what, "means": means,
+                        "rows": rows[k]}
+                       for k, what, means, _ in CHECKS if rows[k]],
+            "pulled": pulled}
 
 
 def cap_from_left_out(by_location: dict, held: dict, codes: dict) -> tuple:

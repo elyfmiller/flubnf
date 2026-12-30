@@ -1,0 +1,34 @@
+{# The locations a run marked (run.html; app/core/coverage.to_check): one
+   list for the whole run, by kind, above the files it is about, and for a
+   run on an own dataset too. Read from the run's own records: it changes
+   nothing. A run that kept none of these has no card, so nothing says it is
+   clear. The farthest come first; past five, the rest are folded. Then,
+   folded, every location the upper-tail cap narrowed. Tips imported by
+   run.html #}
+{% set who = dataset_members or check_names %}
+{% set place = "group" if dataset else "location" %}
+{% macro rows(rs) %}<ul class="fc-faillist">{% for m, loc, why in rs %}
+  <li><b>{{ loc }}</b> <span>{{ who.get(m) or model_name(m) }}: {{ why }}</span></li>{% endfor %}
+ </ul>{% endmacro %}
+<div class="card" id="run-tocheck">
+ {% set mark %}{% if to_check.n %}{{ tips.badge("warn" if to_check.warn else "neutral", to_check.n ~ " " ~ place ~ ("" if to_check.n == 1 else "s")) }}{% elif not to_check.partial %}{{ tips.badge("ok", "nothing marked") }}{% endif %}{% endset %}
+ {{ tips.heading("Things to check", "run-check", after=mark) }}
+ {% if to_check.partial %}<p class="hint">This run {{ "is incomplete" if status != "ok" else "lost one of its records" }}, so there may be more to check than it says here.</p>{% endif %}
+ {% if to_check.n %}<p class="hint">Look at these forecasts before you use the files.</p>{% endif %}
+ {% for g in to_check.groups %}
+ {{ tips.heading(g.what, level=3, cls="fc-sub") }}
+ <p class="hint">{{ g.means }}</p>
+ {% set short = 5 if (g.rows | length) > 6 else (g.rows | length) %}
+ {{ rows(g.rows[:short]) }}
+ {% if g.rows[short:] %}{% call tips.fold((g.rows | length - short) ~ " more", id="run-check-" ~ g.key) %}{{ rows(g.rows[short:]) }}{% endcall %}{% endif %}
+ {% endfor %}
+ {% if to_check.pulled %}
+ {% set of %}{% for p in to_check.pulled %}{{ tips.tag((who.get(p.member) or model_name(p.member)) ~ ": " ~ (p.rows | length) ~ " of " ~ p.of) }}{% endfor %}{% endset %}
+ <div class="fc-sub">{% call tips.fold("Narrowed by the upper-tail cap", id="run-pulled", after=of) %}
+ <p class="hint">Each {{ place }}'s exponent: near 1 almost all of the range above the median is left, near 0 almost none.</p>
+ {% for p in to_check.pulled %}
+ <p><b>{{ who.get(p.member) or model_name(p.member) }}</b>: {% for loc, k in p.rows %}{{ loc }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+ {% endfor %}
+ {% endcall %}</div>
+ {% endif %}
+</div>
