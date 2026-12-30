@@ -404,11 +404,12 @@
    {% if not dataset and not pf_off %}
    {# posts `oracle`: "on" is what a run takes with no field at all, "none"
       the filter alone. One run's choice: the form opens with it on (it is
-      never remembered, routes/forecast.run_models). A run without the
-      filter has no such step: its row is hidden and its run takes none #}
+      never remembered, routes/forecast.run_models; autocomplete off, so
+      neither does the browser on Back). A run without the filter has no
+      such step: its row is hidden and its run takes none #}
    <div id="oracle-row">
     {{ tips.label("Oracle step", "fc-oracle", for_="oracle-pick") }}
-    <select name="oracle" id="oracle-pick">
+    <select name="oracle" id="oracle-pick" autocomplete="off">
      <option value="on">on</option>
      <option value="none"{% if form.oracle == "none" %} selected{% endif %}>off (the Liu-West filter alone)</option></select>
     <p class="fc-under" id="oracle-off" role="status"{% if form.oracle != "none" %} hidden{% endif %}>For this run only. It is a research run: the filter's file is an export, and the run is never the week's forecast.</p>
@@ -427,6 +428,8 @@
         w.hidden = s.value !== 'none';
       }
       m.addEventListener('change', sync); if (s) s.addEventListener('change', sync); sync();
+      // Back puts the fields' values back after this ran, with no event
+      addEventListener('pageshow', sync);
     })();
    </script>
    {# no control for the research-only member (failed its full-grid gate);

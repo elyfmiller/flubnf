@@ -5,7 +5,8 @@
     with no field has it on;
   * "none" runs the filter alone: a research run whose record holds none of
     the step's own settings;
-  * off is one run's choice: no run after it, no restart and no re-run
+  * off is one run's choice: a refused run keeps it for the next page
+    only, and no run after it, no restart, no re-run and no Back button
     opens the form on it;
   * a run without the filter has no step to turn off.
 """
@@ -23,12 +24,24 @@ from app.core import runs                                    # noqa: E402
 from app.ui import forecast_aids as FA                       # noqa: E402
 from app.ui import state as ui_state                         # noqa: E402
 
+import served_dom as SD                                     # noqa: E402
 from test_gate_s import (WEEKLY_EXPECTED, _browser_form,     # noqa: E402
                          _client, _post, _saved_form, _start)
 from test_gate_s import console, engine, started  # noqa: E402,F401
 
 DIGEST = "/api/forecast/settings-digest"
 STEP_KEYS = {k.key for k in K.REGISTRY if k.stage == "step"}
+
+
+PANEL_JS = (Path(__file__).resolve().parents[1] / "ui" / "static"
+            / "model_settings.js")
+needs_js = pytest.mark.skipif(not SD.HAVE_JS, reason="no JavaScript engine")
+
+
+def _step_rows(page: str) -> list:
+    """The settings whose rows the page marks as the step's own."""
+    return re.findall(r'<div class="ms-row[^>]* data-step="1"[^>]*>'
+                      r'.*?data-knob="([\w.]+)"', page, re.S)
 
 
 def _form(**fields) -> dict:
@@ -78,6 +91,10 @@ def test_off_is_one_runs_choice(started):  # noqa: F811
     page = _client().get("/forecast?tab=hub").text
     assert _picked(page) == "none"
     assert not re.search(r'id="oracle-off"[^>]* hidden', page)
+    # for that page only: a later visit opens with it on
+    page = _client().get("/forecast?tab=hub").text
+    assert _picked(page) == "on"
+    assert re.search(r'id="oracle-off"[^>]* hidden', page)
     # a run that started puts it back on, its other settings kept
     _start(started, _form(oracle="none"))
     page = _client().get("/forecast?tab=hub").text
@@ -86,6 +103,18 @@ def test_off_is_one_runs_choice(started):  # noqa: F811
     kept = ui_state._last_form["knobs"]
     assert kept["oracle.w"] == _saved_form()["knobs"]["oracle.w"]
     assert _start(started, _form()).to_json() == WEEKLY_EXPECTED
+
+
+def test_a_refusal_before_the_form_is_kept_does_not_bring_off_back(started):  # noqa: F811
+    """On posted while another run goes is refused before the form is
+    kept: the off of an earlier refusal must not answer for it."""
+    _post(_form(oracle="none", forecast_date=""))
+    assert _picked(_client().get("/forecast?tab=hub").text) == "none"
+    ui_state._status["running"] = "20261230T120000-aaaaaa"
+    _client().post("/run", data=_form(oracle="on"), follow_redirects=False)
+    ui_state._status["running"] = None
+    assert not started
+    assert _picked(_client().get("/forecast?tab=hub").text) == "on"
 
 
 def test_no_restart_opens_on_off(started, monkeypatch):  # noqa: F811
@@ -125,10 +154,8 @@ def test_a_run_without_the_filter_has_no_step_to_turn_off(started):  # noqa: F81
 def test_the_steps_rows_are_marked_for_the_page(started):  # noqa: F811
     """static/model_settings.js hides these rows while the step is off."""
     page = _client().get("/forecast?tab=hub").text
-    rows = [("data-step=" in tag, key) for tag, key in re.findall(
-        r'<div class="ms-row([^>]*)>.*?data-knob="([\w.]+)"', page, re.S)]
-    assert {key for mark, key in rows if mark} == {
-        key for _m, key in rows if key in STEP_KEYS} != set()
+    offered = set(re.findall(r'data-knob="([\w.]+)"', page))
+    assert set(_step_rows(page)) == offered & STEP_KEYS != set()
 
 
 def test_the_comparison_with_the_last_run_reads_it(started):  # noqa: F811
@@ -146,5 +173,44 @@ def test_without_the_engine_there_is_no_control(started, monkeypatch):  # noqa: 
     assert 'name="oracle"' not in _client().get("/forecast?tab=hub").text
 
 
-def test_your_data_has_no_control(started):  # noqa: F811
-    assert 'name="oracle"' not in _client().get("/forecast?tab=own").text
+@needs_js
+def test_the_page_follows_the_control(started, tmp_path):  # noqa: F811
+    """The page's own script and the panel's, on the page as served: off
+    hides the step's rows and says what the run will be; a run without the
+    filter has no control; and values the browser puts back (Back, which
+    fires no change event) are followed on pageshow."""
+    page = _client().get("/forecast?tab=hub").text
+    # the browser must not put an old "off" back by itself
+    assert re.search(r'<select name="oracle"[^>]* autocomplete="off"', page)
+    inline = [s for s in re.findall(r"<script>(.*?)</script>", page, re.S)
+              if "oracle-row" in s]
+    assert len(inline) == 1
+    (tmp_path / "inline.js").write_text(inline[0], encoding="utf-8")
+    got = SD.run(tmp_path, page, [tmp_path / "inline.js", PANEL_JS], """
+      var pick = document.getElementById("oracle-pick");
+      var model = document.getElementById("model-pick");
+      function view() {
+        var rows = document.querySelectorAll(".ms-row[data-step]");
+        return {row: !document.getElementById("oracle-row").hidden,
+                says: !document.getElementById("oracle-off").hidden,
+                rows: rows.filter(function (r) { return !r.hidden; }).length};
+      }
+      function set(el, v) {
+        el.value = v;
+        el.fire("change");
+      }
+      var out = [view()];
+      set(pick, "none"); out.push(view());
+      set(model, "%s"); out.push(view().row);
+      set(model, "all"); set(pick, "on"); out.push(view());
+      pick.value = "none"; SHOWN.forEach(function (f) { f({}); });
+      out.push(view());
+      return out;""" % K.MEMBERS[1], prelude="""
+      var location = {pathname: "/forecast"}, SHOWN = [];
+      var sessionStorage = {getItem: function () { return null; }};
+      function addEventListener(name, f) {
+        if (name === "pageshow") SHOWN.push(f);
+      }""")
+    on = {"row": True, "says": False, "rows": len(_step_rows(page))}
+    off = {"row": True, "says": True, "rows": 0}
+    assert on["rows"] and got == [on, off, False, on, off]

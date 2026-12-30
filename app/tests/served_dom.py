@@ -21,7 +21,7 @@ querySelector(All) and matches/closest for simple selectors (tag, #id,
 .class, [attr], [attr=value], :checked, :first-child, :last-child, and
 :not() of those) joined by descendant or child combinators, attributes,
 dataset, classList, value, type, checked, selected, selectedIndex,
-options (with their text), a form's elements (namedItem), disabled,
+options (with their text), a form's elements (namedItem), name, disabled,
 hidden, open, textContent (nested elements' text included), and events
 that bubble. Anything else it
 is asked for throws, so a test fails rather than passing on a guess.
@@ -139,6 +139,8 @@ var MiniDOM = (function () {
     get: function () { return this._kids(); }});
   Object.defineProperty(El.prototype, "id", {
     get: function () { return this.getAttribute("id") || ""; }});
+  Object.defineProperty(El.prototype, "name", {
+    get: function () { return this.getAttribute("name") || ""; }});
   Object.defineProperty(El.prototype, "className", {
     get: function () { return this.getAttribute("class") || ""; }});
   Object.defineProperty(El.prototype, "hidden", {

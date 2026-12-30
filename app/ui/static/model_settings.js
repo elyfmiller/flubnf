@@ -309,6 +309,9 @@
     // the page says the kind of data changed (the own-data replay's
     // dataset select): refilter without waiting for a form change
     box.addEventListener('ms-refilter', function () { syncSeason(); filter(); update(); });
+    // Back puts the fields' values back after this ran, with no event
+    if (typeof addEventListener === 'function')
+      addEventListener('pageshow', function () { bare(); filter(); update(); });
     bare(); syncSeason(); filter(); update();
   }
   document.querySelectorAll('details[data-scope]').forEach(init);

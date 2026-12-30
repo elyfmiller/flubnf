@@ -178,7 +178,7 @@ season report read the replayed tree like any other.
 
 The un-informed filter is reachable the way the bare calendar analogue is
 (`--aux none`): as a research arm with its submission withheld, not a
-model tile, not a toggle, not on the site.
+model tile, not a setting that stays set, not on the site.
 
     flubnf retro 2026-27 --oracle none          a replay storing the plain filter under pf
 
@@ -186,8 +186,9 @@ Such a replay is finished with the same command: a resume that would take
 the step for its remaining weeks is refused, and the other way round.
 
 For a console run, Forecast's **Oracle step** set to off posts the field
-`oracle=none`. It is one run's choice: the form goes back to on after it and
-after a restart, and a re-run passes what its ledger row recorded.
+`oracle=none`. It is one run's choice: the form goes back to on once that
+run starts, on the visit after a refusal, and after a restart. A re-run
+passes what its ledger row recorded.
 Under it the filter's own samples are stored as `pf`, its file is an
 export under its own name (`export/FluBNF-SIHRS/`), no Oracle SIHRS file
 is written, the run is a research run everywhere the ledger shows it and

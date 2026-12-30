@@ -234,8 +234,10 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
             "replicates": 3, "members": 2, "season_start": "",
             **_last_form}
     # a refusal over the model settings opens the panel on this page only;
-    # a later visit shows it as the user left it
+    # a later visit shows it as the user left it. The Oracle step a refused
+    # run had off is shown off once, for the retry: a later visit has it on
     _last_form.pop("ms_refused", None)
+    _last_form.pop("oracle", None)
     # the fans draw the newest run, its settings modified or not (badged)
     # and whatever its week; Home and Output keep to the newest real-time one
     rid, res = shared._latest_results(newest=True)
@@ -2000,12 +2002,13 @@ def run_models(request: Request,
             # the override and its reason, and the Oracle step turned off,
             # are this run's alone (a fresh decision each time, as a
             # re-run's): the form after it starts unticked and blank, with
-            # the step on. A refusal above keeps them for the retry; a run
-            # the form did not post leaves the form's own
+            # the step on. A refusal above keeps them for the retry (the
+            # step for the next page only); a run the form did not post
+            # leaves the form's own
             if own:
                 _last_form["submit_modified"] = False
                 _last_form["modified_reason"] = ""
-                _last_form["oracle"] = "on"
+                _last_form.pop("oracle", None)
         else:
             _flash(f"Not run: '{engine}' is not an available engine.",
                    "warn")
