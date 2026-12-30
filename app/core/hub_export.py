@@ -24,13 +24,13 @@ The names follow the rule hubValidations checks (hubcheck's file_name):
 letters, digits, "_" and "+", at most 16 characters each, and no "-". The
 team and a name for each model are typed once, the models' starting as
 MODELS; the target and the round's three are kept per dataset name, so next
-week's upload under the same name keeps them, dates its files a week on, and
-the
-target is the file's own when the upload had a target column. All are in
+week's upload under the same name keeps them and dates its files a week on.
+The target is the file's own when the upload had a target column. All are in
 app/state/hub_names.json.
 
-Nothing here knows the hub: which locations, dates, targets and models it
-accepts is its own validation's to say. A hub takes a file only when it
+Nothing here knows the hub, unless its tasks.json was given (hub_rules):
+then found() holds the files against it, and the zip leaves out the levels,
+locations and week column it does not take. A hub takes a file only when it
 holds model-metadata/<team>-<model>.yml.
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ from datetime import date as _date
 from datetime import timedelta
 from pathlib import Path
 
-from app.core import custom_run
+from app.core import custom_run, hub_rules
 from app.core.datasets import name_key
 from app.core.hubcheck import _ABBR
 from app.core.knobs import MODIFIED_SUFFIX
@@ -322,12 +322,20 @@ def hub_csv(path: Path, target: str, first: int = 0, days: int = 0,
     return out.getvalue().encode("utf-8")
 
 
+def found(workroot: Path, hub: dict, rules: list) -> dict:
+    """What a hub's rules (hub_rules.tasks) say of a run's files under
+    names()'s ``hub``: hub_rules.check_all's."""
+    return hub_rules.check_all(rules, [
+        hub_csv(Path(e["path"]), hub["target"], hub["first"], hub["days"],
+                hub["date"]) for e in exports(workroot)])
+
+
 def bundle(workroot: Path, team: str, target: str,
            models: dict | None = None, first: int = 0, days: int = 0,
-           date: str = DATE) -> tuple:
-    """(file name, bytes) of a run's zip, the same bytes every time.
-    HubNameError with names no hub takes, FileNotFoundError for a run with
-    no exports."""
+           date: str = DATE, rules: list | None = None) -> tuple:
+    """(file name, bytes) of a run's zip, the same bytes every time; with a
+    hub's ``rules``, without what it does not take. HubNameError with names
+    no hub takes, FileNotFoundError for a run with no exports."""
     why = why_not(workroot, {"team": team, "target": target,
                              "models": models, "first": first, "days": days,
                              "date": date})
@@ -337,14 +345,18 @@ def bundle(workroot: Path, team: str, target: str,
     if not listed:
         raise FileNotFoundError("This run wrote no export files.")
     ref = listed[0][0].split("/", 1)[1][:10]
+    data = [hub_csv(path, target, first, days, date) for _, path in listed]
+    if rules:
+        data = [hub_rules.cut(d, **keep) for d, keep in zip(
+            data, hub_rules.check_all(rules, data)["keep"])]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, path in listed:
+        for (name, _), text in zip(listed, data):
             # dated the round's date, not the download; a zip has no
             # year before 1980
             day = max((1980, 1, 1), tuple(map(int, ref.split("-"))))
             entry = zipfile.ZipInfo(name, (*day, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             entry.external_attr = 0o644 << 16
-            z.writestr(entry, hub_csv(path, target, first, days, date))
+            z.writestr(entry, text)
     return f"{ref}-{team}.zip", buf.getvalue()

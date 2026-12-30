@@ -35,7 +35,11 @@ in the console does it today.
    the download into the hub's `model-output` folder. The hub also needs
    `model-metadata/<team>-<model>.yml` for each model, in its own fields.
    The files hold four weekly horizons and FluSight's 23 quantiles; a hub
-   that asks for others cannot take them. The same form takes the hub's way
+   that asks for others cannot take them. Give the form the hub's rules,
+   `hub-config/tasks.json` in its repository, and the page says what the hub
+   would refuse, and leaves out the quantile levels and locations it does not
+   take. That is no replacement for the hub's own validation, and the rules
+   do not say which week each horizon is. The same form takes the hub's way
    with rounds: horizons 0 to 3, as FluSight has, or 1 to 4; the date of the
    round; and what the hub calls that date (`reference_date`, `origin_date`,
    `forecast_date`). Later files of the dataset date themselves the same
@@ -43,9 +47,9 @@ in the console does it today.
    for one, has horizons 1 to 4 and an `origin_date` on the Wednesday after
    that week ends; if your file already holds that week, run from the week
    before it. The locations are written as your file has them, so
-   upload the hub's own codes. FluBNF does not check a hub's rounds, targets
-   or locations (FluSight's aside, on its own path): run the hub's
-   validation first.
+   upload the hub's own codes. Without its `tasks.json` FluBNF checks none of
+   a hub's rounds, targets or locations (FluSight's aside, on its own path).
+   Either way, run the hub's validation first.
 
 More on own data: the README's
 [What it forecasts](../README.md#what-it-forecasts-from-what-data), the
