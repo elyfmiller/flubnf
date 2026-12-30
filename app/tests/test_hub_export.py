@@ -242,3 +242,51 @@ def test_the_download_is_logged():
     client.get(f"/runs/{rid}/hub-files")
     line = downloadlog.log_file().read_text().splitlines()[-1]
     assert f"run {rid}" in line and line.endswith("2026-12-26-Lab.zip")
+
+
+def test_two_models_never_share_a_name_across_runs():
+    pf, gh = CR.EXPORT_IDS["pf"], CR.EXPORT_IDS["analogue"]
+    # the filter's own default, typed for the Groundhog of a run without it
+    with pytest.raises(HX.HubNameError, match=f"SIHRS is {pf}'s"):
+        HX.remember("Lab", "t", "Kids", {gh: "SIHRS"})
+    HX.remember("Lab", "t", "Kids", {gh: "Ours"})
+    with pytest.raises(HX.HubNameError, match="cannot have one name"):
+        HX.remember("Lab", "t", "Kids", {pf: "OURS"})       # one folder
+    assert "one name" in HX.check("Lab", "t", {gh: "abc", pf: "ABC"})
+    # a tuned model may go by its plain one's name: no run writes both
+    HX.remember("Lab", "t", "Kids", {gh + HX.MODIFIED_SUFFIX: "Ours"})
+    assert HX._load()["models"] == {gh: "Ours",
+                                    gh + HX.MODIFIED_SUFFIX: "Ours"}
+
+
+def test_a_name_kept_from_before_that_a_hub_refuses_says_so():
+    rid, w = _run(_file(PLAIN, ["A", "B"]))
+    (m,) = HX.names("Kids", w)["models"]
+    p = HX._path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"team": "Lab", "models": {m: "Ours"},
+                             "targets": {"Kids": "x" * 101}}))
+    html = client.get(f"/runs/{rid}").text
+    assert "one line of at most 100 characters" in html
+    p.write_text("{}")
+    assert "Type your team" not in client.get(f"/runs/{rid}").text
+
+
+def test_the_zip_is_the_same_bytes_at_any_time_and_for_any_year(monkeypatch):
+    import time as _time
+    rid, w = _run(_file(PLAIN, ["A", "B"]))
+    names = {"team": "Lab", "target": "t"}
+    a = HX.bundle(w, **names)
+    then = _time.localtime(86400 * 9000)
+    monkeypatch.setattr(HX.zipfile.time, "localtime", lambda *a: then)
+    assert HX.bundle(w, **names) == a
+    # weeks before 1980: a zip's own dates begin there
+    (old,) = HX.exports(w)
+    (w / "export" / old["model"] / ("1975-06-14" + old["name"][10:])
+     ).write_bytes((w / "export" / old["model"] / old["name"]).read_bytes())
+    (w / "export" / old["model"] / old["name"]).unlink()
+    name, data = HX.bundle(w, **names)
+    assert name == "1975-06-14-Lab.zip"
+    (entry,) = zipfile.ZipFile(io.BytesIO(data)).infolist()
+    assert entry.date_time == (1980, 1, 1, 0, 0, 0)
+    assert entry.filename.startswith("Lab-Groundhog/1975-06-14-")

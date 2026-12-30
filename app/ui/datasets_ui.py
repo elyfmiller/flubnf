@@ -1291,7 +1291,8 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
     fd = str(res.get("forecast_date", ""))
     hub = hub_export.names(
         str((res.get("dataset") or {}).get("name") or ""), workroot)
-    ready = not hub_export.check(**hub)
+    why = hub_export.check(**hub)
+    ready = not why
     after = {}
     ds = get_dataset((res.get("dataset") or {}).get("id"))
     if ds is not None and fd:
@@ -1311,7 +1312,9 @@ def run_page_extra(workroot: Path, res: dict) -> dict:
             "exports": custom_run.export_files(workroot),
             # the names a hub knows the files by, and the files the zip
             # holds once both are typed
-            "hub_names": {**hub, "ready": ready, "files": [
+            # and, once a team is typed, what still keeps it back
+            "hub_names": {**hub, "ready": ready,
+                          "why": why if hub["team"] else "", "files": [
                 n for n, _ in hub_export.files(workroot, hub["team"],
                                                hub["models"])]
                 if ready else []},

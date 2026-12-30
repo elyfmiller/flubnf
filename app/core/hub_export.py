@@ -116,7 +116,8 @@ def check(team: str, target: str, models: dict | None = None) -> str:
     if not all(_legal(m) for m in models):
         return ("A model name is 1 to 16 letters, digits, _ or +, with no "
                 "spaces or hyphens.")
-    if len(set(models)) < len(models):
+    # letter case aside: their folders would be one on macOS and Windows
+    if len({m.casefold() for m in models}) < len(models):
         return "Two models cannot have one name."
     if not target:
         return "Type the target as the hub writes it."
@@ -138,8 +139,16 @@ def remember(team: str, target: str, ds_name: str,
         raise HubNameError(why)
     had = _load()
     targets, named = had.get("targets"), had.get("models")
-    kept = {**had, "team": team,
-            "models": {**(named if isinstance(named, dict) else {}), **models},
+    named = {**(named if isinstance(named, dict) else {}), **models}
+    # against the models of the runs that write both, which this one may not
+    for m in models:
+        other = _other(m)
+        said = named.get(other)
+        if (said if _legal(said) else model_abbr(other)).casefold() \
+                == models[m].casefold():
+            raise HubNameError("Two models cannot have one name: "
+                               f"{models[m]} is {other}'s.")
+    kept = {**had, "team": team, "models": named,
             "targets": {**(targets if isinstance(targets, dict) else {}),
                         str(ds_name): target}}
     p = _path()
@@ -149,6 +158,13 @@ def remember(team: str, target: str, ds_name: str,
                    encoding="utf-8")
     os.replace(tmp, p)
     return {"team": team, "target": target, "models": models}
+
+
+def _other(model_id: str) -> str:
+    """The other model a run writes beside this one: its settings changed
+    too, or neither's."""
+    base = model_id.removesuffix(MODIFIED_SUFFIX)
+    return next(m for m in MODELS if m != base) + model_id[len(base):]
 
 
 def model_abbr(model_id: str) -> str:
@@ -199,8 +215,10 @@ def bundle(workroot: Path, team: str, target: str,
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, path in listed:
-            # dated the reference date, not the download
-            entry = zipfile.ZipInfo(name, (*map(int, ref.split("-")), 0, 0, 0))
+            # dated the reference date, not the download; a zip has no
+            # year before 1980
+            day = max((1980, 1, 1), tuple(map(int, ref.split("-"))))
+            entry = zipfile.ZipInfo(name, (*day, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             entry.external_attr = 0o644 << 16
             z.writestr(entry, hub_csv(path, target))

@@ -47,7 +47,7 @@
  <ul class="out-hubfiles" aria-label="Files in the zip">{% for f in hub_names.files %}<li><code>{{ fr.fname(f) }}</code></li>{% endfor %}</ul>
  <p class="hint">The hub also needs a model-metadata file for each.</p>
  {% call tips.fold("Change names", id="ds-hub-names", after=tips.tag(hub_names.target)) %}{{ hub_form() }}{% endcall %}
- {% else %}{{ hub_form() }}{% endif %}
+ {% else %}{% if hub_names.why %}<p class="hint">{{ hub_names.why }}</p>{% endif %}{{ hub_form() }}{% endif %}
 </div>
 {% endif %}
 <script>
