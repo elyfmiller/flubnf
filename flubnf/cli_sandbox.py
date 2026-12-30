@@ -716,7 +716,7 @@ def experiment_start_cmd(
         from app.core import runner
         from app.core.problem_codes import Refusal, finding
         try:
-            s = X.read(raw)
+            s = X.read(X.asked(raw))
             eid = X.experiment_id(s)
         except Refusal as e:
             refused(e.findings)

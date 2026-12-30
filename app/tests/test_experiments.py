@@ -94,14 +94,14 @@ def test_a_two_key_file_takes_the_defaults(tmp_path):
     assert X.read(p)["model"] == "beta2@3"
 
 
-def test_settings_text_leaves_the_defaults_out_and_round_trips():
+def test_settings_text_says_the_oracle_step_and_round_trips():
     for s, kept in (
             ({"model": "sihrs", "season": "2024-25", "size": "smoke",
-              "oracle": True}, {"model", "season"}),
+              "oracle": True}, {"model", "season", "oracle"}),
             ({"model": "sihrs", "season": "2024-25", "oracle": False},
              {"model", "season", "oracle"}),
             ({"model": "beta2@3", "season": "2024-25", "size": "pilot",
-              "oracle": False}, {"model", "season", "size"}),
+              "oracle": False}, {"model", "season", "size", "oracle"}),
             ({"model": "beta2@3", "season": "2024-25", "oracle": True},
              {"model", "season", "oracle"})):
         text = X.settings_text(s)

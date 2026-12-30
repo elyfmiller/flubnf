@@ -318,8 +318,8 @@ def model_settings_label(spec, notes=None) -> str:
     if not rec:
         return ""
     try:
-        return K.words(K.from_record(rec), skip=OWN_ROW_KNOBS,
-                       notes=notes) or "modified"
+        return K.words(K.from_record(rec), skip=OWN_ROW_KNOBS, notes=notes,
+                       shipped=K.shipped_then(spec)) or "modified"
     except Exception:
         return "modified (unreadable record)"
 
@@ -370,15 +370,19 @@ def is_contained(spec) -> bool:
 
 def oracle_label(extra: dict | None, spec=None) -> str:
     """One phrase for the Oracle step from a spec's extra: the plain filter
-    for `oracle = none`; plain "on" (with its weight when that changed)
-    when `spec`'s knobs record changed an Oracle-step setting; else the
+    for `oracle = none`; "on" with the weight `spec`'s own settings table
+    holds; for a record without one, plain "on" (with its weight when that
+    changed) when its knobs record changed an Oracle-step setting, else the
     console default (worded as a default: the bank is known only at run
-    time and is named in the OUTCOME, and older specs carry no key)."""
+    time and is named in the OUTCOME)."""
     extra = extra if isinstance(extra, dict) else {}
     if str(extra.get("oracle") or "") == "none":
         return "none (the plain filter, a research run)"
     if spec is not None:
         from app.core import knobs as K
+        w = K.table_of(spec)["values"].get("oracle.w")
+        if w is not None:
+            return f"on, weight {K._fmt(w)}"
         rec = K.model_record(spec)
         if "oracle.w" in rec:
             # the one value: a record may hold a setting this version lacks
@@ -623,6 +627,11 @@ ORACLE_STEP_SINCE = "20260922T195344"
 #: went on without the member (app/ui/pipeline.py): the filter's own sample
 #: is kept, nothing ships under the member's name
 ORACLE_FAILED = "failed"
+
+#: spec.extra["oracle"] of a run that takes the Oracle step. Every record
+#: since 2026-12-30 says so or "none"; a record without the key is from
+#: before and took the step (oracle.wanted)
+ORACLE_APPLIED = "applied"
 
 
 def oracle_applied(value) -> bool:
@@ -1559,6 +1568,11 @@ class Ledger:
 
     def open_run(self, spec: RunSpec, workroot: Path,
                  engine_versions: dict) -> str:
+        """A new run's row, its spec first completed (knobs.complete_record):
+        the record says the Oracle step and every setting's value, so what
+        it means does not follow a default that moves later."""
+        from app.core import knobs as K
+        K.complete_record(spec)
         root = Path(__file__).resolve().parents[2]
         for attempt in range(self.RUN_ID_TRIES):
             run_id = (time.strftime("%Y%m%dT%H%M%S") + "-"

@@ -1121,8 +1121,9 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     _x = d.get("extra") if isinstance(d.get("extra"), dict) else {}
     aux = (str(_x.get("analogue_aux") or "").split("+", 1)[0]
            if _x.get("aux_pools") else "")
-    # likewise a plain-filter row re-runs the plain filter
-    oracle = "none" if str(_x.get("oracle") or "") == "none" else None
+    # likewise the Oracle step, as the row says it (one from before rows
+    # said so carries no key and took the step)
+    oracle = str(_x.get("oracle") or "") or None
     # model knobs re-run from the row's own record; an override is never
     # inherited (a fresh decision each time), so it is left out of the
     # comparison and the re-run exports under the non-hub name
@@ -1130,6 +1131,19 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     had_override = bool(_knobs.override_reason(d))
     if had_override:
         d["extra"].pop(_knobs.OVERRIDE_KEY, None)
+    # a setting the run left at its default takes the form's default: one
+    # that has moved since would change the forecast without a word
+    _moved = _knobs.moved_defaults(d)
+    if _moved:
+        _flash("Not re-run: " + ", ".join(
+            f"{name} was {_knobs._fmt(then)} by default and is "
+            f"{_knobs._fmt(now)} now" for name, then, now in _moved[:3])
+            + (f" and {len(_moved) - 3} more" if _moved[3:] else "") + ".",
+            "warn", detail="Set it on the Forecast tab to run it as it ran.")
+        return _back(request, "/forecast")
+    if _x:
+        # the row's own settings table: the new run writes its own
+        _x.pop(_knobs.TABLE_KEY, None)
     try:
         _nd = _knobs.from_record(_rec)
         _cx = _run_extra(members, _spec_mode(d),
@@ -1473,8 +1487,9 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
 
     aux: None = shipped (analogue.SHIPPED_AUX, digests recorded), a preset
     name, or "" = bare analogue (research; file withheld).
-    oracle: None = shipped Oracle SIHRS, "none" = plain filter (research;
-    file withheld); anything else raises."""
+    oracle: "applied" = shipped Oracle SIHRS, "none" = plain filter
+    (research; file withheld), None = as "applied", left for the run's record
+    to say (knobs.complete_record); anything else raises."""
     from app.core.engines import analogue as _an
     mode = mode if mode in ("realtime", "vintage") else "realtime"
     extra = {"mode": mode}
@@ -1490,10 +1505,11 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
         # the pooled form it ran; the bare analogue stays the pooled form
         extra["local_pools"] = _an.shipped_local_pools()
     if oracle is not None and str(oracle) != "":
-        if str(oracle) != "none":
-            raise ValueError(f"oracle must be 'none' (the plain filter, a "
-                             f"research run) or absent, not {oracle!r}")
-        extra["oracle"] = "none"
+        if str(oracle) not in (_runs.ORACLE_APPLIED, "none"):
+            raise ValueError(f"oracle must be {_runs.ORACLE_APPLIED!r}, "
+                             f"'none' (the plain filter, a research run) or "
+                             f"absent, not {oracle!r}")
+        extra["oracle"] = str(oracle)
     return extra
 
 

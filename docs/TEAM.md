@@ -168,7 +168,9 @@ Model lanes on Ely's Windows PC push their own notes with Ely's login.
         .venv/bin/python -I -c 'import json,sys; q=json.load(open(sys.argv[1]))["plan"]; s=json.load(open(sys.argv[2])); print("same" if all(q[k]==s[k] for k in ("model_fingerprint","experiment")) else "DIFFERENT: stop it (.venv/bin/flubnf experiment stop <id>) and say so on the pull request")' /tmp/pr<n>-queued.json /tmp/pr<n>-summary.json
 
     Give `--size` and `--oracle` or `--no-oracle` only for keys that
-    `experiment.json` holds; a key left out takes its default. A start
+    `experiment.json` holds; a key left out takes its default (a file from
+    before 2026-12-30 may leave out `oracle`: on for sihrs, off for every
+    other model). A start
     that answers without a `plan` (an earlier rerun still queued, or
     complete) makes the last line fail on `plan`: stop and delete that
     rerun first.
