@@ -47,25 +47,25 @@
    <input type="date" id="hub-round" name="round_date" value="{{ hub_names.round }}" required></div>
   <div>{{ tips.label("Date column", "hub-date", "The hub's name for that date, such as reference_date, origin_date or forecast_date.", for_="hub-date") }}
    <input type="text" id="hub-date" name="date" value="{{ hub_names.date }}" required maxlength="40" pattern="[A-Za-z][A-Za-z0-9_]*" title="a letter, then letters, digits or _" autocomplete="off" spellcheck="false"></div>
-  <div class="out-hubtarget">{{ tips.label("Hub's rules" if rules else "Hub's rules (optional)", "hub-rules", "The hub's hub-config/tasks.json. The files are checked against it, and quantile levels and locations the hub does not take are left out. It is kept for later files of this dataset's name; give a newer one when the hub changes its rounds.", for_="hub-rules") }}
+  <div class="out-hubtarget">{{ tips.label("Hub's rules" if rules else "Hub's rules (optional)", "hub-rules", "The hub's hub-config/tasks.json. The files are checked against it, and quantile levels, locations and a week column the hub does not take are left out. It is kept for later files of this dataset's name; give a newer one when the hub changes its rounds.", for_="hub-rules") }}
    <input type="file" id="hub-rules" name="rules" accept=".json,application/json"></div>
   <button type="submit"{% if not hub_names.ready %} class="gold"{% else %} class="quiet"{% endif %}>Save</button>
   {% if rules %}<button type="submit" class="quiet" name="drop_rules" value="1" formnovalidate>Remove rules</button>{% endif %}
  </form>{% endmacro %}
 <div class="card" id="ds-hub">
  {% set hub_dl %}{% if hub_names.ready %}<a class="btn gold" href="/runs/{{ run_id }}/hub-files" download>{{ tips.icon("download") }} Download for the hub (.zip)</a>{% endif %}{% endset %}
- {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take four weekly horizons and quantiles among FluSight's 23. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">{% if rules %}The rules checked are the hub's tasks.json. It has others of its own: run its validation before you submit.{% else %}The hub's rounds, targets and locations are checked only if you give its rules, a file named tasks.json: run its validation before you submit.{% endif %}</span>{% endcall %}
+ {% call tips.heading("Files for a hub", "run-ds-hub", aside=hub_dl, rich=True, tip_label="files for a hub") %}<span class="uk-tt-line">The same forecasts under your team's name, laid out as a hub's model-output folder: unzip it there.</span><span class="uk-tt-line">For hubs that take four weekly horizons and any of FluSight's 23 quantile levels. Locations are written as your file has them, so they must be the hub's own.</span><span class="uk-tt-line">{% if rules %}The rules checked are the hub's tasks.json. It has others of its own: run its validation before you submit.{% else %}The hub's rounds, targets and locations are checked only if you give its rules, a file named tasks.json: run its validation before you submit.{% endif %}</span>{% endcall %}
  {% if hub_names.ready %}
  {% if rules and rules.problems is defined %}
- {% if rules.problems %}<div class="dsproblems">{{ tips.alert("warn", "by its rules given " ~ rules.since ~ ":", title="The hub would refuse these files,", id="hub-refuses", live="") }}
+ {% if rules.problems %}<div class="dsproblems">{{ tips.alert("warn", "by its tasks.json uploaded " ~ rules.since ~ ":", title="The hub would refuse these files,", id="hub-refuses", live="") }}
   <ul>{% for p in rules.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
- {% else %}{{ tips.alert("ok", "The rules do not say which week each horizon is: compare with a file the hub holds.", title="These files fit the hub's rules given " ~ rules.since ~ ".", id="hub-fits", live="") }}{% endif %}
+ {% else %}{{ tips.alert("warn" if rules.fewer else "ok", "Its tasks.json, uploaded " ~ rules.since ~ ", was read column by column, and does not say which week each horizon is: compare with a file the hub holds.", title="No problem found, but some of your locations are left out." if rules.fewer else "No problem found by the hub's rules.", id="hub-fits", live="") }}{% endif %}
  {% if rules.notes %}<ul class="dsnotes">{% for n in rules.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
  {% endif %}
  <ul class="out-hubfiles" aria-label="Files in the zip">{% for f in hub_names.files %}<li><code>{{ fr.fname(f) }}</code></li>{% endfor %}</ul>
  <p class="hint">The hub also needs a model-metadata file for each.</p>
  {% call tips.fold("Change names or rules", id="ds-hub-names", after=tips.tag(hub_names.target)) %}{{ hub_form() }}{% endcall %}
- {% else %}{% if hub_names.why %}<p class="hint">{{ hub_names.why }}</p>{% endif %}{{ hub_form() }}{% endif %}
+ {% else %}{% if hub_names.why %}<p class="hint">{{ hub_names.why }}</p>{% endif %}{% if rules %}<p class="hint">The hub's rules, uploaded {{ rules.since }}, are kept.</p>{% endif %}{{ hub_form() }}{% endif %}
 </div>
 {% endif %}
 <script>

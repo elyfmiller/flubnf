@@ -10,9 +10,10 @@ take it.
 
 Three things only are left out: quantile levels the hub does not ask for,
 locations it does not list, and one of horizon and target_end_date where it
-has the other alone. A date, target, horizon or other column it does not
-know is a problem to put right, as the names or the numbering typed may be
-wrong.
+has the other alone. A location the hub lists written another way (01 for
+1) is not left out but a problem to put right, as is a date, target,
+horizon or other column it does not know: the names or the numbering typed
+may be wrong.
 
 One file is kept per dataset name, under app/state/hub_rules/. The hub's own
 validation decides, not this: it also reads the model's metadata, the
@@ -28,6 +29,7 @@ import io
 import json
 import math
 import os
+import re
 from datetime import date as _date
 from pathlib import Path
 
@@ -72,17 +74,20 @@ def _required(spec) -> list:
 
 def tasks(raw: bytes) -> list:
     """The model tasks of a tasks.json: [{"round" (the column of the round's
-    date, or None), "ids" {column: values or None}, "need" {column: values
-    asked for}, "units" {target: "week", "day", ... or "" for one that is no
-    forecast some steps ahead}, "levels" (all the quantile levels taken; none
-    for a task without quantiles), "level_need", "high" (the largest value,
-    or None), "whole", "also" (other output types it needs)}]. HubRulesError
-    for another file."""
+    date, or None), "name" (the round's own name where no column holds it),
+    "derived" (columns the hub works out itself), "ids" {column: values or
+    None}, "need" {column: values asked for}, "units" {target: "week",
+    "day", ... or "" for one that is no forecast some steps ahead}, "levels"
+    (all the quantile levels taken; none for a task without quantiles),
+    "level_need", "high" (the largest value, or None), "whole", "also"
+    (other output types it needs)}]. HubRulesError for another file."""
     if len(raw) > MAX_BYTES:
         raise HubRulesError(f"A hub's tasks.json is smaller than this file "
                             f"({MAX_BYTES // 1_000_000} MB at most).")
     try:
         got = json.loads(raw.decode("utf-8-sig"))
+        # an escape can hold half a character, which no page can show
+        json.dumps(got, ensure_ascii=False).encode("utf-8")
     except (ValueError, RecursionError):
         raise HubRulesError("This file is not JSON. The hub's rules are "
                             "hub-config/tasks.json in its repository."
@@ -90,9 +95,14 @@ def tasks(raw: bytes) -> list:
     rounds = got.get("rounds") if isinstance(got, dict) else None
     out = []
     for r in rounds if isinstance(rounds, list) else []:
-        named = r.get("round_id") if isinstance(r, dict) \
-            and r.get("round_id_from_variable") else None
-        listed = r.get("model_tasks") if isinstance(r, dict) else None
+        r = r if isinstance(r, dict) else {}
+        name = r.get("round_id")
+        name = _text(name) if isinstance(name, (str, int)) else None
+        column = bool(r.get("round_id_from_variable"))
+        derived = {str(c) for x in (r, got)
+                   if isinstance(x.get("derived_task_ids"), list)
+                   for c in x["derived_task_ids"]}
+        listed = r.get("model_tasks")
         for m in listed if isinstance(listed, list) else []:
             ids = m.get("task_ids") if isinstance(m, dict) else None
             types = m.get("output_type") if isinstance(m, dict) else None
@@ -104,7 +114,9 @@ def tasks(raw: bytes) -> list:
             value = q.get("value") if q else None
             value = value if isinstance(value, dict) else {}
             out.append({
-                "round": named if isinstance(named, str) else None,
+                "round": name if column else None,
+                "name": None if column else name,
+                "derived": derived,
                 "ids": {str(k): _listed(v) for k, v in ids.items()},
                 "need": {str(k): [_text(x) for x in _required(v)]
                          for k, v in ids.items()},
@@ -154,10 +166,12 @@ def _levels(spec) -> list:
 
 
 def _needed(spec: dict) -> bool:
-    """Whether a file must hold this output type: ``is_required``, or for
-    the schemas before it a level or sample count that is."""
-    if "is_required" in spec:
-        return spec["is_required"] is True
+    """Whether a file must hold this output type: ``is_required``, which
+    samples have among their parameters, or for the schemas before it a
+    level or sample count that is."""
+    for x in (spec, spec.get("output_type_id_params")):
+        if isinstance(x, dict) and "is_required" in x:
+            return x["is_required"] is True
     return bool(_required(spec.get("output_type_id")))
 
 
@@ -218,6 +232,12 @@ def _as_number(v: str):
     return float(v) if _number(v) else float("inf")
 
 
+def _bare(v: str) -> str:
+    """A location without what a spreadsheet or a typist changes of it: its
+    case, its leading zeros, its spaces and marks."""
+    return re.sub(r"[\W_]+", "", v).casefold().lstrip("0")
+
+
 def check(rules: list, data: bytes) -> dict:
     """{"problems", "notes", "levels", "locations", "spare"} of one file as
     hub_export.hub_csv writes it: the levels and locations to keep of it,
@@ -246,12 +266,21 @@ def check(rules: list, data: bytes) -> dict:
     # the tasks of this round, its date under the hub's own name; with no
     # such target, any task's, so both are said at once
     known, mine = bool(mine), mine or rules
+    dated = cols[0]                 # hub_csv's first column, one date
+    day = rows[0][dated]
     for_date = {t["round"] for t in mine if t["round"]}
-    ref = next((c for c in cols if c in for_date), None)
-    if ref is None and for_date:
+    ref = dated if dated in for_date else None
+    if for_date and not ref:
         bad(f"The hub calls the round's date {_some(for_date)}.")
+    if not for_date:
+        # rounds with names of their own, which the files' names begin with
+        names = {t["name"] for t in mine if t["name"]}
+        if day in names:
+            mine = [t for t in mine if t["name"] == day]
+        elif names:
+            bad(f"The hub's rounds are named {_some(names)}, and FluBNF "
+                "names a file by its round's date.")
     if ref:
-        (day,) = held[ref]
         listed = {d for t in mine for d in t["ids"].get(ref) or ()}
         if day not in listed:
             near = _near(day, listed)
@@ -272,13 +301,13 @@ def check(rules: list, data: bytes) -> dict:
 
     # the columns
     asked = {c for t in with_q for c in t["ids"]}
-    extra = set(cols) - asked if ref else set()
-    if len(extra & WEEK) == 1 and WEEK & asked:
+    extra = set(cols) - asked - ({dated} if for_date else set())
+    if len(extra & WEEK) == 1:
         (out["spare"],) = extra & WEEK
         extra -= WEEK
         out["notes"].append(f"The column {out['spare']}, which the hub does "
                             "not have, is left out.")
-    lacks = asked - set(cols) - (set() if ref else for_date)
+    lacks = asked - set(cols) - for_date
     if lacks:
         bad(f"The hub also has the column{'' if len(lacks) == 1 else 's'} "
             f"{_some(lacks)}, which your files do not.")
@@ -290,8 +319,9 @@ def check(rules: list, data: bytes) -> dict:
         got = [t["ids"].get(col) for t in with_q if col in t["ids"]]
         return None if not got else {v for x in got for v in x or ()}
 
+    derived = {c for t in with_q for c in t["derived"]}
     for col in cols:
-        if col in ("target", ref):
+        if col in ("target", ref) or col in derived:
             continue
         listed = takes(col)
         if listed is None:                  # said above, or left out
@@ -302,6 +332,16 @@ def check(rules: list, data: bytes) -> dict:
             continue
         if col == "location":
             need = {v for t in with_q for v in t["need"].get(col, ())}
+            # the hub's own, written another way: put right, never left out
+            theirs = {_bare(v): v for v in sorted(listed)}
+            near = {v: theirs[_bare(v)] for v in wrong
+                    if _bare(v) and _bare(v) in theirs}
+            if near:
+                bad(f"The hub writes your location"
+                    f"{'' if len(near) == 1 else 's'} {_some(near)} as "
+                    f"{_some(set(near.values()))}.")
+                need -= set(near.values())
+                wrong -= set(near)
             if wrong == held[col]:
                 bad(f"The hub lists none of your locations. It writes them "
                     f"as {_some(listed)}.")
@@ -344,8 +384,10 @@ def check(rules: list, data: bytes) -> dict:
         bad("The hub takes none of FluBNF's quantile levels.")
     elif levels - asked:
         out["levels"] = levels & asked
-        out["notes"].append(f"{len(levels & asked)} of {len(levels)} quantile "
-                            "levels are kept, the ones the hub takes.")
+        n = len(levels & asked)
+        out["notes"].append(f"{n} of {len(levels)} quantile levels "
+                            f"{'is kept, the one' if n == 1 else 'are kept, the ones'}"
+                            " the hub takes.")
     also = {x for t in with_q for x in t["also"]}
     if also:
         bad(f"The hub also needs {_some(also)} rows, which FluBNF does not "
@@ -364,10 +406,12 @@ def check(rules: list, data: bytes) -> dict:
 
 def check_all(rules: list, files: list) -> dict:
     """check() of every file of a run as one: {"problems", "notes"}, each
-    said once, and "keep", cut()'s arguments for each file."""
+    said once, "keep", cut()'s arguments for each file, and "fewer",
+    whether locations are left out of one."""
     got = [check(rules, data) for data in files]
     return {**{k: list(dict.fromkeys(m for g in got for m in g[k]))
                for k in ("problems", "notes")},
+            "fewer": any(g["locations"] is not None for g in got),
             "keep": [{k: g[k] for k in ("levels", "locations", "spare")}
                      for g in got]}
 

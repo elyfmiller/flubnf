@@ -35,7 +35,7 @@ in the console does it today.
    the download into the hub's `model-output` folder. The hub also needs
    `model-metadata/<team>-<model>.yml` for each model, in its own fields.
    The files hold four weekly horizons and FluSight's 23 quantiles; a hub
-   that asks for others cannot take them. Give the form the hub's rules,
+   that needs others cannot take them. Give the form the hub's rules,
    `hub-config/tasks.json` in its repository, and the page says what the hub
    would refuse, and leaves out the quantile levels and locations it does not
    take. That is no replacement for the hub's own validation, and the rules

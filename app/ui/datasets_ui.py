@@ -1637,7 +1637,8 @@ def _hub_rules(workroot: Path, ds_name: str, hub: dict,
                ready: bool) -> dict | None:
     """The hub's rules kept for a dataset name, None for none: {"since"}
     and, once the names are typed, what they say of the files
-    ({"problems", "notes"}; neither for files that cannot be read)."""
+    ({"problems", "notes", "fewer"}; none for files that cannot be
+    read)."""
     from app.core import hub_export, hub_rules
     kept = hub_rules.kept(ds_name)
     if kept is None:
@@ -1646,7 +1647,7 @@ def _hub_rules(workroot: Path, ds_name: str, hub: dict,
     if ready:
         try:
             got = hub_export.found(workroot, hub, kept["tasks"])
-            said = {k: got[k] for k in ("problems", "notes")}
+            said = {k: got[k] for k in ("problems", "notes", "fewer")}
         except (OSError, ValueError, KeyError, StopIteration):
             pass                                # the download says so
     return {"since": kept["since"], **said}

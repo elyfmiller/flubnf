@@ -41,10 +41,12 @@ def _task(target="wk inc x", rounds=("2026-12-19", "2026-12-26"),
             "is_step_ahead": True, "time_unit": "week"}]}
 
 
-def _rules(*tasks, date="reference_date") -> bytes:
+def _rules(*tasks, date="reference_date", column=True, **also) -> bytes:
+    """``column``: whether ``date`` is the column of the round's date, or
+    a round's own name; ``also``: the round's other fields."""
     return json.dumps({"schema_version": "x", "rounds": [
-        {"round_id_from_variable": True, "round_id": date,
-         "model_tasks": list(tasks)}]}).encode()
+        {"round_id_from_variable": column, "round_id": date,
+         "model_tasks": list(tasks), **also}]}).encode()
 
 
 def _data(target="wk inc x", date="reference_date", day="2026-12-26",
@@ -109,6 +111,9 @@ def test_a_file_that_fits_has_nothing_said_of_it():
     ({"ids": {"age_group": {"required": None, "optional": ["0-130"]}}},
      dict(age_group="0-4"),
      "The hub does not list 0-4 under age_group: it has 0-130."),
+    ({"levels": [0.123]}, {},
+     "The hub needs quantile levels FluBNF does not make: 0.123.|"
+     "The hub takes none of FluBNF's quantile levels."),
     ({"levels": [0.123, 0.5]}, {},
      "The hub needs quantile levels FluBNF does not make: 0.123."),
     ({"value": {"type": "double", "maximum": 1}}, {},
@@ -129,7 +134,8 @@ def test_a_file_that_fits_has_nothing_said_of_it():
      "wk inc x is not a week-by-week forecast, which is all FluBNF makes."),
 ])
 def test_what_a_hub_would_refuse_is_said(task, data, says):
-    assert _check(_data(**data), _task(**task))["problems"] == [says]
+    assert _check(_data(**data), _task(**task))["problems"] == \
+        says.split("|")
 
 
 def test_a_wrong_target_does_not_hide_a_wrong_round():
@@ -143,7 +149,7 @@ def test_a_wrong_target_does_not_hide_a_wrong_round():
 
 def test_samples_a_hub_needs_beside_the_quantiles_are_said():
     both = {**_task()["output_type"], "sample": {
-        "output_type_id_params": {"is_required": True}, "is_required": True}}
+        "output_type_id_params": {"is_required": True, "type": "integer"}}}
     assert _check(None, _task(types=both))["problems"] == [
         "The hub also needs sample rows, which FluBNF does not write."]
     # schemas before is_required name the ids they need instead
@@ -152,6 +158,87 @@ def test_samples_a_hub_needs_beside_the_quantiles_are_said():
     assert "needs mean rows" in _check(None, _task(types=old))["problems"][0]
     old["mean"]["output_type_id"] = {"required": None, "optional": ["NA"]}
     assert _check(None, _task(types=old))["problems"] == []
+
+
+def test_a_hub_with_named_rounds_is_held_to_its_columns_too():
+    """round_id_from_variable false: no column holds the round, so the
+    date column is one like any other, and the files' names must begin
+    with the round's."""
+    def said(raw, data=None):
+        got = R.check(R.tasks(raw), data or _data())
+        return got["problems"], got["spare"]
+    named = "The hub's rounds are named round_1, and FluBNF names a file by " \
+        "its round's date."
+    assert said(_rules(_task(), date="round_1", column=False)) == ([named], "")
+    day = dict(date="2026-12-26", column=False)
+    assert said(_rules(_task(), **day)) == ([], "")
+    assert said(_rules(_task(), **day), _data(age_group="0-4"))[0] == [
+        "The hub has no column age_group."]
+    assert said(_rules(_task(ids={"target_end_date": None}), **day)) == (
+        [], "target_end_date")
+    assert said(_rules(_task(ids={"reference_date": None}), **day))[0] == [
+        "The hub has no column reference_date."]
+    # the round's own tasks, not another round's
+    two = json.loads(_rules(_task(horizons=(0, 1)), date="2026-12-19",
+                            column=False))
+    two["rounds"] += json.loads(_rules(_task(), **day))["rounds"]
+    assert said(json.dumps(two).encode()) == ([], "")
+    assert "horizon 2, 3" in said(json.dumps(two).encode(), _data(
+        day="2026-12-19"))[0][0]
+
+
+@pytest.mark.parametrize("where", ["hub", "round"])
+def test_a_column_the_hub_works_out_itself_may_hold_any_value(where):
+    old = _task(ids={"target_end_date": {"required": None,
+                                         "optional": ["2025-01-04"]}})
+    also = {"derived_task_ids": ["target_end_date"]}
+    raw = _rules(old, **(also if where == "round" else {}))
+    if where == "hub":
+        raw = json.dumps({**json.loads(raw), **also}).encode()
+    assert R.check(R.tasks(raw), _data())["problems"] == []
+    assert _check(None, old)["problems"]
+
+
+def test_a_limit_is_the_hubs_only_where_every_task_has_it():
+    capped = _task(value={"type": "integer", "maximum": 1})
+    assert len(_check(_data(value="5.5"), capped)["problems"]) == 2
+    assert _check(_data(value="5.5"), capped, _task())["problems"] == []
+
+
+def test_a_target_the_rules_say_nothing_of_is_taken_as_weekly():
+    for meta in ({"target_keys": {"target": "other"}},
+                 {"target_keys": {"target": "wk inc x"}}):
+        assert _check(None, _task(meta=meta))["problems"] == []
+
+
+def test_numbers_match_however_they_are_written():
+    task = _task(horizons=(-1.0, 0.0, 1.0, 2.0, 3.0), levels=[0.25, 0.5])
+    data = _data().replace(b",0.25,", b",0.250,")
+    got = _check(data, task)
+    assert got["problems"] == [] and got["levels"] == {0.25, 0.5}
+    assert len(_rows(R.cut(data, got["levels"]))) == 2 * 4 * 2
+
+
+@pytest.mark.parametrize("mine,theirs,says", [
+    (("1", "2", "10"), ("01", "02", "10"),
+     "The hub writes your locations 1, 2 as 01, 02."),
+    (("01", "us"), ("01", "US"), "The hub writes your location us as US."),
+    (("NEW YORK", "nyc"), ("New-York", "nyc"),
+     "The hub writes your location NEW YORK as New-York."),
+    (("1", "2"), ("01", "02"),
+     "The hub writes your locations 1, 2 as 01, 02.")])
+def test_a_location_written_another_way_is_never_left_out(mine, theirs, says):
+    """A spreadsheet takes the leading zeros of codes: left out, those
+    states would be missing from a file said to fit."""
+    got = _check(_data(locations=mine), _task(locations=theirs))
+    assert got["problems"] == [says]
+    assert got["locations"] is None and got["notes"] == []
+    # one the hub needs is not said to be missing as well
+    need = _task(ids={"location": {"required": list(theirs)}})
+    assert _check(_data(locations=mine), need)["problems"] == [says]
+    # beside one it has not, only that is left out
+    got = _check(_data(locations=(*mine, "72")), _task(locations=theirs))
+    assert got["problems"] == [says] and got["locations"] == set(mine)
 
 
 def test_a_season_that_takes_samples_only_is_not_the_one_before():
@@ -177,6 +264,8 @@ def test_what_the_hub_does_not_take_is_left_out_and_said():
     assert _rows(cut) == want and len(want) == 2 * 4 * 5
     assert R.cut(data) is data
     assert _check(cut, _task(levels=some))["notes"] == []
+    assert _check(None, _task(levels=[0.5]))["notes"] == [
+        "1 of 23 quantile levels is kept, the one the hub takes."]
 
 
 @pytest.mark.parametrize("gone", ["horizon", "target_end_date"])
@@ -208,6 +297,8 @@ def test_columns_are_held_to_the_targets_tasks_together():
 @pytest.mark.parametrize("raw,says", [
     (b"\xff\xfe\x00", "not JSON"), (b"name,value\n1,2\n", "not JSON"),
     (b"[" * 100000, "not JSON"), (b"[]", "lists no rounds"),
+    # half a character, which no page can show
+    (_rules(_task(locations=("\ud800",))), "not JSON"),
     (b"{}", "lists no rounds"), (b'{"rounds": 3}', "lists no rounds"),
     (b'{"rounds": [1, {"model_tasks": 5}, {"model_tasks": [1, {}, '
      b'{"task_ids": [], "output_type": {}}]}]}', "lists no rounds"),
@@ -227,6 +318,11 @@ def test_odd_values_in_the_rules_are_no_error():
         "required": ["x", 0.5, 1e999, 10 ** 400], "optional": None}
     raw = _rules(task, {**_task(), "target_metadata": 7})
     assert R.check(R.tasks(raw), _data())["levels"] is None
+    # a round in a column that holds more than one value
+    for name in ("horizon", None, 3, ["a"]):
+        R.check(R.tasks(_rules(_task(), date=name)), _data())
+    assert _check(None, _task(ids={"horizon": None}), date="horizon")[
+        "problems"][0] == "The hub calls the round's date horizon."
     R.keep("Kids", b"\xef\xbb\xbf" + raw)            # a byte-order mark
     assert R.kept("kids")                            # as names are matched
     R._file("Kids").write_text("{", encoding="utf-8")
@@ -255,7 +351,9 @@ def test_the_page_says_what_the_hub_would_refuse_and_the_zip_follows():
 
     _post(rid, ("tasks.json", _rules(_task(levels=[0.25, 0.5, 0.75]))))
     page = _page(rid)
-    assert "These files fit the hub's rules given 20" in page
+    assert "No problem found, but some of your locations are left out." \
+        in page
+    assert 'uk-alert--warn" id="hub-fits"' in page
     assert "1 location the hub does not list is left out: 72." in page
     ((name, data),) = _zip(client.get(f"/runs/{rid}/hub-files")).items()
     ((same, was),) = whole.items()
@@ -296,15 +394,39 @@ def test_rules_given_before_the_names_wait_for_them():
     _post(rid, ("tasks.json", _rules(_task())), team="")
     page = _page(rid)
     assert "Remove rules" in page and "hub-fits" not in page
+    assert "The hub's rules, uploaded 20" in page
     assert HX.why_not(w, HX.names("Kids", w))
     _post(rid)
-    assert "hub-fits" in _page(rid)
+    page = _page(rid)
+    assert "No problem found by the hub's rules." in page
+    assert 'uk-alert--ok" id="hub-fits"' in page
+
+
+def test_a_file_too_large_is_said_and_not_kept():
+    rid, _ = _run(_file(HUB, ["01", "02"]))
+    r = _post(rid, ("tasks.json", b" " * (R.MAX_BYTES + 1)))
+    assert "5 MB at most" in client.get(r.headers["location"]).text
+    assert R.kept("Kids") is None
+
+
+def test_files_that_cannot_be_read_leave_the_page_without_a_verdict(
+        monkeypatch):
+    rid, _ = _run(_file(HUB, ["01", "02"]))
+    _post(rid, ("tasks.json", _rules(_task())))
+    for e in (OSError("gone"), ValueError("bad")):
+        monkeypatch.setattr(HX, "found", lambda *a, _e=e: (_ for _ in ()
+                                                           ).throw(_e))
+        page = _page(rid)
+        assert "Remove rules" in page and "hub-fits" not in page
 
 
 def test_both_models_files_are_held_to_the_rules_as_one():
     got = R.check_all(R.tasks(_rules(_task())), [
-        _data(locations=("01", "72")), _data(), _data(target="?")])
+        _data(locations=("01", "72")), _data(), _data(target="?"),
+        _data(target="?")])
     assert got["problems"] == ["The hub has no target named ?. It has "
                                "wk inc x."]
+    assert got["fewer"]
     assert len(got["notes"]) == 1
-    assert [k["locations"] for k in got["keep"]] == [{"01"}, None, None]
+    assert [k["locations"] for k in got["keep"]] == [{"01"}, None,
+                                                             None, None]
