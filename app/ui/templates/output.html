@@ -3,22 +3,23 @@
 {% block content %}{% import "_tips.html" as tips %}{% import "_coverage.html" as covm %}{% import "_filerow.html" as fr with context %}
 {# the file rows, their checks and the run that wrote each come from
    _filerow.html (fr), which the run page shares #}
-{# A forecast date's window badge, saying it all in its words: the close
-   date for a past round, "record only" for a date that is not a round
-   (the window rule is the page's "i"; an open or coming round's close in
-   the reader's own clock is a fact under the heading) and, while a
-   console run is writing this date, a badge that links to Forecast. `di`
-   makes the ids unique. #}
-{% macro winbadge(d, di) -%}
-{% if d.status %}{% set st = d.status.state %}
-{#- a week that is not a round says so on its round line: the badge says
-    only what that makes its files #}
-{%- set words = ("Closed " ~ d.status.text | replace("The window closed ", "") | trim(".")) if st == "closed"
-     else ("record only" if st == "record" else d.status.badge[1]) %}
-{#- the time left, which the page script keeps to the minute #}
-{%- set tail = " · " ~ d.status.left %}
-{%- if d.status.left and words.endswith(tail) %}{% set words %}{{ words[:words | length - tail | length] }} · <span data-out-left="{{ d.status.deadline }}">{{ d.status.left }}</span>{% endset %}{% endif %}
-<span class="out-bt"{% if d.status.flips %} data-out-flips="{{ d.status.flips | join(' ') }}"{% endif %}>{{ tips.badge(d.status.badge[0], words, id="out-win-" ~ di) }}</span>{% endif %}
+{# A date's round in one line of words: "FluSight round 2026-12-26 · closed
+   Wed 2026-12-23", or for an open or coming one its deadline, in Eastern
+   time, on the reader's own clock (the page script writes that) and as the
+   time left, which the script keeps to the minute. The last 12 hours put
+   the kit's warning icon before it. A deadline is a fact of the round, so
+   it has no badge #}
+{% macro roundline(d) -%}
+{% set st = d.status or {} %}{{ d.name.round }}
+{%- if st.window %}{% if d.name.round %} · {% endif %}
+{%- if st.deadline %}<span class="out-due"{% if st.flips %} data-out-flips="{{ st.flips | join(' ') }}"{% endif %}>{{ st.window }}<span data-out-local="{{ st.deadline }}"></span>
+{%- if st.left %} · <strong{% if st.urgent %} class="out-urgent"{% endif %}>{% if st.urgent %}{{ tips.icon("warning") }}<span class="uk-sr">closes soon:</span> {% endif %}<span data-out-left="{{ st.deadline }}">{{ st.left }}</span></strong>{% endif %}</span>
+{%- else %}{{ st.window }}{% endif %}{% endif %}
+{%- endmacro %}
+{# A forecast date's marks: a console run writing this date, with its link
+   to Forecast, and how the hub's files compare. `di` makes the ids
+   unique. #}
+{% macro marks(d, di) -%}
 {%- if running_asof and d.asof == running_asof %} <span class="out-bt out-live">{% call tips.badge("pending", "newer run in progress", id="out-live-" ~ di) %}A console run for this date is in progress.{% endcall %}<a href="/forecast">Open Forecast</a></span>{% endif %}
 {#- the submitted record's flag (routes/output._hub_flag): the hub's own
     files for the round match no stored run, runs that differ by file, or
@@ -31,22 +32,17 @@
 {%- endmacro %}
 {# One forecast date as a card (routes/output.forecast_dates): its runs'
    name (shared._run_name: the data they read and the weeks they
-   forecast) and window, its FluSight round once on the quieter line under
+   forecast), its FluSight round and window on the quieter line under
    it, the data the runs read, then each model's hub file and each
    -modified file. The open round's card stands out (out-day--due) and its
    Download buttons are the primary. #}
 {% macro daycard(d, di) -%}
 {% set open = d.status and d.status.state in ("due", "soon") %}
 {% set facts = namespace(items=[]) %}
-{# an open or coming round: its close on the reader's clock (the badge
-   says Eastern), which the page script writes over the Eastern words;
-   "closes" is in the text, so the fact needs no spoken label #}
-{% if d.status and d.status.deadline %}{% set local %}<span class="out-local" data-out-local="{{ d.status.deadline }}">{% if d.status.deadline_et %}closes {{ d.status.deadline_et }}{% endif %}</span>{% endset %}
-{% set facts.items = facts.items + [("clock", local)] %}{% endif %}
 {% for s in d.data_src %}{% set facts.items = facts.items + [("folder", s, "Data")] %}{% endfor %}
 <div class="card out-day{{ ' out-day--due' if open }}" id="fc-{{ d.asof }}">
- {{ tips.heading(d.name.text or ("Forecast " ~ d.ref), "out-d" ~ di, after=winbadge(d, di), cls="out-runh") }}
- {% if d.name.round %}<p class="uk-run-sub out-round">{{ d.name.round }}</p>{% endif %}
+ {{ tips.heading(d.name.text or ("Forecast " ~ d.ref), "out-d" ~ di, after=marks(d, di), cls="out-runh") }}
+ {% set said = roundline(d) | trim %}{% if said %}<p class="uk-run-sub out-round">{{ said }}</p>{% endif %}
  {% if facts.items %}{{ tips.meta(facts.items) }}{% endif %}
  {% for f in d.files %}{% set fi = di ~ "-" ~ loop.index %}
  {# a hub-named file from a run made with modified settings (the hub
@@ -59,29 +55,29 @@
  {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status, primary=(d.status.state == "due"), validate=f.validate) }}
  {% endfor %}
  {% for f in d.modified %}{% set fi = di ~ "-m" ~ loop.index %}
- {# one badge for both facts: modified settings, so a non-hub name (the
-    page's "i" says what such a file is); its checks are of its contents
-    under the hub name, and their badge says the name is not a hub name #}
- {% set tag %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="out-mod-" ~ fi) }}</span>{% endset %}
+ {# said once in the card, at its first such file (the page's "i" says
+    what they are); every row's model and file are named -modified, and the
+    check says the name is not a hub name #}
+ {% set tag %}{% if loop.first %}<span class="out-bt">{{ tips.badge("warn", "modified settings", id="out-mod-" ~ fi) }}</span>{% endif %}{% endset %}
  {% set run %}{% if f.run_id %}{{ fr.runref(f.run_id, f.run_when, not f.complete, id="out-inc-" ~ fi) }}{% endif %}{% endset %}
  {% set status %}{% if f.check %}{{ fr.checks(f.check.ok, f.check_head, f.problems, "out-chk-" ~ fi, flags=f.flags or [], flag_state=f.flag_state or "warn", name=f.name) }}{% endif %}
  {% if f.cov %}<div class="out-cov">{{ covm.line(f.cov) }}</div>{% endif %}
  {% if f.hub_line %}<div class="out-cov out-hub">{{ f.hub_line }}</div>{% endif %}{% endset %}
- {{ fr.filerow(f.model, f.name, f.path, tag=tag, run=run, status=status, validate=f.validate) }}
+ {{ fr.filerow(f.dir, f.name, f.path, tag=tag, run=run, status=status, validate=f.validate) }}
  {% endfor %}
 </div>
 {%- endmacro %}
-{# A past date or a record date on one line: its runs' name, its badge,
-   its FluSight round under the name (quieter), a download per file (the
-   model's short name), and one badge when any file fails the hub's
-   checks. The run pages hold the rest (each model's run, coverage, Show
-   in folder). #}
+{# A past date or a record date on one line: its runs' name, its marks if
+   any, its FluSight round and its close under the name (quieter), a
+   download per file (the model's short name), and
+   a mark when any file fails the hub's checks. The run pages hold the rest
+   (each model's run, coverage, Show in folder). #}
 {% macro dayline(d, di) -%}
 {#- a -modified file's checks are of its contents (_file_entry), named so in the tips #}
 {% set bad = (d.files + d.modified) | selectattr("check") | rejectattr("check.ok") | list %}
 {% set high = (d.files + d.modified) | selectattr("check") | selectattr("check.ok") | selectattr("check.warn") | list %}
 <div class="out-line" id="fc-{{ d.asof }}">
- <span class="out-line-id"><span class="out-line-name"><strong class="out-line-ref">{{ d.name.text or ("Forecast " ~ d.ref) }}</strong>{% if d.name.round %}<span class="uk-run-sub">{{ d.name.round }}</span>{% endif %}</span>{{ winbadge(d, di) }}</span>
+ <span class="out-line-id"><span class="out-line-name"><strong class="out-line-ref">{{ d.name.text or ("Forecast " ~ d.ref) }}</strong>{% set said = roundline(d) | trim %}{% if said %}<span class="uk-run-sub">{{ said }}</span>{% endif %}</span>{{ marks(d, di) }}</span>
  <span class="out-line-dl">
  {%- for f in d.files + d.modified %}
   <a class="btn quiet out-dl" href="/output/download?path={{ f.path | urlencode }}" download="{{ f.name }}" aria-label="Download {{ f.name }}" title="{{ f.name }}">{{ tips.icon("download") }} {{ f.model.split("-", 1)[-1] }}{% if f.modified %} (modified){% elif f.settings_modified %} (modified settings){% endif %}</a>
@@ -109,8 +105,7 @@
 {# your data's forecasts alone, a card each, newest first; empty, its one
    way on is the dataset's Forecast form once a dataset is stored
    (own_stored), else the Data tab's upload box #}
-{{ tips.heading("Output", "out-own", "Forecasts on your own data as hubverse CSVs. FluBNF submits none: Files for a hub puts them under your team's name.", level=1,
-                after=tips.badge("neutral", "this computer only", icon_name="lock"), cls="out-title") }}
+{{ tips.heading("Output", "out-own", "Forecasts on your own data as hubverse CSVs. FluBNF submits none: Files for a hub puts them under your team's name.", level=1, cls="out-title") }}
 <div id="own-data">
 {% if not own %}
 {% set own_go %}<a class="btn gold" href="{{ '/forecast?tab=own' if own_stored else '/data?tab=own' }}">{{ "Forecast a dataset" if own_stored else "Add a dataset" }}</a>{% endset %}
@@ -143,11 +138,12 @@
    label. While a round is
    open its CSV downloads are the page's primary, so this one is quiet. #}
 {% set rep_when %}{% if has_report and report_name and report_name.text %}{{ tips.runname(report_name, href="/runs/" ~ rid, cls="out-repname") }}{% endif %}
-{#- the run Home shows, here with modified settings: badged
+{#- the run Home shows, here with modified settings: marked
     (routes/output.output_page report_mod), "modified · non-hub names"
-    without the override, as the same badge tags its -modified files
-    under their date below, else "modified settings", as Home says #}
-{%- if report_mod %}<span class="out-bt">{{ tips.badge("warn", report_mod, id="out-rep-mod") }}</span>{% endif %}{% endset %}
+    without the override, else "modified settings", as Home says; quietly
+    when the first date's card, under this one, warns of the same run #}
+{%- set below = (dates[0].files + dates[0].modified) | selectattr("run_id", "equalto", rid) | list if dates else [] %}
+{%- if report_mod %}<span class="out-bt">{{ tips.badge("neutral" if below else "warn", report_mod, id="out-rep-mod") }}</span>{% endif %}{% endset %}
 {% set rep_acts %}{% if has_report %}<a class="btn quiet" href="/runs/{{ rid }}/report" target="_blank">{{ tips.icon("external") }} Open report</a>
 <a class="btn {{ 'quiet' if has_due else 'gold' }}" href="/runs/{{ rid }}/report/download" download>{{ tips.icon("download") }} Download report</a>{% endif %}{% endset %}
 <div class="card out-report" id="weekly-report">
@@ -215,8 +211,7 @@
 {# data-out-now: the server's clock as it rendered the page
    (routes/output.output_page); the countdown below keeps time by it #}
 <script{% if server_now %} data-out-now="{{ server_now }}"{% endif %}>
- // a round's close in the reader's own clock (the badge says Eastern);
- // a time the browser cannot read keeps the Eastern words
+ // a round's close in the reader's own clock, after the Eastern words
  (function(){
   var els=document.querySelectorAll('[data-out-local]');
   for(var i=0;i<els.length;i++){
@@ -224,17 +219,17 @@
    if(isNaN(t.getTime()))continue;
    var s='';
    try{s=t.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){s=t.toString();}
-   els[i].textContent='closes '+s+' your time';
+   els[i].textContent=' ('+s+' your time)';
   }
  })();
  // a page left open keeps a due round's time left to the minute, and
- // reloads once when a badge changes (the window opens, its last 12
- // hours, it closes: the badge and the primary Download follow). Each
+ // reloads once when its line changes (the window opens, its last 12
+ // hours, it closes: the line and the primary Download follow). Each
  // change reloads at most once, so it cannot loop; the reload waits while
  // a form has focus or the guard modal is open. Time is the server's, the
- // one its badges change by: the browser's clock plus the gap measured at
+ // one its lines change by: the browser's clock plus the gap measured at
  // load (data-out-now), so a browser clock ahead of the server's does not
- // reload before the badge has changed and then never again
+ // reload before the line has changed and then never again
  (function(){
   var lefts=document.querySelectorAll('[data-out-left]'),flips=[],
       srv=document.querySelectorAll('[data-out-now]'),

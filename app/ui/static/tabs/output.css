@@ -9,6 +9,9 @@
 
 /* the page title and its toggletip: the room the old subtitle took */
 .out-title{margin-bottom:var(--sp-3)}
+/* an open round's deadline: words in its line, in ink */
+.out-due{color:var(--ink)}
+.out-urgent{color:var(--bad)}
 /* a badge and its "?" as one item of a row, so the row's gap falls
    around the pair and not between them */
 .out-bt{display:inline-flex;align-items:center;max-width:100%;min-width:0}
@@ -27,7 +30,7 @@
   .out-arch select{flex:1 1 100%;min-width:0}
 }
 
-/* a date card: the title with its window badge, a row of facts, then one
+/* a date card: the title, its round's line, a row of facts, then one
    flat row per file, parted by hairlines */
 .out-file{padding:.65rem 0}
 .out-file + .out-file{border-top:1px solid var(--line)}

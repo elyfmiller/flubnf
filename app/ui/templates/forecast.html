@@ -114,15 +114,14 @@
       its anchor week reads and the weeks it forecasts; for the hub, the
       round it answers (its reference date, the anchor week + 7) as the
       quieter line under it, with the hub's window for that round
-      (output._date_status; no badge for a week that is not a round, which
-      its line already says). Repainted from GET /api/forecast/week-info as
-      the date changes. Display only: the form posts the date as typed #}
+      (output._date_status; none for a week that is not a round). Repainted
+      from GET /api/forecast/week-info as the date changes. Display only:
+      the form posts the date as typed #}
    {% set wi = week_info if week_info is defined and week_info else {} %}
    <div class="fc-datestats" id="fc-datestats"{% if not wi %} hidden{% endif %}>
     <p class="fc-gives" id="fc-label">{{ wi.label or "" }}</p>
     {% if not dataset %}
-    <p class="uk-run-sub fc-round"><span id="fc-ref">{{ wi.round or "" }}</span>
-     <span id="fc-win-slot"{% if wi.state == "record" %} hidden{% endif %}>{{ tips.badge((wi.badge or ["neutral", ""])[0], (wi.badge or ["neutral", ""])[1], id="fc-win") }}</span></p>
+    <p class="uk-run-sub fc-round"><span id="fc-ref">{{ wi.round or "" }}</span><span id="fc-win">{% if wi.window %} · {{ wi.window }}{% endif %}</span><span class="fc-urgent" id="fc-urgent"{% if not wi.urgent %} hidden{% endif %}>{{ tips.icon("warning") }}<span class="uk-sr">closes soon</span></span></p>
     {% endif %}
    </div>
    {# the newest week's reporting, shown while the anchor is that week #}
@@ -226,11 +225,11 @@
             if (!d || !d.label) { hideRound(row); return; }
             document.getElementById('fc-label').textContent = d.label;
             var ref = document.getElementById('fc-ref'),
-                slot = document.getElementById('fc-win-slot'),
-                b = document.getElementById('fc-win');
+                win = document.getElementById('fc-win'),
+                urg = document.getElementById('fc-urgent');
             if (ref) ref.textContent = d.round || '';
-            if (slot) slot.hidden = d.state === 'record';
-            if (b && window.FluBNFUI) FluBNFUI.setBadge(b, d.badge[0], d.badge[1]);
+            if (win) win.textContent = d.window ? ' · ' + d.window : '';
+            if (urg) urg.hidden = !d.urgent;
             row.hidden = false;
             setClose(d);
           })
@@ -896,12 +895,14 @@
    {% set r = ledger[0] %}
    {{ tips.heading("Latest run", "fc-latest") }}
    {# the run by its name (tips.runname: the data it read, the weeks it
-      forecasts, its start, a hub run's round under it), its status in a
-      badge (a word and an icon, never color alone) and a modified run's
-      mark; the run page keeps the full record #}
+      forecasts, its start, a hub run's round under it), its status when
+      it is not ok (a word and an icon, never color alone) and a modified
+      run's mark, quietly when the Forecasts card above draws this run and
+      warns of it (with no fans to draw it warns of nothing); the run page
+      keeps the full record #}
    <p class="fc-runline">{% if r.name is defined and r.name and r.name.text %}{{ tips.runname(r.name, href="/runs/" ~ r.run_id, id="fc-latest-run") }}{% else %}<a href="/runs/{{ r.run_id }}" id="fc-latest-run">{{ r.label }}</a>{% endif %}
-    {{ tips.badge(RUN_STATE.get(r.status, "error"), r.status, id="fc-latest-status") }}
-    {%- if r.modified %} {{ tips.badge("warn", "modified settings", id="fc-latest-mod") }}{% endif %}</p>
+    {%- if r.status != "ok" %} {{ tips.badge(RUN_STATE.get(r.status, "error"), r.status, id="fc-latest-status") }}{% endif %}
+    {%- if r.modified %} {{ tips.badge("neutral" if fanq_json != "{}" and ((aids.fan_run or {}).run_id if (aids is defined and aids) else "") == r.run_id else "warn", "modified settings", id="fc-latest-mod") }}{% endif %}</p>
    {# a run that failed says why where it is read: the first clause, the
       full reason in its tip #}
    {% if r.error and RUN_STATE.get(r.status, "error") == "error" %}

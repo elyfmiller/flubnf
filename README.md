@@ -22,8 +22,8 @@ FluBNF is a console for weekly epidemic forecasts, on two sources of data:
   validate the submission files, score the result against the CDC
   baseline, and replay whole seasons on the data as it stood at the time.
 
-The switch in the console's header moves every tab between the two. A new
-install opens on your data; one that has forecast FluSight opens there.
+The switch in the console's header moves every tab between the two. The
+console opens on your data the first time, then on the one last used.
 
 ## Quick start
 
@@ -43,7 +43,7 @@ under
 [Install and run](#install-and-run); lab members start from
 [docs/INSTALL-STUDENTS.md](docs/INSTALL-STUDENTS.md).
 
-A new install opens on **Your data**: on the Data tab, upload a hub's
+The console first opens on **Your data**: on the Data tab, upload a hub's
 target data (hubverse format) or any CSV of date, group and value; the
 upload box's **Template CSV** and
 **hubverse template** are files that work. The Groundhog forecasts any weekly
