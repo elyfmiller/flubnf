@@ -129,6 +129,19 @@ def test_last_run_values_as_the_form_holds_them():
     assert FA.last_run_values([]) is None
 
 
+def test_last_run_values_are_the_runs_own_after_a_default_moves(monkeypatch):
+    """The form is compared with what the last run ran at, not with what
+    a run started now would take."""
+    import dataclasses
+    from app.core import knobs as K
+    rows = [_row("20261005T182151-a7caef")]
+    was = FA.last_run_values(rows)["knobs"]["oracle.w"]
+    monkeypatch.setattr(K, "REGISTRY", tuple(
+        dataclasses.replace(k, default=0.25) if k.key == "oracle.w" else k
+        for k in K.REGISTRY))
+    assert FA.last_run_values(rows)["knobs"]["oracle.w"] == was == "0.5"
+
+
 def test_last_run_values_say_how_a_modified_runs_files_were_named():
     """After a modified run the override box starts unticked, so the Run
     row's 'Same as last run' must weigh the file names too: the last
