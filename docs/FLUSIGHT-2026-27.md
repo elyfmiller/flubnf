@@ -168,7 +168,9 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    the model pages, and the categories on Home's map, the report's map and
    its locations' pages, which say what narrowed the files. Where a file
    has no row for a location the page draws the model's own forecast and
-   says so. The run page's table of medians and `results.json` keep the
+   says so (a map, when the state is hovered). A file edited or removed
+   later shows at once, and the stored report is rebuilt. The run page's
+   table of medians and `results.json` keep the
    models' own.
    Then check the hub-check badge and the due / soon / closed badge.
    Files land in `app/state/archive/<forecast_date>/`. Home, its Weekly

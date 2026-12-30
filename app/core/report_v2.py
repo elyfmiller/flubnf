@@ -1183,6 +1183,15 @@ def _forecast_numbers(key: str, members: dict, times: list) -> str:
             + "".join(rows) + "</tbody></table></div>")
 
 
+def _from_line(d: dict) -> str:
+    """The line over a location's category bar when the cap or the ceiling
+    narrowed the run's files: whether the bar reads its file. The bar does
+    not follow the chart's Before cap switch."""
+    words = d.get("cat_from") or ""
+    return (f'<p class="hint">{_esc(words[0].upper() + words[1:])}.</p>'
+            if words else "")
+
+
 def _span_line(d: dict) -> str:
     """The line over a location's category bar when its change is over more
     than one week (the pipeline's "weeks" and "since"); "" otherwise."""
@@ -1204,7 +1213,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                  gap_fips=None, no_forecast=None, grid=None,
                  data_through: str = "", fitted_through: str = "",
                  tail_cap=None,
-                 withheld: str = "") -> Path:
+                 withheld: str = "", tail: str = "") -> Path:
     """asof: the run's as-of date (the page names the run by it, as every
     page does: the data through it and the target weeks, then its round).
     data_through: the newest week the run recorded reading, when the bundle
@@ -1216,6 +1225,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     national: dict(fan=…, acc=…, summary_html=str, numbers, times).
     national_map_html: usmap.national_svg output; adds the state/national view toggle.
     elapsed_s, settings_html: the run card; omitted when not given.
+    tail: what narrowed the run's files, in words (written.tail_words).
     model_label: who computed the map's cards (MODEL_LABEL); default PF.
     cards_by_model / national_map_cards: per-model cards; with two or more
     models a model toggle swaps fills, hovers and label client-side.
@@ -1335,13 +1345,19 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                              f'{model_toggle_html}</span>')
 
     # each location's grid panel, for its detail's "cap applied" link
-    from app.core import fitted, report_grid
+    from app.core import fitted, report_grid, written
     grid_panels = {p.get("key"): p for p in (grid or {}).get("panels") or []}
     # the states whose change is over more than one week, under the map
-    span = fitted.span_note({m: cbm[m] for m in order}
-                            or {default: state_cards}, MODEL_SHORT)
+    shown = {m: cbm[m] for m in order} or {default: state_cards}
+    span = fitted.span_note(shown, MODEL_SHORT)
     span_html = f'\n <p class="hint rp-span" id="map-span">{_esc(span)}</p>' \
         if span else ""
+    # whether the map reads the run's files, where the cap or the ceiling
+    # narrowed them
+    read = written.source(shown.values(), tail)
+    if read:
+        span_html = (f'\n <p class="hint rp-span" id="map-from">Categories '
+                     f'{_esc(read)}.</p>') + span_html
     sections = []
     back_btn = ('<button type="button" class="backbtn" '
                 'onclick="backToMap()">&larr; back to map</button>')
@@ -1368,7 +1384,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                                    level=3, aside=Markup(cap_link))) + cap_line
         who = MODEL_SHORT.get(d.get("model") or "pf", "Oracle SIHRS")
         cat_head = str(kit.heading(f"Next week ({who})", id=f"cat-{a}",
-                                   level=3)) + _span_line(d)
+                                   level=3)) + _from_line(d) + _span_line(d)
         numbers = _ba_pair(
             a, _forecast_numbers(a, d.get("numbers") or {},
                                  d.get("times") or []),
@@ -1772,10 +1788,9 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     # this run's files, read from its own folder beside the report (the
     # files it wrote: what the hub took is the submitted record's, on
     # Output); where a file differs from the model's own (the upper-tail
-    # cap), a location opens on the file and switches to the model's own
-    submitted = report_grid.submitted_fans(Path(out_path).parent)
-    # its maps and category bars read those files too (app/core/written)
-    bundle = written.cards(bundle, submitted)
+    # cap), a location opens on the file and switches to the model's own.
+    # Its maps and category bars read those files too (app/core/written)
+    bundle, submitted, tail = written.of_bundle(bundle, Path(out_path).parent)
     grid = report_grid.attach_submitted(bundle.get("grid"), submitted)
     # the run's own upper-tail cap (None for none): the tail figures go red
     # above it. A bundle written since the cap was recorded in it says so
@@ -1814,6 +1829,9 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
                 "name": d.get("name", key), "note": d.get("note", ""),
                 "fan": fan, "cat": cat_bar(d.get("cat_probs") or {}),
                 "weeks": d.get("weeks"), "since": d.get("since"),
+                "cat_from": written.source([{key: {
+                    "probs": d.get("cat_probs"), "filed": d.get("filed")}}],
+                    tail),
                 "model": model,
                 "table_rows": [tuple(r) for r in (d.get("table_rows") or [])],
                 "numbers": numbers, "times": list(ft)}
@@ -1872,7 +1890,8 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
         tail_cap=tail_cap,
         # which file the run withheld, and why (absent: none, or not
         # recorded)
-        withheld=str(bundle.get("submission_withheld") or ""))
+        withheld=str(bundle.get("submission_withheld") or ""),
+        tail=tail)
 
 
 # ---------------------------------------------------------- 6. serve time

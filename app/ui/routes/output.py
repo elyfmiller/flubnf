@@ -1653,10 +1653,20 @@ def _left_out_changed(dirpath: Path, text: str) -> bool:
     return said not in text if said else "data-left-out" in text
 
 
+def _files_changed(dirpath: Path) -> bool:
+    """Whether a file the report draws (written.files_mtime) changed after
+    the report was stored; False without the bundle to rebuild it from."""
+    from app.core import report_v2, written
+    return ((dirpath / report_v2.BUNDLE_NAME).is_file()
+            and written.files_mtime(dirpath)
+            > (dirpath / "report.html").stat().st_mtime)
+
+
 def _report_for_serving(dirpath: Path) -> str:
     """The stored weekly report, rebuilt in place from its inputs bundle
     when older than the builder sources (report_v2.builder_sources_mtime),
-    or when what it says of the hub's copy has changed (_left_out_changed).
+    when a file it draws has changed (_files_changed), or when what it says
+    of the hub's copy has (_left_out_changed).
     Without a bundle, report_v2.legacy_theme_carry restyles at serve time
     (file untouched). Any failure serves the stored file: never a 500."""
     from app.core import report_v2
@@ -1665,6 +1675,7 @@ def _report_for_serving(dirpath: Path) -> str:
     try:
         src_m = report_v2.builder_sources_mtime()
         if f.stat().st_mtime >= src_m \
+                and not _files_changed(Path(dirpath)) \
                 and not _left_out_changed(Path(dirpath), text):
             return text                                    # fresh: verbatim
         b = Path(dirpath) / report_v2.BUNDLE_NAME

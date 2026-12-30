@@ -8,11 +8,14 @@ much narrower. The pages draw the files: `fans` puts them into the charts,
 model's own forecast stays, and the page says so.
 
 The files are read by report_grid.submitted_fans (the weekly report's own
-reader), so stored runs read as new ones do and nothing is kept twice."""
+reader), so stored runs read as new ones do and nothing is kept twice. A map
+card read from a file is marked ("filed"): what a page says of its map
+(`source`) counts the marks, never the files."""
 from __future__ import annotations
 
 import html as _html
 from datetime import date, timedelta
+from pathlib import Path
 
 from app.core import fitted, knobs
 
@@ -21,8 +24,8 @@ WIDE = ("0.025", "0.975")
 
 
 def tail_words(outcome: dict | None) -> str:
-    """What narrowed the files above the median, in words: the upper-tail
-    cap, else the historical ceiling; "" for a run with neither."""
+    """What narrowed the files above the median, in words: the historical
+    ceiling, the upper-tail cap or both; "" for a run with neither."""
     o = outcome if isinstance(outcome, dict) else {}
 
     def on(key, field):
@@ -30,15 +33,21 @@ def tail_words(outcome: dict | None) -> str:
             return float((o.get(key) or {}).get(field) or 0) > 0
         except (AttributeError, TypeError, ValueError):
             return False
-    if on("tail_cap", "n"):
-        return "the upper-tail cap"
-    return "the historical ceiling" if on("tail_hist", "level") else ""
+    return " and ".join(
+        words for key, field, words in (
+            ("tail_hist", "level", "the historical ceiling"),
+            ("tail_cap", "n", "the upper-tail cap")) if on(key, field))
 
 
-def has_files(folder) -> bool:
-    """Whether a run's folder still holds a file it wrote."""
-    from pathlib import Path
-    return any((Path(folder) / "submission").glob("*/*.csv"))
+def files_mtime(folder) -> float:
+    """When the files a run wrote last changed: an edit, or one added or
+    removed (which moves its folder's time). 0.0 for a run with none."""
+    root = Path(folder) / "submission"
+    try:
+        return max(p.stat().st_mtime for p in
+                   (root, *root.glob("*"), *root.glob("*/*.csv")))
+    except OSError:
+        return 0.0
 
 
 def week_words(iso) -> str:
@@ -109,12 +118,41 @@ def hover(name: str, basis: fitted.Basis, median: float, week: str,
     return "<br>".join(lines)
 
 
-def cards(bundle: dict, filed: dict) -> dict:
+def of_bundle(bundle: dict, folder) -> tuple:
+    """(the bundle with its maps read from the files in `folder`, those
+    files as read, what narrowed them in words): how the weekly report and
+    Home both read a stored bundle."""
+    from app.core import report_grid
+    filed = report_grid.submitted_fans(folder)
+    # a bundle from before the cap was recorded in it: the run's knobs.json
+    cap = (bundle.get("tail_cap") if "tail_cap" in bundle
+           else report_grid.cap_settings(folder))
+    tail = tail_words({"tail_cap": cap, "tail_hist": bundle.get("tail_hist")})
+    return cards(bundle, filed, tail), filed, tail
+
+
+def source(card_sets, tail: str) -> str:
+    """What maps read, in words after "Categories": the run's files where
+    the cap or the ceiling (`tail`) narrowed them, the forecast before it,
+    or some of each; "" for a run with neither, or for no forecast."""
+    drawn = [bool(c.get("filed")) for cs in card_sets
+             for c in (cs or {}).values()
+             if isinstance(c, dict) and c.get("probs")]
+    if not tail or not drawn:
+        return ""
+    if not any(drawn):
+        return f"before {tail}"
+    return f"from the run's files, after {tail}" + (
+        "" if all(drawn) else "; a state not in them says so when hovered")
+
+
+def cards(bundle: dict, filed: dict, tail: str = "") -> dict:
     """The weekly report's bundle with the categories of its maps and of
     its locations' pages read from the run's files: the files' quantiles
-    for the first week against the newest count the model used. A card the
-    file has no row for keeps the model's own. A bundle with no grid, or a
-    run with no files, comes back as it was."""
+    for the first week against the newest count the model used. Each card
+    so read is marked "filed". A card the file has no row for keeps the
+    model's own, and says it is from before `tail`. A bundle with no grid,
+    or a run with no files, comes back as it was."""
     grid = bundle.get("grid") or {}
     panels = {p.get("key"): p for p in grid.get("panels") or []
               if isinstance(p, dict)}
@@ -150,9 +188,10 @@ def cards(bundle: dict, filed: dict) -> dict:
         key = c.get("abbr")
         got = read(model, key)
         if not got:
-            return c
+            return dict(c, hover_html=f"{c.get('hover_html') or ''}<br>"
+                                      f"before {tail}") if tail else c
         probs, b, median = got
-        return dict(c, probs=probs, hover_html=hover(
+        return dict(c, filed=True, probs=probs, hover_html=hover(
             str(c.get("name") or key), b, median, week,
             None if key == "US" else probs), **b.span)
 
@@ -174,7 +213,8 @@ def cards(bundle: dict, filed: dict) -> dict:
         for key, d in bundle["details"].items():
             got = (read(d.get("model") or main, key)
                    if isinstance(d, dict) and d.get("cat_probs") else None)
-            details[key] = (dict(d, cat_probs=got[0], **got[1].span)
+            details[key] = (dict(d, filed=True, cat_probs=got[0],
+                                 **got[1].span)
                             if got else d)
         out["details"] = details
     return out

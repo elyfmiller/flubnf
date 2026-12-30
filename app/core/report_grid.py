@@ -89,7 +89,8 @@ def submitted_fans(folder) -> dict:
     (submission/<hub id>[-suffix]/, in the workroot and the archive alike),
     after the whole output stage, the upper-tail cap included, as model ->
     location key ("US" or the abbreviation) -> target date -> {level:
-    value}. {} without them (an older run, a site build)."""
+    value}. A location with a value that is no number is left out whole. {}
+    without files (an older run, a site build)."""
     import csv
     from pathlib import Path
 
@@ -112,7 +113,7 @@ def submitted_fans(folder) -> dict:
                        key=lambda f: f.stat().st_mtime)
         if not files:
             continue
-        by = {}
+        by, bad = {}, set()
         try:
             with open(files[-1], newline="", encoding="utf-8") as fh:
                 for r in csv.DictReader(fh):
@@ -122,12 +123,16 @@ def submitted_fans(folder) -> dict:
                     k = f2k.get(str(r.get("location")))
                     if not k:
                         continue
+                    try:
+                        level, v = float(r["output_type_id"]), float(r["value"])
+                    except (TypeError, ValueError):
+                        bad.add(k)
+                        continue
                     by.setdefault(k, {}).setdefault(
-                        str(r["target_end_date"]), {})[
-                        str(float(r["output_type_id"]))] = float(r["value"])
+                        str(r["target_end_date"]), {})[str(level)] = v
         except (OSError, KeyError, ValueError):
             continue
-        out[m] = by
+        out[m] = {k: q for k, q in by.items() if k not in bad}
     return out
 
 

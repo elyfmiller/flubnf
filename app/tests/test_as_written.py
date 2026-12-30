@@ -140,7 +140,8 @@ def test_the_words_for_what_narrowed_the_files():
     tail = written.tail_words
     assert tail(CAP) == "the upper-tail cap"
     assert tail({"tail_hist": {"level": 1.0}}) == "the historical ceiling"
-    assert tail({**CAP, "tail_hist": {"level": 1.0}}) == "the upper-tail cap"
+    assert tail({**CAP, "tail_hist": {"level": 1.0}}) == \
+        "the historical ceiling and the upper-tail cap"
     for none in (None, {}, "x", {"tail_cap": None}, {"tail_cap": {"n": 0}},
                  {"tail_cap": {"n": "x"}}, {"tail_cap": 3},
                  {"tail_hist": {"level": 0}}):
@@ -369,21 +370,132 @@ def test_the_report_and_home_draw_the_files(tmp_path):
     assert line in out.read_text()
 
 
-def test_homes_tip_names_the_week_and_what_it_reads(monkeypatch):
-    rid, _, _ = _run()
+FROM = "from the run's files, after the upper-tail cap"
+BEFORE = "before the upper-tail cap"
+
+
+def _stored(**kw) -> tuple:
+    """A stored run with the bundle its weekly report is built from, which
+    holds each model's own categories: (run id, its folder)."""
+    rid, models, _ = _run(**kw)
+    w = runs_mod.APP_STATE / "workroots" / rid
+    b = dict(_bundle(), tail_cap={"n": 10.0})
+    b["grid"] = {**b["grid"], "last_season_label": "",
+                 "panels": CH._grid(models)["panels"]}
+    for p in b["grid"]["panels"]:
+        p["observed"], p["last_season"] = OBS[p["name"].replace(
+            "United States", "US")], []
+    (w / report_v2.BUNDLE_NAME).write_text(json.dumps(b))
+    return rid, w
+
+
+def test_homes_tip_says_what_its_map_reads():
     assert home._first_week({"forecast_date": FD}) == TIMES[0]
     assert home._first_week({}) == home._first_week(None) == ""
-    said = home._map_from
-    assert said(rid, False) == \
-        "from the run's files, after the upper-tail cap"
-    # an older run's map is worked out from results.json
-    assert said(rid, True) == "before the upper-tail cap"
-    assert said(None, False) == ""
+    rid, w = _stored()
+    assert home._outlook_block(rid)["from"] == FROM
+    # neither the cap nor the ceiling: nothing to say
     runs_mod.Ledger().close_run(rid, "ok", {})
     ui_shared._invalidate_scans()
-    assert said(rid, False) == ""
-    bare, _, _ = _run(files=False)
-    assert said(bare, False) == "before the upper-tail cap"
+    assert home._outlook_block(rid)["from"] == ""
+    bare, _ = _stored(files=False)
+    assert home._outlook_block(bare)["from"] == BEFORE
+    # an older run's map, worked out from results.json beside its files
+    old, _, _ = _run()
+    assert home._outlook_block(old)["from"] == BEFORE
+    # a bundle from before the panels is not read from the files either
+    lone, w = _stored()
+    b = json.loads((w / report_v2.BUNDLE_NAME).read_text())
+    del b["grid"]
+    (w / report_v2.BUNDLE_NAME).write_text(json.dumps(b))
+    assert home._outlook_block(lone)["from"] == BEFORE
+
+
+def test_a_state_the_files_lack_says_so_on_the_map():
+    rid, w = _stored(drop=(("pf", "Ohio", None, None),))
+    assert home._outlook_block(rid)["from"] == \
+        FROM + "; a state not in them says so when hovered"
+    by = home._outlook_models(rid)
+    assert by["pf"]["39"]["hover_html"] == "own<br>" + BEFORE
+    assert BEFORE not in by["analogue"]["39"]["hover_html"]
+    # with neither cap nor ceiling the two differ by rounding alone
+    got = written.cards(_bundle(), _filed(pf={"US": 300.0}))
+    assert got["cards"]["OH"]["hover_html"] == "own"
+
+
+def test_homes_map_follows_the_files_at_once():
+    """Within the outlook's five minutes of cache."""
+    rid, w = _stored()
+    assert home._outlook_block(rid)["from"] == FROM
+    first = home._outlook_block(rid)["map_svg"]
+    for f in (w / "submission").glob("*/*.csv"):
+        f.unlink()
+    got = home._outlook_block(rid)
+    assert got["from"] == BEFORE and got["map_svg"] != first
+
+
+def test_the_report_says_what_its_categories_read():
+    rid, w = _stored()
+    b = json.loads((w / report_v2.BUNDLE_NAME).read_text())
+    text = report_v2.render_bundle(b, w / "report.html").read_text()
+    assert (f'<p class="hint rp-span" id="map-from">Categories {FROM}.</p>'
+            ).replace("'", "&#x27;") in text
+    # without the cap the files differ by rounding: the page as it was
+    plain = report_v2.render_bundle(dict(b, tail_cap=None),
+                                    w / "report.html").read_text()
+    assert "map-from" not in plain and "run&#x27;s files" not in plain
+    # the bundle without its cap recorded: the ceiling's words
+    hist = report_v2.render_bundle(
+        dict(b, tail_cap=None, tail_hist={"level": 0.95}),
+        w / "report.html").read_text()
+    assert "after the historical ceiling" in hist
+    # a bundle from before the cap was recorded in it: the run's knobs.json
+    del b["tail_cap"]
+    (w / "knobs.json").write_text(json.dumps(
+        {"values": {"output.tail_cap": 10}}))
+    old = report_v2.render_bundle(b, w / "report.html").read_text()
+    assert "after the upper-tail cap.</p>" in old
+
+
+def test_a_stored_report_follows_an_edited_or_removed_file():
+    import os
+    from app.ui.routes import output
+    rid, w = _stored()
+    b = json.loads((w / report_v2.BUNDLE_NAME).read_text())
+    f = report_v2.render_bundle(b, w / "report.html")
+    now = f.stat().st_mtime
+    csvs = sorted((w / "submission").glob("*/*.csv"))
+    for p in (w / "submission", *(w / "submission").glob("*"), *csvs):
+        os.utime(p, (now - 60, now - 60))
+    f.write_text(f.read_text() + "<!-- stored -->")
+    os.utime(f, (now, now))
+    assert output._report_for_serving(w).endswith("<!-- stored -->")
+    os.utime(csvs[0], (now + 60, now + 60))             # edited
+    assert "<!-- stored -->" not in output._report_for_serving(w)
+    # removed: its folder's time moves
+    f.write_text(f.read_text() + "<!-- stored -->")
+    os.utime(csvs[0], (now, now))
+    csvs[0].unlink()
+    os.utime(csvs[0].parent, (now + 120, now + 120))
+    os.utime(f, (now + 60, now + 60))
+    assert "<!-- stored -->" not in output._report_for_serving(w)
+    # nothing to rebuild it from: served as it is
+    (w / report_v2.BUNDLE_NAME).unlink()
+    os.utime(csvs[1], (now + 9e5, now + 9e5))
+    assert not output._files_changed(w)
+
+
+def test_a_value_that_is_no_number_costs_its_location_alone():
+    rid, _, _ = _run()
+    w = runs_mod.APP_STATE / "workroots" / rid
+    f = next((w / "submission" / hub_model_id("pf")).glob("*.csv"))
+    rows = f.read_text().splitlines()
+    i = next(i for i, r in enumerate(rows) if ",49,quantile,0.5," in r)
+    rows[i] = rows[i].rsplit(",", 1)[0] + ",n/a"
+    f.write_text("\n".join(rows))
+    got = report_grid.submitted_fans(w)
+    assert sorted(got["pf"]) == ["OH", "US"]
+    assert sorted(got["analogue"]) == ["OH", "US", "UT"]
 
 
 # ------------------------------------------------------------ a whole run
@@ -423,3 +535,10 @@ def test_a_run_shows_what_it_wrote(seen):                      # noqa: F811
             moved += abs(own[m][loc]["4"]["0.9"] - q[last]["0.9"]) > 1
     # the cap did act here: the model's own is another number
     assert moved
+    # the report says so over each location's bar, which stays the file's
+    # when its chart is switched to Before cap
+    page = (w / "report.html").read_text()
+    for key in ("OH", "UT"):
+        part = page.split(f'id="st-{key}"')[1].split("<section")[0]
+        assert part.count("From the run&#x27;s files, after the upper-tail "
+                          "cap.</p>") == 1

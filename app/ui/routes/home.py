@@ -37,9 +37,9 @@ def _outlook_ready() -> bool:
 # === Home (/): outlook map, diagram feed -> home.html ===
 def _as_written(bundle: dict, folder) -> dict:
     """The bundle with its maps read from the run's files in `folder`, as
-    its weekly report draws them (app/core/written.cards)."""
-    from app.core import report_grid, written
-    return written.cards(bundle, report_grid.submitted_fans(folder))
+    its weekly report draws them (app/core/written.of_bundle)."""
+    from app.core import written
+    return written.of_bundle(bundle, folder)[0]
 
 
 def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
@@ -168,20 +168,6 @@ def _map_week(res: dict | None) -> str:
     return written.week_words(_first_week(res))
 
 
-def _map_from(rid: str | None, approx: bool) -> str:
-    """What the map reads, for its tip: the run's files where the cap or
-    the ceiling narrowed them, else the forecast before it; "" for a run
-    with neither."""
-    from app.core import written
-    from app.core.runs import APP_STATE
-    tail = shared._run_tail(rid)
-    if not tail:
-        return ""
-    if not approx and written.has_files(APP_STATE / "workroots" / str(rid)):
-        return f"from the run's files, after {tail}"
-    return f"before {tail}"
-
-
 def _outlook_models(rid: str | None) -> dict:
     """{model: {fips: card}} from the bundle's cards_by_model (v3), models
     with data only; {} for older bundles (home then uses _outlook_cards'
@@ -263,6 +249,16 @@ def _outlook_results_mtime(rid: str | None) -> float:
         return 0.0
 
 
+def _outlook_files_mtime(rid: str | None) -> float:
+    """Outlook cache-key term: when the files the map reads last changed
+    (written.files_mtime; 0.0 if none)."""
+    if not rid:
+        return 0.0
+    from app.core import written
+    from app.core.runs import APP_STATE
+    return written.files_mtime(APP_STATE / "workroots" / rid)
+
+
 def _us_words(card: dict | None) -> str:
     """The national card's most likely category and how likely, as the
     state hovers word them: "stable 45%"; "" without a forecast."""
@@ -301,11 +297,12 @@ def _gray_words(card_sets: list, scope: set | None,
 
 @ttlcache.ttl_cache(ttl_s=300.0)
 def _outlook_block_cached(rid: str | None, mtime: float,
-                          has_report: bool = False) -> dict:
+                          has_report: bool = False,
+                          files_mtime: float = 0.0) -> dict:
     """Home outlook (map, caption facts, model toggle), cached per (run,
-    results mtime, whether its report is written) so the long TTL never
-    serves a stale map. Without the report no state promises or opens a
-    section of it."""
+    results mtime, whether its report is written, its files' mtime) so the
+    long TTL never serves a stale map. Without the report no state promises
+    or opens a section of it."""
     import json as _json
     res = None
     if rid:
@@ -318,9 +315,9 @@ def _outlook_block_cached(rid: str | None, mtime: float,
     # latest run's outlook, else the empty-country silhouette
     map_svg, outlook_date, outlook_n, outlook_us = "", "", 0, ""
     outlook_src: dict = {}
-    outlook_toggle, us_by_model, span = "", {}, ""
+    outlook_toggle, us_by_model, span, read = "", {}, "", ""
     try:
-        from app.core import fitted, report_v2, usmap
+        from app.core import fitted, report_v2, usmap, written
         from app.core.usmap import map_legend, svg_map
         cards = {}
         try:
@@ -362,9 +359,11 @@ def _outlook_block_cached(rid: str | None, mtime: float,
                 by_model = outlook_src.get("by_model") or {}
             order = report_v2.toggle_models(by_model)
             # the changes over more than one week, of the models shown
-            span = fitted.span_note(
-                {m: by_model[m] for m in order}
-                or {outlook_src.get("model"): cards}, report_v2.MODEL_SHORT)
+            shown = ({m: by_model[m] for m in order}
+                     or {outlook_src.get("model"): cards})
+            span = fitted.span_note(shown, report_v2.MODEL_SHORT)
+            # whether they read the run's files, for the map's tip
+            read = written.source(shown.values(), shared._run_tail(rid))
             # the national line follows the toggle, as the states do
             us_by_model = {m: _us_words(by_model[m].get("US"))
                            for m in order}
@@ -395,12 +394,12 @@ def _outlook_block_cached(rid: str | None, mtime: float,
             "us_by_model": us_by_model,
             "label": outlook_src.get("label", ""),
             "approx": bool(outlook_src.get("approx")),
-            "span": span, "toggle": outlook_toggle}
+            "span": span, "from": read, "toggle": outlook_toggle}
 
 
 def _outlook_block(rid: str | None) -> dict:
     return _outlook_block_cached(rid, _outlook_results_mtime(rid),
-                                 _has_report(rid))
+                                 _has_report(rid), _outlook_files_mtime(rid))
 
 
 def _has_report(rid: str | None) -> bool:
@@ -621,11 +620,10 @@ def home(request: Request, tab: str = ""):
         # import the cold paint avoids)
         "outlook_modified": bool(ob["outlook_date"]) and _modified(res),
         "outlook_n": ob["outlook_n"], "outlook_us": ob.get("outlook_us", ""),
-        # the week the map is about, and whether it reads the run's files
-        # (once the map is drawn, as above)
+        # the week the map is about (once the map is drawn, as above), and
+        # whether it reads the run's files
         "outlook_week": _map_week(res) if ob["outlook_date"] else "",
-        "outlook_from": (_map_from(rid, ob["approx"])
-                         if ob["outlook_date"] else ""),
+        "outlook_from": ob.get("from", "") if ob["outlook_date"] else "",
         "outlook_us_by_model": ob.get("us_by_model", {}),
         "outlook_model_label": ob["label"],
         "outlook_approx": ob["approx"],
