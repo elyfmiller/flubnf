@@ -223,6 +223,35 @@ def _attach_coverage(files: list, outcome: dict, spec) -> None:
         # file path, so unique on the Output page and on a run page
         entry["cov"]["id"] = "cov-" + hashlib.sha1(
             str(entry["path"]).encode()).hexdigest()[:10]
+        # the hub's file is this run's with horizons left out: where one of
+        # those set the cap's exponent, the horizons sent carry its pull
+        if entry.get("hub_line"):
+            entry["hub_line"] += _cap_left_out(
+                entry["path"], outcome or {}, member,
+                {n: f for f, n in f2n.items()})
+
+
+def _cap_left_out(path, outcome: dict, member: str, codes: dict) -> str:
+    """The hub line's last part (_hub_line): on how many of the hub file's
+    locations the upper-tail cap's exponent came from a horizon that file
+    leaves out ("" for none, or a run that did not record it)."""
+    from app.core import coverage
+    from app.core import submitted as _sub
+    by = (((outcome.get("tail_cap") or {}).get("by_location") or {})
+          .get(member))
+    if not by:
+        return ""
+    p = Path(path)
+    try:
+        held = _sub.held(p.name[:10], p.parent.name) or {}
+        n, hs = coverage.cap_from_left_out(by, held, codes)
+    except Exception:
+        return ""
+    if not n:
+        return ""
+    return (f"; the cap's exponent came from horizon"
+            f"{'s' if len(hs) != 1 else ''} {_numbers(hs)}, left out, on "
+            f"{n} of them")
 
 
 #: the hub's clock: the window closes at this hour, Eastern, on its last day
@@ -1604,9 +1633,30 @@ def _stored_report_text(f: Path) -> str:
                           errors="replace")
 
 
+def _left_out_changed(dirpath: Path, text: str) -> bool:
+    """Whether the submitted record, newer than the stored report, now says
+    something else of its hub file's left-out horizons than the report does
+    (report_v2.cap_left_out). Reads the inputs bundle only then."""
+    import json
+    from app.core import report_grid, report_v2
+    from app.core import submitted as _sub
+    b = dirpath / report_v2.BUNDLE_NAME
+    try:
+        if _sub.record_path().stat().st_mtime \
+                <= (dirpath / "report.html").stat().st_mtime:
+            return False
+        line = report_v2.cap_left_out(
+            json.loads(b.read_text(encoding="utf-8")))
+    except (OSError, ValueError, AttributeError):
+        return False
+    said = report_grid.left_out_html(line)
+    return said not in text if said else "data-left-out" in text
+
+
 def _report_for_serving(dirpath: Path) -> str:
     """The stored weekly report, rebuilt in place from its inputs bundle
-    when older than the builder sources (report_v2.builder_sources_mtime).
+    when older than the builder sources (report_v2.builder_sources_mtime),
+    or when what it says of the hub's copy has changed (_left_out_changed).
     Without a bundle, report_v2.legacy_theme_carry restyles at serve time
     (file untouched). Any failure serves the stored file: never a 500."""
     from app.core import report_v2
@@ -1614,7 +1664,8 @@ def _report_for_serving(dirpath: Path) -> str:
     text = _stored_report_text(f)
     try:
         src_m = report_v2.builder_sources_mtime()
-        if f.stat().st_mtime >= src_m:
+        if f.stat().st_mtime >= src_m \
+                and not _left_out_changed(Path(dirpath), text):
             return text                                    # fresh: verbatim
         b = Path(dirpath) / report_v2.BUNDLE_NAME
         if not b.is_file():

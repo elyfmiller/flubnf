@@ -169,7 +169,8 @@ def test_the_cap_line_says_what_each_form_holds():
             "limit, never below the median") in said
     assert ("with shrink the location's whole upper tail is pulled in "
             "together until its worst horizon's 97.5% quantile meets the "
-            "limit, so the 99% quantile can stay above it.") in said
+            "limit or the smallest exponent allowed is reached, so the 99% "
+            "quantile can stay above it.") in said
     # no blanket ceiling on every quantile, whatever the form
     assert "each quantile above the median is held to at most" not in said
     assert "0 is no cap" in said and "Before cap" in said

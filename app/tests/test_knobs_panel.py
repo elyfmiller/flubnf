@@ -316,6 +316,9 @@ def test_panel_data_is_the_registry():
     rp = K.panel("retro")
     assert not {r["key"] for g in rp["groups"] for r in g["rows"]} \
         & K.NOT_IN_RETRO
+    # a replay writes no submission files, so no upper-tail setting is its
+    assert {k for k in K.BY_KEY if k.startswith("output.tail_")} \
+        <= K.NOT_IN_RETRO
     assert K.panel("forecast", {"oracle.w": "0.25"})["modified"]
     # a coming-later knob never reads modified, whatever was posted
     assert not K.panel("forecast", {"oracle.count_floor": "5"})["modified"]

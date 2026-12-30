@@ -112,6 +112,40 @@ def test_the_data_through_week_is_the_recorded_one_never_after_the_asof(
     assert RL.data_through("2026-11-21") == "2026-11-21"
 
 
+def test_the_newest_week_used_is_named_before_an_unused_newer_one():
+    t = "Data through Nov 14 (file through Nov 21) · forecasts for weeks " \
+        "ending Nov 28 to Dec 19"
+    assert RL.text("2026-11-21", today=TODAY, fitted="2026-11-14") == t
+    n = RL.name("2026-11-21", "2026-11-21", today=TODAY, fitted="2026-11-14")
+    assert (n["text"], n["data_through"], n["fitted_through"]) == (
+        t, "2026-11-21", "2026-11-14")
+    # the same week, a later one, none or an unreadable one: one date
+    for f in ("2026-11-21", "2026-11-28", "", None, "soon"):
+        n = RL.name("2026-11-21", today=TODAY, fitted=f)
+        assert n["text"] == RL.text("2026-11-21", today=TODAY), f
+        assert n["fitted_through"] == "", f
+    # it carries its year when it is not this one, and so do the others
+    assert RL.text("2027-01-02", today=date(2027, 1, 5),
+                   fitted="2026-12-26") == (
+        "Data through Dec 26, 2026 (file through Jan 2, 2027) · forecasts "
+        "for weeks ending Jan 9 to Jan 30, 2027")
+    rec = {"data_through": "2026-11-14",
+           "data_source": {"newest_week": "2026-11-21"}}
+    assert RL.fitted_through(rec) == RL.fitted_through(json.dumps(rec)) \
+        == "2026-11-14"
+    for bad in (None, "", "{", "[]", {}, {"data_through": "soon"}):
+        assert RL.fitted_through(bad) == ""
+
+
+def test_the_weekly_report_names_it_too():
+    from app.core.report_v2 import report_dates
+    got = report_dates("2026-11-21", "2026-11-21", "2026-11-14")
+    assert got["line"].startswith("Data through Nov 14 (file through Nov 21)")
+    assert got["line"] in got["title"]
+    assert report_dates("2026-11-21", "2026-11-21", "2026-11-21") \
+        == report_dates("2026-11-21", "2026-11-21")
+
+
 # ------------------------------------------------------------- the pages
 
 @pytest.fixture()
@@ -128,9 +162,11 @@ def root(tmp_path, monkeypatch):
     ui_shared._invalidate_scans()
 
 
-def _run(root, asof, through=None, observed=None, dataset=None) -> str:
+def _run(root, asof, through=None, observed=None, dataset=None,
+         fitted=None) -> str:
     """A closed ledger row and its workroot with one hub file; `through`
-    the newest week it records reading, `observed` its stored series."""
+    the newest week it records reading, `fitted` the newest it records
+    using, `observed` its stored series."""
     import time
     time.sleep(1.05)                     # run ids sort by their start second
     extra = {"dataset": {"id": "clinics-1", "name": dataset}} if dataset \
@@ -153,6 +189,8 @@ def _run(root, asof, through=None, observed=None, dataset=None) -> str:
     out = {"submissions": [GH]}
     if through:
         out["data_source"] = {"kind": "live", "newest_week": through}
+    if fitted:
+        out["data_through"] = fitted
     led.close_run(rid, "ok", out)
     ui_shared._invalidate_scans()
     return rid
@@ -197,6 +235,15 @@ def test_one_run_reads_the_same_on_every_page(root):
     for html in (page, out, st):
         assert "as of 2098-01-03" not in html
         assert "Reference date" not in html
+
+
+def test_a_run_that_used_less_than_its_file_holds_says_so_on_its_pages(root):
+    rid = _run(root, "2098-01-03", through="2098-01-03",
+               fitted="2097-12-27")
+    words = RL.text("2098-01-03", fitted="2097-12-27")
+    assert "(file through Jan 3, 2098)" in words
+    for page in (f"/runs/{rid}", "/output", "/storage", "/forecast"):
+        assert words in client.get(page).text, page
 
 
 def test_a_run_link_showing_its_start_has_a_name_of_its_own():

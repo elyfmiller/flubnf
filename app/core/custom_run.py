@@ -35,6 +35,7 @@ import pandas as pd
 
 from app.core import horizons as hz
 from app.core import missing as MS
+from app.core import run_label
 from app.core import submit as SB
 from app.core.runs import GROUNDHOG_OWN_DATA
 from flubnf.quantiles import FLUSIGHT_QUANTILES as QL
@@ -78,8 +79,8 @@ STOP = "STOP"
 #: model settings neither a dataset run nor a dataset replay reads: the upper
 #: tail's limits are FluSight's (its history by state). Runs stored before
 #: they were refused may carry one, recorded and not applied.
-UNREAD = ("output.tail_cap", "output.tail_mode", "output.tail_level",
-          "output.tail_hist")
+UNREAD = ("output.tail_cap", "output.tail_mode", "output.tail_floor",
+          "output.tail_level", "output.tail_hist")
 #: settings of the donor weighting FluSight runs use. A dataset run draws
 #: donors from every group together, unweighted, so their defaults are not
 #: what it runs and a changed one would switch on that half alone.
@@ -392,6 +393,12 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     names = list(spec.locations)
     obs = observed(ds, spec.forecast_date, names,
                    drop_same_day=bool(getattr(spec, "drop_same_day", False)))
+    # the data's own newest week, a same-day week the run drops included
+    # (run_label.recorded_through; the hub run's is in its data_source)
+    newest = run_label.series_through(observed(ds, spec.forecast_date, names),
+                                      spec.forecast_date)
+    if newest:
+        outcome["file_through"] = newest
     fails: dict = {}
     pf_q: dict = {}
     # the filter's raise when it was contained (below), else None
@@ -518,6 +525,18 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
     outcome["abstained"] = {m: sorted(set(names) - set(members[m]))
                             for m in ran - failed
                             if set(names) - set(members[m])}
+    # the newest week the forecasts use, beside the data's own newest
+    # (run_label.fitted_through): the console's record of the same name
+    k = max(int(spec.weeks_to_drop or 0), 0)
+    aside = MS.aside_weeks(outcome)
+    newest = max((run_label.series_through(
+                      {n: [r for r in rows[:max(len(rows) - k, 0)]
+                           if str(r[0])[:10] not in (aside.get(m) or {}).get(
+                               n, ())]
+                       for n, rows in obs.items() if n in members[m]},
+                      spec.forecast_date) for m in members), default="")
+    if newest:
+        outcome["data_through"] = newest
     _check_stop(workroot)
     # 3. exports: non-hub names, the dataset's own unit column
     phase("writing the export files")

@@ -1062,15 +1062,16 @@ def _md(iso: str) -> str:
     return f"{d.strftime('%b')} {d.day}"
 
 
-def report_dates(asof: str, data_through=None) -> dict:
+def report_dates(asof: str, data_through=None, fitted=None) -> dict:
     """The report's dates from its as-of: the reference date (as-of + 7,
     submit.hub_reference_date's rule), the four target weeks (horizons 0
     to 3: the reference date and the three Saturdays after it), and the
     header's words, the run's name in the pages' words
     (app/core/run_label): "line" ("Data through Nov 21 · forecasts for
     weeks ending Nov 28 to Dec 19", from the week the run recorded reading
-    when given), "round" ("FluSight round 2026-11-28") and "title" (the
-    page title's: the line, then the round, which carries the year).
+    when given, and `fitted`, the newest its forecasts use), "round"
+    ("FluSight round 2026-11-28") and "title" (the page title's: the line,
+    then the round, which carries the year).
 
     The line's year rule is taken against the as-of, not the day the page
     is built: a stored or shared report reads the same whenever it is
@@ -1085,7 +1086,7 @@ def report_dates(asof: str, data_through=None) -> dict:
         return {}
     ref = a + _td(days=7)
     targets = [ref + _td(days=7 * h) for h in range(4)]
-    line = run_label.text(a, data_through, today=a)
+    line = run_label.text(a, data_through, today=a, fitted=fitted)
     rnd = run_label.round_text(a)
     # the title's round in brackets after the line; a week the hub takes no
     # files for says so with its reference date, in one pair of brackets
@@ -1191,11 +1192,14 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
                  cards_model: str = "",
                  fitted_fips=None, national_in_run=None,
                  gap_fips=None, no_forecast=None, grid=None,
-                 data_through: str = "", tail_cap=None) -> Path:
+                 data_through: str = "", fitted_through: str = "",
+                 tail_cap=None,
+                 withheld: str = "") -> Path:
     """asof: the run's as-of date (the page names the run by it, as every
     page does: the data through it and the target weeks, then its round).
     data_through: the newest week the run recorded reading, when the bundle
-    holds it (else the as-of).
+    holds it (else the as-of); fitted_through: the newest its forecasts
+    use, named beside it where it is earlier.
     state_cards: abbr -> hover-card data (choropleth).
     state_details: abbr -> dict(name, fan=…, cat=…, acc=…, table_rows=[…],
     numbers={model: {time: {level: value}}}, times=[…]).
@@ -1472,7 +1476,7 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     us_feature = report_grid.us_feature_html(grid, MEMBER_COLORS,
                                              cap=tail_cap)
 
-    dates = report_dates(asof, data_through)
+    dates = report_dates(asof, data_through, fitted_through)
     week_line = dates.get("line") or f"week of {asof}"
     # the run's FluSight round, quieter, under its name
     round_line = (f'<span class="uk-run-sub">{_esc(dates["round"])}</span>'
@@ -1510,7 +1514,8 @@ def build_report(asof: str, state_cards: dict, state_details: dict,
     if report_grid.any_capped(grid):
         cap_html = ('<span class="rp-ctl"><span class="rp-lbl" '
                     'aria-hidden="true">Charts</span>'
-                    f'{report_grid.cap_switch()}</span>')
+                    f'{report_grid.cap_switch(grid.get("no_file") or (), withheld)}'
+                    '</span>')
     controls = (f'{model_toggle_html}'
                 f'<span class="rp-ctlpair">{view_toggle}{natbtn}</span>'
                 f'{cap_html}')
@@ -1700,6 +1705,48 @@ def save_bundle(bundle: dict, dirpath: Path) -> Path:
     return p
 
 
+def cap_left_out(bundle: dict) -> str:
+    """The report's line for a file the hub holds of this run without the
+    horizon that set the upper-tail cap's exponent, which narrows the
+    horizons it does hold (coverage.cap_from_left_out), per model; "" for
+    none. The submitted record says what the hub holds (app/core/submitted:
+    known once Update data has read the hub after the file was merged), so
+    a report is rendered again when that line changes
+    (app/ui/routes/output._report_for_serving). Never raises."""
+    from app.core import coverage, report_grid, submitted
+    from app.core.submit import hub_model_id, hub_reference_date
+    by = (bundle.get("tail_cap") or {}).get("by_location") or {}
+    rid = bundle.get("run_id")
+    if not by or not rid:
+        return ""
+    out = []
+    try:
+        rnd = str(hub_reference_date(bundle_asof(bundle)).date())
+        codes = None
+        for m in report_grid.MODELS:
+            held = submitted.held(rnd, hub_model_id(m))
+            if not held or rid not in (held.get("runs") or []):
+                continue
+            if codes is None:
+                from flubnf.settings import load_locations
+                locs = load_locations()
+                codes = dict(zip(locs.location_name,
+                                 locs.location.astype(str).str.zfill(2)))
+            n, hs = coverage.cap_from_left_out(by.get(m) or {}, held, codes)
+            if n:
+                one = len(hs) == 1
+                out.append(
+                    f"The {MODEL_SHORT.get(m, m)} file on the hub leaves out "
+                    f"horizon{'' if one else 's'} "
+                    f"{' and '.join(str(h) for h in hs)}. At {n} "
+                    f"location{'s' if n != 1 else ''} "
+                    f"{'that horizon' if one else 'one of them'} set the "
+                    "cap's exponent, which narrows the horizons sent too.")
+    except Exception:
+        return ""
+    return " ".join(out)
+
+
 def render_bundle(bundle: dict, out_path: Path) -> Path:
     """Render the weekly report from its inputs bundle: the one render path
     (live run and stale-report refresh alike). A v8 bundle's grid also
@@ -1717,6 +1764,10 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     # above it. A bundle written since the cap was recorded in it says so
     # itself ("tail_cap", null for none); an older one reads the run's
     # knobs.json beside the report
+    grid = report_grid.attach_cap(grid, bundle.get("tail_cap"),
+                                  bundle.get("submission_dropped"))
+    if grid:
+        grid = dict(grid, left_out=cap_left_out(bundle))
     tail_cap = (report_grid.cap_of_record(bundle.get("tail_cap"))
                 if "tail_cap" in bundle
                 else report_grid.cap_settings(Path(out_path).parent))
@@ -1798,7 +1849,11 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
         grid=grid,
         # the week the run recorded reading (absent: its as-of)
         data_through=str(bundle.get("data_through") or ""),
-        tail_cap=tail_cap)
+        fitted_through=str(bundle.get("fitted_through") or ""),
+        tail_cap=tail_cap,
+        # which file the run withheld, and why (absent: none, or not
+        # recorded)
+        withheld=str(bundle.get("submission_withheld") or ""))
 
 
 # ---------------------------------------------------------- 6. serve time

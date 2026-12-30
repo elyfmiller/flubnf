@@ -27,8 +27,11 @@ Dec 13, 2025").
 "Data through" is the newest week of data the run read: what it recorded
 (its outcome's "data_source" "newest_week"); for a run from before that
 record, the newest week of the series it stored (results.json
-"observed"); else its as-of. Never later than the as-of. Nothing here
-writes: stored runs and file names stay as they are.
+"observed"); else its as-of. Never later than the as-of. Where the run's
+forecasts use none of that week (weeks dropped, a same-day week treated as
+unreported), its outcome's "data_through" names the newest they do use,
+and the label says both: "Data through Nov 21 (file through Nov 28)".
+Nothing here writes: stored runs and file names stay as they are.
 """
 from __future__ import annotations
 
@@ -131,50 +134,80 @@ def through(asof, data_through=None) -> date | None:
     return d if d is not None and d <= a else a
 
 
-def text(asof, data_through=None, today=None) -> str:
+def _used(asof, data_through, fitted) -> date | None:
+    """`fitted` as a date where it is earlier than the week the label's
+    file ends on; None otherwise, so the label says one date."""
+    f, d = _day(fitted), through(asof, data_through)
+    return f if f is not None and d is not None and f < d else None
+
+
+def text(asof, data_through=None, today=None, fitted=None) -> str:
     """The label itself: 'Data through Nov 21 · forecasts for weeks ending
-    Nov 28 to Dec 19' ('' for an unreadable as-of). `today` fixes the year
-    rule (date.today() when None)."""
+    Nov 28 to Dec 19' ('' for an unreadable as-of). `fitted`, the newest
+    week the forecasts use (fitted_through), is named first where it is
+    earlier: 'Data through Nov 14 (file through Nov 21) · ...'. `today`
+    fixes the year rule (date.today() when None)."""
     a = _day(asof)
     if a is None:
         return ""
     d = through(a, data_through)
+    f = _used(a, data_through, fitted)
     weeks = target_weeks(a)
     year = (_day(today) or date.today()).year
-    years = any(x.year != year for x in (d, weeks[0], weeks[-1]))
-    return (f"Data through {_md(d, years)} · forecasts for weeks ending "
+    years = any(x.year != year for x in (d, f or d, weeks[0], weeks[-1]))
+    read = _md(d, years) if f is None else \
+        f"{_md(f, years)} (file through {_md(d, years)})"
+    return (f"Data through {read} · forecasts for weeks ending "
             f"{_span(weeks[0], weeks[-1], years)}")
 
 
-def name(asof, data_through=None, hub: bool = True, today=None) -> dict:
+def name(asof, data_through=None, hub: bool = True, today=None,
+         fitted=None) -> dict:
     """A run's name in its parts: {"text" (the label), "round" (the hub
     round's line, '' for a run on your own data), "asof", "data_through",
-    "reference"} (ISO dates; '' when the as-of is unreadable)."""
+    "fitted_through" ('' unless earlier than data_through), "reference"}
+    (ISO dates; '' when the as-of is unreadable)."""
     a = _day(asof)
     if a is None:
         return {"text": "", "round": "", "asof": str(asof or ""),
-                "data_through": "", "reference": ""}
-    return {"text": text(a, data_through, today=today),
+                "data_through": "", "fitted_through": "", "reference": ""}
+    f = _used(a, data_through, fitted)
+    return {"text": text(a, data_through, today=today, fitted=fitted),
             "round": round_text(a) if hub else "",
             "asof": a.isoformat(),
             "data_through": through(a, data_through).isoformat(),
+            "fitted_through": f.isoformat() if f else "",
             "reference": reference_date(a)}
 
 
 # --- what the run read --------------------------------------------------------
 
 def recorded_through(outcome) -> str:
-    """The newest week a run recorded reading (outcome "data_source"
-    "newest_week", data.source_record), '' when it recorded none."""
+    """The newest week in the data a run read, as it recorded it (outcome
+    "data_source" "newest_week", data.source_record; "file_through" for a
+    run on your own data), '' when it recorded none."""
     if isinstance(outcome, str):
         try:
             outcome = json.loads(outcome or "{}")
         except ValueError:
             return ""
-    src = (outcome or {}).get("data_source") if isinstance(outcome, dict) \
-        else None
-    wk = str((src or {}).get("newest_week") or "") if isinstance(src, dict) \
-        else ""
+    outcome = outcome if isinstance(outcome, dict) else {}
+    src = outcome.get("data_source")
+    wk = str((src.get("newest_week") if isinstance(src, dict) else None)
+             or outcome.get("file_through") or "")
+    return wk if _day(wk) else ""
+
+
+def fitted_through(outcome) -> str:
+    """The newest week a run's forecasts use, as it recorded it (outcome
+    "data_through"); '' when it recorded none."""
+    if isinstance(outcome, str):
+        try:
+            outcome = json.loads(outcome or "{}")
+        except ValueError:
+            return ""
+    wk = str(outcome.get("data_through") or "") \
+        if isinstance(outcome, dict) else ""
     return wk if _day(wk) else ""
 
 
