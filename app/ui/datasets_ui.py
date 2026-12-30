@@ -603,12 +603,21 @@ def no_more_seasons(counts, open_groups: int = 0,
             f"not help there.{tail}")
 
 
-def _name_from(fs) -> str:
-    """The name an upload of these files takes when none is typed."""
+def _names_of(form, fs) -> list:
+    """The names an upload may be stored under: the one typed, else those it
+    takes with none typed, for the target named (default_name adds it when
+    the file holds several) and without one."""
     D = _D()
+    called = str(form.get("name") or "").strip()
+    if called:
+        return [called]
     if len(fs) > 1:
-        return D.default_snapshot_name([str(f.filename) for f in fs])
-    return D.default_name(Path(str(fs[0].filename)).name)
+        return [D.default_snapshot_name([str(f.filename) for f in fs])]
+    fname = Path(str(fs[0].filename)).name
+    said = [str(form.get(k) or "").strip() for k in ("target",
+                                                     "target_before")]
+    return [D.default_name(fname, (t, ""), t) for t in said if t] \
+        + [D.default_name(fname)]
 
 
 def _with_target(run, form) -> tuple:
@@ -674,7 +683,6 @@ async def check(request: Request):
     if form is TOO_MANY_FILES:
         return answer(_message_view(_too_many_message()), 413)
     fs, why, as_snaps = _files_of(form)
-    called = str(form.get("name") or "").strip()
     if not fs:
         return answer(_message_view(why), 400)
     kind = _kind_field(form)
@@ -684,7 +692,7 @@ async def check(request: Request):
     columns = _form_columns(form)
     try:
         def both():
-            places = _places_of(form, called or _name_from(fs))
+            places = _places_of(form, *_names_of(form, fs))
 
             def run(target):
                 for f in fs:
@@ -772,7 +780,7 @@ async def upload(request: Request):
     t0 = time.time()
     try:
         places = await run_in_threadpool(_places_of, form,
-                                         name or _name_from(fs))
+                                         *_names_of(form, fs))
 
         def store(target):
             for f in fs:

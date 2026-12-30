@@ -108,21 +108,23 @@ def _files_of(form) -> tuple:
     return one, "", len(one) > 1
 
 
-def _places_of(form, name: str):
+def _places_of(form, *names):
     """The locations table an upload is read with: the one it gives
-    (``locations``), else the one the newest stored file of that name was
-    given; None for neither. DatasetError for one that cannot be read."""
+    (``locations``), else the one the newest stored file of the first of
+    these ``names`` that is stored was given; None for neither.
+    DatasetError for one that cannot be read."""
     D = _datasets()
     given = _chosen(form, "locations")
     if given:
         f = given[0]
         f.file.seek(0)
         return D.read_places(f.file, Path(str(f.filename)).name)
-    if not name.strip():
-        return None
-    prev = next((d for d in D.list_datasets()
-                 if D.name_key(d.name) == D.name_key(name)), None)
-    return D.places_of(prev) if prev is not None else None
+    held = D.list_datasets()
+    for name in filter(None, (D.name_key(n[:80]) for n in names)):
+        prev = next((d for d in held if D.name_key(d.name) == name), None)
+        if prev is not None:
+            return D.places_of(prev)
+    return None
 
 
 #: one file given as snapshots that holds no as_of: final data

@@ -57,13 +57,9 @@ def test_a_hub_file_and_its_locations_make_a_dataset_the_filter_can_fit():
 
 
 def test_an_id_from_before_locations_files_is_the_same():
-    raw = _hub()
-    ds = D.ingest(raw, "Hub", filename="h.csv")
-    rep = D.validate(raw)
-    assert D.identity_digest(
-        rep.sha256, kind="count", week_start_sunday=False,
-        target=rep.summary.get("target"),
-        columns=rep.columns).startswith(ds.id.rsplit("-", 1)[1])
+    """The id flubnf-2.0 gave this file before there were any."""
+    ds = D.ingest(_hub(), "Hub", filename="h.csv")
+    assert ds.id == "hub-f825c5c2ae3e"
     assert "places" not in ds.meta["options"]
 
 
@@ -74,8 +70,7 @@ def test_a_location_is_found_by_code_abbreviation_or_name(key, codes):
     rep = D.validate(_hub(codes), places=_places())
     assert rep.ok, rep.problems
     assert {r[5] for r in rep.records} == {5024279, 39538223}
-    assert rep.summary["groups"] == ["Alabama", "California"] or \
-        key == "location_name"
+    assert rep.summary["groups"] == ["Alabama", "California"]
 
 
 def test_a_code_that_lost_its_leading_zero_is_found():
@@ -118,11 +113,76 @@ def test_a_location_without_a_population_is_named():
     na = LOCATIONS.replace(b"5024279", b"NA")
     assert _codes(_hub(), na) == ["places_missing"]
     assert _codes(_hub(("72", "78"))) == ["places_none"]
-    # a table of names alone gives the names
+    # a table of names alone gives the names, and says so
     names = b"location,location_name\n01,Alabama\n06,California\n"
     rep = D.validate(_hub(), places=_places(names))
     assert rep.ok and not rep.summary["has_population"]
     assert rep.summary["groups"] == ["Alabama", "California"]
+    assert ("locations.csv has no population column, so it gives names "
+            "alone.") in rep.warnings
+
+
+@pytest.mark.parametrize("said", ["250.000", "1.000", "0.5", "0", "-5",
+                                  "5 024 279", "5\u00a0024\u00a0279",
+                                  "5'024'279", "about 5 million",
+                                  "3.95E+07", "5e6"])
+def test_a_population_that_is_no_whole_number_is_never_guessed_at(said):
+    for sep in ",;\t":
+        rows = [f"location{sep}population", f"01{sep}{said}", f"06{sep}900"]
+        raw = "\n".join(rows).encode()
+        if sep != "," and said.endswith("000"):
+            with pytest.raises(D.DatasetError, match="reads two ways"):
+                _places(raw)
+            continue
+        rep = D.validate(_hub(), places=_places(raw))
+        assert rep.codes == ["places_population"], (sep, rep.problems)
+        assert f"{said} for 01" in rep.problems[0].message.replace(
+            "\\xa0", "\u00a0")
+    # of a location the data does not hold, it is nobody's
+    rows = ["location,population", "01,5", "06,900", f'72,"{said}"']
+    assert D.validate(_hub(), places=_places("\n".join(rows).encode())).ok
+
+
+@pytest.mark.parametrize("raw", [
+    b"location,population\n01,5,024,279\n06,39,538,223\n",
+    b"location,population,note\n01,5,024,279\n06,900,\n"])
+def test_a_population_split_by_its_own_comma_is_refused(raw):
+    with pytest.raises(D.DatasetError) as e:
+        _places(raw)
+    assert "a comma inside a number or a name splits" in str(e.value)
+    assert '"5,024,279" or 5024279' in str(e.value)
+
+
+def test_two_numbers_that_could_be_one_are_refused_where_nothing_tells():
+    for raw in (b"location,population,note\n01,24,279\n06,900,\n",
+                b"location,population,a,b\n01,5,024,279\n06,39,538,223\n",
+                b"location,population,beds\n01,850,120\n06,640,200\n"):
+        with pytest.raises(D.DatasetError, match="could be one population or"):
+            _places(raw)
+    with pytest.raises(D.DatasetError) as e:
+        _places(b"location,population,beds\n01,850,120\n06,640,200\n")
+    assert str(e.value).endswith(
+        "reads two ways: 850,120 could be one population or 850 and the beds "
+        "120. Write populations without separators, 850120, or put "
+        "population last if they are two columns.")
+    # a column with something of its own is one
+    for raw in (b"location,population,beds\n01,850,120\n06,12000,n/a\n",
+                b"location,population,beds\n01,850,120\n06,12000,75\n",
+                b"location,population,area\n01,850,120\n06,640,20.5\n",
+                b"location,beds,population\n01,120,850\n06,200,640\n",
+                b"location;population;beds\n01;850;120\n06;640;200\n"):
+        rep = D.validate(_hub(), places=_places(raw))
+        assert rep.ok and 850 in {x[5] for x in rep.records}, rep.problems
+
+
+def test_dots_that_separate_thousands_need_one_that_says_so():
+    # 1.234.567 has one reading, so 250.000 beside it does too
+    rep = D.validate(_hub(), places=_places(
+        b"location;population\n01;1.234.567\n06;250.000\n"))
+    assert {x[5] for x in rep.records} == {1234567, 250000}
+    with pytest.raises(D.DatasetError) as e:
+        _places(b"location;population\n01;250,000\n06;120,000\n")
+    assert "reads two ways" in str(e.value)
 
 
 def test_a_name_no_group_may_have_or_two_would_share_leaves_the_code():
@@ -138,15 +198,43 @@ def test_a_name_no_group_may_have_or_two_would_share_leaves_the_code():
     (b"PK\x03\x04\x00\x00", "is not text"),
     (b"", "holds no rows"), (b"location,population\n", "holds no rows"),
     (b"place,people\nx,1\n", "needs a location column"),
-    (b"location,population\n01,5\n01,6\n", "on more than one row"),
+    (b"location,pop,population\n01,5,6\n", "could be the same one: pop, "),
+    (b"location,population,population\n01,5,6\n", "2 columns that could"),
     (b"x" * (D.PLACES_BYTES + 1), "is larger than 5 MB")],
-    ids=["zip", "empty", "header", "columns", "twice", "big"])
+    ids=["zip", "empty", "header", "columns", "two", "same", "big"])
 def test_a_table_that_is_not_one_is_refused_in_words(raw, says):
     with pytest.raises(D.DatasetError) as e:
         _places(raw)
     assert str(e.value).startswith("The locations file (locations.csv) ")
     assert says in str(e.value)
     assert e.value.report.codes == ["places_file"]
+
+
+@pytest.mark.parametrize("raw,code", [
+    (b"location,population\n01,5\n01,6\n06,7\n", "01"),
+    (b"location,year,population\n01,2020,5\n01,2021,6\n06,2020,7\n", "01"),
+    (b"fips,location_name,population\n1,Washington,5\n2,Washington,6\n",
+     "Washington"),
+    (b"location,abbreviation,population\n1,WA,5\n2,WA,6\n", "WA"),
+    (b"location,abbreviation,population\n,WA,5\n,WA,6\n", "WA")])
+def test_a_location_on_two_rows_that_differ_is_refused(raw, code):
+    rep = D.validate(_hub((code,)), places=_places(raw))
+    assert rep.codes == ["places_twice"]
+    assert "on more than one row" in rep.problems[0].message
+    # two rows that say the same are one; one no data row names is nobody's
+    same = raw.replace(b",6\n", b",5\n")
+    assert D.validate(_hub((code,)), places=_places(same)).ok
+    assert D.validate(_hub(("X",)), places=_places(
+        raw + b"X" + b"," * (raw.split(b"\n")[0].count(b",") - 1)
+        + b",9\n")).ok
+
+
+@pytest.mark.parametrize("head", ["Population 2023", "Total population",
+                                  "population_estimate", "POP"])
+def test_a_population_column_is_known_by_its_usual_names(head):
+    rep = D.validate(_hub(), places=_places(
+        f"location,{head}\n01,5\n06,7\n".encode()))
+    assert rep.summary["has_population"], rep.warnings
 
 
 def test_other_encodings_and_separators_are_read():
@@ -174,6 +262,20 @@ def test_snapshots_take_one_table():
     assert ds.vintage_true and ds.pf_eligible
     assert ds.populations["Alabama"] == 5024279
     assert ds.meta["options"]["places"]["filename"] == "locations.csv"
+    # one file's own populations beside the table's in the others: refused
+    own = _hub(last=LAST - timedelta(weeks=3),
+               extra=("population", {"01": 7, "06": 8}))
+    rep = D.validate_snapshots(
+        [*files, (f"{LAST - timedelta(weeks=3)}.csv", own)], places=_places())
+    assert rep.codes == ["snapshot_columns"]
+    # names in one file: the id still says what the table gave the others
+    named = _hub(last=LAST - timedelta(weeks=3), extra=(
+        "location_name", {"01": "Alabama", "06": "California"}))
+    files.append((f"{LAST - timedelta(weeks=3)}.csv", named))
+    a = D.ingest_snapshots(files, "Hub", places=_places())
+    more = LOCATIONS.replace(b"5024279", b"5100000")
+    b = D.ingest_snapshots(files, "Hub", places=_places(more))
+    assert a.id != b.id and b.populations["Alabama"] == 5100000
 
 
 def test_two_targets_ask_for_one_first():
@@ -226,7 +328,7 @@ def test_next_weeks_file_keeps_the_table_of_the_one_before():
     nxt = _hub(n=31, last=LAST + timedelta(weeks=1))
     got = _post(nxt, name=" hub", url="/data/datasets/check").json()
     assert ("Populations and names from locations.csv, kept from the file "
-            "before.") in got["html"]
+            "stored before under this name.") in got["html"]
     _post(nxt, name="hub")
     b = next(d for d in D.list_datasets() if d.id != a.id)
     assert b.populations == a.populations and b.groups == a.groups
@@ -245,12 +347,33 @@ def test_next_weeks_file_keeps_the_table_of_the_one_before():
     assert "locations.csv" not in got["html"]
 
 
+def test_a_kept_table_is_for_its_own_codes():
+    """Codes 01 and 02 under a name whose stored codes are 1 and 2."""
+    table = b"location,location_name,population\n1,Clinic A,5\n2,B,6\n"
+    _post(_hub(("1", "2")), name="Sites", loc=table)
+    got = _post(_hub(("01", "02")), name="sites",
+                url="/data/datasets/check").json()
+    assert got["ok"] and "Clinic A" not in got["html"]
+    assert "is in the locations file" in got["html"]
+
+
+def test_the_table_is_kept_with_no_name_typed():
+    def two(n, last=LAST):
+        head, *rows = _hub(n=n, last=last).decode().split()
+        return ("\n".join([f"{head},target"] + [
+            f"{r},{t}" for t in ("a", "b") for r in rows]) + "\n").encode()
+    assert _post(two(30), name="", loc=LOCATIONS, target="a").status_code == 200
+    _post(two(31, LAST + timedelta(weeks=1)), name="", target="a")
+    assert [(d.name, d.has_population) for d in D.list_datasets()] == [
+        ("hub (a)", True)] * 2
+
+
 def test_only_what_the_table_gave_is_kept():
     _post(_hub(extra=("population", {"01": 7, "06": 8})), loc=LOCATIONS)
     (a,) = D.list_datasets()
     assert a.meta["options"]["places"]["gave"] == ["location_name"]
     got = D.places_of(a)
-    assert got.find("01") == ("Alabama", None)
+    assert got.find("01") == ("Alabama", None, "")
     assert D.places_of(D.ingest(_hub(), "Other")) is None
 
 

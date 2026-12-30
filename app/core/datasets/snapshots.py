@@ -3,6 +3,7 @@ as ONE vintage-true dataset (validate_snapshots, ingest_snapshots)."""
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shutil
 from datetime import date, timedelta
@@ -57,6 +58,19 @@ SOURCES_DIR = "sources"
 #: target): said once, for the first file that asks
 _SHARED_CHOICE = ("missing_columns", "ambiguous_columns", "column_unknown",
                   "target_required")
+
+
+def _places_used(reports) -> dict:
+    """What a locations table gave the files together: the one record they
+    share, else one of everything it gave any of them."""
+    had = [r.places for r in reports if r.places]
+    if not had or all(p == had[0] for p in had) and len(had) == len(reports):
+        return dict(had[0]) if had else {}
+    return {"filename": had[0]["filename"],
+            "gave": sorted({g for p in had for g in p["gave"]}),
+            "digest": hashlib.sha256(json.dumps(
+                [r.places.get("digest", "") for r in reports]).encode()
+            ).hexdigest()}
 
 
 def _base(filename) -> str:
@@ -283,9 +297,14 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
                    "check the date in the file's name."))
 
     # the same columns and groups in every file
-    with_pop = [f for f, r in parts if "population" in r.columns]
+    # (a population of a locations table's is not the file's own: beside
+    # another file's it would change with the snapshot)
+    def own_pop(r):
+        return ("population" in r.columns
+                and "population" not in r.places.get("gave", ()))
+    with_pop = [f for f, r in parts if own_pop(r)]
     if with_pop and len(with_pop) < len(parts):
-        without = [f for f, r in parts if "population" not in r.columns]
+        without = [f for f, r in parts if not own_pop(r)]
         rep.add("snapshot_columns", f"Columns differ across the files: "
                 f"{len(with_pop)} have a population column and "
                 f"{len(without)} do not (e.g., {_files_said(without)} "
@@ -322,7 +341,7 @@ def validate_snapshots(files, *, kind: Optional[str] = None,
 
     s0 = dated[0][1].summary
     rep.columns = dict(dated[0][1].columns)
-    rep.places = dict(dated[0][1].places)
+    rep.places = _places_used([r for _, r in parts])
     rep.records = recs
     kinds = {r.summary["inferred_kind"] for _, r in parts}
     dates = sorted({x[3] for x in recs})

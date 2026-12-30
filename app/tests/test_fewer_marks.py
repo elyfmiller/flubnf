@@ -82,7 +82,7 @@ KEEP = {
           ("tip-hm-miss", "tip-home-pin", "tip-eb-", "tip-hm-approx")),
     "/data": ({"tip-archive"}, ("tip-hub-empty", "tip-newest-gaps")),
     "/data?tab=own": ({"tip-dsup-data-about"},
-                      ("tip-dsup-data-kind", "tip-ds-")),
+                      ("tip-dsup-data-kind", "tip-dsup-data-loc", "tip-ds-")),
     "/?tab=own": (set(), ("tip-hm-own-engine", "tip-hm-miss")),
     "/output": ({"tt-out-files"},
                 ("tip-out-live-", "tip-out-lchk-", "tip-out-notice",
