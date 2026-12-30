@@ -183,11 +183,17 @@ def test_a_file_with_nothing_checked_fails(sc, tmp_path, case):
     else:
         truth = truth_frame()[lambda t: t["date"] > "2026-10-17"]
     passed, said = _report(sc, tmp_path, sub, truth)
-    assert not passed and "FAIL (no location checked)" in said and "PASS" not in said
-    assert "checked 0 of 3 locations in the target data" in said or case == "no week"
-    assert not any("not in the file" in x for x in said) or case == "zero level"
-    if case == "no week":
+    assert not passed and any(x.startswith("FAIL (no location checked)") for x in said)
+    assert not any("PASS" in x or "nan" in x for x in said)
+    if case in ("no rows", "other target"):
+        i = said.index("checked 0 of 3 locations in the target data")
+        assert said[i + 1] == ("FAIL (no location checked): no 97.5% quantile of 'wk inc flu hosp' "
+                               "at horizons 0 to 3")           # and no list of every location
+    elif case == "zero level":
+        assert "checked 0 of 3 locations in the target data" in said
+    else:
         assert "no recent level: the target data has no week to 2026-10-17" in said[0]
+        assert not any(x.startswith("checked") for x in said)
 
 
 def test_a_later_target_file_reads_the_same(sc, tmp_path):
@@ -204,6 +210,109 @@ def test_a_later_target_file_reads_the_same(sc, tmp_path):
     passed, said = _report(sc, tmp_path, sub, later, name="mine.csv")
     assert passed and "mean of 2026-10-10..2026-10-24" in said[0]
     assert "the file's name starts with no reference date" in said[1]
+
+
+def test_target_data_that_stops_early_is_used_and_said(sc, tmp_path):
+    """A hub clone nobody pulled, or a date in the name that is not the
+    file's: the verdict itself says the level is an older one."""
+    sub = submission(upper_h3_ohio=100.0)
+    old = truth_frame()[lambda t: t["date"] <= "2026-10-10"]
+    passed, said = _report(sc, tmp_path, sub, old)
+    assert passed and "PASS" not in said
+    assert said[1] == ("OLD LEVEL: the target data stops at 2026-10-10 and this file's as-of is "
+                       "2026-10-17; pull the hub clone, or check the date in the file's name")
+    assert "PASS, against a level older than the file's as-of" in said
+    # a failing file fails, with the line
+    passed, said = _report(sc, tmp_path, submission(upper_h3_ohio=6000.0), old)
+    assert not passed and said[1].startswith("OLD LEVEL")
+    # the name's date and the column's disagree
+    passed, said = _report(sc, tmp_path, sub, name="2026-10-17-NAU_PyBNF-OracleSIHRS.csv")
+    assert "the file's name says 2026-10-17 and its reference_date column 2026-10-24" in said
+    # neither line for a current file
+    _, said = _report(sc, tmp_path, sub)
+    assert not any("OLD LEVEL" in x or "the file's name says" in x for x in said)
+
+
+def test_a_location_the_target_data_lacks_fails(sc, tmp_path):
+    """Codes that lost their leading zero (a file saved by a spreadsheet)
+    are matched to no level, so a wide one read PASS."""
+    truth = pd.concat([truth_frame(), truth_frame()[lambda t: t["location"] == "39"].assign(
+        location="06", location_name="California")])
+    cal = submission(upper_h3_ohio=9e6)[lambda d: d["location"] == "39"]
+    sub = submission(upper_h3_ohio=100.0)
+    passed, said = _report(sc, tmp_path, pd.concat([sub, cal.assign(location="6")]), truth)
+    assert not passed
+    assert ("FAIL (1 location the target data does not have, so not checked): 6 "
+            "(a leading zero lost?)") in said
+    assert "not checked, not in the file: California" in said
+    assert not any(x.startswith("not checked, a recent level") and "6 (" in x for x in said)
+    assert "hub population limit: not checked for 1 location with no population: 6" in said
+    passed, said = _report(sc, tmp_path, pd.concat([sub, cal.assign(location="XX")]), truth)
+    assert not passed and "FAIL (1 location the target data does not have, so not checked): XX" in said
+    # the right code is checked, and fails on its ratio
+    passed, said = _report(sc, tmp_path, pd.concat([sub, cal.assign(location="06")]), truth)
+    assert not passed and any(x.startswith("FAIL (1 at horizon 3): California") for x in said)
+
+
+def test_horizons_written_as_decimals_and_a_row_twice(sc, tmp_path):
+    sub = submission(upper_h3_ohio=620.0)
+    want = _report(sc, tmp_path, sub)[1]
+    minus = sub[(sub["horizon"] == "0") & (sub["output_type"] == "quantile")].assign(horizon="-1.0")
+    got = _report(sc, tmp_path, pd.concat([sub.assign(horizon=sub["horizon"] + ".0"), minus]))
+    assert got == (False, want)
+    ok = submission(upper_h3_ohio=100.0)
+    at = (ok["location"] == "39") & (ok["horizon"] == "1") & (ok["output_type_id"] == "0.975")
+    passed, said = _report(sc, tmp_path, pd.concat([ok, ok[at]]))
+    assert not passed and "FAIL (1 location with a row given twice): Ohio" in said
+    # a repeated row's larger value is the one judged
+    three = (ok["location"] == "39") & (ok["horizon"] == "3") & (ok["target"] == "wk inc flu hosp") \
+        & (ok["output_type_id"] == "0.975")
+    passed, said = _report(sc, tmp_path, pd.concat([ok[three].assign(value="620.0"), ok]))
+    assert any(x.startswith("FAIL (1 at horizon 3): Ohio 31x") for x in said)
+
+
+def test_exactly_the_threshold_passes(sc):
+    """Weeks 0, 0, 13 and a 97.5% quantile capped at 10 times the newest:
+    30x exactly, which the mean's rounding read as over."""
+    truth = truth_frame()
+    truth.loc[truth["location"] == "39", "value"] = [99, 0, 0, 13]
+    recent, _, _ = sc.recent_levels(truth)
+    assert 130.0 / recent["39"] > 30.0
+    assert sc.gate(submission(upper_h3_ohio=130.0), recent)[0] is True
+    assert sc.gate(submission(upper_h3_ohio=131.0), recent)[0] is False
+
+
+def test_a_location_whose_quantile_is_blank_is_not_called_absent(sc, tmp_path):
+    sub = submission(upper_h3_ohio=100.0)
+    for h in range(4):
+        sub = _set(sub, "39", h, "")
+    passed, said = _report(sc, tmp_path, sub)
+    assert passed and "not checked, no 97.5% quantile: Ohio" in said
+    assert not any("not in the file" in x for x in said)
+
+
+@pytest.mark.parametrize("form", ["%m/%d/%Y", "%Y-%m-%dT00:00:00Z"])
+def test_the_target_datas_dates_are_read_in_any_form(sc, tmp_path, form):
+    """Sorted as text, 02/05/2022 and 02/08/2025 are neighbors. The hub's
+    file has a weekly_rate column too."""
+    want = tmp_path / "iso.csv"
+    truth_frame().assign(weekly_rate=0.1).to_csv(want, index=False)
+    other = tmp_path / "other.csv"
+    truth_frame().assign(date=lambda t: pd.to_datetime(t["date"]).dt.strftime(form)).to_csv(other, index=False)
+    a, b = sc.read_truth(want), sc.read_truth(other)
+    assert list(a["date"]) == list(b["date"]) == list(truth_frame()["date"])
+
+
+def test_a_file_that_is_not_target_data_is_a_bad_call(tmp_path):
+    sub = tmp_path / "2026-10-24-NAU_PyBNF-OracleSIHRS.csv"
+    submission(upper_h3_ohio=100.0).to_csv(sub, index=False)
+    for name, text, why in (("swapped.csv", sub.read_text(), "no column date"),
+                            ("dates.csv", "date,location,value\nsoon,39,4\n", "no date in it could be read")):
+        bad = tmp_path / name
+        bad.write_text(text)
+        r = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(bad), str(sub)],
+                           capture_output=True, text=True, cwd=str(REPO))
+        assert r.returncode == 2 and "RED: not the hub's target data" in r.stderr and why in r.stderr
 
 
 def test_unread_populations_are_not_within_the_limit(sc, tmp_path, monkeypatch):
