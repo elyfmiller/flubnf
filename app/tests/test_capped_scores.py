@@ -165,8 +165,8 @@ def test_the_options_reach_the_cap_and_the_words(stored, monkeypatch, capsys):
 
 def test_the_printed_figures_are_the_pooled_ones(stored, monkeypatch, capsys):
     """The national row is scored but is not in a pooled figure; each model
-    has its page's name; the season page's own figure stands beside the new
-    one only where the two differ."""
+    has its page's name; the stored figure stands beside the new one only
+    where the two differ."""
     root, name, wd = stored
     real = C.score_replay
 
@@ -196,13 +196,13 @@ def test_the_printed_figures_are_the_pooled_ones(stored, monkeypatch, capsys):
     retro.finalize_season(root, name, force=True)
     monkeypatch.setattr(C, "score_replay", real)
     C.main(["replay", str(root)])
-    assert "on the season page" not in capsys.readouterr().out
+    assert "in scores.json" not in capsys.readouterr().out
     # scored on another truth
     old = pd.read_json(root / "scores.json")
     old.assign(wis=old["wis"] * 2).to_json(root / "scores.json",
                                            orient="records")
     C.main(["replay", str(root)])
-    assert capsys.readouterr().out.count("on the season page") == 3
+    assert capsys.readouterr().out.count("in scores.json") == 3
 
 
 def test_an_old_quantiles_file_is_not_trusted(stored):
@@ -221,6 +221,10 @@ def test_an_old_quantiles_file_is_not_trusted(stored):
     os.utime(sf, (t, t))
     assert C.week_quantiles(root, wd.name) == want
     assert json.loads(sf.read_text()) == raw
+    # one from before the filter was scored lacks it: read from the week
+    del raw[RS.FILTER_MEMBER]
+    sf.write_text(json.dumps(raw))
+    assert C.week_quantiles(root, wd.name) == want
 
 
 # --------------------------------------------------------- runs' own files
@@ -295,6 +299,13 @@ def test_one_admission_off_is_the_reports_rounding_only_beside_a_half(
     theirs[8]["value"] -= 1
     kept["39"][lv] = 10.5                                    # rounds to 10
     theirs[3]["value"] = 8
+    line, same = C.check_run(tmp_path, truth, names)
+    assert same is False
+    theirs[3]["value"] = 11                                  # may be 10.50001
+    line, same = C.check_run(tmp_path, truth, names)
+    assert same is True and "and 1 too" in line
+    # a location with more halves than are tried both ways is not let through
+    monkeypatch.setattr(C, "HALVES_MAX", 0)
     line, same = C.check_run(tmp_path, truth, names)
     assert same is False
 

@@ -16,8 +16,8 @@ Three figures per model, on the same cells: "as replayed", the stored
 forecasts scored now; "in whole admissions", the same rounded as a file is;
 and "capped", those rows after the cap. What the cap does is the step from the
 second to the third: rounding alone moves the coverage of small counts. The
-season page's own figure is printed too where it differs, as it does once the
-truth has been revised since the season was scored.
+figure the season's scores.json holds is printed too where it differs, as it
+does once the truth has been revised since the season was scored.
 
 In a replay with the Oracle step, the filter's line is the filter inside that
 replay. A replay run without the step floors its samples instead of its
@@ -162,7 +162,7 @@ def replay(root: Path, cap: dict, cells: Path | None) -> int:
         if page is not None and "model" in page.columns:
             had_page, now = page[page["model"] == m], one[one["form"] == "replayed"]
             if len(had_page) and figures(had_page) != figures(now):
-                print(f"  {'on the season page':20s} {figures(had_page)}  ({len(pooled_frame(had_page))} cells)")
+                print(f"  {'in scores.json':20s} {figures(had_page)}  ({len(pooled_frame(had_page))} cells)")
         for form, words in zip(FORMS, ("as replayed", "in whole admissions", "capped")):
             print(f"  {words:20s} {figures(one[one['form'] == form])}")
         a, b = (pooled_frame(one[one["form"] == f]).set_index(["asof", "fips", "horizon"])["wis"]
