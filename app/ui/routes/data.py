@@ -463,16 +463,18 @@ def _vintage_rows(vs) -> list:
 
 @router.get("/data", response_class=HTMLResponse)
 def data_page(request: Request, loc: str = "", vintage: str = "",
-              source: str = "", then: str = "", tab: str = ""):
+              source: str = "", then: str = "", tab: str = "",
+              update: str = ""):
     """The FluSight hub's cards and vintages, or your data (tab=own, a
     dataset named by source, or the upload box a form's "Upload a dataset"
     opens, then=): the upload box and the stored datasets, with one of
-    them in the browser."""
+    them in the browser. ``update`` names a stored dataset whose next file
+    is to be uploaded: the box opens with its name."""
     from app.ui import datasets_ui as _dsu, source as _source
     # opened from a Forecast or Retrospective form's "Upload a dataset":
     # the upload box's button back to that form is the primary one
     upload_then = then if then in _dsu.UPLOAD_THEN else ""
-    if not (source or upload_then or tab == "own"):
+    if not (source or upload_then or update or tab == "own"):
         return templates.TemplateResponse(
             request, "data.html",
             {**_data_context(loc, vintage, freshness=_take_pulled()),
@@ -485,10 +487,24 @@ def data_page(request: Request, loc: str = "", vintage: str = "",
     if source and (ds is None or why):
         _flash(why or "That dataset is not stored.", "warn")
         ds = None
+    nxt = _dsu.get_dataset(update) if update else None
+    if update and nxt is None:
+        _flash("That dataset is not stored.", "warn")
     if ds is None and not upload_then:
-        ds = _dsu.get_dataset(_source.pick(i for i, _ in _dsu.choices()))
+        ds = nxt if nxt is not None and not _dsu.damaged(nxt) else \
+            _dsu.get_dataset(
+            _source.pick(i for i, _ in _dsu.choices()))
     ctx = {**_data_context(), "upload_then": upload_then,
            **_source.page(_source.OWN, ds.id if ds is not None else "")}
+    if nxt is not None:
+        # Values as chosen for the file before; left to the numbers
+        # ("detect") when they were then
+        how = nxt.meta.get("options") or {}
+        ctx["upload"] = {"name": nxt.name, "then": upload_then, "chk": None,
+                         "target_before": nxt.meta.get("target") or "",
+                         "kind": nxt.kind if how.get("kind_from")
+                         == "declared" else ""}
+        ctx["upload_next"] = nxt.name
     if ds is not None:
         ctx.update(_dsu.data_context(ds, loc, vintage))
         _dataset_season_vars(ctx, ds)

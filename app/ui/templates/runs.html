@@ -418,6 +418,7 @@
  {% for d in storage.datasets %}
  <div class="st-row">
   <span class="st-title"><strong><a href="/data?source={{ d.id }}#browser">{{ d.name }}</a></strong>
+   {%- if d.earlier %} <span class="hint">earlier file{{ ", " ~ d.earlier if d.earlier != "stored" }}</span>{% endif %}
    {%- if d.busy %} {{ tips.badge("pending", "in use") }}{% endif %}</span>
   {% if d.parts %}{{ tips.meta(d.parts, label="What it holds") }}{% endif %}
   <span class="st-size">{{ d.size_h }}</span>

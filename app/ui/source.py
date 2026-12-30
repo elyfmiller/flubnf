@@ -43,17 +43,23 @@ def _load() -> dict:
     return got if isinstance(got, dict) else {}
 
 
-def default() -> str:
-    """The source of a console where none was shown yet: your data, unless
-    the ledger holds a FluSight run (a console that forecasts the hub opens
-    on it, as before)."""
+def from_ledger() -> str:
+    """HUB for a ledger that holds a FluSight run, OWN for one that does
+    not (or none yet), "" for one that could not be read."""
     from app.core.runs import APP_STATE, Ledger
     try:
         if not (Path(APP_STATE) / "ledger.sqlite").is_file():
             return OWN
         return HUB if Ledger().rows(limit=1, hub_only=True) else OWN
     except Exception:
-        return HUB
+        return ""
+
+
+def default() -> str:
+    """The source of a console where none was shown yet: your data, unless
+    the ledger holds a FluSight run (a console that forecasts the hub opens
+    on it, as before) or cannot be read."""
+    return from_ledger() or HUB
 
 
 def current() -> str:
@@ -116,9 +122,10 @@ def header(active: str = "", shown: str = "") -> dict:
     switch's two addresses: the same tab for the other source, or its Home
     from a page with no view of its own for each."""
     src = shown if shown in (OWN, HUB) else current()
-    if src == HUB and "source" not in _load():
+    if src == HUB and "source" not in _load() and from_ledger() == HUB:
         # a FluSight console whose first page is one with no source of its
-        # own: it stays on FluSight when its ledger is cleared
+        # own: it stays on FluSight when its ledger is cleared (a ledger
+        # that could not be read says nothing of the console)
         remember(HUB)
     tabs = [(f"{href}?tab=own" if src == OWN and name in TWO_VIEWS else href,
              name) for name, href in TABS]

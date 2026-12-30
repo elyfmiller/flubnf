@@ -11,31 +11,41 @@
     way back to it without storing anything #}
  {% set ut = upload_then if upload_then is defined and upload_then else (upload.then if upload and upload.then else "") %}
  {% if ut %}<p class="dt-back"><a href="{{ '/retro?tab=own' if ut == 'replay' else '/forecast?tab=own' }}">Back to {{ "Retrospective" if ut == "replay" else "Forecast" }}</a></p>{% endif %}
+ {% if upload_next is defined and upload_next %}<p class="dt-next"><strong>Next file for {{ upload_next }}</strong> <span class="hint">stored under the same name; the file before is kept</span></p>{% endif %}
  {{ dsup.box("data", upload, then=upload_then if upload_then is defined else "") }}
  {% if datasets %}
+ {% set newest = datasets | rejectattr("earlier") | list %}
+ {% set earlier = datasets | selectattr("earlier") | list %}
  {# one line per dataset; under 600px each row stacks (nau.css .dstable),
     the cells naming themselves by data-label #}
- {{ tips.heading("Stored", "ds-stored", level=3, cls="dt-subhead dt-listhead",
-                 after=tips.badge("neutral", datasets | length ~ (" dataset" if datasets | length == 1 else " datasets"))) }}
+ {% macro table(rows, key, old=False) %}
  <div class="tablewrap"><table class="compact dstable">
   <thead><tr><th>Name</th><th class="num">Groups</th><th class="num">Weeks</th>
    <th>Values</th><th>Snapshots</th><th><span class="uk-sr">Actions</span></th></tr></thead>
-  <tbody>{% for d in datasets %}
+  <tbody>{% for d in rows %}
   <tr>
    <td class="dsname"><a href="/data?source={{ d.id }}#browser">{{ d.name }}</a>{% if d.warnings %}
-    {{ tips.icon_tip("ds-w-" ~ loop.index, "warnings for " ~ d.name, "warning", d.warnings | join(" "), state="warn") }}{% endif %}</td>
+    {{ tips.icon_tip("ds-w-" ~ key ~ loop.index, "warnings for " ~ d.name, "warning", d.warnings | join(" "), state="warn") }}{% endif %}
+    {%- if old %} <span class="hint">stored {{ d.earlier }}</span>{% endif %}</td>
    <td class="num" data-label="Groups">{{ d.groups }}</td><td class="num" data-label="Weeks">{{ d.weeks }}</td>
    <td data-label="Values">{{ "counts" if d.kind == "count" else "rates" }}{% if d.population %} {{ tips.tag("population") }}{% endif %}</td>
    <td data-label="Snapshots">{% if d.vintages %}{{ d.n_vintages }}{% else %}<span class="dt-none">none</span>{% endif %}</td>
    <td class="dsactions"><div class="dt-rowacts"><a href="/forecast?source={{ d.id }}">Forecast</a>
     <a href="/retro?dataset={{ d.id }}">Replay</a>
+    {% if not old %}<a href="/data?update={{ d.id }}#datasets">Next file<span class="uk-sr"> for {{ d.name }}</span></a>{% endif %}
     <form method="post" action="/data/datasets/{{ d.id }}/delete" class="row dt-delform">
      <input type="hidden" name="confirm" value="">
-     {{ tips.reason_button("Delete", "ds-del-" ~ loop.index, ((d.busy[:1] | upper) ~ d.busy[1:] ~ ".") if d.busy else "", off=d.busy | length > 0, cls="quiet", type="button",
-                           data={"del-dataset": "", "name": d.name}, label="why deleting " ~ d.name ~ " is unavailable") }}
+     {{ tips.reason_button("Delete", "ds-del-" ~ key ~ loop.index, ((d.busy[:1] | upper) ~ d.busy[1:] ~ ".") if d.busy else "", off=d.busy | length > 0, cls="quiet", type="button",
+                           data={"del-dataset": "", "name": d.name, "stored": d.earlier, "before": "1" if d.before else ""}, label="why deleting " ~ d.name ~ " is unavailable") }}
     </form></div></td>
   </tr>{% endfor %}</tbody>
  </table></div>
+ {% endmacro %}
+ {{ tips.heading("Stored", "ds-stored", level=3, cls="dt-subhead dt-listhead",
+                 after=tips.badge("neutral", newest | length ~ (" dataset" if newest | length == 1 else " datasets"))) }}
+ {{ table(newest, "") }}
+ {# the files a newer one of the same name follows #}
+ {% if earlier %}{% call tips.fold("Earlier files", id="ds-earlier", after=tips.tag(earlier | length)) %}{{ table(earlier, "e", old=True) }}{% endcall %}{% endif %}
  {% else %}
  {{ tips.empty("No datasets yet", "folder", compact=True, id="ds-none") }}
  {% endif %}
@@ -49,9 +59,10 @@
     var f=b.form,n=b.dataset.name;
     if(!f||!window.FluBNFConfirm)return;
     window.FluBNFConfirm({
-     title:'Delete '+n+'?',
+     title:'Delete '+n+(b.dataset.stored?' (the file stored '+b.dataset.stored+')':'')+'?',
      msg:'This permanently deletes the dataset '+n+', its replays and its '
-       +'runs\' files. It cannot be undone.',
+       +'runs\' files. It cannot be undone.'
+       +(b.dataset.before?' The file stored before it then stands for '+n+'.':''),
      hint:'The runs stay in the ledger (Storage).',
      okLabel:'Delete permanently',
      onOk:function(){f.confirm.value=n;f.submit();}

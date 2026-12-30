@@ -496,12 +496,15 @@ def _own_home(request: Request):
     from app.core.report_v2 import MODEL_SHORT
     from app.ui import datasets_ui as _dsu, source as _source
     from app.ui.routes.output import own_forecasts
-    ds = _dsu.get_dataset(_source.pick(i for i, _ in _dsu.choices()))
+    named = dict(_dsu.choices())
+    ds = _dsu.get_dataset(_source.pick(named))
     own = own_forecasts()
-    mine = [r for r in own if ds is not None and r["dataset"] == ds.name]
+    # of this file: last week's forecast is not this week's
+    mine = [r for r in own if ds is not None and r["dataset_id"] == ds.id]
     return templates.TemplateResponse(request, "home_own.html", {
         **_source.page(_source.OWN), "active": "Home",
         "dataset": ({"id": ds.id, "name": ds.name,
+                     "label": named.get(ds.id, ds.name),
                      "last": ds.meta["date_range"][-1]}
                     if ds is not None else None),
         "latest": (mine or own or [None])[0], "forecast": bool(mine),

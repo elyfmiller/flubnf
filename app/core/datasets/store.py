@@ -165,12 +165,18 @@ def _store(tmp: Path, rep: Report, name: str, *, kind, filename: str,
         target=rep.summary.get("target"), columns=rep.columns)
     dataset_id = f"{slug(name)}-{digest[:12]}"
     final = _dir(dataset_id)
-    if (final / META_FILE).is_file():
-        return _pkg.get(dataset_id)
+    stored = _readable(final, dataset_id)
+    if stored is not None:
+        return stored
     if source_text is not None:
         _atomic_write_text(tmp / SOURCE_FILE, source_text)
     _materialize(tmp, rep, name=name, dataset_id=dataset_id, digest=digest,
                  kind=kind, declared=declared, filename=filename, extra=extra)
+    if final.is_dir() and not final.is_symlink() \
+            and _readable(final, dataset_id) is None:
+        # these very bytes and options, under a damaged record that no page
+        # can open or delete: stored afresh
+        shutil.rmtree(final)
     try:
         os.rename(tmp, final)
     except OSError:
@@ -178,6 +184,17 @@ def _store(tmp: Path, rep: Report, name: str, *, kind, filename: str,
             return _pkg.get(dataset_id)
         raise
     return _pkg.get(dataset_id)
+
+
+def _readable(final: Path, dataset_id: str) -> Optional["Dataset"]:
+    """The dataset a folder holds; None for no folder, or for one whose
+    record is damaged (dataset.get)."""
+    if not (final / META_FILE).is_file():
+        return None
+    try:
+        return _pkg.get(dataset_id)
+    except (DatasetError, ValueError):
+        return None
 
 
 def ingest(source, name: Optional[str], *, kind: Optional[str] = None,

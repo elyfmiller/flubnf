@@ -59,7 +59,7 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | GET | `/` | `routes/home.py` | `home` (the source last shown; `?tab=own` or `?tab=hub` names one) | `home.html`, `home_own.html` | nav; the header's switch |
 | GET | `/api/outlook-ready` | `routes/home.py` | `api_outlook_ready` | | `home.html` poll |
 | **Data** | | | | | |
-| GET | `/data` | `routes/data.py` | `data_page` (the FluSight hub; `?tab=own` your data on the dataset last opened, `?source=<dataset>` on that one: `datasets_ui.data_context`) | `data.html` | nav; `data.html` vintage form |
+| GET | `/data` | `routes/data.py` | `data_page` (the FluSight hub; `?tab=own` your data on the dataset last opened, `?source=<dataset>` on that one, `?update=<dataset>` the upload box with its name: `datasets_ui.data_context`) | `data.html` | nav; `data.html` vintage form |
 | POST | `/data/datasets/check` | `datasets_ui.py` | `check` | JSON: the result box's HTML (`_dataset_check.html`), the inferred kind, the targets | `static/dataset_upload.js` |
 | POST | `/data/datasets` | `datasets_ui.py` | `upload` | `data.html` (problems) or redirect to Data, Forecast or Retrospective (`next`) | `_dataset_upload.html` form (Data, Forecast, Retrospective) |
 | POST | `/data/datasets/{id}/delete` | `datasets_ui.py` | `delete` | redirect | `_datasets_card.html` form |
