@@ -250,7 +250,7 @@
    (h0 the week ending on the reference date, one week after the newest
    data week), as Output's files are, the weeks they end on under the
    heading; US first, then the locations as the run stored them #}
-{% set med = median_table(models) %}
+{% set med = median_table(models, horizon_convention) %}
 {% if med.models %}
 <div class="card out-rp-med" id="run-medians">
  {{ tips.heading(("Median values" if dataset else "Median admissions") ~ ", h0 to h3", "run-med") }}

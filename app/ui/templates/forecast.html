@@ -1272,7 +1272,8 @@
  // the chart's layout for a figure F (fanFigure): the location's name
  // over it, the y axis says what is counted (and, together, stops where
  // F's rule puts its top), and the legend's title (above its entries)
- // what the overlay's shading holds and whether the top cuts it. A legend
+ // what the overlay's shading holds, whether the top cuts it and whether
+ // the ranges are the run's files (fanFiles). A legend
  // title never wraps: the cut note takes a line of its own, two on a
  // chart `w` px wide that is narrower than 30 times its text (a phone)
  function fanLay(loc,h,F,w){
@@ -1280,9 +1281,10 @@
    const fs=Math.round(rootPx()*.85);
    L.yaxis.title={text:FANC.label||'',font:{size:fs}};
    if(F.yrange){L.yaxis.range=F.yrange; L.yaxis.autorange=false;}
-   const note=F.note+(F.cut?'<br>(cut at the top;'
-     +((w||700)<30*fs?'<br>':' ')+'choose one model to see all of it)':'');
-   if(F.note) L.legend.title={text:note,side:'top',font:{size:fs}};
+   const note=[F.note+(F.cut?'<br>(cut at the top;'
+     +((w||700)<30*fs?'<br>':' ')+'choose one model to see all of it)':''),
+     F.files||''].filter(Boolean).join('<br>');
+   if(note) L.legend.title={text:note,side:'top',font:{size:fs}};
    // the hover's lines (week, median, ranges) read from the left
    L.hoverlabel={align:'left'};
    return L;
@@ -1453,8 +1455,10 @@
      marker:{size:6,symbol:'circle-open'},legendrank:50,
      customdata:aftX.map((d,i)=>'settled outcome · '+WEEKW+fmtDate(d)+'<br>'+fmtV(aftY[i])),
      hovertemplate:'%{customdata}<extra></extra>'}));
+   const files=fanFiles(ms,loc);
    if(one||!ms.length)
-     return {traces:traces, note:'', yrange:null, cut:false, tops:tops};
+     return {traces:traces, note:'', yrange:null, cut:false, tops:tops,
+             files:files};
    // together, the y axis is scaled to what the reader compares: its top
    // is 1.1 times the largest observed value in the window (the settled
    // outcome included), median and 50% upper bound of every model drawn
@@ -1467,9 +1471,27 @@
    qsAt.forEach(qs=>Object.values(qs||{}).forEach(q=>cmp.push(q['0.5'],q['0.75'])));
    const top=1.1*Math.max(0,...cmp.filter(v=>v!=null&&isFinite(v)));
    const yrange=top>0?[0,top]:null;
-   return {traces:traces, yrange:yrange, tops:tops,
+   return {traces:traces, yrange:yrange, tops:tops, files:files,
      cut:fanCut(tops,null,yrange),
      note:'Shaded: '+bands[0][2]+" of each model's forecasts fall here"};
+ }
+ // what models ms draw at loc (forecast_aids.written_fans): the run's
+ // files, after the cap or the ceiling that narrowed them, or, where a file
+ // lacks the location, the model's own forecast from before it. '' for a
+ // run with neither whose files hold every location, and off the hub
+ function fanFiles(ms,loc){
+   const w=FANC.written;
+   if(!w||!ms.length) return '';
+   const cap=(w.tail||'').split(' ').pop();
+   const own=ms.filter(m=>((w.kept||{})[m]||[]).includes(loc));
+   const filed=m=>(w.files||[]).includes(m);
+   if(own.length===ms.length)
+     return cap?'Shown before the '+cap+": not in the run's files"
+               :own.some(filed)?"Not in the run's files":'';
+   return [cap?"From the run's files, after "+w.tail:'',
+     ...own.map(m=>cap?(MNAMES[m]||m)+': not in its file, so before the '+cap
+       :filed(m)?(MNAMES[m]||m)+': not in its file':'')]
+     .filter(Boolean).join('<br>');
  }
  // whether a model's widest band runs past the top of y range yr within x
  // range xr (null: every week); a y axis fitted to the data (yr null)

@@ -15,7 +15,6 @@ _pf_engine_state, _optional_rows, _run_all) | the forecast archive
 """
 from __future__ import annotations
 
-import html as _htmlmod
 import math as _math
 import shutil
 import sys
@@ -159,6 +158,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     of its fit (fitted.by_member); its categories are measured from the newest
     week it used. Mutates `outcome`; the caller contains failures."""
     from app.core import fitted as _fitted
+    from app.core import written as _written
     import json as _json
     from datetime import date as _dd
     from datetime import timedelta as _tdd
@@ -171,7 +171,6 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
     from app.core import run_label as _run_label_mod
     from app.core.report import (categorical_probs,
                                  categorical_probs_from_quantiles)
-    from app.core.report_v2 import CATS
     from app.core.scoring import summary_table_html
     from app.core.submit import hub_reference_date
     n2a = dict(zip(locs.location_name, locs.abbreviation))
@@ -201,9 +200,9 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                     return _fitted.Basis(float(c.get("last_observed", 0.0)))
         return b
 
-    def _span(b):
-        """What a card keeps of a change over more than one week."""
-        return {"weeks": b.weeks, "since": b.week} if b.behind else {}
+    # the week the maps are about: one after the as-of (hub horizon 0)
+    _week1 = (_dd.fromisoformat(spec.forecast_date)
+              + _tdd(days=7)).isoformat()
 
     def _q1_of(qd):
         q1 = (qd or {}).get("0", (qd or {}).get(0))   # one week ahead
@@ -223,15 +222,10 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                 continue
             med1 = float(min(q1.items(),
                              key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-            # hover_html reaches innerHTML: escape the name
-            hover = (f"<b>{_htmlmod.escape(loc)}</b><br>{lo.words}"
-                     f"<br>next week's median: {med1:,.0f}<br>" +
-                     "<br>".join(f"{c.replace('_',' ')}: "
-                                 f"{probs.get(c,0):.0%}" for c in CATS
-                                 if probs.get(c, 0) >= 0.005))
+            hover = _written.hover(loc, lo, med1, _week1, probs)
             out[n2a[loc]] = {"probs": probs, "name": loc,
                              "abbr": n2a[loc], "fips": n2f.get(loc, ""),
-                             "hover_html": hover, **_span(lo)}
+                             "hover_html": hover, **lo.span}
         return out
 
     def _q_nat_card(q_by_loc, model):
@@ -251,11 +245,10 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
             return None
         med_us = float(min(q1.items(),
                            key=lambda kv: abs(float(kv[0]) - 0.5))[1])
-        hover_us = (f"<b>United States</b><br>{lo_us.words}"
-                    f"<br>next week's median: {med_us:,.0f}")
+        hover_us = _written.hover("United States", lo_us, med_us, _week1)
         return {"probs": probs_us, "name": "United States",
                 "abbr": "US", "fips": "US", "hover_html": hover_us,
-                **_span(lo_us)}
+                **lo_us.span}
 
     cards_by_model = {}
     nat_cards = {}
@@ -384,7 +377,7 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
                         "forecast_times": f_t, "quantiles": q_by_t,
                         "title": title,
                         "settled": settled_by_loc.get(loc)},
-                "cat_probs": probs_l or {}, **_span(b_l),
+                "cat_probs": probs_l or {}, **b_l.span,
                 "table_rows": [(d, v) for d, v in obs_pairs[-6:]]}
         except Exception:
             continue

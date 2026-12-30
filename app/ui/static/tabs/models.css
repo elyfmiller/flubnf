@@ -103,6 +103,8 @@ a.btn.md-more{padding:.3rem .8rem;font-size:var(--fs-label)}
 /* its values badge wraps in a phone-width window rather than clip */
 .md-figcap > span{min-width:0;max-width:100%}
 .md-figcap .uk-badge{white-space:normal}
+/* under the forecast chart: whether it draws the run's files */
+.md-files{margin:.3rem 0 0;color:var(--mut);font-size:var(--fs-label)}
 /* an equation's note (diagrams.html _eq, kit): close under its line,
    apart from the next equation */
 .eqpanel .md-eqnote{max-width:44rem;margin:-.2rem auto .7rem}

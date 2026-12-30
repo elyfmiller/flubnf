@@ -1653,10 +1653,30 @@ def _left_out_changed(dirpath: Path, text: str) -> bool:
     return said not in text if said else "data-left-out" in text
 
 
+#: {report path: the files' time it was last rebuilt for}, so files dated
+#: ahead of the clock cost one rebuild and not one per view
+_REPORT_FILES_AT: dict = {}
+
+
+def _files_changed(dirpath: Path, text: str) -> bool:
+    """Whether a file the report draws (written.files_mtime) changed after
+    the report was stored, or all of them are gone while it says it reads
+    them; False without the bundle to rebuild it from."""
+    from app.core import report_v2, written
+    f = dirpath / "report.html"
+    if not (dirpath / report_v2.BUNDLE_NAME).is_file():
+        return False
+    at = written.files_mtime(dirpath)
+    if not at:
+        return 'id="map-from">Categories from' in text
+    return (at > f.stat().st_mtime and _REPORT_FILES_AT.get(str(f)) != at)
+
+
 def _report_for_serving(dirpath: Path) -> str:
     """The stored weekly report, rebuilt in place from its inputs bundle
     when older than the builder sources (report_v2.builder_sources_mtime),
-    or when what it says of the hub's copy has changed (_left_out_changed).
+    when a file it draws has changed (_files_changed), or when what it says
+    of the hub's copy has (_left_out_changed).
     Without a bundle, report_v2.legacy_theme_carry restyles at serve time
     (file untouched). Any failure serves the stored file: never a 500."""
     from app.core import report_v2
@@ -1665,6 +1685,7 @@ def _report_for_serving(dirpath: Path) -> str:
     try:
         src_m = report_v2.builder_sources_mtime()
         if f.stat().st_mtime >= src_m \
+                and not _files_changed(Path(dirpath), text) \
                 and not _left_out_changed(Path(dirpath), text):
             return text                                    # fresh: verbatim
         b = Path(dirpath) / report_v2.BUNDLE_NAME
@@ -1679,7 +1700,10 @@ def _report_for_serving(dirpath: Path) -> str:
                     report_v2.SUPPORTED_BUNDLE_VERSIONS:
                 raise ValueError("unknown report bundle version "
                                  f"{bundle.get('version')!r}")
+            from app.core.written import files_mtime
+            at = files_mtime(dirpath)
             report_v2.render_bundle(bundle, f)
+            _REPORT_FILES_AT[str(f)] = at
             return f.read_text(encoding="utf-8")
         except Exception:
             _REPORT_REBUILD_FAILED[str(f)] = src_m
@@ -2016,13 +2040,14 @@ def run_supersession(run_id: str) -> dict:
             "one_model": one, "on_output": bool(order)}
 
 
-def median_table(models: dict) -> dict:
+def median_table(models: dict, convention=None) -> dict:
     """A run's median forecasts for the run page: {"hs": ["h0".."h3"],
     "models": {model: [(location, [cells])]}}, the stored horizons read as
-    the hub's (app/core/horizons.py), US first, values with thousands
+    the hub's (app/core/horizons.py; `convention`: the one results.json
+    recorded, else told from the keys), US first, values with thousands
     separators."""
     from app.core.horizons import HORIZONS, models_to_canonical
-    canon = models_to_canonical(models or {})
+    canon = models_to_canonical(models or {}, convention)
     out = {}
     for model, locs in (canon or {}).items():
         if not isinstance(locs, dict):

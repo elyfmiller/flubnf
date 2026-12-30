@@ -1216,7 +1216,8 @@ def forecast_page(request: Request, ds):
     if res:
         # the stored convention, as the hub's forecast_page passes it: the
         # fan script places stored horizon h at the as-of + 7h
-        for m, md in (res.get("models") or {}).items():
+        from app.core.horizons import stored_models
+        for m, md in stored_models(res).items():
             good = {n: qs for n, qs in md.items()
                     if isinstance(qs, dict)
                     and all(isinstance(v, dict) for v in qs.values())}

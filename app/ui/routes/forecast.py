@@ -258,11 +258,12 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
                            "values": [float(v) for v in g.value]}
     except Exception:
         pass
-    fanq = {}
+    fanq, fan_facts = {}, {}
     # fans: the latest STORED run's models (no session gate: they survive a
     # restart; the card title names the run's date)
     if res:
-        for mname, md in res["models"].items():
+        from app.core.horizons import stored_models
+        for mname, md in stored_models(res).items():
             good = {loc: qs for loc, qs in md.items()
                     if all(isinstance(v, dict) for v in qs.values())}
             if good:
@@ -276,6 +277,10 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         fanq = _fa.widen_fans(
             fanq, _fa.wide_levels(_state / "workroots" / rid if rid else ""),
             res.get("forecast_date", ""))
+        # then the run's files, where they hold the location: after the
+        # upper-tail cap and the rounding, as sent
+        fanq, fan_facts = _fa.written_fans(fanq, rid,
+                                           res.get("forecast_date", ""))
     # the FluSight hub's own forecasts for the same week (a vintage run's
     # comparison; none recorded = no toggle)
     official = _official_overlay(
@@ -382,7 +387,8 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         # the chart's axis words, value kind, first location and drawing
         # order (forecast_aids.fan_chart)
         "fan_chart_json": _script_json(_fa.fan_chart(
-            fanq, label=_fa.HUB_VALUE_LABEL, first_label=US_CHOICE)),
+            fanq, label=_fa.HUB_VALUE_LABEL, first_label=US_CHOICE,
+            written=fan_facts)),
         "model_names_json": _script_json(templating._model_names()),
         "member_colors_json": _script_json(_member_colors()),
         "season_colors_json": _script_json(_season_colors()),
@@ -904,6 +910,8 @@ def run_page(request: Request, run_id: str):
         "modified_digest": (_knobs.digest(_knobs.record_of(spec_json))
                             if _runs.is_modified(spec_json) else ""),
         # a legacy run's retired blend is not shown
+        # the horizons they were stored under
+        "horizon_convention": res.get("horizon_convention"),
         # a model that fitted no location (the PF in a Groundhog-only run)
         # gets no empty table
         "models": {m: v for m, v in (res.get("models") or {}).items()

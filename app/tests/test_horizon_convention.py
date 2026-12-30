@@ -278,7 +278,8 @@ def test_home_outlook_reads_the_recorded_convention():
            "models": {"analogue": {"Ohio": {"1": q, "2": q, "3": q}}}}
     cards, _meta = ui_home._outlook_cards(res, None)
     assert cards["39"].get("probs")
-    assert "1-wk median: 125" in cards["39"]["hover_html"]
+    assert ("median, week ending Jan 10: 125"
+            in cards["39"]["hover_html"])
 
 
 def test_a_console_run_records_its_convention(pipeline_env):

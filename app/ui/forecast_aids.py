@@ -268,8 +268,9 @@ def _grid_levels(workroot) -> dict:
     """A hub run's 95% ranges from its weekly report's bundle: the "All
     locations" grid (report_grid, bundle version 8) keeps each model's own
     forecast at 2.5% and 97.5%, the same forecast results.json keeps at
-    10% to 90% (before the upper-tail cap; the submitted file is after
-    it). National keyed "US"; {} without a grid."""
+    10% to 90% (before the upper-tail cap; written_fans then draws the
+    run's files, which are after it). National keyed "US"; {} without a
+    grid."""
     from app.core import report_grid, report_v2
     try:
         bundle = json.loads((Path(workroot) / report_v2.BUNDLE_NAME)
@@ -385,6 +386,26 @@ def widen_fans(fanq: dict, wide: dict, fc_date: str) -> dict:
     return out
 
 
+def written_fans(fanq: dict, rid, fc_date: str) -> tuple:
+    """(fans, facts) of a hub run's chart: the fans as the run's files hold
+    them (app/core/written.fans), and what its caption says: {"tail": what
+    narrowed the files ("" for nothing), "files": the models with a file,
+    "kept": {model: [locations drawn from the model's own forecast]}}."""
+    from app.core import report_grid, written
+    from app.core.runs import APP_STATE
+    from app.ui import shared
+    filed = {}
+    if rid and fanq:
+        try:
+            filed = report_grid.submitted_fans(
+                Path(APP_STATE) / "workroots" / str(rid))
+        except Exception:
+            filed = {}
+    out, kept = written.fans(fanq, filed, fc_date)
+    return out, {"tail": shared._run_tail(rid) if fanq else "",
+                 "files": sorted(filed), "kept": kept}
+
+
 def fan_first(locations, national: str = "") -> str:
     """The location the chart's list starts with: a dataset's national
     group when it names one, else the national series among `locations`;
@@ -398,18 +419,20 @@ def fan_first(locations, national: str = "") -> str:
 
 def fan_chart(fanq: dict, *, label: str, kind: str = "count",
               national: str = "", first_label: str = "",
-              dataset: str = "") -> dict:
+              dataset: str = "", written: dict | None = None) -> dict:
     """What the Forecasts card's script reads beside the fans (FANC): the
     y axis's words, whether values are counts (whole numbers in the hover)
     or rates, the location listed first and its name there, the models'
     drawing order (the weekly report's: the first drawn sits under the
-    others) and the dataset's name for a saved figure ("" on the hub)."""
+    others), the dataset's name for a saved figure ("" on the hub) and, on
+    the hub, whether the fans are the run's files (written_fans)."""
     from app.core import report_grid
     locs = [l for qs in (fanq or {}).values() for l in qs]
     first = fan_first(locs, national)
     return {"label": label, "kind": "rate" if kind == "rate" else "count",
             "first": first, "first_label": (first_label or first) if first
-            else "", "order": list(report_grid.MODELS), "dataset": dataset}
+            else "", "order": list(report_grid.MODELS), "dataset": dataset,
+            **({"written": written} if written else {})}
 
 
 def dataset_value_label(ds, res=None) -> str:

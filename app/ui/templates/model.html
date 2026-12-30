@@ -227,6 +227,8 @@
 {{ model_detail }}
 <script>
  const FANQ = {{ fanq_json | safe }};
+ // whether they are the run's files (forecast_aids.written_fans)
+ const FACTS = {{ fan_facts_json | default('{}', true) | safe }};
  const ROBS = {{ run_obs_json | safe }};
  // member -> loc -> the weeks it treated as unreported (outcome data_flags)
  const RASIDE = {{ run_aside_json | safe }};
@@ -277,11 +279,21 @@
      '<div class="carousel"><button type="button" class="quiet cnav" id="pv" aria-label="Previous location">◀</button>'
      +'<span class="hint" id="pos" aria-live="polite"></span>'
      +'<button type="button" class="quiet cnav" id="nx" aria-label="Next location">▶</button></div>'
-     +'<div id="plot" style="min-height:420px"></div>';
+     +'<div id="plot" style="min-height:420px"></div>'
+     +'<p class="md-files" id="md-files" hidden></p>';
    document.getElementById('pv').onclick=()=>{IDX--;draw();};
    document.getElementById('nx').onclick=()=>{IDX++;draw();};
  }
  let drawSeq=0;
+ // what the fan is at loc, in the Forecast tab's words (its fanFiles): the
+ // run's file, or the model's own forecast where the file lacks it
+ function filesWords(loc){
+   const cap=(FACTS.tail||'').split(' ').pop();
+   if(((FACTS.kept||{})[MNAME]||[]).includes(loc))
+     return cap?'Shown before the '+cap+": not in the run's files."
+       :(FACTS.files||[]).includes(MNAME)?"Not in the run's files.":'';
+   return cap?"From the run's files, after "+FACTS.tail+'.':'';
+ }
  async function draw(){
    if(!LOCS.length) return;
    IDX=((IDX%LOCS.length)+LOCS.length)%LOCS.length;
@@ -293,6 +305,8 @@
      Object.assign(SERIES, await r.json());
    }
    if(tok!==drawSeq) return;            // a later flip draws its own location
+   const fl=document.getElementById('md-files');
+   fl.textContent=filesWords(loc); fl.hidden=!fl.textContent;
    const s=SERIES[loc]||{dates:[],values:[]};
    const hs=Object.keys(qs).sort();
    const FD={{ date | tojson }};

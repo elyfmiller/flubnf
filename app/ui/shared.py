@@ -492,6 +492,21 @@ def _run_aside(rid) -> dict:
         return {}
 
 
+def _run_tail(rid) -> str:
+    """What narrowed a run's files above the median, in words
+    (written.tail_words of its ledger outcome); "" for neither, no run or
+    an unreadable row."""
+    import json as _json
+    from app.core import written
+    from app.core.runs import run_row
+    try:
+        row = run_row(rid) if rid else None
+        return written.tail_words(_json.loads((row or {}).get("outcome")
+                                              or "{}"))
+    except Exception:
+        return ""
+
+
 def _wrote_forecasts(res: dict) -> bool:
     """Whether a run's results hold forecasts from the model it asked for
     (either member for "all": the Groundhog runs without the filter);

@@ -78,6 +78,12 @@ class Basis(NamedTuple):
         return min(self.behind, 3)
 
     @property
+    def span(self) -> dict:
+        """What a map card keeps of a change over more than one week
+        (span_note reads it); {} for one week."""
+        return {"weeks": self.weeks, "since": self.week} if self.behind else {}
+
+    @property
     def words(self) -> str:
         """A hover's lines for it (HTML; numbers and a date, nothing to
         escape)."""
