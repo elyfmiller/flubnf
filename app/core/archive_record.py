@@ -183,6 +183,17 @@ def one_model(spec) -> bool:
     return str(_spec_dict(spec).get("engine") or "all") in MODEL_ABBR
 
 
+def export_member(model_dir: str) -> str:
+    """The member key (knobs.MEMBERS) whose forecast a hub run's export
+    folder holds, under FluBNF's own names (submit.OWN_IDS): the filter
+    without the Oracle step is the filter's; "" for any other folder."""
+    from app.core.knobs import MEMBERS
+    from app.core.submit import MODIFIED_EXPORT, OWN_IDS, PLAIN
+    m = next((m for m, own in OWN_IDS.items()
+              if model_dir in (own, own + MODIFIED_EXPORT)), "")
+    return MEMBERS[0] if m == PLAIN else m
+
+
 def _member(model_dir: str) -> str:
     """The member (submit.file_member) whose file a run's folder of this
     name holds: a submission folder's under its hub name or its -modified
@@ -268,13 +279,14 @@ def run_complete(outcome: dict, spec, folder, status: str = "ok") -> bool:
     runs.is_research)."""
     from app.core.custom_run import EXPORT_DIR
     from app.core.knobs import MEMBERS
+    from app.core.oracle import wanted
     from app.core.runs import _spec_dict, oracle_applied
     from app.core.submit import PLAIN
     o = outcome if isinstance(outcome, dict) else {}
     d = _spec_dict(spec)
     extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
     asked = ([d["engine"]] if one_model(d) else list(MEMBERS))
-    plain = str(extra.get("oracle") or "").startswith("none")
+    plain = not wanted(extra)
     # a record that does not say ("oracle" absent: from before the step was
     # recorded) is not held incomplete for it
     if status not in ("ok", "partial") or o.get("submission_withheld") \

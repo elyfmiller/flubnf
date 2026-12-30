@@ -713,8 +713,8 @@ def _run_all(spec: RunSpec) -> None:
         _knobs_mod = _knobs.modified(spec)
         if _knobs_mod:
             _knobs.write_record(workroot / "knobs.json", spec)
-            outcome["knobs"] = _knobs.summary(_knobs.record_of(spec),
-                                              _knobs.override_reason(spec))
+            outcome["knobs"] = _knobs.summary(
+                _knobs.record_of(spec), _knobs.override_reason(spec), spec)
         # the output-floor knob: passed only when set (shipped calls unchanged)
         _lam = _knobs.value_of(spec.extra, "output.floor_lam")
         _fkw = {} if _lam is None else {"lam": float(_lam)}
@@ -911,8 +911,8 @@ def _run_all(spec: RunSpec) -> None:
                 outcome["pf_failures"] = fails
         if pf_wanted and pf_state == "ready" and not _pf_failed:
             # the Oracle step (app/core/oracle.py), before anything downstream
-            # and before the floor. oracle = none is research: file withheld
-            # in step 4, oracle.json records the step did not run.
+            # and before the floor. oracle = none is research: its file is
+            # an export (step 4), oracle.json records the step did not run.
             if outcome["oracle_wanted"]:
                 _phase("the Oracle step: the donor bank from the vintage")
                 pf_raw = pf_samples

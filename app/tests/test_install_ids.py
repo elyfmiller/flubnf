@@ -224,6 +224,12 @@ def test_a_run_on_a_fresh_install_writes_exports_only(console, extra, own,  # no
     for name in own:
         assert name in page
     assert 'id="run-exports"' in page and "No submission files" not in page
+    # with changed settings the page names them as they are
+    assert ("&lt;model&gt;_mod" in page) is ("knobs" in extra)
+    assert "-modified" not in page.partition('id="modified-note"')[2]
+    # the weekly report, Home's map and the charts draw them
+    from app.core import report_grid
+    assert set(report_grid.submitted_fans(w)) == set(report_grid.MODELS)
     assert "NAU_PyBNF" not in " ".join(
         str(p) for p in runs_mod.APP_STATE.rglob("*"))
 
