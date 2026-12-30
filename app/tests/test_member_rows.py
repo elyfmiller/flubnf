@@ -300,3 +300,34 @@ def test_the_ticks_tell_the_page(started, monkeypatch, tmp_path):  # noqa: F811
     for html in (page, _hub()):
         assert re.search(r'name="engine" id="model-pick" value="\w+" '
                          r'autocomplete="off"', html)
+
+
+@needs_js
+@pytest.mark.parametrize("which", ["hub", "dataset"])
+@pytest.mark.parametrize("engine_was,ticks", [
+    ("all", [True, True]), (PF, [True, False]), (GH, [False, True])])
+def test_the_ticks_open_on_the_remembered_choice(
+        started, monkeypatch, tmp_path, which, engine_was, ticks):  # noqa: F811
+    """The script writes the posted field from the ticks as the page loads,
+    so the ticks as served must be the remembered choice's: a wrong one
+    would start another run than the form was left on."""
+    if which == "hub":
+        assert _start(started, _browser_form(
+            _saved_form(), engine=engine_was, oracle="on")).engine == engine_was
+        page = _hub()
+    else:
+        page = _dataset(monkeypatch, tmp_path)
+        ds = re.search(r'name="dataset" value="([^"]+)"', page).group(1)
+        monkeypatch.setitem(datasets_ui._LAST, ds, {
+            "forecast_date": "", "locations": ["all"], "engine": engine_was,
+            "weeks_to_drop": 0, "replicates": 3, "season_start": "",
+            "flusurv": False})
+        page = _client().get(f"/forecast?source={ds}").text
+    assert f'name="engine" id="model-pick" value="{engine_was}"' in page
+    served = [re.search(rf'id="fc-on-{i}"[^>]*>', page).group(0)
+              for i in (1, 2)]
+    assert [" checked" in t for t in served] == ticks
+    got = _run(tmp_path, page, """
+      return [[el("fc-on-1").checked, el("fc-on-2").checked],
+              el("model-pick").value];""")
+    assert got == [ticks, engine_was]
