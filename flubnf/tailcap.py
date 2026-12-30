@@ -533,10 +533,10 @@ def ratios_behind(series_by_fips: Mapping[str, Iterable], asof,
     history_ratios at horizon h + behind from it. 0 is history_ratios."""
     from datetime import date as _date, timedelta
     k = int(behind)
-    if not k:
-        return history_ratios(series_by_fips, asof, level=level)
-    asof_d = asof if isinstance(asof, _date) else _date.fromisoformat(str(asof)[:10])
     hs = [int(h) for h in horizons]
+    if not k:
+        return history_ratios(series_by_fips, asof, level=level, horizons=hs)
+    asof_d = asof if isinstance(asof, _date) else _date.fromisoformat(str(asof)[:10])
     got = history_ratios(series_by_fips, asof_d - timedelta(days=7 * k),
                          level=level, horizons=[h + k for h in hs])
     return {h: got[h + k] for h in hs}

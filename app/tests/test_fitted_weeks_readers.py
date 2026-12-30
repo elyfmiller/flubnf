@@ -210,6 +210,29 @@ def test_each_members_ceiling_reads_its_own_weeks(seen):
     assert "weeks_behind" not in _outcome()["tail_hist"]
 
 
+def test_a_week_never_reported_is_a_week_behind_too(seen):
+    """Ohio's newest week is blank in the file and nobody chose anything: its
+    level ends a week early all the same, so the ceiling reads history from
+    that week, and its change spans two weeks."""
+    vf = seen["set_ohio"]("")
+    _, out = _run(None, knobs=HIST)
+    ohio, utah = _reported(vf, "Ohio"), _reported(vf, "Utah")
+    assert len(ohio) == len(utah) - 1
+    for limits in seen["hist"]:
+        assert limits[FIPS["Ohio"]] == {
+            h: 10.0 * (4.0 + h) * tc.recent_level(ohio) for h in range(4)}
+        assert limits[FIPS["Utah"]][0] == 3.0 * tc.recent_level(utah)
+    assert out["tail_hist"]["weeks_behind"] == {
+        "pf": {"Ohio": 1}, "analogue": {"Ohio": 1}}
+    # no model left a reported week out
+    assert "level_left_out" not in out["tail_hist"]
+    res = json.loads((_workroot() / "results.json").read_text())
+    assert fitted.KEY not in res
+    cards, _ = home._outlook_cards(res)
+    assert cards[FIPS["Ohio"]]["weeks"] == 2
+    assert "weeks" not in cards[FIPS["Utah"]]
+
+
 def test_results_and_report_name_the_weeks_left_out(seen):
     seen["set_ohio"](5.0)
     _, out = _run(SET_ASIDE, knobs={})
