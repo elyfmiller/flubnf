@@ -37,6 +37,7 @@
    {% if not dataset %}<a class="btn gold" href="/data?tab=own">{{ tips.icon("upload") }} Upload a dataset</a>{% endif %}
    <a class="btn quiet" href="/retro?tab=own">{{ tips.icon("refresh") }} Replay past weeks</a>
    <a class="btn quiet" href="/sandbox">{{ tips.icon("folder") }} Sandbox: write and fit your own model</a>
+   {% if hub_runs %}<a class="btn quiet" id="hm-own-hub" href="/?tab=hub">{{ tips.icon("calendar") }} Your FluSight forecasts</a>{% endif %}
   </div>
  </div>
  <div class="card" id="hm-own-latest">

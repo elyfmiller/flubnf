@@ -110,14 +110,16 @@ def test_a_damaged_memory_is_no_memory():
         assert client.get("/").status_code == 200
 
 
-def test_a_new_console_opens_on_your_data_and_one_with_runs_on_flusight(
-        tmp_path, monkeypatch):
+def test_every_console_opens_on_your_data(tmp_path, monkeypatch):
+    """One that has forecast FluSight too: its Home then leads there."""
     from app.core import runs
     monkeypatch.setattr(source, "default", DEFAULT)
     monkeypatch.setattr(runs, "APP_STATE", tmp_path / "state")
-    assert source.current() == "own"
+    assert source.current() == "own" and not source.has_hub_runs()
     assert not (tmp_path / "state").exists()          # asking writes nothing
-    assert "Forecast your own" in client.get("/").text
+    home = client.get("/").text
+    assert "Forecast your own" in home and "hm-own-hub" not in home
+    source._path().unlink()
     led = runs.Ledger()
 
     def run(**extra):
@@ -125,12 +127,16 @@ def test_a_new_console_opens_on_your_data_and_one_with_runs_on_flusight(
                             forecast_date="2024-01-06", extra=extra)
         led.open_run(spec, tmp_path / "w", {})
     run(dataset={"id": "kids-1", "digest": "1", "name": "Kids"})
-    assert source.current() == "own"                  # an own-data run
+    assert not source.has_hub_runs()                  # an own-data run
     run()
+    assert source.current() == "own" and source.has_hub_runs()
+    for path in ("/storage", "/"):
+        assert _header(client.get(path).text)["now"] == "Your data"
+    assert ('id="hm-own-hub" href="/?tab=hub"') in client.get("/").text
+    # the one last used is kept: a console on FluSight opens there again
+    assert "US categorical forecast" in client.get("/?tab=hub").text
     assert source.current() == "hub"
-    # the choice made since outranks it
-    client.get("/data?tab=own")
-    assert source.current() == "own"
+    assert "US categorical forecast" in client.get("/").text
 
 
 def test_the_shortcuts_follow_the_source():
@@ -157,18 +163,10 @@ def test_a_runs_page_shows_the_runs_source(tmp_path, monkeypatch):
         "FluSight"
 
 
-def test_a_flusight_console_stays_on_flusight_when_its_ledger_is_cleared(
-        tmp_path, monkeypatch):
-    """What a console opens on is read from its ledger until a page has
-    been shown; a new console's own opening is no choice."""
-    monkeypatch.setattr(source, "default", lambda: "own")
-    client.get("/")
+def test_a_page_with_one_view_writes_no_memory():
+    for path in ONE:
+        client.get(path)
     assert _memory() == {}
-    monkeypatch.setattr(source, "default", lambda: "hub")
-    client.get("/")
-    assert _memory() == {"source": "hub"}
-    monkeypatch.setattr(source, "default", lambda: "own")      # cleared
-    assert source.current() == "hub"
 
 
 def test_stop_returns_to_the_page_of_what_was_running(monkeypatch):
@@ -252,28 +250,11 @@ def test_the_newest_forecast_is_of_the_dataset_the_steps_name(monkeypatch):
     assert page.count("uk-step--done") == 1         # Alpha has none
 
 
-@pytest.mark.parametrize("path", ONE)
-def test_any_first_page_of_a_flusight_console_is_remembered(path,
-                                                            monkeypatch):
-    monkeypatch.setattr(source, "default", lambda: source.HUB)
-    monkeypatch.setattr(source, "from_ledger", lambda: source.HUB)
-    client.get(path)
-    assert _memory() == {"source": "hub"}
-    source._path().unlink()
-    monkeypatch.setattr(source, "default", lambda: source.OWN)
-    client.get(path)
-    assert _memory() == {}              # a new console: no choice made yet
-
-
-def test_a_ledger_that_cannot_be_read_opens_on_flusight(tmp_path,
-                                                        monkeypatch):
+def test_home_opens_with_a_ledger_that_cannot_be_read(tmp_path, monkeypatch):
     from app.core import runs
     monkeypatch.setattr(runs, "APP_STATE", tmp_path)
     (tmp_path / "ledger.sqlite").write_bytes(b"not a database, 100 bytes" * 9)
-    assert DEFAULT() == source.HUB
-    # shown, and not kept: it says nothing of the console once read
-    assert source.header()["source"] == source.HUB
-    assert _memory() == {}
+    assert DEFAULT() == source.OWN and not source.has_hub_runs()
 
 
 @pytest.mark.parametrize("meta", [

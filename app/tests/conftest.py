@@ -155,8 +155,8 @@ def _engine_pinned_private(monkeypatch):
 @pytest.fixture(autouse=True)
 def _the_flusight_source(monkeypatch):
     """The console opens on the FluSight hub, with no memory of a page an
-    earlier test opened (app/ui/source.py): a fresh state folder, which is
-    what a test has, would open on your own data. The switch's own tests
+    earlier test opened (app/ui/source.py): a console opens on your own
+    data. The switch's own tests
     (test_source_switch.py) put the default back."""
     from app.ui import source
     (TEST_STATE / source.NAME).unlink(missing_ok=True)
