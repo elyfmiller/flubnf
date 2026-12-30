@@ -631,7 +631,7 @@ reads the reported weeks as before. Two readers still use the reported
 weeks: the weekly report's tail figures (`app/core/report_grid.tail_ratios`:
 the figure, its red and the arrow) and the pre-submission gate
 `scripts/sense_check.py` (the horizon-3 97.5% quantile over the mean of the
-last three reported weeks, failing above 30 times). For a state with a week
+last three weeks reported at the file's as-of, failing above 30 times). For a state with a week
 left out of the cap's level, the report can show the filed figure above n
 while the file sits at the cap's limit, and the gate can fail. When the
 cap and the gate read the same three weeks, 10 times the larger level is
