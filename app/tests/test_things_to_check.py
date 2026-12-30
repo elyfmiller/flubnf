@@ -205,6 +205,15 @@ def test_the_page_of_the_1114_week_lists_idaho_and_folds_a_long_list(page):
     assert "Narrowed by" not in card
 
 
+def test_a_list_of_six_is_shown_whole(page):
+    """A fold that hides one location says no less than its row."""
+    for n, folded in ((6, False), (7, True)):
+        text = page({"rescale": {"by_location": {PF: rescale.record(
+            {f"L{i}": [(10.0, 20.0 + i, True, 0)] for i in range(n)})}}})
+        assert ('id="run-check-moved"' in text) == folded
+        assert all(f"<b>L{i}</b>" in text for i in range(n))
+
+
 def test_an_own_data_run_has_the_list_in_its_own_words(page):
     """Its files have no coverage line, so the page said nothing by name."""
     ds = {"id": "kids-1", "digest": "1", "name": "Kids"}

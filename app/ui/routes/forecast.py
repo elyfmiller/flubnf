@@ -901,10 +901,9 @@ def run_page(request: Request, run_id: str):
     except (ValueError, TypeError):
         _sd = {}
     _sd = _sd if isinstance(_sd, dict) else {}
-    # what the run recorded about its own limits, once it has ended
+    # what the run recorded about its own limits (a live run: nothing yet)
     from app.core.coverage import to_check
-    checks = (None if status == "running"
-              else to_check(o, str(_sd.get("engine") or "all")))
+    checks = to_check(o, str(_sd.get("engine") or "all"))
     hub_live = bool(spec_json) and not dsx and not is_research(spec_json) \
         and _spec_mode(_sd) == "realtime"
     # the header shows the run's own source: its dataset's, or the hub; a
