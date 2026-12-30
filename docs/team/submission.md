@@ -3956,7 +3956,8 @@ and CDC's rules. The season's facts are in
 
 ## Open
 
-- 2026-11-11: scripts/sense_check.py's gate compares ratio > 30 in
+- 2026-11-11 (fixed 2026-12-30, with the tolerance and the test named
+  here): scripts/sense_check.py's gate compares ratio > 30 in
   floating point, so a file capped at 10x the larger level fails at an
   exact 30x where a state's two earlier weeks are 0 (Now, 2026-11-11,
   point 1). Fix with a tolerance (3 x upper > 30 x sum, or ratio > 30
