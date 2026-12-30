@@ -64,10 +64,6 @@ def _edit(root, fn) -> None:
     ui_shared._invalidate_scans()
 
 
-def _repeat(root) -> None:
-    _edit(root, lambda ls: ls + [r for r in ls if r[11:14] == "39,"])
-
-
 def _started(monkeypatch):
     monkeypatch.setattr(ui_state, "data_mod", data)
     started = []
@@ -166,6 +162,34 @@ def test_values_an_earlier_file_held_are_counted(tmp_path, monkeypatch):
     assert TF.lost(_live(root), WEEKS[0]) == (0, "")
 
 
+def test_the_newest_earlier_file_is_the_one_compared(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch,
+                vintages=[WEEKS[-3], WEEKS[-2], NEW])
+    # a week only the newest earlier file holds; the archive's own copy of
+    # the newest week lacks it too, and is no evidence against itself
+    for f in (_live(root), data.vintage_path(NEW)):
+        f = Path(f)
+        f.write_text("\n".join(
+            r for r in f.read_text().splitlines()
+            if not r.startswith(f"{WEEKS[-2]},39")) + "\n")
+    ui_shared._invalidate_scans()
+    n, words = TF.lost(_live(root), NEW)
+    assert n == 1 and f"reported by {WEEKS[-2]}" in words
+    assert reported.check().lost == 1
+    # an older week is a replay: its archived file is what was known then
+    old = Path(data.vintage_path(WEEKS[-2]))
+    old.write_text("\n".join(r for r in old.read_text().splitlines()
+                             if not r.startswith(f"{WEEKS[0]},39")) + "\n")
+    ui_shared._invalidate_scans()
+    assert TF.lost(old, WEEKS[-2])[0] == 1
+    assert reported.check(week=WEEKS[-2]).lost == 0
+
+
+def test_a_tick_is_for_one_file_and_one_reason():
+    marks = {TF.mark(f, w) for f in ("a", "b") for w in ("x", "y")}
+    assert len(marks) == 4 and TF.mark("a", "x") in marks
+
+
 # --- a file like the hub's of 2026-11-04 ----------------------------------------------
 
 @pytest.fixture
@@ -208,6 +232,8 @@ def test_the_file_of_november_4_is_refused_everywhere(half_replaced,
         t = client.get(page).text.replace("&#39;", "'")
         assert words in t and 'aria-label="Not checked"' in t, page
         assert 'id="data-confirm"' not in t
+    # what to do about it is the page's primary button
+    assert '<button class="gold" id="hub-pull"' in client.get("/data").text
     started = _started(monkeypatch)
     assert _post() == f"Not run: the hub's target file cannot be used: {r.error}."
     assert ui_state._status["flash_detail"] == TF.ADVICE
@@ -226,7 +252,9 @@ def _pull(monkeypatch, change):
 
 def test_update_data_says_a_refused_file(tmp_path, monkeypatch):
     root = _hub(tmp_path / "hub", monkeypatch)
-    flash, kind = _pull(monkeypatch, lambda: _repeat(root))
+    # the repeats hold other values, as the hub's did
+    flash, kind = _pull(monkeypatch, lambda: _edit(root, lambda ls: ls + [
+        r.replace(",40,", ",41,") for r in ls if r[11:14] == "39,"]))
     assert flash.endswith("the hub's target file cannot be used: 6 rows "
                           "repeat a location and week (Ohio). Update data "
                           "again in a few minutes.")
@@ -237,10 +265,13 @@ def test_update_data_says_a_refused_file(tmp_path, monkeypatch):
 
 def test_update_data_counts_the_values_gone(tmp_path, monkeypatch):
     root = _hub(tmp_path / "hub", monkeypatch, vintages=[WEEKS[-2]])
-    flash, kind = _pull(monkeypatch, lambda: _edit(
-        root, lambda ls: [r for r in ls if not r.startswith(f"{WEEKS[1]},39")]))
-    assert "1 value gone" in flash and kind == "warn"
-    assert (f"1 value the hub reported by {WEEKS[-2]} is missing from its "
+    # one row removed, one value blanked: neither is a revised value
+    flash, kind = _pull(monkeypatch, lambda: _edit(root, lambda ls: [
+        r.replace(",40,", ",,") if r.startswith(f"{WEEKS[2]},39") else r
+        for r in ls if not r.startswith(f"{WEEKS[1]},39")]))
+    assert "2 values gone" in flash and "revised" not in flash
+    assert kind == "warn"
+    assert (f"2 values the hub reported by {WEEKS[-2]} are missing from its "
             "newest file (Ohio)") in flash
 
 

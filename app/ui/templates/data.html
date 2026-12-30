@@ -65,10 +65,11 @@
      still intercepts a pull during run preparation #}
   {# the primary is what to do next: Update data once a check finds new
      flu data (never commits alone: routes/data.py _new_data), the
-     comparator folders missing, or no data at all; else the check (the
+     comparator folders missing, a file no run may read, or no data at
+     all; else the check (the
      script swaps them when a check answers); never Update data with no
      hub folder, since a pull is refused then #}
-  {% set pull_first = not hub_absent and (hub_new or comparators_missing or (not live_week and not n_vintages)) %}
+  {% set pull_first = not hub_absent and (hub_new or comparators_missing or (newest_report and newest_report.refused) or (not live_week and not n_vintages)) %}
   <div class="row hubacts">
   <form method="post" action="/freshness"><button class="{{ 'quiet' if pull_first else 'gold' }}" id="hub-check">Check for new data</button></form>
   <form method="post" action="/data/pull">
