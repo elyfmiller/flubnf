@@ -1,20 +1,74 @@
 """OPS: multi-season data-processing audit: every known trap, checked empirically."""
-import sys, glob, numpy as np, pandas as pd
-sys.path.insert(0,'.')
-from flubnf.settings import ARCHIVE, HUB
-issues, ok = [], []
+import glob
+import json
+import sys
 
-# 1. vintage inventory: gaps within seasons
-vints = sorted(p.name.split('_')[-1].removesuffix('.csv')
-               for p in ARCHIVE.glob('target-hospital-admissions_*.csv'))
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0,'.')
+from app.core import data as D
+from flubnf.settings import HUB
+issues, ok = [], []
+DAY = pd.Timedelta(days=1)
+
+def finish():
+    print("DATA AUDIT — multi-season accuracy")
+    print("="*60)
+    print(f"\nPASS ({len(ok)}):")
+    for o in ok:
+        print(f"  + {o}")
+    print(f"\nFINDINGS ({len(issues)}):")
+    for i in issues:
+        print(f"  ! {i}")
+
+# 1. vintage inventory: the weeks a run can read (the hub archive and the
+# shipped snapshots), and the FluSight rounds with none
+vints = D.vintages()
+if not vints:
+    issues.append(f"no vintages at all: {D.ARCHIVE} and {D.SHIPPED} hold none")
+    finish()
+    sys.exit(0)
+shipped = D.shipped_weeks()
+ok.append(f"vintages: {len(vints)} from {vints[0]} to {vints[-1]} ({len(shipped)} shipped with FluBNF)")
 d = pd.to_datetime(pd.Series(vints))
 gaps = d.diff().dt.days
-big = [(d[i-1].date(), d[i].date(), int(g)) for i, g in enumerate(gaps) if g and g > 14]
-ok.append(f"vintages: {len(vints)} from {vints[0]} to {vints[-1]}")
-for a,b,g in big: issues.append(f"vintage gap {a} -> {b} ({g} d) — seed dates must avoid; preflight exists")
+for i, g in enumerate(gaps):
+    if g and g > 14:
+        issues.append(f"vintage gap {d[i-1].date()} -> {d[i].date()} ({int(g)} d) — seed dates must avoid; preflight exists")
+cfg = HUB/'hub-config/tasks.json'
+if cfg.is_file():
+    ref = set()
+    for r in json.loads(cfg.read_text(encoding='utf-8')).get('rounds') or []:
+        for m in r.get('model_tasks') or []:
+            t = (m.get('task_ids') or {}).get('reference_date') or {}
+            ref |= {str(x) for k in ('required', 'optional') for x in t.get(k) or []}
+    # a round's data is as of the Saturday before its reference date; the
+    # weeks before the first vintage have no archive to be missing from.
+    # The list names every date a round could take, held or not
+    asof = sorted(str((pd.Timestamp(x) - 7*DAY).date()) for x in ref)
+    known, none = set(vints), D.no_data_weeks()
+    lost = [w for w in asof if vints[0] <= w <= vints[-1] and w not in known and w not in none]
+    if lost:
+        issues.append(f"FluSight round dates whose as-of week has no vintage: {', '.join(lost)}")
+    else:
+        ok.append("every FluSight round date so far has its as-of week's vintage, or no published data")
+else:
+    issues.append(f"no round list to check the vintages against ({cfg})")
+for w in shipped:
+    twin = D.archive_twin(w)
+    if twin is None:
+        continue
+    if twin['differ']:
+        issues.append(f"the hub archive's {w} differs from the shipped snapshot in {twin['differ']} of {twin['values']} values (runs read the snapshot)")
+    else:
+        ok.append(f"the hub archive's {w} holds the shipped snapshot's values")
+
+def read(v):
+    return pd.read_csv(D.vintage_path(v), dtype={'location': str})
 
 # 2. week-ending convention: all Saturdays?
-t = pd.read_csv(ARCHIVE/f'target-hospital-admissions_{vints[-1]}.csv')
+t = read(vints[-1])
 dates = pd.to_datetime(t['date'] if 'date' in t.columns else t['week_ending_date'])
 dows = dates.dt.dayofweek.unique()
 (ok if set(dows)=={5} else issues).append(
@@ -35,7 +89,7 @@ else: ok.append("location codes arrive zero-padded")
 # 4. value sanity across ALL vintages: negatives, NaN, dtype
 bad_neg, bad_nan = [], []
 for v in vints:
-    tv = pd.read_csv(ARCHIVE/f'target-hospital-admissions_{v}.csv')
+    tv = read(v)
     col = 'value'
     x = pd.to_numeric(tv[col], errors='coerce')
     if (x<0).any(): bad_neg.append((v, int((x<0).sum())))
@@ -48,7 +102,7 @@ else: ok.append("no NaNs in any vintage")
 # 5. duplicates: (location, date) unique within each vintage?
 dup = []
 for v in vints[-6:]:
-    tv = pd.read_csv(ARCHIVE/f'target-hospital-admissions_{v}.csv')
+    tv = read(v)
     dcol = 'date' if 'date' in tv.columns else 'week_ending_date'
     n = tv.duplicated(subset=['location', dcol]).sum()
     if n: dup.append((v, int(n)))
@@ -83,17 +137,12 @@ else: ok.append("no within-vintage week gaps in the latest vintage")
 # 8. revision behavior (backfill): quantify on the last 8 vintage pairs
 revs = []
 for v1, v2 in zip(vints[-9:-1], vints[-8:]):
-    a = pd.read_csv(ARCHIVE/f'target-hospital-admissions_{v1}.csv')
-    b = pd.read_csv(ARCHIVE/f'target-hospital-admissions_{v2}.csv')
+    a, b = read(v1), read(v2)
     dc = 'date' if 'date' in a.columns else 'week_ending_date'
     m = a.merge(b, on=['location', dc], suffixes=('_old','_new'))
-    ch = m[m.value_old != m.value_new]
+    # a cell empty in both is no revision
+    ch = m[(m.value_old != m.value_new) & ~(m.value_old.isna() & m.value_new.isna())]
     if len(m): revs.append(len(ch)/len(m))
-ok.append(f"revision rate between consecutive vintages: median {np.median(revs):.1%} of cells (backfill handling stays mandatory)")
+if revs: ok.append(f"revision rate between consecutive vintages: median {np.median(revs):.1%} of cells (backfill handling stays mandatory)")
 
-print("DATA AUDIT — multi-season accuracy")
-print("="*60)
-print(f"\nPASS ({len(ok)}):")
-for o in ok: print(f"  + {o}")
-print(f"\nFINDINGS ({len(issues)}):")
-for i in issues: print(f"  ! {i}")
+finish()

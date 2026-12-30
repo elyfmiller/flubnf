@@ -190,6 +190,9 @@
   {% if sel_vintage in shipped %}
   {% set src %}{% call tips.badge("info", "shipped snapshot", id="vb-shipped") %}Shipped snapshot for {{ sel_vintage }} ({{ shipped_labels[sel_vintage] }}){% endcall %}{% endset %}
   {{ tips.stat("Source", src, id="vb-source") }}
+  {# the hub archived this week after all: the snapshot is still what a
+     run reads, and the difference is what was revised since #}
+  {% if sel_twin %}{{ tips.stat("Hub archive's file", sel_twin, id="vb-twin") }}{% endif %}
   {% elif live_entry and sel_vintage == live_entry %}
   {# the live target file: the data a real-time run reads, not archived yet #}
   {{ tips.stat("Source", tips.badge("neutral", "target-data, not archived", id="vb-live"), id="vb-source") }}

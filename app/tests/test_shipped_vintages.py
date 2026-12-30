@@ -8,6 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -18,7 +19,7 @@ from app.core import retro                     # noqa: E402
 from app.core.runs import RunSpec              # noqa: E402
 from flubnf import vintages as shipped         # noqa: E402
 
-#: the eight files' digests, pinned: a change to a shipped byte must be a
+#: the nine files' digests, pinned: a change to a shipped byte must be a
 #: deliberate change here too
 PINNED = {
     "2024-11-23": "02e8c78d4d63ee32a5b0bfa171a400d4e0a816014cf272f5a7b2771dc9220ce0",
@@ -29,6 +30,7 @@ PINNED = {
     "2026-01-31": "6f5568795d7b423449bc313aa50e2e0ec7b2537c632d71646de6f6859f7303d6",
     "2026-03-07": "3efba5b93fedf706e13287e9b3dd02ce5d4c84dd60e12c66177b09e7e3c05478",
     "2026-04-25": "2b94797a483025ad46aedaf9b9d6e9af7f1bfcd671ab3e6ae2cdcf0918f155f1",
+    "2026-11-07": "0c4ebc1669f777f9d7d8cea94a54ba02060d3653ada806d092fc2522221ec90f",
 }
 FILLED_2024_25 = ["2024-11-23", "2024-12-07", "2025-01-04"]
 FILLED_2025_26 = ["2025-11-22", "2025-12-20", "2026-01-31", "2026-03-07",
@@ -70,16 +72,18 @@ def _archive(tmp_path, weeks):
 
 # ------------------------------------------------------------ union, precedence
 
-def test_vintages_is_the_sorted_union_and_the_archive_wins_a_clash(tmp_path, monkeypatch):
+def test_vintages_is_the_sorted_union_and_the_shipped_file_wins_a_clash(tmp_path, monkeypatch):
     arch = _archive(tmp_path, ["2098-10-11", "2098-10-25"])
     ship = _shipped_dir(tmp_path, ["2098-10-04", "2098-10-11", "2098-10-18"])
     monkeypatch.setattr(data, "ARCHIVE", arch)
     monkeypatch.setattr(data, "SHIPPED", ship)
     assert data.vintages() == ["2098-10-04", "2098-10-11", "2098-10-18",
                                "2098-10-25"]
-    # the clash: the archive's file, never the shipped copy
-    assert data.vintage_path("2098-10-11").parent == arch
-    assert data.vintage_source("2098-10-11")["kind"] == "archive"
+    # the clash: what the hub published that week, never a file its archive
+    # gained later
+    assert data.vintage_path("2098-10-11").parent == ship
+    assert data.vintage_source("2098-10-11")["kind"] == "shipped"
+    assert data.vintage_path("2098-10-25").parent == arch
     # a shipped-only week: the shipped file, with its commit as provenance
     p = data.vintage_path("2098-10-18")
     assert p.parent == ship
@@ -87,6 +91,53 @@ def test_vintages_is_the_sorted_union_and_the_archive_wins_a_clash(tmp_path, mon
     assert src["kind"] == "shipped" and src["commit"] == "abcd1234"
     assert "hub snapshot, commit abcd1234 (2098-10-08)" == src["label"]
     assert data.vintage_source("2098-11-01")["kind"] == "none"
+    # a listed file gone missing leaves the archive's
+    (ship / shipped.file_name("2098-10-11")).unlink()
+    assert data.vintage_path("2098-10-11").parent == arch
+    assert data.vintage_source("2098-10-11")["kind"] == "archive"
+
+
+def _twins(tmp_path, monkeypatch, archived):
+    ship = _shipped_dir(tmp_path, ["2098-10-04", "2098-10-11"])
+    arch = tmp_path / "archive"
+    arch.mkdir()
+    (arch / shipped.file_name("2098-10-11")).write_text(archived)
+    monkeypatch.setattr(data, "ARCHIVE", arch)
+    monkeypatch.setattr(data, "SHIPPED", ship)
+
+
+#: the archive's writing of the same numbers: dates quoted, another order
+SAME = ('"date","location","location_name","value","weekly_rate"\n'
+        '"2098-10-11","49","Utah",5.0,0.2\n"2098-10-11","39","Ohio",10,0.1\n')
+
+
+@pytest.mark.parametrize("archived, want, words", [
+    (SAME, {"values": 2, "differ": 0}, "the same values"),
+    # revised, one row more, one row gone, one blanked
+    (SAME.replace("5.0", "6"), {"values": 2, "differ": 1},
+     "1 of 2 values differ; runs read the snapshot"),
+    (SAME + '"2098-10-04","39","Ohio",9,0.1\n', {"values": 3, "differ": 1},
+     "1 of 3 values differ; runs read the snapshot"),
+    (SAME.split('"2098-10-11","39"')[0], {"values": 2, "differ": 1},
+     "1 of 2 values differ; runs read the snapshot"),
+    (SAME.replace("5.0", ""), {"values": 2, "differ": 1},
+     "1 of 2 values differ; runs read the snapshot"),
+])
+def test_an_archive_twin_is_compared_by_value(tmp_path, monkeypatch, archived,
+                                              want, words):
+    """A file the hub's archive gains for a shipped week is compared with
+    the snapshot by (date, location, value), never by bytes; the Data tab
+    says what it finds, and runs go on reading the snapshot."""
+    from app.ui import shared as ui_shared
+    from app.ui.routes.data import _twin_words
+    _twins(tmp_path, monkeypatch, archived)
+    ui_shared._invalidate_scans()
+    assert data.archive_twin("2098-10-11") == want
+    assert data.archive_twin("2098-10-04") is None      # shipped alone
+    assert data.archive_twin("2098-10-25") is None      # neither
+    assert _twin_words("2098-10-11") == words
+    assert _twin_words("2098-10-04") == ""
+    assert data.vintage_series("2098-10-11", "Utah")["values"] == [5.0]
 
 
 def test_a_week_in_neither_folder_names_both_folders(tmp_path, monkeypatch):
@@ -137,7 +188,8 @@ def test_the_season_week_lists_include_the_filled_weeks(shipped_vintages, tmp_pa
     assert retro.season_vintages("2024-25") == FILLED_2024_25
     assert retro.season_vintages("2025-26") == FILLED_2025_26
     assert retro.season_vintages("2023-24") == []
-    assert retro.available_seasons() == ["2024-25", "2025-26"]
+    assert retro.season_vintages("2026-27") == ["2026-11-07"]
+    assert retro.available_seasons() == ["2024-25", "2025-26", "2026-27"]
     assert sorted(retro.season_no_data_weeks("2024-25")) == ["2025-01-18"]
     assert sorted(retro.season_no_data_weeks("2023-24")) == ["2024-05-04"]
     assert retro.season_no_data_weeks("2025-26") == {}
@@ -299,3 +351,74 @@ def test_the_season_list_says_what_resume_would_run():
                     state_names=[], default_width=4, width_cap=8,
                     knob_panel="", engine_ok=True)
     assert "sealed record cannot be resumed" in html
+
+
+# ------------------------------------------------------------- 2026-27's gap
+
+#: the weeks the hub's archive held on 2026-11-23, 2026-11-07 not among them
+ARCHIVED_2026_27 = ["2026-09-26", "2026-10-03", "2026-10-10", "2026-10-17",
+                    "2026-10-24", "2026-10-31", "2026-11-14", "2026-11-21"]
+
+
+def test_the_week_the_archive_skipped_is_in_the_season(
+        shipped_vintages, tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "ARCHIVE", _archive(tmp_path, ARCHIVED_2026_27))
+    assert retro.season_vintages("2026-27") == sorted(
+        ARCHIVED_2026_27 + ["2026-11-07"])
+    # as the hub published it that week: every jurisdiction reported
+    s = data.vintage_summary("2026-11-07")
+    assert s["locations"] == 53 and s["newest_week"] == "2026-11-07"
+    timeline, notes = playback.week_notes("2026-27", ["2026-11-07"])
+    assert "2026-11-07" in timeline
+    assert notes["2026-11-07"] == ("data: hub snapshot, commit 77d50c49 "
+                                   "(2026-11-12)")
+
+
+# --------------------------------------------------------------- the audit
+
+def _audit(hub):
+    import os
+    import subprocess
+    root = Path(__file__).resolve().parents[2]
+    r = subprocess.run(
+        [sys.executable, "scripts/data_audit.py"], cwd=root, text=True,
+        capture_output=True, encoding="utf-8",
+        env={**os.environ, "FLUBNF_HUB": str(hub), "PYTHONIOENCODING": "utf-8"})
+    assert r.returncode == 0, r.stderr
+    return r.stdout.split("FINDINGS", 1)
+
+
+def test_the_audit_names_a_round_with_no_vintage(tmp_path):
+    """scripts/data_audit.py: one skipped week is a finding when a FluSight
+    round was forecast from it, and an empty cell is no revision."""
+    hub = tmp_path / "hub"
+    arch = hub / "auxiliary-data" / "target-data-archive"
+    arch.mkdir(parents=True)
+    (hub / "auxiliary-data" / "locations.csv").write_text(
+        "abbreviation,location,location_name,population\n"
+        "OH,39,Ohio,1\nUT,49,Utah,1\nUS,US,US,2\n")
+    # eleven Saturdays, one of them skipped
+    weeks = [f"{t:%Y-%m-%d}" for t in pd.date_range(
+        "2026-11-14", periods=11, freq="7D") if f"{t:%m-%d}" != "11-28"]
+    for w in weeks:
+        (arch / f"target-hospital-admissions_{w}.csv").write_text(
+            ROWS.replace("2098-10-04", w).replace('"Ohio",10', '"Ohio",')
+            + f'{w},"US","US",15,0.1\n2026-10-03,"39","Ohio",,\n')
+    (hub / "hub-config").mkdir()
+    (hub / "hub-config" / "tasks.json").write_text(json.dumps(
+        {"rounds": [{"model_tasks": [{"task_ids": {"reference_date": {
+            "required": None, "optional": [
+                "2026-11-14", "2026-11-28", "2026-12-05", "2026-12-12",
+                "2026-12-26"]}}}]}]}))
+    ok, found = _audit(hub)
+    assert ("FluSight round dates whose as-of week has no vintage: 2026-11-28"
+            in found)
+    assert "median 0.0% of cells" in ok
+    # a hub with nothing in its archive is audited on the shipped weeks
+    empty = tmp_path / "none"
+    (empty / "auxiliary-data" / "target-data-archive").mkdir(parents=True)
+    (empty / "auxiliary-data" / "locations.csv").write_text(
+        (hub / "auxiliary-data" / "locations.csv").read_text())
+    ok, found = _audit(empty)
+    assert "(9 shipped with FluBNF)" in ok
+    assert "no round list to check the vintages against" in found
