@@ -545,3 +545,91 @@ def test_a_replay_from_before_the_rule_reads_as_abstain():
     assert retro.season_knobs(meta) == {}          # a data decision: not modified
     # the resume guard reads a missing key as abstain
     assert K.settings_digest({}) == K.settings_digest({MS.ZERO_ANCHOR_KEY: "abstain"})
+
+
+# --- the states that only fell (reported.Report.fell) ---------------------------------
+
+def _form(**kw):
+    ui_state._last_form.clear()
+    ui_state._last_form.update({"forecast_date": NEW, "locations": ["all"],
+                                "engine": "all", **kw})
+
+
+def _box():
+    page = client.get("/forecast").text
+    return page[page.index('id="data-issues"'):page.index("</fieldset>")]
+
+
+def test_the_fallen_states_are_in_a_closed_fold_kept(tmp_path, monkeypatch):
+    from app.core import reported as R
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "30", "Utah": "0"})
+    _form()
+    box = _box()
+    head, fold = box.split('id="di-fell"')
+    assert 'name="gap.49"' in head and 'name="gap.39"' not in head
+    assert fold.startswith("><summary>")                       # closed
+    assert "1 fell by over 20%" in fold and R.FELL_FACT in fold
+    assert '<option value="keep" selected>Keep 30</option>' in fold
+    # a choice made there opens it on the next page
+    _form(data_choices={NEW: {"39": "set_aside"}})
+    assert _box().split('id="di-fell"')[1].startswith(" open><summary>")
+    # no other issue: the box holds the fold alone, and the week is whole
+    _hub(tmp_path / "hub2", monkeypatch, newest={"Ohio": "30"})
+    _form()
+    page = client.get("/forecast").text
+    assert 'id="di-fell"' in page and f"All {len(LOCS)} reported" in page
+
+
+def test_a_kept_fall_leaves_the_run_as_it_was(tmp_path, monkeypatch):
+    """Kept is the run's own default: nothing is recorded, so the run's
+    spec is the one it had before the list."""
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "30"})
+    started = _capture_run(monkeypatch)
+    _post({})
+    _post({"gap.39": "keep"})
+    assert [s.extra.get("data_choices") for s in started] == [None, None]
+    # beside another issue only the other is recorded
+    _hub(tmp_path / "hub2", monkeypatch, newest={"Ohio": "30", "Utah": "0"})
+    _post({"gap.39": "keep"})
+    assert list(started[-1].extra["data_choices"]["states"]) == ["Utah"]
+
+
+def test_a_fall_set_aside_or_left_out_is_recorded(tmp_path, monkeypatch):
+    from app.core import missing as MS
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "30", "Utah": "31"})
+    started = _capture_run(monkeypatch)
+    _post({"gap.39": "set_aside", "gap.49": "omit"})
+    extra = started[-1].extra
+    st = extra["data_choices"]["states"]
+    assert {k: st["Ohio"][k] for k in (
+        "issue", "what", "choice", "from_week", "recommended", "followed")} \
+        == {"issue": "fell", "what": "reads 30 after 40",
+            "choice": "set_aside", "from_week": WEEKS[-2],
+            "recommended": "keep", "followed": False}
+    assert "Utah" not in started[-1].locations and "Utah" in st
+    # both models drop the week the record names
+    for m in ("pf", "analogue"):
+        fl, note = MS.trim_flags(WEEKS, [40.0] * 5 + [30.0],
+                                 MS.rules_for(extra, "Ohio", m))
+        assert (fl, note) == ([(5, MS.SET_ASIDE_RULE)], "")
+
+
+def test_a_run_with_dropped_weeks_is_judged_on_the_weeks_it_uses(
+        tmp_path, monkeypatch):
+    """With one week to drop, a newest 0 leaves both models before anything
+    is chosen: no choice is recorded for it, and an unreported state's
+    record names the week the engines forecast from."""
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "0", "Utah": None})
+    started = _capture_run(monkeypatch)
+    _post({"weeks_to_drop": "1", "gap.39": "level"})
+    st = started[-1].extra["data_choices"]["states"]
+    assert list(st) == ["Utah"] and st["Utah"]["from_week"] == WEEKS[-3]
+    _post({"gap.39": "level"})
+    st = started[-1].extra["data_choices"]["states"]
+    assert st["Ohio"]["from_week"] == NEW
+    assert st["Utah"]["from_week"] == WEEKS[-2]
+    # the page shows the box the kept form's run would record
+    _form(weeks_to_drop="1")
+    box = _box()
+    assert 'name="gap.39"' not in box
+    assert f"From {WEEKS[-3][5:]}" in box

@@ -338,7 +338,9 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     # the newest week's reporting, under the anchor line while the anchor
     # is that week (the Data tab's check, app/core/reported.py)
     from app.ui.routes.data import _newest_report
-    newest_report = _newest_report()
+    # (with the settings the form shows: they move the week a state is
+    # forecast from)
+    newest_report = _newest_report(_box_settings(form))
     # the per-state choices for that week (the Data issues box)
     data_issues, data_issues_sha = _data_issues_context(newest_report, form)
     pf_state = pipeline._pf_engine_state()
@@ -418,14 +420,24 @@ def _source_sha(week: str) -> str:
         return ""
 
 
+def _box_settings(form) -> dict:
+    """The form's settings the Data issues box is judged with (by key:
+    routes/data._newest_report): what the panel holds, the form's own
+    fields standing in for a trim it does not."""
+    f = form or {}
+    knobs = f.get("knobs") if isinstance(f.get("knobs"), dict) else {}
+    return {"run.weeks_to_drop": f.get("weeks_to_drop"),
+            "run.drop_same_day": f.get("drop_same_day"), **knobs}
+
+
 def _data_issues_context(rep, form) -> tuple:
     """(the Data issues box's context, the data file's sha256) for the
     Forecast form, or (None, "") when the newest week has no zero,
-    collapsed or unreported state (the green line stays). Each row is
+    collapsed, fallen or unreported state (the green line stays). Each row is
     preselected with its recommendation (reported.recommend); `form` (the
     last form) may hold data_choices = {week: {fips: choice}} to preselect
     instead."""
-    if rep is None or rep.clean:
+    if rep is None or not (rep.gaps or rep.fell):
         return None, ""
     from app.core import missing as MS
     from app.core import reported as _rep
@@ -434,7 +446,8 @@ def _data_issues_context(rep, form) -> tuple:
     zero_opts = {v for r in rows if r["issue"] == "zero" for v, _ in r["options"]}
     all_options = [(c, _ALL_TEXT[c]) for c in MS.ZERO_CHOICES if c in zero_opts]
     return ({"week": rep.week, "rows": rows, "prior": prior,
-             "all_options": all_options}, _source_sha(rep.week))
+             "all_options": all_options, "fell_fact": _rep.FELL_FACT},
+            _source_sha(rep.week))
 
 
 def _data_choices(forecast_date: str, newest, engine: str, locs: list,
@@ -448,7 +461,8 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
     the box's recommendation (reported.recommend), except a zero state
     under the run-wide rule (groundhog.zero_anchor), which the rule covers.
     Every listed state is recorded with its recommendation and whether it
-    was followed. The real-time week only (v1): on an older week a prior
+    was followed, except one that only fell and is kept: the choice there
+    is the run's own default. The real-time week only (v1): on an older week a prior
     record for that week passes through verbatim (the engines match its
     set-asides against the data) and the form's fields are ignored.
     Refuses when the data changed since the box was built and when a
@@ -465,8 +479,8 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
                        if str((st or {}).get("choice")) == "omit"}
             return prior, [l for l in locs if l not in omitted], ""
         return None, locs, ""
-    rep = data_routes._newest_report()
-    if rep is None or rep.clean:
+    rep = data_routes._newest_report(dict(nd))
+    if rep is None or not (rep.gaps or rep.fell):
         return None, locs, ""
     gap_fields = dict(gap_fields or {})
     sha = _source_sha(rep.week)
@@ -482,7 +496,7 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
     rules = MS.rules_of({"knobs": nd})
     states = {}
     in_run = set(locs)
-    for g in rep.gaps:
+    for g in [*rep.gaps, *rep.fell]:
         if g.location not in in_run:
             continue
         r = rows[g.fips]
@@ -520,6 +534,8 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
             if ruled or (g.reason == "zero" and knob):
                 continue             # the run-wide rule covers it
             choice = r["rec"]        # the box's preselection
+        if g.reason == "fell" and choice == r["rec"]:
+            continue                 # kept as reported, as with no box
         rec = "set_aside" if ruled else r["rec"]
         entry = {"issue": g.reason, "what": g.what(), "choice": choice,
                  "week": rep.week,
@@ -531,7 +547,8 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
             before = [w for w, _ in r["reported"] if w not in aside]
             entry["from_week"] = before[-1] if before else ""
         elif choice in MS.ZERO_ANCHOR_RULES:
-            entry["from_week"] = rep.week
+            # (the newest week the run uses: the trims' when one is on)
+            entry["from_week"] = g.reported[-1][0]
         elif choice == "carry":
             # the week the engines' own walk forecasts from, as the box
             # offered it ("From 10-10"); "" when the walk found none

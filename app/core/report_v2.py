@@ -1765,7 +1765,8 @@ def render_bundle(bundle: dict, out_path: Path) -> Path:
     # itself ("tail_cap", null for none); an older one reads the run's
     # knobs.json beside the report
     grid = report_grid.attach_cap(grid, bundle.get("tail_cap"),
-                                  bundle.get("submission_dropped"))
+                                  bundle.get("submission_dropped"),
+                                  bundle.get("rescale"))
     if grid:
         grid = dict(grid, left_out=cap_left_out(bundle))
     tail_cap = (report_grid.cap_of_record(bundle.get("tail_cap"))

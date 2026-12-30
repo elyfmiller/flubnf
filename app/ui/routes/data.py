@@ -55,12 +55,23 @@ def _vintage_series(path: str, date: str, loc: str) -> dict:
     return state.data_mod.vintage_series(date, loc, path)
 
 
-def _newest_report():
+def _newest_report(knobs=None):
     """Did every jurisdiction report the newest week (app/core/reported.py),
     judged with the "Newest weeks reading 0" setting the Forecast form last
-    held; None without hub data."""
+    held; None without hub data. `knobs` (settings by key: the Forecast
+    tab's box, a run) judges it with those settings instead, the trims and
+    the "Collapsed newest week" setting included."""
     from app.core import reported
     from app.ui.state import _last_form
+    if isinstance(knobs, dict):
+        drop = str(knobs.get("run.weeks_to_drop") or 0)
+        return reported.check(
+            str(knobs.get("data.trailing_zero")
+                or reported.MS.TRAILING_ZERO),
+            weeks_to_drop=int(drop) if drop.isdigit() else 0,
+            drop_same_day=str(knobs.get("run.drop_same_day") or "").lower()
+            in ("1", "true", "on", "yes"),
+            partial_rule=str(knobs.get("data.partial_week") or ""))
     knobs = _last_form.get("knobs") or {}
     rule = str(knobs.get("data.trailing_zero") or "") if isinstance(
         knobs, dict) else ""

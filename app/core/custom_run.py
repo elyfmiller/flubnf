@@ -35,6 +35,7 @@ import pandas as pd
 
 from app.core import horizons as hz
 from app.core import missing as MS
+from app.core import rescale
 from app.core import run_label
 from app.core import submit as SB
 from app.core.runs import GROUNDHOG_OWN_DATA
@@ -433,6 +434,7 @@ def run(spec, ds, workroot: Path, *, phase=lambda msg: None,
                     outcome["pf_anchor_notes"] = notes
                 stage = "collect"
                 samples = pf_engine.collect(workroot)
+                rescale.keep(outcome, K.MEMBERS[0], samples)
                 # a cell collect could not read (pf_status.json) is a
                 # failed fit too: the run record names it with its reason
                 fails.update({k: v for k, v in

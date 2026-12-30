@@ -193,7 +193,93 @@ def test_a_collapsed_week_is_flagged(tmp_path, monkeypatch):
     assert reported.COLLAPSED_FACT in r.details()
     # a moderate drop is not a collapse (a fifth of the week before)
     _hub(tmp_path / "hub2", monkeypatch, newest={"Ohio": "8"})
-    assert reported.check().clean
+    assert reported.check().clean and not reported.check().collapsed
+
+
+def test_a_fall_is_listed_apart_and_leaves_the_week_clean(
+        tmp_path, monkeypatch):
+    """A newest week under 0.8 of the one before, not collapsed: a row of
+    its own, kept by default, and no gap."""
+    _hub(tmp_path / "hub", monkeypatch,
+         newest={"Ohio": "31", "Utah": "32", "Wyoming": "8"})
+    r = reported.check()
+    assert r.clean and r.line() == \
+        f"All {len(LOCS)} locations reported for week {NEW}"
+    # 32 is 0.8 of 40 and 8 a fifth: neither end is a fall below the line
+    # or a collapse
+    assert [(g.location, g.reason, g.flag()) for g in r.fell] == [
+        ("Ohio", "fell", "31 after 40"), ("Wyoming", "fell", "8 after 40")]
+    rows = reported.box_rows(r)
+    assert [x["issue"] for x in rows] == ["fell", "fell"]
+    md = WEEKS[-2][5:]
+    assert rows[0]["options"] == [("keep", "Keep 31"),
+                                  ("set_aside", f"Both from {md}"),
+                                  ("omit", "Leave out")]
+    assert rows[0]["rec"] == "keep" and rows[0]["rules"] == []
+    assert rows[0]["aside"] == [[NEW, 31.0]]
+
+
+def test_a_fall_from_a_small_week_is_not_listed(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch)
+    live = root / data.LIVE_TARGET
+    text = live.read_text()
+    for before, new, listed in (("10", "7", ["Ohio"]), ("9", "4", [])):
+        live.write_text(text.replace(f"{WEEKS[-2]},39,Ohio,40",
+                                     f"{WEEKS[-2]},39,Ohio,{before}")
+                        .replace(f"{NEW},39,Ohio,40", f"{NEW},39,Ohio,{new}"))
+        ui_shared._invalidate_scans()
+        reported._check_cached.cache_clear()
+        assert [g.location for g in reported.check().fell] == listed
+
+
+def test_a_newest_week_is_compared_with_the_last_reported_one(
+        tmp_path, monkeypatch):
+    """The engines' "Collapsed newest week" setting compares two reported
+    weeks, whatever lies between them; so does the box."""
+    from app.core import missing as MS
+    _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": "5"},
+         drop_weeks={"Ohio": (WEEKS[-2],)})
+    (g,) = reported.check().gaps
+    assert (g.reason, g.prev, g.flag()) == ("collapsed", 40.0, "5 after 40")
+    assert MS.tail_flags([v for _, v in g.reported],
+                         {"data.partial_week": "missing"})
+    assert reported.covering_rules(g) == ["data.partial_week"]
+
+
+def test_the_box_judges_the_weeks_the_run_uses(tmp_path, monkeypatch):
+    """The run's trims drop a state's newest weeks before anything is
+    judged, and the walk names the week it then forecasts from."""
+    _hub(tmp_path / "hub", monkeypatch,
+         newest={"Ohio": "0", "Utah": "5", "Nebraska": None, "Wyoming": "31"})
+    r = reported.check()
+    assert {g.location: g.reason for g in r.gaps + r.fell} == {
+        "Nebraska": "no row", "Ohio": "zero", "Utah": "collapsed",
+        "Wyoming": "fell"}
+    assert {g.location: g.from_week for g in r.gaps}["Nebraska"] == WEEKS[-2]
+    # one week dropped: the newest reported weeks of the others go, and
+    # Nebraska's walk starts a week earlier
+    r = reported.check(weeks_to_drop=1)
+    (g,) = r.gaps
+    assert (g.location, g.from_week) == ("Nebraska", WEEKS[-3])
+    assert r.fell == []
+    # the same-day rule drops only a week that is there
+    r = reported.check(drop_same_day=True)
+    (g,) = r.gaps
+    assert (g.location, g.from_week) == ("Nebraska", WEEKS[-2])
+    # every reported week dropped: no week to judge, and no fault
+    assert [g.location for g in reported.check(weeks_to_drop=6).gaps] == [
+        "Nebraska"]
+
+
+def test_the_walk_takes_the_collapsed_week_setting_too(tmp_path, monkeypatch):
+    root = _hub(tmp_path / "hub", monkeypatch, newest={"Ohio": None})
+    live = root / data.LIVE_TARGET
+    live.write_text(live.read_text().replace(f"{WEEKS[-2]},39,Ohio,40",
+                                             f"{WEEKS[-2]},39,Ohio,5"))
+    (g,) = reported.check().gaps
+    assert g.from_week == WEEKS[-2]
+    (g,) = reported.check(partial_rule="missing").gaps
+    assert g.from_week == WEEKS[-3]
 
 
 def test_the_box_rows_offer_each_state_its_choices(tmp_path, monkeypatch):

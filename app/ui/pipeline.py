@@ -452,7 +452,8 @@ def _write_weekly_report(spec, workroot: Path, pf_samples: dict, obs: dict,
               # locations a file dropped, as the run recorded them (absent:
               # none)
               **{k: outcome[k] for k in
-                 ("tail_hist", "submission_withheld", "submission_dropped")
+                 ("tail_hist", "submission_withheld", "submission_dropped",
+                  "rescale")
                  if outcome.get(k)},
               "elapsed_s": elapsed_s,
               # run settings, app build and engine versions: the run's
@@ -676,6 +677,7 @@ def _run_all(spec: RunSpec) -> None:
     submit.MODEL_ABBR), scoring and the weekly report. One workroot, one
     ledger row."""
     import pandas as pd
+    from app.core import rescale as _rescale
     from app.core import run_label as _run_label_mod
     from app.core import scoring
     from app.core.engines import analogue as an_engine
@@ -844,6 +846,9 @@ def _run_all(spec: RunSpec) -> None:
                 _phase_mark("reading the fits")
                 _stage = "collect"
                 pf_samples = pf_engine.collect(workroot)
+                # how far each location's draws were moved to the newest
+                # report, for the pages and the report to flag
+                _rescale.keep(outcome, _knobs.MEMBERS[0], pf_samples)
                 # collect() records a cell it could not read in
                 # pf_status.json after execute's status was read: carry it
                 # into the run record, so a location missing from the file

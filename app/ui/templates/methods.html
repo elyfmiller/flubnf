@@ -703,7 +703,10 @@
  Such a choice never marks a run modified (docs/MISSING-DATA.md).</p>
  <p>A state is listed when its newest week reads 0, falls under a fifth of
  a week of 20 or more (collapsed), or was not reported. Each choice applies
- to that run only and is recorded with it.</p>
+ to that run only and is recorded with it. A state that fell under four
+ fifths of a week of 10 or more is listed too, in a fold, and kept unless
+ changed there: since 2023, 22% of such weeks were later revised up by more
+ than a quarter, against 9% of other weeks.</p>
  <ul>
   <li><b>Reads 0:</b> No forecast, the Groundhog abstains. Level, it
   anchors on the mean of the last 4 weeks (all 0: a Poisson floor).
