@@ -2,7 +2,8 @@
 
 A record made before 2026-12-30 says two things only by leaving them out:
 that the Oracle step ran, and every setting at its default. Both keep the
-meaning they had. A record made since says them (knobs.complete_record)."""
+meaning they had. A record made since holds every setting's value
+(knobs.complete_record), the Oracle step's among them when it ran."""
 import copy
 import dataclasses
 import json
@@ -83,29 +84,33 @@ def test_a_record_without_the_key_took_the_step():
                    if r["key"].startswith("oracle."))
 
 
-def test_a_new_run_records_the_step(tmp_path):
+def _step(d):
+    return {k for k in d["extra"][K.TABLE_KEY]["values"]
+            if k.startswith("oracle.")}
+
+
+def test_a_new_runs_table_says_whether_it_took_the_step(tmp_path):
     asked = {"mode": "realtime"}
     d = _opened(tmp_path, R.RunSpec(engine="all", forecast_date="2026-11-21",
                                     extra=asked))
-    assert d["extra"]["oracle"] == "applied"
-    assert asked == {"mode": "realtime"}          # the caller's own is left
+    assert _step(d) == {k.key for k in K.REGISTRY if k.stage == "step"}
+    # one key is added, and the caller's own dictionary is left alone
+    assert set(d["extra"]) == {"mode", K.TABLE_KEY}
+    assert asked == {"mode": "realtime"}
     assert not R.is_research(d) and not K.modified(d)
     # the weight it asked for, before the run is done
     assert R.oracle_label(d["extra"], d) == "on, weight 0.5"
-    # what a run asked for stays
-    d = _opened(tmp_path, R.RunSpec(engine="pf", forecast_date="2026-11-21",
-                                    extra={"oracle": "none"}))
-    assert d["extra"]["oracle"] == "none" and R.is_research(d)
-    assert not any(k.startswith("oracle.") for k in
-                   d["extra"][K.TABLE_KEY]["values"])
-    # no filter, or a run on your own data: there is no step to record
-    d = _opened(tmp_path, R.RunSpec(engine="analogue",
-                                    forecast_date="2026-11-21"))
-    assert "oracle" not in d["extra"]
-    d = _opened(tmp_path, R.RunSpec(
-        engine="all", forecast_date="2026-11-21",
-        extra={"dataset": {"id": "x"}}))
-    assert "oracle" not in d["extra"]
+    # the step asked for in words reads the same; the filter alone, or a run
+    # with no filter, holds none of the step's settings
+    d = _opened(tmp_path, R.RunSpec(engine="all", forecast_date="2026-11-21",
+                                    extra={"oracle": "applied"}))
+    assert _step(d) and d["extra"]["oracle"] == "applied"
+    assert R.oracle_label(d["extra"], d) == "on, weight 0.5"
+    assert not R.is_research(d)
+    for engine, extra in (("pf", {"oracle": "none"}), ("analogue", {})):
+        d = _opened(tmp_path, R.RunSpec(
+            engine=engine, forecast_date="2026-11-21", extra=dict(extra)))
+        assert not _step(d) and d["extra"].get("oracle") == extra.get("oracle")
 
 
 # --- the settings ------------------------------------------------------------
@@ -181,17 +186,24 @@ def test_settings_no_engine_reads_leave_the_run_to_say_so(tmp_path):
     d = _opened(tmp_path, R.RunSpec(
         engine="all", forecast_date="2026-11-21",
         extra={"local_pools": "yes"}))
-    assert K.TABLE_KEY not in d["extra"]
-    assert d["extra"]["oracle"] == "applied"
+    assert d["extra"] == {"local_pools": "yes"}
 
 
-def test_a_modified_runs_file_says_what_it_asked_of_the_step(tmp_path):
-    spec = R.RunSpec(**copy.deepcopy(STORED))
+@pytest.mark.parametrize("engine, extra, says", [
+    ("all", {}, "applied"), ("pf", {"oracle": "applied"}, "applied"),
+    ("pf", {"oracle": "none"}, "none"), ("analogue", {}, None)])
+def test_a_modified_runs_file_says_whether_it_takes_the_step(
+        tmp_path, engine, extra, says):
+    d = copy.deepcopy(STORED)
+    d["engine"] = engine
+    d["extra"].update(extra)
+    spec = R.RunSpec(**d)
     K.write_record(tmp_path / "before.json", spec)
     K.complete_record(spec)
     K.write_record(tmp_path / "knobs.json", spec)
     body = json.loads((tmp_path / "knobs.json").read_text())
-    assert body.pop("oracle") == "applied"
+    assert body.get("oracle") == says
+    # the table in the spec changes nothing in the file
     assert body == json.loads((tmp_path / "before.json").read_text())
 
 

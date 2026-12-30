@@ -628,9 +628,8 @@ ORACLE_STEP_SINCE = "20260922T195344"
 #: is kept, nothing ships under the member's name
 ORACLE_FAILED = "failed"
 
-#: spec.extra["oracle"] of a run that takes the Oracle step. Every record
-#: since 2026-12-30 says so or "none"; a record without the key is from
-#: before and took the step (oracle.wanted)
+#: spec.extra["oracle"] of a run whose form asked for the Oracle step in so
+#: many words; a record without the key took the step too (oracle.wanted)
 ORACLE_APPLIED = "applied"
 
 
@@ -1569,8 +1568,8 @@ class Ledger:
     def open_run(self, spec: RunSpec, workroot: Path,
                  engine_versions: dict) -> str:
         """A new run's row, its spec first completed (knobs.complete_record):
-        the record says the Oracle step and every setting's value, so what
-        it means does not follow a default that moves later."""
+        the record holds every setting's value, so what it means does not
+        follow a default that moves later."""
         from app.core import knobs as K
         K.complete_record(spec)
         root = Path(__file__).resolve().parents[2]

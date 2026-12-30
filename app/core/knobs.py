@@ -1196,14 +1196,11 @@ def settings_table(spec) -> dict:
 
 def complete_record(spec) -> None:
     """Write into a run's spec, as the run opens (Ledger.open_run), what its
-    record would otherwise say only by leaving it out: that the Oracle step
-    is on (`oracle`, for a run of the filter on FluSight's data that asked
-    for nothing else) and every setting's value (TABLE_KEY). `extra` is
-    replaced, never edited: the caller may hold the same dictionary."""
+    record would otherwise say only by leaving it out: the value of every
+    setting that applies to it (TABLE_KEY). The Oracle step's settings are
+    among them exactly when the run takes the step. `extra` is replaced,
+    never edited: the caller may hold the same dictionary."""
     extra = {k: v for k, v in (spec.extra or {}).items() if k != TABLE_KEY}
-    if ("oracle" not in extra and not extra.get("dataset")
-            and "pf" in ENGINE_MEMBERS.get(str(spec.engine), ())):
-        extra["oracle"] = ORACLE_APPLIED
     spec.extra = extra
     try:
         table = settings_table(spec)
@@ -1313,17 +1310,19 @@ def _json_value(v):
 
 def write_record(path, spec) -> bool:
     """knobs.json for a modified run: values, digest, override, the full
-    effective table, and what the run asked of the Oracle step (`oracle`, a
-    field of its own: the step is no knob, and no digest holds it). Nothing
-    for a shipped run (its files are unchanged)."""
+    effective table, and, for a run of the filter, whether it takes the
+    Oracle step (`oracle`, a field of its own: the step is no knob, and no
+    digest holds it). Nothing for a shipped run (its files are unchanged)."""
     rec = record_of(spec)
     if not rec:
         return False
     import os
     from pathlib import Path
-    step = _extra_of(spec).get("oracle")
-    body = {**summary(rec, override_reason(spec)),
-            **({"oracle": str(step)} if step else {}),
+    step = {}
+    if "pf" in ENGINE_MEMBERS.get(str(_get(spec, "engine") or "all"), BOTH):
+        none = str(_extra_of(spec).get("oracle") or "") == "none"
+        step = {"oracle": "none" if none else ORACLE_APPLIED}
+    body = {**summary(rec, override_reason(spec)), **step,
             "effective": [{**r, "value": _json_value(r["value"]),
                            "default": _json_value(r["default"])}
                           for r in effective(spec)]}

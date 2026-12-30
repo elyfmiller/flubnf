@@ -1121,8 +1121,8 @@ def run_rerun(request: Request, background: BackgroundTasks, run_id: str):
     _x = d.get("extra") if isinstance(d.get("extra"), dict) else {}
     aux = (str(_x.get("analogue_aux") or "").split("+", 1)[0]
            if _x.get("aux_pools") else "")
-    # likewise the Oracle step, as the row says it (one from before rows
-    # said so carries no key and took the step)
+    # likewise the Oracle step, as the row says it (one without the key
+    # took it: oracle.wanted)
     oracle = str(_x.get("oracle") or "") or None
     # model knobs re-run from the row's own record; an override is never
     # inherited (a fresh decision each time), so it is left out of the
@@ -1488,8 +1488,8 @@ def _run_extra(members: int, mode: str, aux: str | None = None,
     aux: None = shipped (analogue.SHIPPED_AUX, digests recorded), a preset
     name, or "" = bare analogue (research; file withheld).
     oracle: "applied" = shipped Oracle SIHRS, "none" = plain filter
-    (research; file withheld), None = as "applied", left for the run's record
-    to say (knobs.complete_record); anything else raises."""
+    (research; file withheld), None = as "applied", with no key in the
+    record; anything else raises."""
     from app.core.engines import analogue as _an
     mode = mode if mode in ("realtime", "vintage") else "realtime"
     extra = {"mode": mode}

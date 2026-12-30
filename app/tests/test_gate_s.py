@@ -92,11 +92,41 @@ REGISTERED_KNOBS = {"oracle.narrow": "1", "oracle.w": "0.5",
 #: by their place in the spec ("extra.<key>", or a RunSpec field), each
 #: with the value the step gives it there. The expected spec is the run's
 #: with these put in; every other byte is the run's. Empty: the spec
-#: exactly as it ran.
+#: exactly as it ran. A step's key the console writes as the run opens, and
+#: not in the spec the form gives, goes in RECORDED_KEYS.
 ADDED_KEYS: dict = {}
 #: the same for the registered form, where a step's key may take another
 #: value (by default the weekly form's)
 REGISTERED_ADDED_KEYS: dict = dict(ADDED_KEYS)
+#: the settings table (knobs.complete_record): what the weekly run ran at,
+#: and the default of each of the six
+RECORDED_KEYS: dict = {"extra.settings_table": {
+    "values": {
+        "data.partial_week": "keep", "data.trailing_zero": "keep",
+        "groundhog.aux": "flusurv", "groundhog.aux_weight": 0.5,
+        "groundhog.bandwidth": 2, "groundhog.kernel_sd": 1.0,
+        "groundhog.min_donors": 30, "groundhog.own_share": 0.5,
+        "groundhog.stage_sd": 0.0, "groundhog.trend_sd": 0.0,
+        "oracle.bandwidth": 2, "oracle.count_floor": 10.0,
+        "oracle.min_donor_seasons": 2, "oracle.min_paths": 30,
+        "oracle.narrow": 0.7, "oracle.submitted_seed": 2026091801,
+        "oracle.w": 0.25, "oracle.w_aux": 0.5,
+        "output.floor_lam": 0.35, "output.horizon_minus1": False,
+        "output.rate_change_pmf": False, "output.tail_cap": 10.0,
+        "output.tail_floor": 0.0, "output.tail_hist": 0.0,
+        "output.tail_level": "larger", "output.tail_mode": "shrink",
+        "pf.attack_rate": 0.18, "pf.initialization": "rand",
+        "pf.jitter": 0.15, "pf.particles": 10_000,
+        "pf.prior.Reff": [0.6, 2.5], "pf.prior.eps1": [0.0, 1.0],
+        "pf.prior.mult": [0.002, 1.0], "pf.prior.phi1": [0.0, 52.0],
+        "pf.prior.r": [0.1, 40.0], "pf.replicates": 3, "pf.s0": 0.85,
+        "pf.seed_denominator": "season_total_early",
+        "run.drop_same_day": False, "run.season_start": "2026-08-01",
+        "run.weeks_to_drop": 0},
+    "defaults": {
+        "oracle.narrow": 1.0, "oracle.w": 0.5, "output.tail_cap": 0.0,
+        "output.tail_level": "mean", "output.tail_mode": "clip",
+        "pf.seed_denominator": "to_date"}}}
 
 #: the day the golden's run names were read: the labels' year rule
 #: (app/core/run_label.py) takes "this year" from it, not from the clock
@@ -120,6 +150,8 @@ def _expected(spec: dict, added: dict) -> str:
 #: while no key is named)
 WEEKLY_EXPECTED = (_expected(json.loads(WEEKLY_SPEC), ADDED_KEYS)
                    if ADDED_KEYS else WEEKLY_SPEC)
+#: and as the ledger must hold it
+WEEKLY_RECORDED = _expected(json.loads(WEEKLY_EXPECTED), RECORDED_KEYS)
 
 
 def _registered_expected() -> str:
@@ -264,7 +296,8 @@ def test_the_weekly_form_starts_the_weekly_spec_byte_for_byte(started):
 def test_the_weekly_form_is_recorded_byte_for_byte(console, monkeypatch):
     """The console's own run of the weekly form (pipeline._run_all, as /run
     schedules it) writes the weekly spec into the ledger byte for byte,
-    and the knobs record the weekly run wrote: its outcome's summary and
+    with its settings table (RECORDED_KEYS) and nothing else added, and
+    the knobs record the weekly run wrote: its outcome's summary and
     knobs.json. The run is stopped at its first fit (the console's own
     Stop, which no step contains), so nothing fits; it ends stopped and
     leaves the console free."""
@@ -286,7 +319,7 @@ def test_the_weekly_form_is_recorded_byte_for_byte(console, monkeypatch):
                         lambda e: {})
     r = _post(_browser_form(_saved_form()))
     assert r.status_code == 303, ui_state._status.get("flash")
-    assert reached == [WEEKLY_EXPECTED]
+    assert reached == [WEEKLY_RECORDED]
     # the console is free again: no claim, the engine lock released
     assert ui_state._status["running"] is None
     assert ui_state._engine_lock.acquire(blocking=False)
@@ -294,7 +327,7 @@ def test_the_weekly_form_is_recorded_byte_for_byte(console, monkeypatch):
     rows = runs.Ledger().rows(5)
     assert len(rows) == 1
     row = rows[0]
-    assert row["spec"] == WEEKLY_EXPECTED
+    assert row["spec"] == WEEKLY_RECORDED
     _assert_weekly_settings(row["spec"])
     out = json.loads(row["outcome"])
     assert row["status"] == "stopped" and "error" not in out

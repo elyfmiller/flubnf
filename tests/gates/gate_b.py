@@ -211,6 +211,30 @@ def _read_json(path: Path):
         return None
 
 
+def _gained(old, new) -> tuple:
+    """(`new` without the fields its record gained since `old` was written,
+    their names): since 2026-12-30 the settings table in a run's spec
+    (knobs.complete_record), which results.json holds as text, and
+    knobs.json's own "oracle". A field both hold is compared."""
+    names = []
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        return new, names
+    new = dict(new)
+    if "oracle" in new and "oracle" not in old and "digest" in new:
+        names.append("oracle")
+        del new["oracle"]
+    try:
+        was, now = json.loads(old["spec"]), json.loads(new["spec"])
+        if ("settings_table" in now["extra"]
+                and "settings_table" not in was["extra"]):
+            names.append("spec.settings_table")
+            del now["extra"]["settings_table"]
+            new["spec"] = json.dumps(now, sort_keys=True)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return new, names
+
+
 def compare_records(old_root: Path, new_root: Path, old_out: dict,
                     new_out: dict, swaps: dict) -> list:
     """Lines comparing the run's other records with the rerun's."""
@@ -228,8 +252,10 @@ def compare_records(old_root: Path, new_root: Path, old_out: dict,
         if isinstance(a, dict) and isinstance(b, dict):
             a = {k: v for k, v in a.items() if k not in drop}
             b = {k: v for k, v in b.items() if k not in drop}
+        b, gained = _gained(a, b)
         same = _normalized(a, swaps) == _normalized(b, swaps)
         note = f" (left out: {', '.join(sorted(drop))})" if drop else ""
+        note += f" (added: {', '.join(gained)})" if gained else ""
         lines.append(f"record   {name}: {'same' if same else 'DIFFERS'}"
                      + note)
     a, b = _read_json(old_root / "knobs.json"), _read_json(new_root / "knobs.json")
@@ -239,7 +265,8 @@ def compare_records(old_root: Path, new_root: Path, old_out: dict,
         changed = sorted(k for k in set(ea) & set(eb) if ea[k] != eb[k])
         rest_a = {k: v for k, v in (a or {}).items() if k != "effective"}
         rest_b = {k: v for k, v in (b or {}).items() if k != "effective"}
-        if ea == eb and rest_a == rest_b:
+        rest_b, gained = _gained(rest_a, rest_b)
+        if ea == eb and rest_a == rest_b and not gained:
             lines.append("record   knobs.json: same")
         else:
             lines.append(
@@ -247,7 +274,8 @@ def compare_records(old_root: Path, new_root: Path, old_out: dict,
                 + ("same record and digest" if rest_a == rest_b
                    else "record or digest DIFFERS")
                 + f"; effective table: added {sorted(set(eb) - set(ea))},"
-                f" removed {sorted(set(ea) - set(eb))}, changed {changed}")
+                f" removed {sorted(set(ea) - set(eb))}, changed {changed}"
+                + (f"; added: {', '.join(gained)}" if gained else ""))
     oa = {k: v for k, v in old_out.items() if k not in OUTCOME_SKIP}
     ob = {k: v for k, v in new_out.items() if k not in OUTCOME_SKIP}
     na, nb = _normalized(oa, swaps), _normalized(ob, swaps)

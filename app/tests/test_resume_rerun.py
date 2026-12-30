@@ -269,19 +269,18 @@ def test_rerun_reposts_the_stored_spec_verbatim(tmp_path, monkeypatch):
     # and weeks to drop) is recorded as a knob by the NEW run. The row's
     # settings table is its own: the new run writes one as it opens.
     assert started[0].to_json() == dataclasses.replace(
-        spec, extra={"mode": "realtime", "oracle": "applied",
+        spec, extra={"mode": "realtime",
                      "knobs": {"pf.replicates": 2,
                                "run.weeks_to_drop": 1}}).to_json()
 
 
 def _strip_record(rid):
-    """A row as one was written before 2026-12-30: neither the Oracle step
-    nor a settings table in its spec."""
+    """A row as one was written before 2026-12-30: no settings table."""
     import json
     db = runs_mod.Ledger()._db
     d = json.loads(db.execute("SELECT spec_json FROM runs WHERE run_id=?",
                               (rid,)).fetchone()[0])
-    assert d["extra"].pop("oracle") and d["extra"].pop("settings_table")
+    assert d["extra"].pop("settings_table")
     db.execute("UPDATE runs SET spec_json=? WHERE run_id=?",
                (json.dumps(d, sort_keys=True), rid))
     db.commit()
@@ -306,9 +305,7 @@ def test_rerun_never_takes_a_default_that_has_moved(tmp_path, monkeypatch,
     monkeypatch.setattr(ui_pipeline, "_run_all", lambda s: started.append(s))
     ui_state._status.update({"running": None})
     client.post(f"/runs/{rid}/rerun", follow_redirects=False)
-    assert len(started) == 1
-    # an older row's re-run asks what the row asked, in the row's own words
-    assert started[0].extra.get("oracle") == (None if old else "applied")
+    assert len(started) == 1 and "oracle" not in started[0].extra
     ui_state._status.update({"running": None})
     reg = tuple(dataclasses.replace(k, default=0.25)
                 if k.key == "oracle.w" else k for k in K.REGISTRY)

@@ -71,9 +71,9 @@ MEMBER_NAME = "Oracle SIHRS"
 
 def wanted(extra) -> bool:
     """Whether a spec asks for the step: everything but `oracle = "none"`.
-    A record without the key took the step, for good: no run said so before
-    2026-12-30. Another default belongs on the form, which writes what it
-    asks for, never here."""
+    A record without the key took the step, for good: no stored run on
+    FluSight's data says otherwise. Another default belongs on the form,
+    which writes what it asks for, never here."""
     extra = extra if isinstance(extra, dict) else {}
     return str(extra.get(OPTION_KEY) or "") != "none"
 
