@@ -66,11 +66,15 @@
    {# the kit's segmented switch, a pressed-button group as the page's
       other switches are: a tab pattern would promise panels and arrow
       keys it has not got #}
+   {# no hub folder: only the past weeks that ship with FluBNF run, so the
+      form opens in Vintage and Real-time is off (routes/forecast.run_models
+      refuses it) #}
+   {% set examples = (example_weeks | length) if (example_weeks is defined and example_weeks and not dataset) else 0 %}
    <div class="uk-seg fc-modes" role="group" aria-label="Forecast mode">
-    <button type="button" data-mode="realtime" aria-pressed="true">Real-time</button>
-    <button type="button" data-mode="vintage" aria-pressed="false">Vintage</button>
+    <button type="button" data-mode="realtime" aria-pressed="{{ 'false' if examples else 'true' }}"{% if examples %} disabled{% endif %}>Real-time</button>
+    <button type="button" data-mode="vintage" aria-pressed="{{ 'true' if examples else 'false' }}">Vintage</button>
    </div>
-   <input type="hidden" name="mode" id="mode-field" value="realtime">
+   <input type="hidden" name="mode" id="mode-field" value="{{ 'vintage' if examples else 'realtime' }}">
    {{ tips.label("Forecast date", "fc-date", for_="fc-date-in") }}
    <input type="date" name="forecast_date" value="{{ form.forecast_date or default_date }}" id="fc-date-in" data-default="{{ default_date }}">
    {# any day is accepted; this line names the archived week it resolves to
@@ -81,7 +85,7 @@
       anchor_note ("Anchor week: <w>." or the no-week sentence). The line
       hides when it has nothing to say (a typed Saturday, archived). #}
    {% if hub_missing is defined and hub_missing and not dataset %}
-   {{ tips.alert("warn", "No FluSight data: " ~ hub_missing ~ ". To fetch it, " ~ hub_setup_hint() ~ ".", id="fc-hub-missing", live="") }}
+   {{ tips.alert("warn", "No FluSight data: " ~ hub_missing ~ ". To fetch it, " ~ hub_setup_hint() ~ "." ~ (" Until then, you can try the " ~ examples ~ " past weeks that come with FluBNF." if examples else ""), id="fc-hub-missing", live="") }}
    {% endif %}
    {% set an = anchor_note or "" %}
    {% set aw = anchor_week if anchor_week is defined and anchor_week else (an[13:] | trim(".") if an.startswith("Anchor week: ") else "") %}
@@ -281,7 +285,7 @@
       }
       // the two modes share every control; Real-time also resets the date
       // to the latest week the calendar allows and hides the picker
-      var form = document.getElementById('fcform');
+      var form = document.getElementById('fcform'), EXAMPLES = {{ examples }};
       function setMode(mode, resetDate) {
         if (!form) return;
         form.classList.toggle('mode-realtime', mode === 'realtime');
@@ -293,7 +297,8 @@
         if (mode === 'realtime' && resetDate && box && box.dataset.default) {
           box.value = box.dataset.default; paint(); paintSeason();
         }
-        try { localStorage.setItem('fcmode', mode); } catch (e) {}
+        // (the only mode there is without a hub is no choice to remember)
+        if (!EXAMPLES) try { localStorage.setItem('fcmode', mode); } catch (e) {}
       }
       document.querySelectorAll('.fc-modes > button[data-mode]').forEach(function (b) {
         b.addEventListener('click', function () { setMode(b.dataset.mode, true); });
@@ -306,7 +311,7 @@
       document.addEventListener('DOMContentLoaded', paintSeason);
       var initial = 'realtime';
       try { initial = localStorage.getItem('fcmode') || initial; } catch (e) {}
-      if (box && box.dataset.default && box.value && box.value < box.dataset.default) initial = 'vintage';
+      if (EXAMPLES || (box && box.dataset.default && box.value && box.value < box.dataset.default)) initial = 'vintage';
       setMode(initial, false);
     })();
    </script>
