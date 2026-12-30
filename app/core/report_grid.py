@@ -304,7 +304,8 @@ def last_season(history: list, first: str, last: str) -> list:
 
 
 def grid_data(asof: str, locations: list, keys: dict, names: dict,
-              obs: dict, model_q: dict, history: dict) -> dict:
+              obs: dict, model_q: dict, history: dict,
+              left_out: dict | None = None) -> dict:
     """The bundle's "grid" field.
 
     locations: the run's location names; keys: name -> the report's key
@@ -312,7 +313,10 @@ def grid_data(asof: str, locations: list, keys: dict, names: dict,
     obs: name -> [(iso date, value)], the run's observed series.
     model_q: model -> name -> horizon -> {level: value}.
     history: name -> [(iso date, value)], settled counts reaching back a
-    season (empty when no vintage could be read)."""
+    season (empty when no vintage could be read).
+    left_out: model -> name -> the weeks of `obs` that model left out of its
+    fit. A panel holds those it draws under "left_out", for its models
+    with a forecast, and no such key without one."""
     base = date.fromisoformat(asof)
     times = [(base + timedelta(days=7 * (h + 1))).isoformat()
              for h in range(4)]
@@ -327,12 +331,17 @@ def grid_data(asof: str, locations: list, keys: dict, names: dict,
             f = model_fan((model_q.get(m) or {}).get(loc), times)
             if f:
                 fans[m] = f
+        shown = {d for d, _ in o}
+        out = {m: ws for m in fans if (ws := [
+            w for w in ((left_out or {}).get(m) or {}).get(loc) or ()
+            if w in shown])}
         panels.append({"key": keys.get(loc, loc),
                        "name": names.get(loc, loc),
                        "observed": o,
                        "last_season": last_season(history.get(loc) or [],
                                                   first, times[-1]),
-                       "models": fans})
+                       "models": fans,
+                       **({"left_out": out} if out else {})})
     # US first, then by name
     panels.sort(key=lambda p: (p["key"] != "US", p["name"]))
     return {"asof": asof, "times": times,
@@ -814,12 +823,20 @@ def _legend(colors: dict, label: str, models=MODELS) -> str:
 
 
 def _latest(p: dict) -> str:
-    """The latest week's count, in full: 'latest: 2,515 admissions'."""
+    """The latest week's count, in full: 'latest 2,515'; where a model left
+    that week out of its fit, 'latest 5, not used', which names the model
+    when the other one used it."""
     o = p.get("observed") or []
     if not o:
         return ""
     v = o[-1][1]
-    return (f'<span class="g-cur" title="latest week">latest {v:,.0f}'
+    by = [m for m, ws in (p.get("left_out") or {}).items() if o[-1][0] in ws]
+    who = " and ".join(_SHORT.get(m, m) for m in by)
+    title = f"latest week, left out of the fit by {who}" if by else (
+        "latest week")
+    note = "" if not by else ", not used" + (
+        "" if len(by) == len(p.get("models") or {}) else f" by {who}")
+    return (f'<span class="g-cur" title="{title}">latest {v:,.0f}{note}'
             '</span>')
 
 

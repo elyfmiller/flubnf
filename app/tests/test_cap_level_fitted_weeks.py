@@ -1,5 +1,5 @@
 """The upper-tail cap's level reads the weeks each member fitted
-(app/ui/pipeline.py _fitted_obs).
+(app/core/fitted.py by_member).
 
 What is held here:
   * a state set aside in the Data issues box takes its limit from the
@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import app.core.runs as runs_mod                             # noqa: E402
 import flubnf.tailcap as tc                                  # noqa: E402
+from app.core import fitted                                  # noqa: E402
 from app.core import horizons as hz                          # noqa: E402
 from app.core import knobs as K                              # noqa: E402
 from app.core import missing as MS                           # noqa: E402
@@ -65,12 +66,12 @@ def _values(series, m, loc):
     return [v for _, v in series[m][loc]]
 
 
-# ------------------------------------------------------------ _fitted_obs
+# ------------------------------------------------------------- by_member
 
 @pytest.mark.parametrize("outcome", [{}, None, {"data_flags": {}},
                                      {"data_flags": {"pf": [], "analogue": []}}])
 def test_no_choice_no_rule_no_trim_reads_the_reported_weeks(outcome):
-    series, left = ui_pipeline._fitted_obs(OBS, 0, outcome)
+    series, left = fitted.by_member(OBS, 0, outcome)
     assert left == {}
     assert series == {"pf": OBS, "analogue": OBS}
 
@@ -78,7 +79,7 @@ def test_no_choice_no_rule_no_trim_reads_the_reported_weeks(outcome):
 def test_a_set_aside_week_leaves_that_states_level_for_both_members():
     out = _outcome(pf=[("Ohio", ASOF, MS.SET_ASIDE_RULE)],
                    analogue=[("Ohio", ASOF, MS.SET_ASIDE_RULE)])
-    series, left = ui_pipeline._fitted_obs(OBS, 0, out)
+    series, left = fitted.by_member(OBS, 0, out)
     for m in ("pf", "analogue"):
         assert _values(series, m, "Ohio") == [40.0, 60.0, 80.0]
         assert series[m]["Utah"] == OBS["Utah"]
@@ -94,7 +95,7 @@ def test_a_set_aside_week_leaves_that_states_level_for_both_members():
 def test_a_missing_data_rule_leaves_its_week_out_too():
     out = _outcome(pf=[("Ohio", ASOF, "partial week")],
                    analogue=[("Ohio", ASOF, "partial week")])
-    series, left = ui_pipeline._fitted_obs(OBS, 0, out)
+    series, left = fitted.by_member(OBS, 0, out)
     assert _values(series, "analogue", "Ohio") == [40.0, 60.0, 80.0]
     assert left == {"pf": {"Ohio": [ASOF]}, "analogue": {"Ohio": [ASOF]}}
 
@@ -106,7 +107,7 @@ def test_a_zero_anchor_level_state_keeps_its_limit():
     obs = {"Ohio": [[W1, 4.0], [W2, 6.0], [W3, 8.0], [ASOF, 0.0]]}
     out = _outcome(pf=[],
                    analogue=[("Ohio", ASOF, f"{MS.ZERO_ANCHOR_NOTE} level")])
-    series, left = ui_pipeline._fitted_obs(obs, 0, out)
+    series, left = fitted.by_member(obs, 0, out)
     assert left == {} and series == {"pf": obs, "analogue": obs}
     for m in ("pf", "analogue"):
         lim = tc.limit_for(10, _values(series, m, "Ohio"), level="larger")
@@ -118,12 +119,12 @@ def test_a_zero_anchor_level_state_keeps_its_limit():
 def test_a_state_left_out_leaves_no_week_out():
     out = _outcome(pf=[("Ohio", ASOF, MS.LEFT_OUT_RULE)],
                    analogue=[("Ohio", ASOF, MS.LEFT_OUT_RULE)])
-    series, left = ui_pipeline._fitted_obs(OBS, 0, out)
+    series, left = fitted.by_member(OBS, 0, out)
     assert left == {} and series == {"pf": OBS, "analogue": OBS}
 
 
 def test_weeks_to_drop_leaves_the_newest_rows_of_every_location_out():
-    series, left = ui_pipeline._fitted_obs(OBS, 1, {})
+    series, left = fitted.by_member(OBS, 1, {})
     for m in ("pf", "analogue"):
         assert _values(series, m, "Ohio") == [40.0, 60.0, 80.0]
         assert _values(series, m, "Utah") == [10.0, 12.0, 14.0]
@@ -135,7 +136,7 @@ def test_weeks_to_drop_leaves_the_newest_rows_of_every_location_out():
 def test_more_weeks_dropped_than_reported_leaves_no_level(k):
     """Four rows: dropping 4, 5 or 7 leaves none (5 and 7 lie between the
     row count and twice it, where a plain negative slice would keep rows)."""
-    series, left = ui_pipeline._fitted_obs(OBS, k, {})
+    series, left = fitted.by_member(OBS, k, {})
     assert series["pf"]["Ohio"] == [] and series["analogue"]["Utah"] == []
     assert left["pf"]["Ohio"] == [W1, W2, W3, ASOF]
     assert math.isnan(tc.limit_for(10, [], level="larger"))
@@ -146,7 +147,7 @@ def test_weeks_to_drop_and_a_set_aside_together():
     newest week left, and both leave the level, oldest first."""
     out = _outcome(pf=[("Ohio", W3, MS.SET_ASIDE_RULE)],
                    analogue=[("Ohio", W3, MS.SET_ASIDE_RULE)])
-    series, left = ui_pipeline._fitted_obs(OBS, 1, out)
+    series, left = fitted.by_member(OBS, 1, out)
     assert _values(series, "pf", "Ohio") == [40.0, 60.0]
     assert left["pf"]["Ohio"] == [W3, ASOF] == left["analogue"]["Ohio"]
     assert left["pf"]["Utah"] == [ASOF]
@@ -156,7 +157,7 @@ def test_two_weeks_set_aside_both_leave():
     """The box sets aside up to two weeks (1 or 2 zeros after a week of 10
     or more): both leave each member's level."""
     rows = [("Ohio", W3, MS.SET_ASIDE_RULE), ("Ohio", ASOF, MS.SET_ASIDE_RULE)]
-    series, left = ui_pipeline._fitted_obs(OBS, 0, _outcome(pf=rows,
+    series, left = fitted.by_member(OBS, 0, _outcome(pf=rows,
                                                             analogue=rows))
     for m in ("pf", "analogue"):
         assert _values(series, m, "Ohio") == [40.0, 60.0]
@@ -168,7 +169,7 @@ def test_weeks_are_matched_on_their_date():
     """A week written with a time part matches the flag's date, and the
     record names the date."""
     obs = {"Ohio": [[f"{w}T00:00:00", v] for w, v in OBS["Ohio"]]}
-    series, left = ui_pipeline._fitted_obs(
+    series, left = fitted.by_member(
         obs, 0, _outcome(pf=[("Ohio", f"{ASOF} 00:00:00", MS.SET_ASIDE_RULE)]))
     assert _values(series, "pf", "Ohio") == [40.0, 60.0, 80.0]
     assert left == {"pf": {"Ohio": [ASOF]}}
@@ -176,7 +177,7 @@ def test_weeks_are_matched_on_their_date():
 
 def test_each_member_reads_its_own_weeks():
     out = _outcome(pf=[("Ohio", ASOF, "trailing zero")], analogue=[])
-    series, left = ui_pipeline._fitted_obs(OBS, 0, out)
+    series, left = fitted.by_member(OBS, 0, out)
     assert _values(series, "pf", "Ohio") == [40.0, 60.0, 80.0]
     assert series["analogue"]["Ohio"] == OBS["Ohio"]
     assert left == {"pf": {"Ohio": [ASOF]}}
@@ -185,32 +186,32 @@ def test_each_member_reads_its_own_weeks():
 def test_a_flag_on_a_week_not_read_leaves_nothing_out():
     out = _outcome(pf=[("Ohio", "2097-11-30", MS.SET_ASIDE_RULE),
                        ("Texas", ASOF, MS.SET_ASIDE_RULE)])
-    series, left = ui_pipeline._fitted_obs(OBS, 0, out)
+    series, left = fitted.by_member(OBS, 0, out)
     assert left == {} and series["pf"] == OBS
 
 
 def test_scope_limits_what_the_record_names_not_the_series():
-    series, left = ui_pipeline._fitted_obs(
+    series, left = fitted.by_member(
         OBS, 1, {}, scope={"pf": {"Utah"}, "analogue": {"Ohio", "Utah"}})
     assert left == {"pf": {"Utah": [ASOF]},
                     "analogue": {"Ohio": [ASOF], "Utah": [ASOF]}}
     assert _values(series, "pf", "Ohio") == [40.0, 60.0, 80.0]
-    _, none = ui_pipeline._fitted_obs(OBS, 1, {}, scope={})
+    _, none = fitted.by_member(OBS, 1, {}, scope={})
     assert none == {}
 
 
 def test_the_members_come_from_knobs_members(monkeypatch):
-    """_fitted_obs reads the members from knobs.MEMBERS (the two storage
+    """by_member reads the members from knobs.MEMBERS (the two storage
     keys), not from names of its own."""
     assert K.MEMBERS == ("pf", "analogue")
     monkeypatch.setattr(K, "MEMBERS", ("pf",))
-    series, left = ui_pipeline._fitted_obs(OBS, 1, {})
+    series, left = fitted.by_member(OBS, 1, {})
     assert set(series) == {"pf"} and set(left) == {"pf"}
 
 
 def test_obs_is_not_changed():
     before = json.dumps(OBS)
-    ui_pipeline._fitted_obs(OBS, 2, _outcome(
+    fitted.by_member(OBS, 2, _outcome(
         pf=[("Ohio", W2, MS.SET_ASIDE_RULE)]))
     assert json.dumps(OBS) == before
 
@@ -357,7 +358,7 @@ def _ohio_rows(rows) -> dict:
 
 def _old_level(monkeypatch):
     """The cap's level as it was: every member reads obs as reported."""
-    monkeypatch.setattr(ui_pipeline, "_fitted_obs",
+    monkeypatch.setattr(fitted, "by_member",
                         lambda obs, k, outcome, scope=None:
                         ({m: obs for m in ("pf", "analogue")}, {}))
 

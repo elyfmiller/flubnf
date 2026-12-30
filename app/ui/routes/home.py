@@ -15,6 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.core import fitted as _fitted
 from app.core import horizons as _hzmod
 from app.core import ttlcache
 from app.ui import shared, state
@@ -106,7 +107,11 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
             # tolerate the pre-quantile results schema (medians-only floats)
             if len(fips) != 2 or not isinstance(q1, dict) or not obs:
                 continue
-            lo = float(obs[-1][1])
+            # the newest week this model used (fitted.KEY)
+            lo, lo_note = _fitted.latest(
+                obs, _fitted.left_out(res, mname).get(loc))
+            if lo is None:
+                continue
             probs = categorical_probs_from_quantiles(q1, lo, int(n2p[loc]), 0)
             if not probs:
                 continue
@@ -114,7 +119,7 @@ def _outlook_cards(res: dict | None, rid: str | None = None) -> tuple:
             med1 = float(q1.get("0.5", vals[len(vals) // 2]))
             # hover_html reaches innerHTML: escape the name at the source
             hover = (f"<b>{_htmlmod.escape(loc)}</b><br>current: {lo:.0f}"
-                     f"<br>1-wk median: {med1:.0f}<br>" +
+                     f"{lo_note and ' ' + lo_note}<br>1-wk median: {med1:.0f}<br>" +
                      "<br>".join(f"{c.replace('_',' ')}: {probs.get(c,0):.0%}"
                                  for c in CATS))
             cards[fips] = {"probs": probs, "name": loc,

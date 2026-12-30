@@ -626,9 +626,14 @@ level of 0 or unknown still means no cap there. Since 2026-12-04 those
 are the weeks each member fitted: a week set aside in the Data issues
 box, treated as unreported by a missing-data rule, or trimmed by
 `weeks_to_drop` is left out of that member's level
-(`app/ui/pipeline._fitted_obs`). In a week with none of these the level
-reads the reported weeks as before. Two readers still use the reported
-weeks: the weekly report's tail figures (`app/core/report_grid.tail_ratios`:
+(`app/core/fitted.by_member`). In a week with none of these the level
+reads the reported weeks as before. The historical ceiling's level (below),
+the output floor's rate for a collapsed forecast, and the latest count that
+the weekly report's and Home's change categories are measured from read the
+same weeks since 2026-12-30, in replays and in runs on your own data as
+well. `results.json` names the weeks each member left out
+(`weeks_left_out`), and has no such key when there were none. Two readers
+still use the reported weeks: the weekly report's tail figures (`app/core/report_grid.tail_ratios`:
 the figure, its red and the arrow) and the pre-submission gate
 `scripts/sense_check.py` (the horizon-3 97.5% quantile over the mean of the
 last three reported weeks, failing above 30 times). For a state with a week
@@ -712,7 +717,9 @@ that quantile: 1 the maximum (only growth history never produced is
 removed), 0.975 its 97.5th percentile. It runs before the n-cap, so the two
 compose: the ceiling deletes the impossible and the cap or the shrink
 shapes the rest. The run record (`tail_hist`: the level, the window, the
-floor, the ratios by horizon, the cells touched) sits beside `tail_cap`.
+floor, the ratios by horizon, the cells touched, and `level_left_out` as in
+`tail_cap`) sits beside `tail_cap`. The recent level is that of the weeks
+each member fitted, so the two members' ceilings can differ.
 Screened post hoc on the Oracle's 44 stage-rule weeks (docs/team/
 submission.md, 2026-10-25): the maximum alone was the best arm, 0.663
 against the clip at 15x's 0.670 with 95% coverage 0.91, and with the
