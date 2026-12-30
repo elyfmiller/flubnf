@@ -566,5 +566,7 @@ def test_a_floor_asks_nothing_where_nothing_is_over_the_limit():
         == TC.cap_rows(rows, LIMIT, mode="clip")
     assert TC.cap_record(rows, LIMIT, LEVEL, "clip", floor=0.4) \
         == TC.cap_record(rows, LIMIT, LEVEL, "clip")
-    # a floor of 1 is no shrink at all
+    # a floor of 1 is no shrink at all, so no horizon set it
     assert TC.cap_rows(rows, LIMIT, mode="shrink", floor=1.0) == (rows, 0)
+    got = TC.cap_record(rows, LIMIT, LEVEL, "shrink", floor=1.0)["10"]
+    assert (got["k"], got["horizon"]) == (1.0, None)

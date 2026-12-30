@@ -246,8 +246,10 @@ def exponents(rows: list, limit_by_fips: Mapping[str, float],
             out[fips] = (1.0, None)
         if k < out[fips][0]:
             out[fips] = (k, h)
-    return {f: (max(k, floor), h) for f, (k, h) in out.items()} \
-        if floor > 0 else out
+    if floor > 0:
+        out = {f: (max(k, floor), h if max(k, floor) < 1 else None)
+               for f, (k, h) in out.items()}
+    return out
 
 
 def _horizon(h):
@@ -281,8 +283,9 @@ def cap_record(rows: list, limit_by_fips: Mapping[str, float],
                            stays over the limit
       median_over_limit    the median is at or over the limit and the
                            97.5% level is over it: the shrink form asks no
-                           exponent of that horizon, and the clip form
-                           leaves its upper levels at the median
+                           exponent of that horizon (with a floor, the
+                           floor), and the clip form leaves its upper
+                           levels at the median
       median_not_positive  the median is 0 and the 97.5% level is over the
                            limit: the shrink form cannot narrow it
       no_level             the location has no level, or a level of 0, so

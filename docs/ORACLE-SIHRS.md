@@ -658,8 +658,8 @@ Four marks say where to look before a file is sent:
   four horizons.
 - `floor_bound`: the floor below held the exponent above what a horizon
   needed, so that horizon stays over the limit.
-- `median_over_limit`: the median is at or over the limit. The shrink form
-  asks no exponent of that horizon, so its levels stay over the limit (the
+- `median_over_limit`: the median is at or over the limit. Without a floor
+  the shrink form asks no exponent of that horizon, so its levels stay over the limit (the
   exponent falls to 0 as the median nears the limit and is 1 past it).
 - `median_not_positive`: the median is 0 and the 97.5% level is over the
   limit, which an exponent cannot narrow.
@@ -682,9 +682,9 @@ over the limit counts as needing f, so the exponent no longer jumps from 0
 to 1 as the median passes the limit; such a block is narrowed, not clipped.
 The clip form has no exponent and ignores it. On 2026-11-07 a floor of 0.3
 would have left Delaware's horizon 3 at 384 for its 97.5% level, against 230
-and an uncapped 1,334. Since the level became `larger` the smallest exponent
-of a stored round has been 0.466, so a floor of 0.4 or less changes none of
-the files of rounds 2026-11-14, 11-21 and 11-28.
+and an uncapped 1,334. In the files of rounds 2026-11-14, 11-21 and 11-28,
+the first on the `larger` level, the smallest exponent is 0.466, so a floor
+of 0.4 or less changes none of them.
 
 The historical ceiling, `output.tail_hist` (research, 0 = off), is Spencer
 Fox's bound read on our data: per horizon, the levels above the median are

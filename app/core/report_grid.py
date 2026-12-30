@@ -180,7 +180,7 @@ def attach_submitted(grid: dict | None, sub: dict) -> dict | None:
 CAP_WORDS = {
     "thin_upper": ("thin", "the upper-tail cap left little of a model's "
                            "range above its median"),
-    "floor_bound": ("floor", "the cap's exponent is held at its floor, so a "
+    "floor_bound": ("cap floor", "the cap's exponent is held at its floor, so a "
                              "model's upper levels stay over the limit"),
     "median_over_limit": ("over the cap", "a model's levels stay over the "
                           "cap's limit, its median at or over it, or 0"),
