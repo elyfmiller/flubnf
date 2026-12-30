@@ -102,13 +102,22 @@ ZERO_CHOICES = ZERO_ANCHOR_RULES + ("set_aside", "omit")
 #: a state whose newest week collapsed (under PARTIAL_SHARE of a week of
 #: PARTIAL_FLOOR or more)
 COLLAPSED_CHOICES = ("keep", "set_aside", "omit")
+#: a state whose newest week fell below FELL_SHARE of the reported week
+#: before it (one of FELL_FLOOR or more) without collapsing: listed for a
+#: look, kept unless the forecaster says otherwise
+FELL_SHARE = 0.8
+FELL_FLOOR = 10.0
+#: the falls the box's fold counts apart (a newest week under this share)
+STEEP_SHARE = 0.6
 #: a state with no row or a blank value: the engines' own walk, or out
 UNREPORTED_CHOICES = ("carry", "omit")
 ISSUE_CHOICES = {"zero": ZERO_CHOICES, "collapsed": COLLAPSED_CHOICES,
+                 "fell": COLLAPSED_CHOICES,
                  "no row": UNREPORTED_CHOICES, "blank": UNREPORTED_CHOICES}
 #: the choice that changes nothing (the box preselects the recommendation,
 #: app/core/reported.py recommend; a zero has no such choice)
-DEFAULT_CHOICE = {"collapsed": "keep", "no row": "carry", "blank": "carry"}
+DEFAULT_CHOICE = {"collapsed": "keep", "fell": "keep", "no row": "carry",
+                  "blank": "carry"}
 #: the data_flags rule names the per-state choices record
 SET_ASIDE_RULE = "set aside (Forecast tab)"
 LEFT_OUT_RULE = "left out (Forecast tab)"

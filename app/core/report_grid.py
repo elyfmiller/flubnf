@@ -188,20 +188,28 @@ CAP_WORDS = {
     "median_not_positive": ("over the cap", ""),
     "no_level": ("no cap", "the cap had no level to work from there")}
 NO_ROWS = ("not in the file", "the location is not in a model's file")
+RESCALED = ("rescaled", "the filter's level was multiplied by less than 0.8 "
+                        "or more than 1.25 to meet the newest report")
 
 
 def attach_cap(grid: dict | None, rec: dict | None,
-               dropped: dict | None = None) -> dict | None:
+               dropped: dict | None = None,
+               rescaled: dict | None = None) -> dict | None:
     """The grid with what the run's record marked on each panel: "marks",
     [(word, title)], from the cap's record per location (`rec`: the
     bundle's tail_cap, whose "by_location" holds tailcap.cap_record per
-    model) and from the locations a file lacks ("no_rows",
+    model), from the locations a file lacks ("no_rows",
     attach_submitted; `dropped`: the bundle's submission_dropped, for the
-    reason). Unchanged for a run that recorded neither."""
+    reason) and from the rescale to the newest report (`rescaled`:
+    app/core/rescale.py's record, per model), a factor outside its band.
+    Unchanged for a run that recorded none."""
+    from app.core import rescale
     from flubnf import tailcap
     if not grid:
         return grid
     by = (rec or {}).get("by_location") or {}
+    far = {m: dict(rescale.outside(d)) for m, d in
+           rescale.of({"rescale": rescaled}).items()}
     mode = str((rec or {}).get("mode") or "")
     panels, seen = [], set()
     for p in grid.get("panels") or []:
@@ -218,6 +226,11 @@ def attach_cap(grid: dict | None, rec: dict | None,
                 marks.setdefault(CAP_WORDS[f][0], []).append(
                     f"{_SHORT[m]}: {words}")
                 seen.add(f)
+            e = next(((far.get(m) or {})[n] for n in names
+                      if n in (far.get(m) or {})), None)
+            if e:
+                marks.setdefault(RESCALED[0], []).append(
+                    f"{_SHORT[m]}: {rescale.words(e)}")
             if m in (p.get("no_rows") or ()):
                 why = next((d[n] for k, d in (dropped or {}).items()
                             if _is_model(k, m) for n in names if n in d), "")
@@ -251,8 +264,9 @@ def marks_key(grid: dict | None) -> str:
              for w, _ in p.get("marks") or ()}
     out = [f"{w}: {why}" for w, why in CAP_WORDS.values()
            if why and w in words]
-    if NO_ROWS[0] in words:
-        out.append(f"{NO_ROWS[0]}: {NO_ROWS[1]}")
+    for word, why in (RESCALED, NO_ROWS):
+        if word in words:
+            out.append(f"{word}: {why}")
     return " \u00b7 ".join(out)
 
 

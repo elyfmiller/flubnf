@@ -145,6 +145,8 @@ def file_coverage(outcome: dict, member: str, model_id: str,
      (submission_cut),
      "cap": [(location, note)] for locations in the file the upper-tail
      cap marked (cap_notes),
+     "rescaled": [(location, note)] for those whose draws were moved to the
+     newest report by a factor outside rescale.BAND,
      "not_requested": hub locations the run did not ask for (0 when
      unknown)}."""
     requested = [str(x) for x in (requested or [])]
@@ -161,10 +163,13 @@ def file_coverage(outcome: dict, member: str, model_id: str,
                 if loc in present] if isinstance(got, dict) else []
     cap = [(loc, why) for loc, why in cap_notes(outcome, member).items()
            if loc in present]
+    from app.core import rescale
+    far = [(loc, rescale.words(e)) for loc, e in rescale.outside(
+        rescale.of(outcome).get(member) or {}) if loc in present]
     n = sum(1 for loc in requested if loc in present)
     extra = max(0, int(hub_total) - len(requested)) if hub_total else 0
     return {"n": n, "of": len(requested), "missing": missing,
             "moved": moved, "partial": noted("submission_partial"),
             "flat": noted("submission_flat"), "cut": noted("submission_cut"),
-            "cap": cap,
+            "cap": cap, "rescaled": far,
             "not_requested": extra}

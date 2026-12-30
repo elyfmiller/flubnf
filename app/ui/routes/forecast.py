@@ -338,7 +338,9 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     # the newest week's reporting, under the anchor line while the anchor
     # is that week (the Data tab's check, app/core/reported.py)
     from app.ui.routes.data import _newest_report
-    newest_report = _newest_report()
+    # (with the settings the form shows: they move the week a state is
+    # forecast from)
+    newest_report = _newest_report(_box_settings(form))
     # the per-state choices for that week (the Data issues box)
     data_issues, data_issues_sha = _data_issues_context(newest_report, form)
     pf_state = pipeline._pf_engine_state()
@@ -361,6 +363,7 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
         "vintage_dates": vintage_dates, "anchor_note": anchor_note,
         "newest_report": newest_report, "anchor_week": _anchor or "",
         "data_issues": data_issues, "data_issues_sha": data_issues_sha,
+        "data_trims": _trims_mark(_box_settings(form)),
         "live_only": live_only, "live_running": running,
         # no hub clone: every run reads its data, so the page says so
         "hub_missing": state.data_mod.hub_missing(),
@@ -418,14 +421,32 @@ def _source_sha(week: str) -> str:
         return ""
 
 
+def _box_settings(form) -> dict:
+    """The form's settings the Data issues box is judged with (by key:
+    routes/data._newest_report): what the panel holds, the form's own
+    fields standing in for a trim it does not."""
+    f = form or {}
+    knobs = f.get("knobs") if isinstance(f.get("knobs"), dict) else {}
+    return {"run.weeks_to_drop": f.get("weeks_to_drop"),
+            "run.drop_same_day": f.get("drop_same_day"), **knobs}
+
+
+def _trims_mark(settings) -> str:
+    """The two trims the newest week is judged with, as the page posts them
+    back (gap._trims): "1|0" for one week to drop, the same-day week
+    kept."""
+    drop, same = data_routes.trims_of(settings)
+    return f"{drop}|{int(same)}"
+
+
 def _data_issues_context(rep, form) -> tuple:
     """(the Data issues box's context, the data file's sha256) for the
     Forecast form, or (None, "") when the newest week has no zero,
-    collapsed or unreported state (the green line stays). Each row is
+    collapsed, fallen or unreported state (the green line stays). Each row is
     preselected with its recommendation (reported.recommend); `form` (the
     last form) may hold data_choices = {week: {fips: choice}} to preselect
     instead."""
-    if rep is None or rep.clean:
+    if rep is None or not (rep.gaps or rep.fell):
         return None, ""
     from app.core import missing as MS
     from app.core import reported as _rep
@@ -434,7 +455,15 @@ def _data_issues_context(rep, form) -> tuple:
     zero_opts = {v for r in rows if r["issue"] == "zero" for v, _ in r["options"]}
     all_options = [(c, _ALL_TEXT[c]) for c in MS.ZERO_CHOICES if c in zero_opts]
     return ({"week": rep.week, "rows": rows, "prior": prior,
-             "all_options": all_options}, _source_sha(rep.week))
+             "all_options": all_options, "fell_fact": _rep.FELL_FACT},
+            _source_sha(rep.week))
+
+
+def _names_of(fips) -> list:
+    """The hub's names of these location codes."""
+    t = __import__("flubnf.settings", fromlist=["load_locations"]).load_locations()
+    return [n for c, n in zip(t.location, t.location_name)
+            if str(c).zfill(2) in fips]
 
 
 def _data_choices(forecast_date: str, newest, engine: str, locs: list,
@@ -448,13 +477,16 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
     the box's recommendation (reported.recommend), except a zero state
     under the run-wide rule (groundhog.zero_anchor), which the rule covers.
     Every listed state is recorded with its recommendation and whether it
-    was followed. The real-time week only (v1): on an older week a prior
-    record for that week passes through verbatim (the engines match its
-    set-asides against the data) and the form's fields are ignored.
-    Refuses when the data changed since the box was built and when a
-    choice is not one the state was offered; a recorded choice the
-    run-wide setting now removes is dropped instead, so the setting covers
-    the state (a re-run cannot choose again)."""
+    was followed, except one that only fell and is kept: the choice there
+    is the run's own default. The real-time week only (v1): on an older
+    week a prior record for that week passes through verbatim (the engines
+    match its set-asides against the data) and the form's fields are
+    ignored. Refuses when the data changed since the box was built, when
+    the trims did (gap._trims) and a choice would rest on a week the page
+    never showed or a state left out would come back, and when a choice is
+    not one the state was offered; a recorded choice the run-wide setting
+    now removes is dropped instead, so the setting covers the state (a
+    re-run cannot choose again)."""
     from app.core import missing as MS
     from app.core import reported as _rep
     locs = list(locs)
@@ -465,10 +497,24 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
                        if str((st or {}).get("choice")) == "omit"}
             return prior, [l for l in locs if l not in omitted], ""
         return None, locs, ""
-    rep = data_routes._newest_report()
-    if rep is None or rep.clean:
-        return None, locs, ""
     gap_fields = dict(gap_fields or {})
+    judged = gap_fields.pop("_trims", "")
+    rep = data_routes._newest_report(dict(nd))
+    if rep is None:
+        return None, locs, ""
+    omits = {f for f, c in gap_fields.items() if c == "omit"}
+    if judged and judged != _trims_mark(nd) and (
+            any(g.location in locs for g in rep.gaps)
+            or any(g.location in locs
+                   and gap_fields.get(g.fips, "keep") != "keep"
+                   for g in rep.fell)
+            or (omits and any(n in locs for n in _names_of(omits)))):
+        return None, locs, (
+            "Weeks to drop or Drop the same-day week changed since the tab "
+            "loaded, which moves the week Data issues is judged on. The page "
+            "now shows that week: check it and run again.")
+    if not (rep.gaps or rep.fell):
+        return None, locs, ""
     sha = _source_sha(rep.week)
     posted = gap_fields.pop("_sha", "")
     if posted and sha and posted != sha:
@@ -482,7 +528,7 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
     rules = MS.rules_of({"knobs": nd})
     states = {}
     in_run = set(locs)
-    for g in rep.gaps:
+    for g in [*rep.gaps, *rep.fell]:
         if g.location not in in_run:
             continue
         r = rows[g.fips]
@@ -520,6 +566,8 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
             if ruled or (g.reason == "zero" and knob):
                 continue             # the run-wide rule covers it
             choice = r["rec"]        # the box's preselection
+        if g.reason == "fell" and choice == r["rec"]:
+            continue                 # kept as reported, as with no box
         rec = "set_aside" if ruled else r["rec"]
         entry = {"issue": g.reason, "what": g.what(), "choice": choice,
                  "week": rep.week,
@@ -531,7 +579,8 @@ def _data_choices(forecast_date: str, newest, engine: str, locs: list,
             before = [w for w, _ in r["reported"] if w not in aside]
             entry["from_week"] = before[-1] if before else ""
         elif choice in MS.ZERO_ANCHOR_RULES:
-            entry["from_week"] = rep.week
+            # (the newest week the run uses: the trims' when one is on)
+            entry["from_week"] = g.reported[-1][0]
         elif choice == "carry":
             # the week the engines' own walk forecasts from, as the box
             # offered it ("From 10-10"); "" when the walk found none
@@ -1539,7 +1588,8 @@ def run_models(request: Request,
             and newest and forecast_date == newest):
         _last_form["data_choices"] = {
             newest: {k: v for k, v in gap_fields.items()
-                     if k != "_sha" and isinstance(v, str) and v}}
+                     if not k.startswith("_") and isinstance(v, str)
+                     and v}}
     # the particle filter's runs need its engine: refused up front, where
     # they used to run the Groundhog alone and end "ok" with no file (Both
     # runs the Groundhog alone without it, and the form says so)

@@ -19,14 +19,21 @@ Rico, US) is either reported or one of four gaps:
              9 of the 17 such weeks in the archive were later revised to
              at least twice the reported value)
 
+A fifth kind is no gap: a week that fell below MS.FELL_SHARE of the one
+before without collapsing (Report.fell). It is listed in the Data issues
+box, folded and kept unless a choice is made, and leaves the week clean.
+
 The first two make the week incomplete (Report.complete); the other two
 are issues the forecaster decides per state on the Forecast tab (the Data
 issues box, box_rows below), each preset to a recommendation (recommend:
 a few if-then lines on the reported weeks). What a run does with an unreported week is
 not restated here: the Groundhog's own walk (app/core/engines/analogue.py
 _walk, MAX_ANCHOR_LAG, which the particle filter shares) is run over the
-gap locations with the run defaults, so the message and the run cannot
-disagree.
+gap locations with the form's own trims and missing-data settings, so the
+box says what the run will do. A run that drops its newest weeks is judged
+on the newest week it uses. (Not listed: with a week dropped, a state that
+reported the newest week but not the one before it. Both models forecast it
+from the week before that, and the run's page says so.)
 """
 from __future__ import annotations
 
@@ -54,6 +61,14 @@ ZERO_FACT = ("Of the hub's newest-week zeros since 2023, about three "
              "quarters stayed 0 once settled and none rose above 5.")
 COLLAPSED_FACT = ("9 of the 17 such weeks in the archive were later revised "
                   "to at least twice the reported value.")
+#: of newest weeks with 14 days or more of later data, from September 2023
+#: to December 2026: 345 of 1,545 against 240 of 2,807; falls over 40%, 202
+#: of 536; November and December of the last three seasons, 33 of 54 against
+#: 77 of 593 (docs/MISSING-DATA.md)
+FELL_FACT = ("Kept as reported unless changed here. In November and December "
+             "since 2024, 61% of such weeks (33 of 54) were later revised up "
+             "by over a quarter, against 13% of other weeks; over all months, "
+             "22% against 9%.")
 #: a choice in a few words (the tip, the run page)
 CHOICE_WORDS = {"abstain": "no forecast", "level": "level", "extend": "extend",
                 "blend": "blend", "set_aside": "both from the week before",
@@ -74,9 +89,9 @@ def _md(week: str) -> str:
 class Gap:
     """One location whose newest week needs a look."""
     location: str
-    reason: str                    # "no row" | "blank" | "zero" | "collapsed"
+    reason: str       # "no row" | "blank" | "zero" | "collapsed" | "fell"
     fips: str = ""
-    prev: Optional[float] = None   # the week before (zero, collapsed)
+    prev: Optional[float] = None   # the reported week before the newest
     #: the newest reported weeks, oldest first, (ISO week, value); for a
     #: zero or collapsed week the newest one IS that week
     reported: list = field(default_factory=list)
@@ -102,13 +117,21 @@ class Gap:
         return None
 
     @property
+    def share(self) -> float:
+        """The newest reported week over the one before it."""
+        if len(self.reported) < 2 or not self.prev:
+            return 1.0
+        return self.reported[-1][1] / self.prev
+
+    @property
     def can_set_aside(self) -> bool:
         """Whether setting the newest weeks aside is offered: 1 or 2
         trailing zeros after a positive week (MS.MAX_CARRY), or a collapsed
         week with a week before it."""
         if self.reason == "zero":
             return 1 <= self.zeros <= MS.MAX_CARRY and self.last_positive is not None
-        return self.reason == "collapsed" and len(self.reported) >= 2
+        return (self.reason in ("collapsed", "fell")
+                and len(self.reported) >= 2)
 
     @property
     def aside(self) -> list:
@@ -138,7 +161,7 @@ class Gap:
                 rng = _num(lo) if lo == hi else f"{_num(lo)}-{_num(hi)}"
                 return f"reads 0, recent weeks {rng}"
             return "reads 0"
-        if self.reason == "collapsed":
+        if self.reason in ("collapsed", "fell"):
             v = self.reported[-1][1] if self.reported else 0.0
             return f"reads {_num(v)} after {_num(self.prev or 0)}"
         return REASON_TEXT[self.reason]
@@ -156,7 +179,7 @@ class Gap:
             after = ", ".join(_num(v) for v in reversed(prior))
             zeros = ", ".join(["0"] * n)
             return f"{zeros} after {after}" if after else zeros
-        if self.reason == "collapsed":
+        if self.reason in ("collapsed", "fell"):
             v = self.reported[-1][1] if self.reported else 0.0
             return f"{_num(v)} after {_num(self.prev or 0)}"
         return REASON_TEXT[self.reason]
@@ -188,6 +211,9 @@ def recommend(g: Gap) -> tuple:
       collapsed, the two weeks before already falling by more than
         DROP_SHARE each: keep (the drop may be real)
       collapsed otherwise: set_aside (a partial report is likely)
+      fell: keep, the default (a fall and a partial report look the same
+        before the run; the box gives the revision counts instead of a
+        recommendation)
       no row or blank: carry (the engines' own walk)
     """
     if g.reason == "zero":
@@ -206,6 +232,8 @@ def recommend(g: Gap) -> tuple:
         if g.can_set_aside:
             return "set_aside", f"{g.flag()} looks like a partial report"
         return "keep", "no week before it to forecast from"
+    if g.reason == "fell":
+        return "keep", "the default"
     return "carry", (f"forecast from {g.from_week}" if g.action == "forecast"
                      else g.why or "the engines' own walk")
 
@@ -216,6 +244,9 @@ class Report:
     kind: str                      # "live" | "vintage"
     expected: int
     gaps: list = field(default_factory=list)
+    #: states whose newest week fell below MS.FELL_SHARE of the one before
+    #: without collapsing: no gap, so not in the lines above the box
+    fell: list = field(default_factory=list)
 
     @property
     def max_lag(self) -> int:
@@ -309,45 +340,61 @@ class Report:
         return out
 
 
-def _classify(frame: pd.DataFrame, names: dict, week: str) -> list:
-    """Gaps (without actions) of the newest week, in the table's order."""
+def _classify(frame: pd.DataFrame, names: dict, week: str,
+              weeks_to_drop: int = 0, drop_same_day: bool = False) -> tuple:
+    """(gaps, falls) of the newest week, without actions, in the table's
+    order. A newest value is compared with the last reported week before
+    it, as the engines' own rule compares them (missing.tail_flags), so the
+    box lists every state that rule acts on. The run's trims drop a
+    state's newest reported weeks first, as the engines drop them: a state
+    that reported is judged on the newest week the run uses."""
     wk = pd.Timestamp(week)
-    prev_wk = wk - pd.Timedelta(days=7)
     at = frame[frame.date == wk]
-    before = frame[frame.date == prev_wk]
     val = dict(zip(at.location, at.value))
-    prev = dict(zip(before.location, before.value))
-    gaps = []
+    gaps, fell = [], []
     for fips, name in names.items():
         g = frame[(frame.location == fips) & (frame.date <= wk)]
-        g = g[g.value.notna()].sort_values("date").tail(RECENT_WEEKS)
+        g = g[g.value.notna()].sort_values("date")
+        k = int(weeks_to_drop) + int(bool(drop_same_day) and len(g) > 0
+                                     and g.date.iloc[-1] == wk)
+        g = g.iloc[:max(0, len(g) - k)].tail(RECENT_WEEKS)
         recent = [(str(d)[:10], float(v)) for d, v in zip(g.date, g.value)]
-        p = prev.get(fips)
-        p = None if p is None or pd.isna(p) else float(p)
         if fips not in val:
             gaps.append(Gap(name, "no row", fips, reported=recent))
-        elif pd.isna(val[fips]):
+            continue
+        if pd.isna(val[fips]):
             gaps.append(Gap(name, "blank", fips, reported=recent))
-        elif float(val[fips]) <= 0:
+            continue
+        if not recent:                      # the trims leave it no week
+            continue
+        new = recent[-1][1]
+        p = recent[-2][1] if len(recent) >= 2 else None
+        if new <= 0:
             gaps.append(Gap(name, "zero", fips, prev=p, reported=recent))
         elif (p is not None and p >= MS.PARTIAL_FLOOR
-              and float(val[fips]) < MS.PARTIAL_SHARE * p):
+              and new < MS.PARTIAL_SHARE * p):
             gaps.append(Gap(name, "collapsed", fips, prev=p, reported=recent))
-    return gaps
+        elif (p is not None and p >= MS.FELL_FLOOR
+              and new < MS.FELL_SHARE * p):
+            fell.append(Gap(name, "fell", fips, prev=p, reported=recent))
+    return gaps, fell
 
 
-def _actions(gaps: list, week: str, zero_rule: str) -> None:
-    """Fill each gap's action from the Groundhog's own walk (defaults, plus
-    the zero setting): the walk skips a location beyond MAX_ANCHOR_LAG
-    unreported weeks, moves its anchor back otherwise, and a 0 anchor gives
-    no Groundhog forecast (engines/analogue.py run) unless a zero-anchor
-    rule is chosen for it."""
+def _actions(gaps: list, week: str, zero_rule: str, weeks_to_drop: int = 0,
+             drop_same_day: bool = False, partial_rule: str = "") -> None:
+    """Fill each gap's action from the Groundhog's own walk (the form's
+    trims and its two missing-data settings): the walk skips a location
+    beyond MAX_ANCHOR_LAG unreported weeks, moves its anchor back
+    otherwise, and a 0 anchor gives no Groundhog forecast
+    (engines/analogue.py run) unless a zero-anchor rule is chosen for
+    it."""
     from app.core.engines import analogue as AE
-    knobs = ({"data.trailing_zero": "missing"} if zero_rule == "missing"
-             else {})
+    knobs = {k: "missing" for k, v in (("data.trailing_zero", zero_rule),
+                                       ("data.partial_week", partial_rule))
+             if v == "missing"}
     spec = SimpleNamespace(
-        engine="analogue", forecast_date=week, weeks_to_drop=0,
-        drop_same_day=False, locations=[g.location for g in gaps],
+        engine="analogue", forecast_date=week, weeks_to_drop=weeks_to_drop,
+        drop_same_day=drop_same_day, locations=[g.location for g in gaps],
         extra=({"knobs": knobs} if knobs else {}))
     notes: dict = {}
     flags: list = []
@@ -375,7 +422,9 @@ def _actions(gaps: list, week: str, zero_rule: str) -> None:
 
 @ttlcache.ttl_cache(ttl_s=300.0)
 def _check_cached(path: str, mtime_ns: int, size: int, kind: str,
-                  week: str, loc_path: str, zero_rule: str) -> Report:
+                  week: str, loc_path: str, zero_rule: str,
+                  weeks_to_drop: int = 0, drop_same_day: bool = False,
+                  partial_rule: str = "") -> Report:
     from flubnf.settings import load_locations
     try:
         locs = pd.read_csv(loc_path, dtype=str)
@@ -386,18 +435,25 @@ def _check_cached(path: str, mtime_ns: int, size: int, kind: str,
     t["location"] = t["location"].str.zfill(2)
     t["date"] = pd.to_datetime(t["date"].astype(str).str[:10])
     t["value"] = pd.to_numeric(t["value"], errors="coerce")
-    gaps = _classify(t, names, week)
+    gaps, fell = _classify(t, names, week, weeks_to_drop, drop_same_day)
     if gaps:
-        _actions(gaps, week, zero_rule)
-    return Report(week=week, kind=kind, expected=len(names), gaps=gaps)
+        _actions(gaps, week, zero_rule, weeks_to_drop, drop_same_day,
+                 partial_rule)
+    for g in fell:                 # its newest week is reported and kept
+        g.action, g.from_week = "forecast", g.reported[-1][0]
+    return Report(week=week, kind=kind, expected=len(names), gaps=gaps,
+                  fell=fell)
 
 
-def check(zero_rule: str = MS.TRAILING_ZERO,
-          week: Optional[str] = None) -> Optional[Report]:
+def check(zero_rule: str = MS.TRAILING_ZERO, week: Optional[str] = None,
+          weeks_to_drop: int = 0, drop_same_day: bool = False,
+          partial_rule: str = "") -> Optional[Report]:
     """The newest week's report (or `week`'s, from the file a run anchored
     there reads), or None when there is no hub data (or it cannot be
     read). `zero_rule` is the "Newest weeks reading 0" setting a run would
-    use ("keep", the shipped default, or "missing")."""
+    use ("keep", the shipped default, or "missing"), `partial_rule` its
+    "Collapsed newest week" setting, `weeks_to_drop` and `drop_same_day`
+    its two trims: they move the week a state is forecast from."""
     from app.core import data as D
     from app.core.engines import analogue as AE
     try:
@@ -409,7 +465,9 @@ def check(zero_rule: str = MS.TRAILING_ZERO,
             week, "realtime" if week == newest else "vintage")
         st = Path(path).stat()
         return _check_cached(str(path), st.st_mtime_ns, st.st_size, kind,
-                             week, str(AE.LOCATIONS), str(zero_rule or ""))
+                             week, str(AE.LOCATIONS), str(zero_rule or ""),
+                             int(weeks_to_drop or 0), bool(drop_same_day),
+                             str(partial_rule or ""))
     except Exception:
         return None
 
@@ -500,12 +558,15 @@ def box_rows(report: Report) -> list:
     issue, what, flag, hint, rec, why, reported, default, options: [(value,
     label)], aside: [[week, value]], rules}. `rec` and `why` are the
     recommendation (recommend()); `hint` is `why`; `rules` the run-wide
-    settings that cover the state (covering_rules). Choices a state cannot
+    settings that cover the state (covering_rules); `steep` marks a fall of
+    over 40% (missing.STEEP_SHARE). Choices a state cannot
     take (extend, blend and set aside for 3 or more trailing zeros) are
     left out of its options. `flag` is box_flag's (a skipped state says
-    so)."""
+    so). The states that only fell (Report.fell) come last, the steepest
+    fall first."""
     rows = []
-    for g in report.gaps:
+    steepest = sorted(report.fell, key=lambda g: g.share)
+    for g in [*report.gaps, *steepest]:
         opts = []
         lp = g.last_positive
         rec, why = recommend(g)
@@ -516,7 +577,7 @@ def box_rows(report: Report) -> list:
                 if c in ("extend", "blend", "set_aside") and not g.can_set_aside:
                     continue
                 opts.append((c, OPTION_TEXT[c].format(**fill)))
-        elif g.reason == "collapsed":
+        elif g.reason in ("collapsed", "fell"):
             before = g.reported[-2] if len(g.reported) >= 2 else ("", 0.0)
             fill = {"value": _num(g.reported[-1][1]) if g.reported else "0",
                     "from": _md(before[0])}
@@ -537,5 +598,6 @@ def box_rows(report: Report) -> list:
                      "default": MS.DEFAULT_CHOICE.get(g.reason, ""),
                      "options": opts,
                      "aside": [[w, v] for w, v in g.aside],
-                     "rules": covering_rules(g)})
+                     "rules": covering_rules(g),
+                     "steep": g.reason == "fell" and g.share < MS.STEEP_SHARE})
     return rows

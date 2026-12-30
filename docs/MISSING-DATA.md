@@ -127,6 +127,7 @@ a recommendation (`app/core/reported.py recommend`, below) and the forecaster ca
 |---|---|
 | reads 0 | `abstain`, `level`, `extend`, `blend` (the Groundhog's rule for this state; the Oracle SIHRS keeps the 0); `set_aside` (both models from the week before, the 0 counted as unreported; offered for 1 or 2 trailing zeros after a positive week); `omit` (the state is left out of both files) |
 | collapsed | `keep` (as reported), `set_aside` (both models from the week before), `omit` |
+| fell (under 0.8 of a week of 10 or more, not collapsed) | `keep` (as reported), `set_aside`, `omit`, as for a collapse |
 | no row or blank | `carry` (the engines' own walk), `omit` |
 
 The recommendation, in order (the first line that fits):
@@ -140,7 +141,49 @@ The recommendation, in order (the first line that fits):
 - collapsed, and the two weeks before already fell by more than half each: `keep`. The drop may be real
   (the 2026-03-28 cases above).
 - collapsed otherwise: `set_aside`. A partial report is likely (9 of 17 were revised up).
+- fell: `keep`, the default and not a recommendation: a fall and a partial report look the same before the
+  run (below).
 - no row or blank: `carry`.
+
+### A newest week that fell
+
+A partial report above the collapse line cannot be told from a real fall before the run, so the box only
+lists such states, in a closed fold, the steepest fall first, kept unless one is changed. The line is a newest
+week under 0.8 of the last reported week, that one 10 or more. In the hub's archive (102 snapshots, 2023-09-23
+to 2026-12-19), each week as first reported against the 2026-12-19 file, for weeks at least 14 days older than
+that file (a season starts on August 1; US is one of the locations; the states of one week are not
+independent of each other):
+
+| Season | Fell | Later revised up by over 25% | by over 50% | Did not fall (week before 10 or more) | Later revised up by over 25% |
+|---|---|---|---|---|---|
+| 2023-24 | 354 | 15 (4%) | 5 | 1,065 | 25 (2%) |
+| 2024-25 | 629 | 176 (28%) | 98 | 689 | 89 (13%) |
+| 2025-26 | 510 | 130 (25%) | 54 | 637 | 84 (13%) |
+| 2026-27, to 12-05 | 52 | 24 (46%) | 16 | 416 | 42 (10%) |
+| All | 1,545 | 345 (22%) | 173 | 2,807 | 240 (9%) |
+
+The rate depends on the month and on the depth of the fall. A fall in November or December, when admissions
+usually rise, was later revised up by over 25% more often than not:
+
+| Newest weeks | Fell | Later revised up by over 25% | Did not fall | Later revised up by over 25% |
+|---|---|---|---|---|
+| November and December, 2023 | 26 | 5 (19%) | 361 | 15 (4%) |
+| November and December, 2024 to 2026 | 54 | 33 (61%) | 593 | 77 (13%) |
+| The other months, all seasons | 1,465 | 307 (21%) | 1,853 | 148 (8%) |
+
+| Newest week over the one before | Weeks | Later revised up by over 25% |
+|---|---|---|
+| under 0.6 (a fall of over 40%) | 536 | 202 (38%) |
+| 0.6 to 0.8 | 1,009 | 143 (14%) |
+
+The 54 come from 12 weeks, so 61% is a rough rate.
+
+The list is long after a peak: half the weeks list 12 states or fewer, the longest 46. A state kept here is
+not in the run's record; one set aside or left out is, like any other choice.
+
+After the fit, the run page, Output and the weekly report flag a state whose forecasting sample was moved to the
+newest report by a factor outside 0.8 to 1.25 (`app/core/rescale.py`). That compares the report with the
+filter's own median for the week, and changes no number.
 
 The choices are recorded in the run's spec (`extra["data_choices"]`: the week, the data file's sha256 and
 each listed state's issue, reported weeks, choice, the recommendation and whether it was followed;
@@ -149,6 +192,14 @@ each listed state's issue, reported weeks, choice, the recommendation and whethe
 changed since (Update data was pressed), nothing is trimmed and the run page says "not applied". A state
 left out is listed on the Output page as requested and left out, with the reason. None of this marks a
 run modified or changes its file names.
+
+The box is judged with the form's own settings: weeks to drop and the same-day rule drop a state's newest
+weeks first, so it is judged on the newest week the run uses, and a newest week is compared with the last
+reported week before it, as the engines' "Collapsed newest week" setting compares them. The page posts the two
+trims it was judged with: a run whose trims have changed since is refused once, with the box shown again for the
+week it now uses, when a listed state's choice would rest on a week the page never showed. One case is not
+listed: with a week dropped, a state that reported the newest week but not the one before it. Both models
+forecast it from the week before that, and the run page says so.
 
 ## An unreported newest week (own data)
 

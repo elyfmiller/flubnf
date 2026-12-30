@@ -1011,6 +1011,9 @@ def results_html(outcome, spec, heading: bool = True,
     arow = anchor_notes_row(o, names, skip=covered)
     if arow:
         rows.append(arow)
+    srow = rescale_row(o)
+    if srow:
+        rows.append(srow)
     crow = cap_row(o, names, str(d.get("engine") or ""))
     if crow:
         rows.append(crow)
@@ -1048,6 +1051,33 @@ def results_html(outcome, spec, heading: bool = True,
                  if o.get("report") else "none"))
     body = "".join(f"<tr><th scope=\"row\">{k}</th><td>{v}</td></tr>" for k, v in rows)
     return _results_table(body, d, heading, has_relwis(o))
+
+
+#: what the rescale row's "?" says before the locations it flags
+RESCALE_TIP = ("The Liu-West filter's forecasting sample is multiplied, "
+               "location by location, by the newest report it fitted over "
+               "its own median for that week, so the forecast starts from "
+               "the report. A factor under 0.8 or over 1.25 says the two "
+               "disagree: the report may be a partial one. This row flags "
+               "them and changes no number.")
+
+
+def rescale_row(outcome: dict) -> tuple | None:
+    """The results row for the rescale to the newest report
+    (app/core/rescale.py): how many locations' factors are outside the
+    band, the farthest named, each one's report and median in the "?" tip.
+    None for a run without the record."""
+    import html as _html
+    from app.core import rescale
+    for by in rescale.of(outcome).values():
+        text = rescale.line(by)
+        if text:
+            says = " ".join(f"{loc}: {rescale.words(e)}."
+                            for loc, e in rescale.outside(by))
+            return ("Rescaled to the newest report", _html.escape(text)
+                    + _tip("rescale", "the rescale to the newest report",
+                           f"{RESCALE_TIP} {says}".strip()))
+    return None
 
 
 def cap_row(outcome: dict, names: dict, engine: str) -> tuple | None:
@@ -1114,6 +1144,9 @@ def dataset_results_html(o: dict, d: dict, heading: bool = True) -> str:
     arow = anchor_notes_row(o, MEMBER_LABELS)
     if arow:
         rows.append(arow)
+    srow = rescale_row(o)
+    if srow:
+        rows.append(srow)
     nrow = zero_anchor_row(o, MEMBER_LABELS)
     if nrow:
         rows.append(nrow)

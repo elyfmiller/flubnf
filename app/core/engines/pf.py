@@ -2616,7 +2616,17 @@ def _read_trajectory(path: Path):
         return np.genfromtxt(path)
 
 
-def collect(workroot: Path) -> dict:
+class Draws(dict):
+    """collect's samples per location. `rescale` holds, per location, one
+    (newest report, the fit's own median for that week, whether the draws
+    were rescaled) per fit read (app/core/rescale.py record)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.rescale: dict = {}
+
+
+def collect(workroot: Path) -> Draws:
     """Forecast samples per location: replicate-pooled, anchored at origin.
 
     Only cells whose status is ok (or unrecorded) are read. A cell that
@@ -2631,7 +2641,7 @@ def collect(workroot: Path) -> dict:
     from app.core.engines import lwf
     cells = json.loads((workroot / "cells.json").read_text(encoding="utf-8"))
     status = _cell_statuses(workroot)
-    by_loc: dict = {}
+    by_loc = Draws()
     for c in cells:
         st = status.get(c["key"])
         if st is not None and st != "ok":
@@ -2713,22 +2723,29 @@ def collect(workroot: Path) -> dict:
     return by_loc
 
 
-def _pool(by_loc: dict, c: dict, origin, as_of, horizons) -> None:
+def _pool(by_loc: Draws, c: dict, origin, as_of, horizons) -> None:
     """Anchor one cell's draws at its fit origin and add them to its
     location's pool. origin: the fit origin's column; as_of: the as-of
     week's; horizons: as-of-relative weeks 1 to 4. Either engine's cells
-    come through here, so both are anchored by the one rule."""
+    come through here, so both are anchored by the one rule, and both
+    fits' factors are kept on by_loc (Draws.rescale)."""
     import numpy as np
     med = float(np.median(origin[np.isfinite(origin)]))
     last = float(c["last_observed"])
     # The anchor ratio needs a positive count at both ends: a newest week
     # that reads 0 would make the scale 0 and every sample at every
     # horizon 0. The filter has already conditioned on that 0 through its
-    # likelihood, so its forecast draws are kept as they are. The origin
+    # likelihood, so its forecast draws are kept as they are. The as-of
     # block is still pinned to the report (0): the Oracle step's m_0, the
-    # horizon -1 row and the retro map baseline all read it as y_T.
-    scale = last / med if (last > 0 and med > 0) else 1.0
-    origin_scale = scale if last > 0 else 0.0
+    # horizon -1 row and the retro map baseline all read it as y_T. Not
+    # when weeks were trimmed: the as-of week is then a forecast, and the
+    # 0 is an earlier week's report.
+    applied = last > 0 and med > 0
+    scale = last / med if applied else 1.0
+    back = int(c.get("weeks_dropped", 0) or 0)
+    origin_scale = scale if (last > 0 or back > 0) else 0.0
+    by_loc.rescale.setdefault(c["location"], []).append(
+        (last, med, applied, back))
     # Canonical keys (app.core.horizons): anchor under hz.ORIGIN, physical
     # week h under hub label h-1 (an anchor keyed "0" would shift every
     # submitted row a week early).
