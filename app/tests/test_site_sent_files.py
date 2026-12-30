@@ -183,6 +183,9 @@ def test_what_was_sent_is_named_for_the_runs_that_wrote_it(world):
     assert says(Ohio=1.) == ([C], [changed], True, plain)
     assert says(Texas=5., US=77.) == (
         [B], [changed + " for some locations"], True, member)
+    # a research run whose file holds the same is never named
+    world("20980105T130000-abcdef", files={"pf": _file(Ohio=77.)},
+          research=True)
     # no stored run wrote it: nothing to say but the hub's own name
     assert says(Ohio=77.) == ([], [], False, member)
 

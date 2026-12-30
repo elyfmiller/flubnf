@@ -792,17 +792,20 @@ def _run_files(run_id: str, asof: str, named: bool) -> tuple:
 def _week_runs(first: tuple, asof: str) -> list:
     """[(run id, bundle, results)]: `first`, then every other stored run of
     its week on FluSight's data, the newest first. One of a few locations
-    counts: its forecasts can be in a file that was sent."""
+    counts: its forecasts can be in a file that was sent. A research run
+    does not: it never reaches the public site."""
     from app.core import report_v2
-    from app.core.runs import is_run_id
+    from app.core.runs import is_research, is_run_id
     out = [first]
     for d in sorted((APP_STATE / "workroots").iterdir(),
                     key=lambda p: p.name, reverse=True):
         if d.name == first[0] or not is_run_id(d.name):
             continue
         results = _json_of(d / "results.json")
-        if _run_asof(results) == asof \
-                and not _own_data(results.get("spec", "")):
+        spec = results.get("spec", "")
+        if _run_asof(results) == asof and not (
+                _own_data(spec) or results.get("research")
+                or is_research(spec)):
             out.append((d.name, _json_of(d / report_v2.BUNDLE_NAME), results))
     return out
 
