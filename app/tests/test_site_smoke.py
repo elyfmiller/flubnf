@@ -998,11 +998,22 @@ def test_a_cleared_ledger_does_not_bring_back_an_older_week(
         sb._newest_run_source()
 
 
+def test_a_run_folder_with_no_record_at_all_stops_the_build(
+        stored, tmp_path):
+    """Its week may be the newest: only a run stored since then says no."""
+    stored(B)
+    (tmp_path / "workroots" / A).mkdir()
+    assert sb._newest_run_source()[0] == B
+    (tmp_path / "workroots" / C).mkdir()
+    with pytest.raises(sb.BuildError, match=f"which week {C} was made for"):
+        sb._newest_run_source()
+
+
 def test_a_ledger_that_cannot_be_read_stops_the_build(stored, tmp_path):
     """It says which week is the newest: never the one before in silence."""
     stored(A)
     (tmp_path / "ledger.sqlite").write_text("not a ledger")
-    with pytest.raises(sb.BuildError, match="newest week is not known"):
+    with pytest.raises(sb.BuildError, match="newest week, .* not known"):
         sb._newest_run_source()
 
 

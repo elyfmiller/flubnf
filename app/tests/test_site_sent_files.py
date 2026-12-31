@@ -322,6 +322,21 @@ def test_a_replay_week_of_the_groundhog_alone_has_its_charts():
     assert len(fans["Texas"]["q"]) == 4 and "an" not in fans["Texas"]
 
 
+def test_the_sentence_over_the_chart_names_the_model_it_draws(world):
+    world()
+    world.send([A], pf=_file(Ohio=300.),
+               analogue=_file(Ohio=200., Texas=5.))
+    ol = sb.build_outlook({})
+    both = _text(ol)
+    assert "then the Oracle SIHRS's next four as a median with 50% and" in both
+    assert "2 jurisdictions, across both models" in both
+    for f in ol["fans"].values():
+        f["q"] = {}
+    alone = _text(ol)
+    assert "then the Groundhog's next four as a median (the" in alone
+    assert "80% intervals" not in alone.split("Probabilistic forecast")[1][:400]
+
+
 def test_a_report_from_before_the_counts_says_so(world):
     world(files={"pf": _file(Ohio=300.)}, panels=False)
     with pytest.raises(sb.BuildError, match="an older version of FluBNF"):
@@ -409,19 +424,21 @@ def test_a_late_location_keeps_its_target_weeks(world, tmp_path):
         "Groundhog median", f"observed (as of {ASOF})"]
 
 
+def _text(ol):
+    said = re.sub(r"<(script|style)\b.*?</\1>", " ", _page(ol), flags=re.S)
+    said = re.sub(r"<[^>]+>", " ", said).replace("&middot;", "·")
+    return html.unescape(" ".join(said.split()))
+
+
 def test_the_page_says_whose_file_it_draws(world):
-    def text(ol):
-        said = re.sub(r"<(script|style)\b.*?</\1>", " ", _page(ol), flags=re.S)
-        said = re.sub(r"<[^>]+>", " ", said).replace("&middot;", "·")
-        return html.unescape(" ".join(said.split()))
     world(files={"pf": _file(Ohio=300., Puerto_Rico=5.)})
-    named = text(sb.build_outlook({}, run=A))
+    named = _text(sb.build_outlook({}, run=A))
     assert "the file this run wrote; not yet matched to a hub file" in named
     assert "file leaves out" not in named
     assert "Groundhog's median as a dashed line" not in named
     world.send([A], pf=_file(Ohio=300., Puerto_Rico=5.),
                analogue=_file(2, Ohio=80.))
-    sent = text(sb.build_outlook({}))
+    sent = _text(sb.build_outlook({}))
     assert "the file NAU sent, as the hub holds it" in sent
     # no stored run wrote the Groundhog's: none is named for the files
     assert A not in sent and "put together" not in sent
@@ -435,9 +452,9 @@ def test_the_page_says_whose_file_it_draws(world):
     assert "every jurisdiction, every week" not in sent
     # the Groundhog's by another run, then all of it by the first
     world(B, files={"analogue": _file(Ohio=80.)})
-    assert "put together from 2 runs" in text(sb.build_outlook({}))
+    assert "put together from 2 runs" in _text(sb.build_outlook({}))
     world.send([A], pf=_file(Ohio=300.))
-    assert f"holds it · run {A} · 1 jurisdiction " in text(
+    assert f"holds it · run {A} · 1 jurisdiction " in _text(
         sb.build_outlook({}))
     world.send([A], pf=_file(Ohio=300., US=9000.))
-    assert "1 jurisdiction and the nation" in text(sb.build_outlook({}))
+    assert "1 jurisdiction and the nation" in _text(sb.build_outlook({}))

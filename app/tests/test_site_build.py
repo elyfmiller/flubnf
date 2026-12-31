@@ -73,8 +73,10 @@ def _roots_shadowed(tmp_path_factory):
     shadowed in a temp folder: scoring a week writes its playback cache and
     quantile sidecar beside it, and those land in the shadow, never in the
     checkout's app/state. discover_seasons binds ROOT_ORDER as a default,
-    so it is rebound too. The newest run's bundle is read (only read) from
-    the checkout's workroots, as the build reads them there."""
+    so it is rebound too. The newest run's bundle and the record of the
+    files sent are read (only read) from the checkout's app/state, as the
+    build reads them there."""
+    from app.core import submitted
     from test_playback import shadow_tree
     base = tmp_path_factory.mktemp("roots")
     order = tuple(
@@ -83,6 +85,8 @@ def _roots_shadowed(tmp_path_factory):
         for origin, root in REAL_ROOTS)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(sb, "APP_STATE", REAL_STATE)
+        mp.setattr(submitted, "record_path",
+                   lambda: REAL_STATE / submitted.RECORD)
         mp.setattr(sb, "ROOT_ORDER", order)
         mp.setattr(sb, "discover_seasons",
                    functools.partial(sb.discover_seasons, roots=order))
@@ -94,7 +98,10 @@ def built(tmp_path_factory):
     out = tmp_path_factory.mktemp("site")
     try:
         res = sb.build(out_dir=out)
-    except sb.BuildError:       # nothing sent yet for the newest week
+    except sb.BuildError as e:
+        if "nothing says that a run is what was sent" not in str(e):
+            raise
+        # nothing sent yet for the newest week
         season = max(sb.discover_seasons())
         res = sb.build(out_dir=out, pin=(season, ""))
     html = (out / sb.PAGE_NAME).read_text(encoding="utf-8")

@@ -988,7 +988,8 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     src = ol["source"]
     n_loc = len(set(payload["fans"]) - {"US"})
     n_loc = (f"{n_loc} jurisdiction{'' if n_loc == 1 else 's'}"
-             + (" and the nation" if "US" in payload["fans"] else ""))
+             + (" and the nation" if "US" in payload["fans"] else "")
+             + (", across both models" if len(ol["models"]) > 1 else ""))
     seasons = payload["seasons"]
     # the seasons' name for the member (banner, record, replays) and the
     # outlook source's (map and fan): each says what its source stored
@@ -1059,6 +1060,12 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     beside = (", from the same forecast week, with the Groundhog's median "
               "as a dashed line"
               if any("an" in f for f in payload["fans"].values()) else "")
+    # a replay of the Groundhog alone has its median and no intervals
+    ahead = (f"{fan_name}'s next four as a median with 50% and 80% "
+             f"intervals{beside}"
+             if any(f.get("q") for f in payload["fans"].values())
+             or not payload["fans"]
+             else "Groundhog's next four as a median")
     left_out = (" A location or a week that a model's file leaves out is not "
                 "drawn for that model."
                 if src.get("left_out") else "")
@@ -1216,8 +1223,7 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
   <section>
     <div class="kick">Probabilistic forecast</div>
     <p class="sub">The observed weeks behind the forecast date, then the
-    {fan_name}'s next four as a median with 50% and 80% intervals{beside}
-    (the legend toggles any line).{left_out}
+    {ahead} (the legend toggles any line).{left_out}
     A CDC submission carries 23 quantile levels for each location and week
     in it. {settled_line}</p>
     <div class="card">

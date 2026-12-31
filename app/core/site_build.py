@@ -617,8 +617,9 @@ def _ledger_rows() -> dict:
             con.close()
     except (sqlite3.Error, OSError) as e:
         raise BuildError(f"the list of runs ({db}) cannot be read ({e}), so "
-                         "the newest week is not known. Close anything that "
-                         "has it open, then build again.") from e
+                         "the newest week, and what its run wrote, are not "
+                         "known. Close anything that has it open, then "
+                         "build again.") from e
     return {**out, **{
         str(r[0]): {"spec": r[1] or "", "status": str(r[2] or ""),
                     "outcome": r[3] or ""} for r in got}}
@@ -678,7 +679,9 @@ def _newest_run_source() -> tuple:
     too, until their folders are deleted (Storage). Where several can be
     shown, the newest of those that match the most of the hub's files for
     the round (submitted.rank); with none on the hub a BuildError names
-    them, as it does when the week has runs and none can be shown.
+    them, as it does when the week has runs and none can be shown. A run
+    folder newer than every stored run, with no result and no record of its
+    week, stops it too.
     """
     from app.core import submitted
     from app.core.archive_record import realtime_of
@@ -701,8 +704,18 @@ def _newest_run_source() -> tuple:
     week = max(asof for asof, _d, _r in stored)
     fit, left = [], []
     have = {d.name for _asof, d, _r in stored}
+    rows = _ledger_rows()
+    lost = sorted(d.name for d in roots.iterdir()
+                  if d.is_dir() and is_run_id(d.name) and d.name > max(have)
+                  and d.name not in rows
+                  and not (d / "results.json").is_file())
+    if lost:
+        raise BuildError(
+            f"nothing says which week {', '.join(lost)} was made for, and "
+            "no stored run is newer: it has no results and is on no list of "
+            "runs. Delete it on Storage, or name a run with --run.")
     newer = {rid: (_day_of(_spec_dict(row["spec"]).get("forecast_date")), row)
-             for rid, row in _ledger_rows().items()
+             for rid, row in rows.items()
              if rid not in have and (roots / rid).is_dir()
              and not _own_data(row["spec"])}
     newer = {rid: v for rid, v in newer.items() if v[0] > week}
