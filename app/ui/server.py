@@ -96,6 +96,13 @@ def _start_background_warm() -> None:
             install_ids.ensure()
         except Exception:
             pass
+        # and the settings it sends to FluSight, which the Forecast form
+        # opens on
+        try:
+            from app.core import preset
+            preset.ensure()
+        except Exception:
+            pass
         state._trace("warm: thread begin (versions probe)")
         versions._warm_versions()
         state._trace(

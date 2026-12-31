@@ -169,7 +169,8 @@ def test_last_run_values_say_how_a_modified_runs_files_were_named():
     # run ..." is, in the one slot beside Run models, naming the run
     assert "FluBNFUI.setBadge(badge, 'neutral', 'Differs from ' + NAME" in src
     assert "FluBNFUI.setBadge(badge, 'ok', 'Same as ' + NAME)" in src
-    assert "var NAME = LAST.run ? 'run ' + LAST.run : 'last run';" in src
+    assert "var NAME = {{ lr_name | tojson }};" in src
+    assert '("run " ~ lr.run) if lr.run else "last run"' in src
     assert "setBadge(badge, 'warn'" not in src
     assert FA.last_run_values([row()])["run"] == "a7caef"
 

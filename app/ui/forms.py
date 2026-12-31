@@ -187,7 +187,8 @@ def _knob_panel(scope: str, form: dict | None = None,
     p["refused"] = _refusal_words(why) if isinstance(why, str) else ""
     # the one line that says the run did not start: the panel's, under
     # its head (the page shows no second notice for it)
-    p["refused_lead"] = "Not started." if scope == "retro" else "Not run."
+    p["refused_lead"] = ("Not started." if scope == "retro"
+                         else form.get("ms_lead") or "Not run.")
     return p
 
 

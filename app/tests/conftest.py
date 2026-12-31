@@ -186,11 +186,19 @@ def _registered_hub_names() -> dict:
 
 _install_ids.read = _registered_hub_names
 
+# nor has it a FluSight preset by itself (app/core/preset), which would open
+# every test's form on one install's settings: a test saves its own
+from app.core import preset as _preset                         # noqa: E402
+
+_FIRST_PRESET = _preset._first
+_preset._first = lambda: None
+
 
 @pytest.fixture
 def real_install_ids(monkeypatch):
     """The names as the test's own state folder has them (opt-in)."""
     monkeypatch.setattr(_install_ids, "read", _READ_HUB_NAMES)
+    monkeypatch.setattr(_preset, "_first", _FIRST_PRESET)
 
 
 @pytest.fixture(autouse=True)

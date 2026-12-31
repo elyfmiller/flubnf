@@ -86,8 +86,8 @@ def trims_of(knobs) -> tuple:
 
 def _newest_report(knobs=None):
     """Did every jurisdiction report the newest week (app/core/reported.py),
-    judged with the "Newest weeks reading 0" setting the Forecast form last
-    held; None without hub data, and a report with an `error` when the
+    judged with the "Newest weeks reading 0" setting the Forecast form
+    opens with; None without hub data, and a report with an `error` when the
     check fails. `knobs` (settings by key: the Forecast
     tab's box, a run) judges it with those settings instead, the trims and
     the "Collapsed newest week" setting included."""
@@ -100,7 +100,8 @@ def _newest_report(knobs=None):
                 or reported.MS.TRAILING_ZERO),
             weeks_to_drop=drop, drop_same_day=same_day,
             partial_rule=str(knobs.get("data.partial_week") or ""))
-    knobs = _last_form.get("knobs") or {}
+    from app.ui.forecast_aids import opening_form
+    knobs = opening_form(_last_form, str).get("knobs") or {}
     rule = str(knobs.get("data.trailing_zero") or "") if isinstance(
         knobs, dict) else ""
     return reported.check(rule or reported.MS.TRAILING_ZERO)

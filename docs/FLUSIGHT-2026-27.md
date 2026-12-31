@@ -140,7 +140,11 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
 3. Forecast tab: the date defaults to the newest Saturday in the data (the
    as-of week); reference_date = as-of + 7 days. Review the Data issues box
    (per-state choices for gaps, zeros, partial weeks) before running.
-4. Run both models. Real-time runs read the live file only when its newest
+4. Run both models. The form opens on this install's FluSight preset (its
+   locations and model settings, for both models), whatever was run last;
+   the line beside Run models says when the form differs from it. To send
+   other settings, set the form and press Save as FluSight preset in Model
+   settings. Real-time runs read the live file only when its newest
    week equals the as-of; otherwise they use a dated vintage.
 5. Output tab: open the weekly report and scroll to "All locations": every
    location's two forecasts beside last season's same weeks, with flags on
@@ -199,7 +203,9 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    states never replaces a run on all 53; it is complete (each file
    whole: no location dropped or missing a horizon, and the Oracle SIHRS
    file holds every location asked for); its files are for more models;
-   its files carry the hub names where the later run's carry the
+   while the hub holds no file for the round, it ran on the FluSight
+   preset, the last one saved while the week was the newest; its files
+   carry the hub names where the later run's carry the
    `-modified` ones. The archive holds one run's files;
    Output picks each model's file by the same order, judging each file
    by itself, so a week on Output can show one model's file from one run

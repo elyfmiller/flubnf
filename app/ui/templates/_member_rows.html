@@ -79,6 +79,9 @@
     the run, whose files names typed later do not change #}
  {% if not dataset and not has_hub_names() %}
  <p class="fc-under" id="fc-exports"><b>This run writes export files, not hub files.</b> For hub files, first type your team's names under <a href="/output?tab=hub#h-out-ids">Hub names on Output</a>.</p>
+ {# an install that writes hub files opens on the settings it sends #}
+ {% elif not dataset and aids is defined and aids and not aids.preset %}
+ <p class="fc-under" id="fc-nopreset"><b>{{ "The saved FluSight preset cannot be read" if preset_damaged else "No FluSight preset is saved on this install" }}</b>, so this form opens on the last settings used. To save one, set the form and use Save as FluSight preset in Model settings.</p>
  {% endif %}
 </div>
 <script>

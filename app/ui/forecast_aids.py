@@ -25,7 +25,7 @@ LAST_FORM_NAME = "last_form.json"
 #: run's decisions, never the next one's: the override with its reason, and
 #: the Oracle step turned off
 _NOT_KEPT = ("forecast_date", "season_start", "data_choices", "ms_refused",
-             "submit_modified", "modified_reason", "oracle")
+             "ms_lead", "submit_modified", "modified_reason", "oracle")
 
 #: the hub publishes a week's data on the Wednesday after it (Saturday + 4)
 _PUBLISH_LAG_DAYS = 4
@@ -91,10 +91,14 @@ _restored = {"done": False}
 def restore_last_form(last_form: dict, default_date) -> bool:
     """Fill an empty in-memory form (state._last_form, in place) from the
     kept file after a restart, its date the default (`default_date`,
-    called only then). Once per process; True when it restored."""
+    called only then). Once per process, and not on an install with a
+    FluSight preset (opening_form); True when it restored."""
     if last_form or _restored["done"]:
         return False
     _restored["done"] = True
+    from app.core import preset
+    if preset.read() is not None:       # the form opens on that
+        return False
     try:
         if _last_form_path().stat().st_mtime >= _STARTED:
             return False
@@ -109,6 +113,91 @@ def restore_last_form(last_form: dict, default_date) -> bool:
         return False
     last_form.update(kept)
     return True
+
+
+# === What the form opens on ===
+def _form_of(values: dict) -> dict:
+    """A preset's or a run's {"engine", "locations", "knobs"} ({key: raw})
+    as the form holds them: the older settings under their own fields
+    (knobs.LEGACY_FIELDS), and "oracle" where it is given."""
+    from app.core import knobs as K
+    knobs = dict(values["knobs"])
+    out = {f: knobs.pop(k) for f, k in K.LEGACY_FIELDS.items() if k in knobs}
+    if "drop_same_day" in out:
+        out["drop_same_day"] = 1 if out["drop_same_day"] == "1" else 0
+    if values.get("oracle"):
+        out["oracle"] = values["oracle"]
+    return {**out, "engine": values["engine"],
+            "locations": list(values["locations"]), "knobs": knobs}
+
+
+def opening_form(last_form: dict, default_date, last_run=None) -> dict:
+    """The fields the Forecast form opens with. With a FluSight preset
+    (app/core/preset): the preset, whatever ran last; over it `last_run`
+    (last_run_values, for a page asked for that run's settings), or a form
+    whose run was refused (`last_form`, still holding what was typed:
+    forget_typed). With none: the form's memory over the defaults, which a
+    refusal before the first run does not fill."""
+    from app.core import preset
+    form = {"forecast_date": default_date(), "locations": ["all"],
+            "engine": "all", "weeks_to_drop": 0, "weeks_to_nowcast": 0,
+            "replicates": 3, "members": 2, "season_start": ""}
+    ours = preset.read()
+    for values in ([ours] if ours else []) + (
+            [last_run] if ours and last_run and "engine" not in last_form
+            else []):
+        got = _form_of(values)
+        form.update(got, knobs={**(form.get("knobs") or {}),
+                                **got["knobs"]})
+    form.update(last_form)
+    return form
+
+
+def forget_typed(last_form: dict) -> None:
+    """Leave the form's memory its date and the week's data choices, on an
+    install with a FluSight preset: the next page opens on the preset.
+    Called once a run has started or a page has shown the form a refused
+    run typed."""
+    from app.core import preset
+    if preset.read() is None:
+        return
+    for k in [k for k in last_form
+              if k not in ("forecast_date", "data_choices")]:
+        del last_form[k]
+
+
+def preset_values() -> dict | None:
+    """The FluSight preset as last_run_values gives a run, for the Run
+    row's badge: "name" the words it is called by; None for none."""
+    from app.core import preset
+    p = preset.read()
+    if p is None:
+        return None
+    return {"name": "your FluSight preset", "engine": p["engine"],
+            "locations": _picked(p["locations"]), "oracle": "on",
+            "knobs": p["knobs"]}
+
+
+def _picked(locs) -> list:
+    """A location list as the badge's script writes the form's pick: "all"
+    for the 53, else the states by name, then US."""
+    from app.core import us_national as _usn
+    if any(str(name).lower() == "all" for name in locs):
+        return ["all"]
+    states = _usn.state_names(locs)
+    us = len(locs) > len(states)
+    return (["all"] if (len(states) >= 52 and us)
+            else sorted(states) + (["US"] if us else []))
+
+
+def _other_settings(run, preset) -> bool:
+    """Whether a run (last_run_values) differs from the preset
+    (preset_values) in anything the form holds."""
+    return bool(run and preset) and (
+        any(run[k] != preset[k] for k in ("engine", "locations"))
+        or run["oracle"] == "none"
+        or any(preset["knobs"].get(k, v) != v
+               for k, v in run["knobs"].items()))
 
 
 # === The date: reference date and FluSight window ===
@@ -528,7 +617,6 @@ def last_run_values(ledger_rows: list) -> dict | None:
     if not spec:
         return None
     from app.core import knobs as K
-    from app.core import us_national as _usn
     from app.core.oracle import wanted
     locs = list(spec.get("locations") or [])
     # a state left out in Data issues was still picked: the form's pick is
@@ -537,8 +625,6 @@ def last_run_values(ledger_rows: list) -> dict | None:
     locs += [l for l, st in (dc.get("states") or {}).items()
              if isinstance(st, dict) and st.get("choice") == "omit"
              and l not in locs]
-    states = _usn.state_names(locs)
-    us = len(locs) > len(states)
     try:
         # an older spec may lack a field a knob reads: RunSpec's defaults
         import dataclasses
@@ -563,8 +649,7 @@ def last_run_values(ledger_rows: list) -> dict | None:
             continue
     out = {"run": short_id((row or {}).get("run_id")),
            "engine": str(spec.get("engine") or "all"),
-           "locations": (["all"] if (len(states) >= 52 and us)
-                         else sorted(states) + (["US"] if us else [])),
+           "locations": _picked(locs),
            "oracle": ("" if K.MEMBERS[0] not in K.members_for(
                           str(spec.get("engine") or "all"))
                       else "on" if wanted(spec.get("extra")) else "none"),
@@ -648,12 +733,15 @@ def page_aids(ledger_rows: list, rid, all_locs: list, us_choice: str,
     when it cannot be read (the page renders without it)."""
     out = {"fan_run": None, "next_round": None,
            "presets": {"last": [], "failed": []}, "last_run": None,
-           "archived_round": None}
+           "preset": None, "last_differs": False, "archived_round": None}
     for key, fn in (("fan_run", lambda: fan_run(ledger_rows, rid)),
                     ("next_round", lambda: next_round(default_date)),
                     ("presets", lambda: presets(ledger_rows, all_locs,
                                                 us_choice)),
                     ("last_run", lambda: last_run_values(ledger_rows)),
+                    ("preset", preset_values),
+                    ("last_differs", lambda: _other_settings(
+                        out["last_run"], out["preset"])),
                     ("archived_round", archived_round)):
         try:
             out[key] = fn()
