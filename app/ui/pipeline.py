@@ -1521,9 +1521,10 @@ def _run_all(spec: RunSpec) -> None:
             "research": _research,
             # bank as stream@digest8, or "none"; full record in oracle.json
             "oracle": outcome.get("oracle"),
-            # modified model settings only (a shipped results.json is unchanged)
+            # modified model settings only
             **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
-            # no key on an install with no FluSight preset
+            # whether it is on the FluSight preset; no key on an install
+            # with none
             **_on_preset,
             "observed": obs,
             # the weeks of it each member left out of its fit (no key when

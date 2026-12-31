@@ -167,7 +167,8 @@ def test_the_first_start_records_it(nau, monkeypatch):
     # a newer setting is at its default, and one long gone is passed over
     ({"no.such": "1"}, ("0.5", "0")),
     ({"oracle.w": None}, None), ({"oracle.w": [0.4]}, None),
-    ({"oracle.w": "seven"}, None), ({"oracle.w": 7}, None)])
+    ({"oracle.w": "seven"}, None), ({"oracle.w": 7}, None),
+    ({"oracle.w": True}, None)])
 def test_a_record_edited_by_hand(nau, knobs, reads):
     """A number reads as the panel writes it; a value that is none of a
     setting's is a record that cannot be read, never the default."""
@@ -186,10 +187,21 @@ def test_a_record_edited_by_hand(nau, knobs, reads):
 
 def test_the_panel_says_where_the_preset_came_from(nau):
     assert "recorded on 2026-11-25 because this install holds" in _page()
+    # the form saved untouched is the same preset, not a new one
+    before = PR.path().read_bytes()
+    _save(_shown(_page()))
+    assert ui_state._status["flash"].startswith("FluSight preset saved")
+    assert PR.path().read_bytes() == before
     PR.save({"oracle.w": "0.4"}, ["all"])
     html = _page()
     assert "was saved on 2026-11-25" in html
     assert "December 27, 2026" not in html
+    # a day or a source that is none, edited in by hand, is not shown
+    rec = json.loads(PR.path().read_text())
+    for bad in ({"since": 5}, {"from": 5}, {"from": "elsewhere"}):
+        PR.path().write_text(json.dumps({**rec, **bad}))
+        assert PR.origin() == ("", "") and PR.read()
+    assert "The one here was saved" not in _page()
 
 
 # ----------------------------------------------------- what the form opens on
@@ -392,7 +404,7 @@ def test_a_folder_that_cannot_be_written_is_said(nau, monkeypatch):
     def no(*_a, **_k):
         raise OSError("read-only")
     monkeypatch.setattr(PR, "_write", no)
-    _save(_shown(_page()))
+    _save({**_shown(_page()), "knob.oracle.w": ["0.4"]})
     assert "could not be saved" in ui_state._status["flash"]
 
 
@@ -687,3 +699,18 @@ def test_the_archive_keeps_the_preset_run(nau):
     got = _archive(stray)
     assert got.startswith("kept") and "FluSight preset" in got
     assert _held_run() == ours.name
+
+
+def test_the_preset_run_takes_the_week_back(nau):
+    """The other order: the stray run first, its files under the hub
+    names, then the run on the preset."""
+    stray = _stored_run("20261124T100000-aaaaaa", _spec(), on=False)
+    ours = _stored_run("20261124T110000-bbbbbb", _spec(**DEC27),
+                       K.MODIFIED_SUFFIX, on=True)
+    assert not _archive(stray).startswith("kept")
+    assert not _archive(ours).startswith("kept")
+    assert _held_run() == ours.name
+    # and a later run on other settings does not take it from there
+    late = _stored_run("20261124T120000-cccccc", _spec(),
+                       K.MODIFIED_SUFFIX, on=False)
+    assert "FluSight preset" in _archive(late)

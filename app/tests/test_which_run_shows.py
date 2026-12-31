@@ -239,8 +239,8 @@ def test_outputs_words_state_the_rules_it_follows(root):
     # was the wall of text)
     assert ("Each model's file for a date comes from one run: the one the "
             "hub's file matches, then the round's own week, all 53 "
-            "locations, complete, on your preset, the newest; never a "
-            "one-model run.") in html
+            "locations, complete, on your FluSight preset, the newest; "
+            "never a one-model run.") in html
     assert "The round open now is outlined" not in html
     # a run writing a date: the badge says so and promises nothing
     led = Ledger()

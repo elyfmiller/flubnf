@@ -483,7 +483,7 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
         if mine > theirs:
             return ""
     if (submitted is None and held.get("submitted") is None
-            and preset != bool(held.get("preset"))):
+            and bool(preset) != bool(held.get("preset"))):
         return "" if preset else (
             "this run was not on your FluSight preset, so the archive kept "
             "the earlier run that was" + tail)

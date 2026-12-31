@@ -35,6 +35,7 @@ import json
 import os
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from app.core import knobs as K
@@ -89,8 +90,10 @@ def _values(rec) -> dict | None:
         # a setting newer than the record is at its default; a value
         # edited in as a number or true/false reads as the panel writes it
         given = {k: v for k, v in rec["knobs"].items() if k in known}
-        if not all(isinstance(v, (str, int, float)) for v in given.values()):
-            return None
+        for k, v in given.items():      # true is a number to Python
+            if not isinstance(v, (str, int, float)) or (
+                    isinstance(v, bool) and K.BY_KEY[k].kind != "bool"):
+                return None
         table = _table(K.parse({
             k: v if isinstance(v, str) else K._raw(K.BY_KEY[k], v)
             for k, v in given.items()}))
@@ -139,7 +142,12 @@ def origin() -> tuple:
     """(STORED or SAVED, the day as YYYY-MM-DD) of the record, for the
     form's words; ("", "") without one."""
     got = _stored() or {}
-    return str(got.get("from") or ""), str(got.get("since") or "")[:10]
+    whence, day = got.get("from"), str(got.get("since") or "")[:10]
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        return "", ""
+    return (whence, day) if whence in (STORED, SAVED) else ("", "")
 
 
 def damaged() -> bool:
@@ -180,8 +188,10 @@ def save(changed, locations) -> dict:
     kept = keys()
     changed = K.parse({k: v if isinstance(v, str) else K._raw(K.BY_KEY[k], v)
                        for k, v in dict(changed).items() if k in kept})
-    new = {"engine": "all", "locations": list(locations or ["all"]),
-           "knobs": _table(changed)}
+    # the form posts US beside "all", which has it
+    places = [str(x) for x in locations or ["all"]]
+    new = {"engine": "all", "knobs": _table(changed),
+           "locations": ["all"] if "all" in places else places}
     with _LOCK:
         if new != ensure():
             _write(new, SAVED)

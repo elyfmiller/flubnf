@@ -91,7 +91,7 @@
   {# the preset: what the form opens on (app/core/preset). Its button
      presses the form's own, which is last on the page (forecast.html) #}
   {% if kp.override and has_hub_names() %}
-  <button type="button" class="quiet" id="{{ px }}ms-save" >Save as FluSight preset</button>
+  <button type="button" class="quiet" id="{{ px }}ms-save">Save as FluSight preset</button>
   {% if on_last_run %}<a id="{{ px }}ms-last" href="/forecast?tab=hub">Use your FluSight preset</a>
   {% elif aids is defined and aids and aids.last_differs %}<a id="{{ px }}ms-last" href="/forecast?tab=hub&amp;settings=last">Use the last run's settings</a>{% endif %}
   {% endif %}
