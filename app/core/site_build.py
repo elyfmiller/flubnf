@@ -419,7 +419,7 @@ def ends_early(season: str, info: dict) -> bool:
     under way, or was when the replay finished and has had weeks since. Its
     run record says it is done all the same (its total_weeks are the weeks
     there were). A replay made after the season is never held to weeks that
-    came to the hub archive later."""
+    came to the hub archive later; one whose record gives no time is."""
     from app.core import retro
     if not info["weeks"]:
         return False
@@ -429,13 +429,13 @@ def ends_early(season: str, info: dict) -> bool:
         return False
     if _today() <= end:
         return True
+    if not any(w > info["weeks"][-1] for w in retro.season_vintages(season)):
+        return False
     try:
-        made = datetime.fromtimestamp(float(retro.read_meta(
-            Path(info["root"])).get("finished_utc")), timezone.utc).date()
+        return date.fromtimestamp(float(retro.read_meta(
+            Path(info["root"])).get("finished_utc"))) <= end
     except (TypeError, ValueError, OverflowError, OSError):
-        return False                     # a tree that says no time
-    return made <= end and any(
-        w > info["weeks"][-1] for w in retro.season_vintages(season))
+        return True
 
 
 def score_season(season: str, info: dict, truth, n2f,

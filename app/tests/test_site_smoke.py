@@ -94,6 +94,8 @@ def _tree(root: Path, season: str, truth, n2f, oracle: bool, pf_on=None,
         (wd / "oracle.json").write_text(json.dumps({"applied": oracle}))
     retro.write_meta(root, {"season": season, "status": status,
                             "total_weeks": total, "weeks_completed": WEEKS,
+                            # made the September after the season
+                            "finished_utc": datetime(y + 1, 9, 9).timestamp(),
                             "settings": {"season": season, "engine": "pf",
                                          "locations": sorted(n2f)}})
     return weeks
@@ -1140,9 +1142,11 @@ def test_the_page_names_the_run_it_shows(site):
     ("2024-01-10", "2024-01-09", [], True),       # under way
     ("2024-06-15", None, [], True),               # its last day, no record
     ("2024-09-01", "2024-01-09", ["2024-01-13"], True),
+    ("2024-09-01", "2024-06-15", ["2024-06-15"], True),   # that day still
     ("2024-09-01", "2024-06-05", [], False),      # nothing came after it
     ("2024-09-01", "2024-07-01", ["2024-06-08"], False),  # shipped later
-    ("2024-09-01", None, ["2024-01-13"], False)])
+    ("2024-09-01", None, ["2024-01-13"], True),   # no time to go by
+    ("2024-09-01", None, [], False)])
 def test_a_replay_that_ends_before_its_season(uneven, tmp_path, monkeypatch,
                                               today, made, later, early):
     """Every week there was is replayed and the record says done: it is
@@ -1151,11 +1155,12 @@ def test_a_replay_that_ends_before_its_season(uneven, tmp_path, monkeypatch,
     _world(monkeypatch, tmp, truth, n2f)
     root = tmp_path / "s"
     weeks = _tree(root, "2023-24", truth, n2f, True)
-    if made:
-        retro.write_meta(root, {**retro.read_meta(root), "finished_utc": (
-            datetime.fromisoformat(made + "T12:00:00+00:00").timestamp())})
+    retro.write_meta(root, {**retro.read_meta(root), "finished_utc": (
+        datetime.fromisoformat(made + "T12:00").timestamp() if made
+        else None)})
     monkeypatch.setattr(sb, "_today", lambda: date.fromisoformat(today))
-    monkeypatch.setattr(retro, "season_vintages", lambda s: weeks + later)
+    monkeypatch.setattr(retro, "season_vintages", lambda s: (
+        weeks + later if s == "2023-24" else seasons[s]["weeks"]))
     only = {"2022-23": seasons["2022-23"], "2023-24": {
         "root": root, "origin": "lab run", "weeks": weeks}}
     p = sb.build_payload(only)
@@ -1169,9 +1174,12 @@ def test_a_replay_that_ends_before_its_season(uneven, tmp_path, monkeypatch,
     assert p["unchecked"] == ([{"season": "2023-24", "why": (
         f"replayed to {weeks[-1]} only")}] if early else [])
     table = site_page._season_table(p)
-    names = [r[0] for r in _rows(table)]
-    assert (f"2023-24, to {weeks[-1]}" in names) is early
-    assert ("2023-24" in names) is not early
+    rows = {r[0]: r[4] for r in _rows(table)}
+    assert rows.get(f"2023-24, to {weeks[-1]}") == (
+        str(WEEKS) if early else None)
+    assert rows.get("2023-24") == (None if early else f"{WEEKS} of {WEEKS}")
+    assert (f"through the 2023-24 season, to {weeks[-1]}\"" in
+            site_page._cum_charts(p)) is early
     assert (f"2023-24: the replay ends at {weeks[-1]}, before the season "
             "does, so no bottom row counts it." in table) is early
     assert "not complete" not in table
@@ -1189,3 +1197,10 @@ def test_a_stopped_replay_of_a_season_under_way_says_it_once(
     table = site_page._season_table(p)
     assert _rows(table)[0][0] == "2023-24, replay not complete"
     assert "before the season does" not in table and not p["pooled"]
+
+
+def test_no_weeks_or_no_season_ends_nothing_early(monkeypatch):
+    monkeypatch.setattr(sb, "_today", lambda: date(2024, 1, 10))
+    for season, weeks in (("2023-24", []), ("trial", ["2023-11-04"])):
+        assert not sb.ends_early(season, {"root": Path("/nonexistent"),
+                                          "weeks": weeks})

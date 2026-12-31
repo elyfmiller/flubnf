@@ -654,6 +654,8 @@ def _season_table(payload: dict) -> str:
             f'<tr><td>{_e(_season_name(payload, s))}</td>'
             + _score_td(pf.get("rel")) + _score_td(gh.get("rel"))
             + tail(s["models"].get("FluSight-ensemble"),
+                   # the weeks of a season under way are not known yet
+                   done if s.get("ends_early") else
                    f"{done} of {of}" if of else "", cells))
     # a pooled row per model: the two need not cover the same seasons, and
     # each has the ensemble on its own cells beside it
@@ -835,7 +837,9 @@ def _cum_charts(payload: dict) -> str:
     boxes = "".join(
         f'<div><h3>{_e(_season_name(payload, s))}</h3><div class="cumchart" '
         f'data-cum="{_e(s["season"])}" role="img" aria-label="Cumulative '
-        f'relWIS through the {_e(s["season"])} season"></div></div>'
+        f'relWIS through the {_e(s["season"])} season'
+        + (f', to {_e(s["last_week"])}' if s.get("ends_early") else "")
+        + '"></div></div>'
         for s in seasons)
     return (f'<div class="cumlegend">{legend}</div>'
             f'<div class="cumgrid" id="cumgrid" data-members='
