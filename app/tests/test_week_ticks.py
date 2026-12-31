@@ -118,6 +118,24 @@ def test_anchor_follows_the_data_weekday():
 
 
 @needs_node
+def test_an_empty_dated_axis_ticks_on_saturdays():
+    """An axis its caller declares dated with no point on it (the season
+    player's empty forecast frame) takes the Saturday policy for its range;
+    an empty axis not declared dated is still left to Plotly."""
+    got = _node(
+        '[F.applyLayout({xaxis:{type:"date",'
+        'range:["2025-06-07","2025-09-30"]}},[],700).xaxis,'
+        'F.applyLayout({xaxis:{range:["2025-06-07","2025-09-30"]}},'
+        '[],700).xaxis,'
+        'F.applyLayout({xaxis:{type:"date"}},[],700).xaxis]')
+    ranged, undeclared, unranged = got
+    assert ranged["tick0"] == "2000-01-01" and ranged["tickmode"] == "linear"
+    assert ranged["dtick"] == 2 * WEEK_MS
+    assert "tick0" not in undeclared and "type" not in undeclared
+    assert unranged == {"type": "date"}
+
+
+@needs_node
 def test_apply_layout_only_touches_dated_axes():
     got = _node(
         '[F.applyLayout({xaxis:{gridcolor:"#000"}},'
