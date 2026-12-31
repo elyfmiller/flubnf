@@ -11,8 +11,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # ~4x the usual 5 minutes: a fuse against hangs (every job has one).
-    timeout-minutes: 20
+    # ~2x the usual 14 to 19 minutes: a fuse against hangs (every job has one).
+    timeout-minutes: 40
     strategy:
       matrix: {python-version: ["3.11", "3.12"]}
     steps:
