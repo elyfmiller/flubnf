@@ -454,20 +454,18 @@ JS = r"""
 
   // ---- the map's click-through to the fan --------------------------------
   // the card over a state is the map's own (usmap): it says what the model
-  // chosen above gives that state
+  // chosen above gives that state. The map calls showState for a click, Enter
+  // or Space on a state it drew as a button (site_build._map_svg), not at the
+  // end of a drag nor for a double-click (its zoom reset)
   var F2N = D.fips_to_name;
-  function toFan(e){
-    // the states the map drew as buttons (site_build._map_svg)
-    var p = e.target.closest('[data-abbr]'); if(!p) return;
-    var name = F2N[p.getAttribute('data-fips')];
+  window.showState = function(id){
+    var p = MAP && MAP.querySelector('[data-abbr="'+id.slice(3)+'"]');
+    var name = p && F2N[p.getAttribute('data-fips')];
     if (name && F[name]){
       pick(name);
       document.getElementById('fan').closest('.card')
         .scrollIntoView({behavior:'smooth', block:'center'}); }
-  }
-  if (MAP) MAP.addEventListener('click', toFan);
-  if (MAP) MAP.addEventListener('keydown', function(e){
-    if (e.key === 'Enter' || e.key === ' ') toFan(e); });
+  };
 
   // ---- accessibility pickers -------------------------------------------
   // the page keeps each choice itself and saves it where storage allows,

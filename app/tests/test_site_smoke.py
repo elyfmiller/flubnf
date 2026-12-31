@@ -168,7 +168,9 @@ def site(request, tmp_path_factory):
     tmp = tmp_path_factory.mktemp("site_smoke")
     _world(mp, tmp, truth, n2f)
     # the builder here has no engine: the page must not say so
-    from app.ui import server
+    # (the startup warm pass fills VERSIONS in place, so it finishes first)
+    from app.ui import server, state
+    assert state._WARM_DONE.wait(60)
     for k in sb.ENGINE_KEYS:
         mp.setitem(server.VERSIONS, k, "not installed")
     mp.setitem(server.VERSIONS, "perl", "/usr/bin/perl")
@@ -346,7 +348,10 @@ def test_the_page_is_addressable_and_shareable(site):
 # the page's own parts for the map, run on stand-ins for its elements
 MAP_JS = r"""
 const X = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
-let made = 0, picked = [], scrolled = 0;
+let made = 0, picked = [], scrolled = 0, timers = [];
+setTimeout = f => timers.push(f);        // the map waits out a double-click
+clearTimeout = k => { if (k) timers[k - 1] = null; };
+const wait = () => { const t = timers; timers = []; t.forEach(f => f && f()); };
 function el(attrs, tag){
   const L = {};
   const me = {attrs, tag, style:{}, innerHTML:'', offsetWidth:90, offsetHeight:40,
@@ -358,7 +363,8 @@ function el(attrs, tag){
     fire:(t, e) => { (L[t] || []).forEach(f => f({
       clientX:5, clientY:5, preventDefault(){}, ...e})); },
     getBoundingClientRect:() => ({left:0, top:0, right:9, width:900, height:600}),
-    querySelector:q => me.kids.find(k => q.includes('"' + k.attrs['data-fips'] + '"')),
+    querySelector:q => { const [, a, v] = /^\[([\w-]+)="(.*)"\]$/.exec(q);
+      return me.kids.find(k => k.attrs[a] === v) || null; },
     querySelectorAll:q => q === 'button' ? me.kids : [],
     closest:q => q === '.card' ? {scrollIntoView(){ scrolled++; }}
       : q === 'button' ? me : (/\[(.*)\]/.exec(q)[1] in attrs ? me : null)};
@@ -375,7 +381,7 @@ const document = {getElementById:i => ids[i] || null,
   querySelectorAll:q => q === '[data-tally]' ? tallies : [],
   createElement:() => { made++; return el({}, 'div'); },
   body:{appendChild(){}}};
-const window = {addEventListener(){}, innerWidth:900, innerHeight:600};
+const window = Object.assign(el({}, 'window'), {innerWidth:900, innerHeight:600});
 const D = X.payload, F = D.fans, pick = n => picked.push(n);
 (() => { eval(X.usmap); })();
 (() => { eval(X.site); })();
@@ -390,12 +396,23 @@ for (const m of [null, ...D.outlook.models]) {
                                    p.attrs['aria-label']]]; }));
 }
 const [a, b, bare] = svg.kids;
-svg.fire('click', {target:a});
-svg.fire('click', {target:bare});
-svg.fire('keydown', {target:b, key:' '});
-svg.fire('keydown', {target:b, key:'Enter'});
-svg.fire('keydown', {target:b, key:'Tab'});
-console.log(JSON.stringify({said, counted, made, picked, scrolled}));
+const press = (t, dx) => {               // down, moved by dx, up, click
+  svg.fire('mousedown', {target:t});
+  if (dx) window.fire('mousemove', {target:t, clientX:5 + dx});
+  window.fire('mouseup', {target:t});
+  svg.fire('click', {target:t, clientX:5 + dx}); };
+const opens = f => { const n = picked.length; f(); wait();
+                     return picked.slice(n); };
+const did = {
+  click:opens(() => press(a, 0)), nudge:opens(() => press(a, 3)),
+  bare:opens(() => press(bare, 0)), drag:opens(() => press(a, 60)),
+  after:opens(() => press(b, 0)),
+  double:opens(() => { press(a, 0); press(a, 0);
+                       svg.fire('dblclick', {target:a}); }),
+  space:opens(() => svg.fire('keydown', {target:b, key:' '})),
+  enter:opens(() => svg.fire('keydown', {target:b, key:'Enter'})),
+  tab:opens(() => svg.fire('keydown', {target:b, key:'Tab'}))};
+console.log(JSON.stringify({said, counted, made, did, picked, scrolled}));
 """
 
 
@@ -414,7 +431,8 @@ def _states(svg: str) -> list:
 @pytest.mark.skipif(not shutil.which("node"), reason="no node")
 def test_the_maps_card_is_the_chosen_models(site, tmp_path):
     """One card, the map's: it follows the model switch, and a click,
-    Enter or Space on a state with a fan opens it."""
+    Enter or Space on a state with a fan opens it; a drag that ends on
+    one does not."""
     import html as h
     _o, _r, page, payload = site
     paths = [{k: h.unescape(v) for k, v in re.findall(
@@ -466,9 +484,12 @@ def test_the_maps_card_is_the_chosen_models(site, tmp_path):
         assert all(0 <= n[k] - top.count(k) <= 2 for k in set(top))
     assert len({words for _m, _off, words in tallies}) == 2
     assert got["made"] == 0                     # no second card
-    assert got["picked"] == [
-        f2n[paths[k]["data-fips"]] for k in (0, 1, 1)]
-    assert got["scrolled"] == 3
+    a, b = (f2n[paths[k]["data-fips"]] for k in (0, 1))
+    # a drag is no click, nor is the double-click that resets the zoom
+    assert got["did"] == {
+        "click": [a], "nudge": [a], "bare": [], "drag": [], "after": [b],
+        "double": [], "space": [b], "enter": [b], "tab": []}
+    assert got["scrolled"] == len(got["picked"]) == 5
     assert "#usmap-tip{background:var(--card)!important" in page
 
 

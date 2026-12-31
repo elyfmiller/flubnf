@@ -1068,7 +1068,7 @@ browser on Windows.
 
   Every job in that workflow carries a `timeout-minutes`, so a hang fails
   its job rather than running to GitHub's 6 hour default. The budgets are
-  fuses, not targets: 20 minutes on ubuntu, which finishes in about 5, 90
+  fuses, not targets: 40 minutes on ubuntu, which finishes in 14 to 19, 90
   on windows, which took 71 at its worst, 30 for `windows-own-perl` (a
   31 MB download and a few BNG2.pl runs), 60 for
   `windows-setup-script`, 20 for `public-engine-wheel` and 30 for

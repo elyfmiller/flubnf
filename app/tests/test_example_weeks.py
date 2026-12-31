@@ -164,6 +164,24 @@ def test_a_quick_run_is_of_a_shipped_week(started, nohub):
     assert 'name="mode"' not in form
 
 
+def test_the_research_run_is_of_a_shipped_week(started, nohub,
+                                               pf_engine_ready):
+    """The two-strain page's form too; with a hub it posts no mode."""
+    def fields():
+        page = client.get("/model/pf2s").text
+        form = page.split('class="md-form"', 1)[1].split("</form>", 1)[0]
+        return dict(re.findall(r'<input[^>]* name="([a-z_]+)"[^>]*? value="'
+                               r'([^"]*)"', form))
+    got = fields()
+    assert got["origin"] == "research" and got["mode"] == "vintage"
+    assert got["forecast_date"] in shipped.weeks()
+    _post(**got)
+    assert ui_state._status.get("flash") is None
+    assert started and started[-1].forecast_date == got["forecast_date"]
+    (nohub / "auxiliary-data").mkdir(parents=True)
+    assert "mode" not in fields()
+
+
 def test_the_form_for_your_own_data_is_as_it_was(nohub, monkeypatch,
                                                  tmp_path):
     """A dataset needs no hub: its form keeps both modes and is not told
