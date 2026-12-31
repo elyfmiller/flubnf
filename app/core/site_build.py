@@ -36,6 +36,7 @@ import json
 import re
 import shutil
 import sqlite3
+import subprocess
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -615,8 +616,8 @@ def _unfit(folder: Path, results: dict) -> tuple:
     home map, "" when it can.
 
     A run can with per-model outlook cards for at least
-    MIN_OUTLOOK_LOCATIONS jurisdictions AND quantile grids in results.json
-    (the fans come from there: the bundle's fans are the PF's alone).
+    MIN_OUTLOOK_LOCATIONS jurisdictions AND a forecast from the filter (the
+    map and the fans are then read from files: _run_files).
     Research runs and runs on your own data never reach the public site
     (older ones: by their spec).
     """
@@ -662,9 +663,9 @@ def _newest_run_source() -> tuple:
     FluSight's data was made for, never one of an older week: a newer week
     whose runs stored no results (still going, or failed) stops the build
     too, until their folders are deleted (Storage). Where several can be
-    shown, the one that matches the hub's files for the round
-    (submitted.rank); a BuildError names them when that does not leave one,
-    and when the week has runs and none can be shown.
+    shown, the newest of those that match the most of the hub's files for
+    the round (submitted.rank); with none on the hub a BuildError names
+    them, as it does when the week has runs and none can be shown.
     """
     from app.core import submitted
     from app.core.archive_record import realtime_of
@@ -713,10 +714,10 @@ def _newest_run_source() -> tuple:
             + "; ".join(left) + ". Name a run with --run, or a week of a "
             "replay with --season and --asof; a run deleted on Storage no "
             "longer counts.")
-    if len(fit) > 1:
-        ranks = [submitted.rank(week, rid) or 0 for rid, _b, _r in fit]
-        if max(ranks):
-            fit = [f for f, k in zip(fit, ranks) if k == max(ranks)]
+    if len(fit) > 1 and submitted.week(week):
+        # the forecast shown is the hub's file (_run_files): the newest of
+        # the runs that match the most of it lends the observations
+        return max(fit, key=lambda f: (submitted.rank(week, f[0]) or 0, f[0]))
     if len(fit) > 1:
         raise BuildError(
             f"{len(fit)} real-time runs of {week} can be the home map: "
@@ -725,10 +726,183 @@ def _newest_run_source() -> tuple:
     return fit[0]
 
 
-def _run_words(run_id: str, asof: str, results: dict) -> dict:
+def target_weeks(asof: str) -> list:
+    """The four weeks a forecast made for `asof` is for, by horizon."""
+    return [(date.fromisoformat(asof) + timedelta(days=7 * (h + 1)))
+            .isoformat() for h in range(len(HORIZONS))]
+
+
+def _run_files(run_id: str, asof: str, named: bool) -> tuple:
+    """(files, sent): the forecasts the home page shows for a run's week,
+    {model: {location key: {target week: {level: value}}}}.
+
+    Once the hub holds NAU's files for the week, they are the hub's own
+    copies (submitted.forecasts), `sent`: a file can be put together from
+    several runs, or leave locations and weeks out, so no run's file stands
+    for it. The record must say what the clone holds now, and a run named
+    with --run must have written every file. With none on the hub, nothing
+    says the run is what was sent: the build stops unless --run named it,
+    and then its files are shown whole (report_grid.submitted_fans).
+    """
+    from app.core import report_grid, submitted
+
+    held = submitted.week(asof) is not None
+    unread = (f"the files sent for the week of {asof} cannot be read from "
+              "the hub clone")
+    try:
+        behind = submitted.behind(asof)
+    except (OSError, subprocess.SubprocessError) as e:
+        if held:
+            raise BuildError(f"{unread} ({e}). Check the clone (FLUBNF_HUB), "
+                             "then press Update data.") from e
+        behind = False          # no clone to ask, and nothing recorded
+    if behind:
+        raise BuildError(
+            f"the hub clone holds files of yours for the week of {asof} that "
+            "FluBNF has not read yet. Press Update data, then build again.")
+    if not held:
+        if not named:
+            raise BuildError(
+                f"the hub holds no file of yours for the week of {asof} that "
+                "Update data has read, so nothing says that a run is what "
+                "was sent. Press Update data once the hub has merged it, or "
+                f"show the run as it is with --run {run_id}.")
+        filed = report_grid.submitted_fans(APP_STATE / "workroots" / run_id)
+        if not filed.get("pf"):
+            raise BuildError(f"--run {run_id}: it wrote no file of the "
+                             "filter's forecast.")
+        return filed, False
+    if named and submitted.rank(asof, run_id) != 2:
+        raise BuildError(
+            f"--run {run_id}: the hub holds your files for the week of "
+            f"{asof}, and this run did not write them all, so it is not what "
+            "was sent. Without --run the map shows the newest week's files "
+            "as the hub holds them.")
+    try:
+        filed = submitted.forecasts(asof)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise BuildError(f"{unread} ({e}). Press Update data, then build "
+                         "again.") from e
+    if not filed.get("pf"):
+        raise BuildError(f"the hub holds no file of the filter's forecast "
+                         f"for the week of {asof}.")
+    return filed, True
+
+
+def _week_runs(first: tuple, asof: str) -> list:
+    """[(run id, bundle, results)]: `first`, then every other stored run of
+    its week on FluSight's data, the newest first. One of a few locations
+    counts: its forecasts can be in a file that was sent. A research run
+    does not: it never reaches the public site."""
+    from app.core import report_v2
+    from app.core.runs import is_research, is_run_id
+    out = [first]
+    for d in sorted((APP_STATE / "workroots").iterdir(),
+                    key=lambda p: p.name, reverse=True):
+        if d.name == first[0] or not is_run_id(d.name):
+            continue
+        results = _json_of(d / "results.json")
+        spec = results.get("spec", "")
+        if _run_asof(results) == asof and not (
+                _own_data(spec) or results.get("research")
+                or is_research(spec)):
+            out.append((d.name, _json_of(d / report_v2.BUNDLE_NAME), results))
+    return out
+
+
+def _writers(filed: dict, runs: list) -> dict:
+    """{(model, location key): the first of `runs` whose own file holds that
+    forecast as it was sent}; one that no stored run wrote is not in it."""
+    from app.core import report_grid
+    out: dict = {}
+    for run in runs:
+        if len(out) == sum(map(len, filed.values())):
+            break
+        own = report_grid.submitted_fans(APP_STATE / "workroots" / run[0])
+        for m, by in filed.items():
+            for k, weeks in by.items():
+                have = (own.get(m) or {}).get(k) or {}
+                if (m, k) not in out and all(
+                        have.get(w) == q for w, q in weeks.items()):
+                    out[m, k] = run
+    return out
+
+
+def _cards_from_files(filed: dict, runs: list, wrote: dict,
+                      asof: str) -> dict:
+    """{model: {fips: card}} for every location the files forecast the
+    first week of, as the console reads a run's (written.cards: its Home
+    map and its report), against the newest count that forecast was made
+    on: that of the run that wrote it (_writers), else of the first of
+    `runs` that has one. The build stops at a location with none: the page
+    never leaves out one that was sent without saying so."""
+    from app.core import written
+    loc = _locations_frame()
+    named = {a: {"abbr": a, "fips": str(f).zfill(2), "name": n,
+                 "probs": {"stable": 1.0}} for a, f, n in zip(
+                     loc.abbreviation, loc.location, loc.location_name)}
+    blank = {m: {k: named[k] for k, weeks in by.items()
+                 if k in named and target_weeks(asof)[0] in weeks}
+             for m, by in filed.items()}
+    seen: dict = {}
+
+    def card(run, m, k):
+        if run[0] not in seen:
+            seen[run[0]] = written.cards(
+                dict(run[1], cards_by_model=blank), filed)["cards_by_model"]
+        c = seen[run[0]][m][k]
+        return c if c.get("filed") else None
+    out: dict = {}
+    missing = set()
+    for m, by in blank.items():
+        for k, c in by.items():
+            first = [wrote[m, k]] if (m, k) in wrote else []
+            got = next(filter(None, (card(r, m, k)
+                                     for r in (*first, *runs))), None)
+            if got:
+                out.setdefault(m, {})[c["fips"]] = got
+            else:
+                missing.add(c["name"])
+    if missing:
+        raise BuildError(
+            f"no stored run of the week of {asof} has a count for "
+            f"{', '.join(sorted(missing))}, so the map cannot say how the "
+            "forecast compares with it. Make a forecast for that week with "
+            "every location in it, then build again.")
+    return out
+
+
+def _observations(filed: dict, runs: list, wrote: dict) -> dict:
+    """{location name: its counts} the files' forecasts were made on, each
+    location's from the run that wrote it, else the first that has it."""
+    names = dict(zip(*(_locations_frame()[c] for c in (
+        "abbreviation", "location_name"))))
+    out = {}
+    for m, by in filed.items():
+        for k in by:
+            for run in (*([wrote[m, k]] if (m, k) in wrote else []), *runs):
+                seen = (run[2].get("observed") or {}).get(names.get(k))
+                if seen:
+                    out.setdefault(names[k], seen)
+                    break
+    return out
+
+
+def _left_out(filed: dict) -> bool:
+    """Whether a file leaves out a location or a week of the four."""
+    n = len(_locations_frame())
+    return any(len(by) < n or any(len(w) < len(HORIZONS)
+                                  for w in by.values())
+               for by in filed.values())
+
+
+def _run_words(run_id: str, asof: str, results: dict,
+               writers: list | None = None, whole: bool = True) -> dict:
     """How the page names a run: its label (run_label, the year always
     said, since the page stays up), whether its model settings were
-    changed, and its mode."""
+    changed, and its mode. With `writers` ([(run id, bundle, results)]),
+    the runs that wrote what is shown, the settings are theirs; not `whole`:
+    no stored run wrote some of it."""
     from app.core import run_label
     from app.core.archive_record import realtime_of
     from app.core.runs import is_modified, read_close_record
@@ -739,25 +913,40 @@ def _run_words(run_id: str, asof: str, results: dict) -> dict:
     said = run_label.text(
         asof, run_label.data_through(asof, outcome, folder),
         today="1900-01-01", fitted=run_label.fitted_through(outcome))
-    modified = bool(is_modified(spec))
+    changed = [bool(is_modified(res.get("spec", ""))) for _r, _b, res in
+               ([(run_id, None, results)] if writers is None else writers)]
+    modified = any(changed)
     live = realtime_of(spec)
     return {"mode": "realtime" if live else "vintage", "modified": modified,
             "origin": "live run" if live else "vintage run",
             "label": (said or f"forecast date {asof}")
             + (" · model settings changed from the defaults"
+               + ("" if whole and all(changed) else " for some locations")
                if modified else "")}
 
 
 def _modal_tally(cards: dict) -> dict:
-    """{category: locations it is the most likely one of}, the most first,
-    so an off-season wall of "stable" reads as data."""
+    """{category: jurisdictions it is the most likely one of}, the most
+    first, so an off-season wall of "stable" reads as data. The national
+    total is no jurisdiction."""
     tally: dict = {}
-    for c in cards.values():
+    for f, c in cards.items():
+        if f == "US":
+            continue
         probs = c.get("probs") or {}
         if probs:
             top = max(probs, key=probs.get)
             tally[top] = 1 + tally.get(top, 0)
     return dict(sorted(tally.items(), key=lambda kv: -kv[1]))
+
+
+def _count(cards: dict, drawn: set) -> dict:
+    """The jurisdictions one model's forecast covers, how many of them the
+    map draws, and the names of the others (Puerto Rico has no shape)."""
+    have = {f: c for f, c in cards.items() if f != "US"}
+    return {"forecast": len(have), "drawn": len(drawn & set(have)),
+            "unmapped": sorted(c["name"] for f, c in have.items()
+                               if f not in drawn)}
 
 
 def build_outlook(seasons: dict, pin: tuple | None = None,
@@ -779,19 +968,36 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
     rid, bundle, results = _named_run_source(run) if run \
         else (None, None, None) if pin else _newest_run_source()
     if bundle is not None:
-        cards_by_model = _usable_cards(bundle)
         from app.core.report_v2 import bundle_asof
         asof = _run_asof(results) or bundle_asof(bundle)
-        ox = results.get("oracle")
+        filed, sent = _run_files(rid, asof, named=bool(run))
+        runs = [(rid, bundle, results)]
+        if sent:
+            runs = _week_runs(runs[0], asof)
+        wrote = _writers(filed, runs) if sent else {}
+        writers = list({w[0]: w for w in wrote.values()}.values())
+        whole = not sent or len(wrote) == sum(map(len, filed.values()))
+        cards_by_model = _cards_from_files(filed, runs, wrote, asof)
+        # the runs that wrote the filter's; the hub's name where none did
+        steps = [oracle_applied(w[2].get("oracle"))
+                 for (m, _k), w in wrote.items() if m == "pf"] if sent \
+            else [oracle_applied(results.get("oracle"))]
         source = {"kind": "run", "run_id": rid, "asof": asof,
                   "season": None, "pinned": bool(run),
-                  **_run_words(rid, asof, results),
+                  **_run_words(rid, asof, results,
+                               writers if sent else None, whole),
+                  "sent": sent, "left_out": sent and _left_out(filed),
+                  # the stored runs that wrote the files, and whether they
+                  # wrote all of them
+                  "written_by": sorted(w[0] for w in writers),
+                  "whole": whole,
                   # what the fan's mechanistic median is: the member when
                   # the run recorded the step's bank label, else the filter
                   # (runs.oracle_applied)
-                  "pf_label": (PF_LABEL_ORACLE if oracle_applied(ox)
+                  "pf_label": (PF_LABEL_ORACLE if any(steps) or not steps
                                else PF_LABEL_FILTER)}
-        fans = _fans_from_results(results, bundle)
+        fans = _fans_from_files(
+            filed, _observations(filed, runs, wrote), asof)
     else:
         if not seasons:
             raise BuildError(
@@ -844,7 +1050,15 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
                          "categorical forecast cards")
     default = models[0]
 
-    fills = {m: usmap.state_swap_payload(cards_by_model[m]) for m in models}
+    # a state a file leaves out says so, and opens the fan it has from the
+    # other model's
+    bare = {} if not source.get("sent") else {
+        str(f).zfill(2): {"abbr": a, "name": n, "fips": str(f).zfill(2),
+                          "hover_html": f"<b>{n}</b><br>not in the file sent"}
+        for a, f, n in zip(*(_locations_frame()[c] for c in (
+            "abbreviation", "location", "location_name"))) if a != "US"}
+    fills = {m: usmap.state_swap_payload({**bare, **cards_by_model[m]})
+             for m in models}
     hover = {f: {"name": c["name"], "abbr": c.get("abbr", ""),
                  "current": c.get("current"), "median1": c.get("median1"),
                  "probs": {k: round(float(v), 4)
@@ -854,7 +1068,7 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
     tallies = {m: _modal_tally(cards_by_model[m]) for m in models}
 
     # PR is forecast but has no Albers shape: carry both counts
-    drawn = set(fills[default])
+    counts = {m: _count(cards_by_model[m], set(fills[m])) for m in models}
     return {
         "source": source,
         "models": models,
@@ -862,13 +1076,11 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
         "default_model": default,
         "fills": fills,
         "hover": hover,
-        "coverage": len(cards_by_model[default]),
-        "mapped": len(drawn & set(hover)),
-        "unmapped": sorted(hover[f]["name"] for f in hover
-                           if f not in drawn),
+        "counts": counts,
+        "targets": target_weeks(asof),
         "modal_tally": tallies[default],
         "modal_tallies": tallies,
-        "_cards": cards_by_model[default],
+        "_cards": {**bare, **cards_by_model[default]},
         "fans": fans,
     }
 
@@ -890,25 +1102,27 @@ def _q_at(raw: dict, level: float):
     return float(raw[best]) if abs(float(best) - level) < 1e-9 else None
 
 
-def _fan_entry(obs, settled, hq_pf, hq_an) -> dict | None:
+def _fan_entry(obs, settled, hq_pf, hq_an, alone: bool = False
+               ) -> dict | None:
     """One location's fan: the PF's intervals and median, the Groundhog's
-    median as the overlay (`an`)."""
-    if not obs or not hq_pf:
+    median as the overlay (`an`), or by itself (`alone`) where the PF has
+    no forecast."""
+    if not obs or not (hq_pf or alone):
         return None
     q = {}
     for h in HORIZONS:
-        raw = hq_pf.get(h)
+        raw = (hq_pf or {}).get(h)
         vals = {str(L): _q_at(raw, L) for L in FAN_LEVELS} if raw else {}
         if all(v is not None for v in vals.values()) and vals:
             q[h] = {k: round(v, 2) for k, v in vals.items()}
-    if not q:
+    if not q and not alone:
         return None
     entry = {"obs": obs[-OBS_WEEKS:], "settled": settled, "q": q}
     med = {h: _q_at((hq_an or {}).get(h), 0.5) for h in HORIZONS}
     med = {h: round(v, 2) for h, v in med.items() if v is not None}
     if med:
         entry["an"] = med
-    return entry
+    return entry if q or med else None
 
 
 def _fans_from_payload(payload: dict, observed: dict | None = None) -> dict:
@@ -938,40 +1152,33 @@ def _fans_from_payload(payload: dict, observed: dict | None = None) -> dict:
     return out
 
 
-def _fans_from_results(results: dict, bundle: dict) -> dict:
-    """All-location fans from a live run.
+def _fans_from_files(filed: dict, observed: dict, asof: str) -> dict:
+    """The fan of every location in either model's file, as _run_files gives
+    them: the observations they were made on (`observed`), and the settled
+    overlay for the target weeks that have landed since."""
+    import pandas as pd
 
-    Quantiles and observations from results.json; the settled overlay from
-    the bundle's fans (filled only for a backdated run). results.json keeps
-    stored horizons ("1".."4") in every existing workroot, so its models are
-    canonicalised before `_fan_entry` reads "0".."3".
-    """
-    models = hz.models_to_canonical(results.get("models") or {},
-                                    results.get(hz.CONVENTION_KEY))
-    pf, an = models.get("pf") or {}, models.get("analogue") or {}
-    observed = results.get("observed") or {}
-    settled = {}
-    for det in (bundle.get("details") or {}).values():
-        if not isinstance(det, dict):
-            continue
-        fan = det.get("fan") or {}
-        pts = fan.get("settled") or []
-        if det.get("name") and pts:
-            settled[det["name"]] = [[str(d), float(v)] for d, v in pts
-                                    if v is not None]
-    # framed to the four target weeks (older bundles carried a fifth)
-    asof = str(results.get("forecast_date") or "")
-    if asof:
-        last = (datetime.fromisoformat(asof)
-                + timedelta(days=28)).date().isoformat()
-        settled = {n: [pt for pt in pts if asof < pt[0] <= last]
-                   for n, pts in settled.items()}
+    from app.core import scoring
+    loc = _locations_frame()
+    names = dict(zip(loc.abbreviation, loc.location_name))
+    fips = dict(zip(loc.location_name, loc.location.str.zfill(2)))
+    weeks = target_weeks(asof)
+    truth, _n2f = scoring.load_truth()
+
+    def grid(m):
+        return {names[k]: {str(h): by[w] for h, w in enumerate(weeks)
+                           if w in by}
+                for k, by in (filed.get(m) or {}).items() if k in names}
+    pf, an = grid("pf"), grid("analogue")
     out = {}
-    for name in sorted(pf):
-        obs = [[str(d), float(v)] for d, v in (observed.get(name) or [])
-               if v is not None]
-        e = _fan_entry(obs, settled.get(name) or [], pf.get(name),
-                       an.get(name))
+    for name in sorted({*pf, *an}):
+        obs = [[str(d)[:10], float(v)] for d, v in (observed.get(name) or [])
+               if v is not None and str(d)[:10] <= asof]
+        landed = ((w, truth.get((fips[name], pd.Timestamp(w))))
+                  for w in weeks)
+        settled = [[w, float(v)] for w, v in landed
+                   if v is not None and v == v]
+        e = _fan_entry(obs, settled, pf.get(name), an.get(name), alone=True)
         if e:
             out[name] = e
     return out
@@ -1383,7 +1590,7 @@ def build_payload(seasons: dict | None = None,
     loc = _locations_frame()
     f2n = {f: n for n, f in zip(loc.location_name,
                                 loc.location.str.zfill(2))
-           if f in outlook["hover"]}
+           if f in outlook["hover"] or n in fans}
 
     return {
         "payload_version": PAYLOAD_VERSION,

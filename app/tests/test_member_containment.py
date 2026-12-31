@@ -860,12 +860,15 @@ def test_a_season_tree_reads_its_settings_value_as_before(tmp_path, monkeypatch,
     ("none (the plain filter, a research run)", PF_LABEL_FILTER)])
 def test_the_home_outlook_names_a_runs_member_by_oracle_applied(
         monkeypatch, value, label):
+    """A run shown as it is; what was sent is only ever the member's."""
     from app.core import site_build, usmap
     card = {"39": {"name": "Ohio", "probs": {"stable": 1.0}}}
     monkeypatch.setattr(site_build, "_newest_run_source", lambda: (
         "r1", {}, {"oracle": value, "forecast_date": ASOF}))
-    monkeypatch.setattr(site_build, "_usable_cards", lambda b: {"pf": card})
-    monkeypatch.setattr(site_build, "_fans_from_results", lambda r, b: {})
+    monkeypatch.setattr(site_build, "_run_files", lambda *a, **k: ({}, False))
+    monkeypatch.setattr(site_build, "_cards_from_files",
+                        lambda *a: {"pf": card})
+    monkeypatch.setattr(site_build, "_fans_from_files", lambda *a: {})
     monkeypatch.setattr(usmap, "state_swap_payload", lambda c: dict(c))
     out = site_build.build_outlook({})
     assert out["source"]["pf_label"] == label

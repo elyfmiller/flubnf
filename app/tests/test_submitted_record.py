@@ -290,6 +290,42 @@ def test_the_record_is_read_with_git_and_leaves_the_clone_as_it_was(
     assert SUB.matched(A28) == [w[E27].name, w[F9].name]
 
 
+def test_a_rounds_files_are_read_as_the_hub_holds_them(hub, root):  # noqa: F811
+    """What the public site draws: each file's own rows, from the clone's
+    git (none of them is on disk), whichever run they came from."""
+    src, clone = hub
+    cut = _df(_hubfile(R28, GH))
+    cut = cut[(cut.location == "01") & cut.horizon.isin(["0", "1"])]
+    _publish(src, R28, {OR: _hubfile(R28, OR), GH: _csv(cut)}, clone)
+    assert SUB.forecasts(A28) == {}               # no record yet
+    assert SUB.behind(A28) and not SUB.behind(A07)
+    SUB.refresh()
+    assert not SUB.behind(A28)
+    got = SUB.forecasts(A28)
+    assert sorted(got) == ["analogue", "pf"]
+    want = _df(_hubfile(R28, OR))
+    want = want[(want.location == "US") & (want.horizon == "3")
+                & (want.output_type == "quantile") & (want.target == Q)]
+    assert sorted(got["pf"]["US"][want.target_end_date.iloc[0]].values()) \
+        == sorted(want.value.astype(float)) and len(want) == 23
+    assert list(got["analogue"]) == ["AL"]
+    assert sorted(got["analogue"]["AL"]) == [R28, "2026-12-05"]
+    # another round's, and a file the clone no longer holds
+    assert SUB.forecasts(A07) == {}
+    rec = SUB.read()
+    rec["rounds"][R28]["files"][GH]["blob"] = "0" * 40
+    SUB.record_path().write_text(json.dumps(rec))
+    with pytest.raises(OSError, match="press Update data"):
+        SUB.forecasts(A28)
+    # a file sent again: the clone has it, the record not yet
+    SUB.refresh()
+    _publish(src, R28, {GH: _hubfile(R28, GH)}, clone)
+    assert SUB.behind(A28)
+    SUB.refresh()
+    assert not SUB.behind(A28)
+    assert "US" in SUB.forecasts(A28)["analogue"]
+
+
 def test_a_second_read_compares_only_what_changed(hub, root, monkeypatch):  # noqa: F811
     src, clone = hub
     w = _case(root)

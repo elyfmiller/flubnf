@@ -226,18 +226,18 @@ def _levels(v):
     return {str(L): v + L for L in (0.1, 0.25, 0.5, 0.75, 0.9)}
 
 
-def test_live_run_fans_keep_all_four_weeks_from_a_legacy_results_json():
-    from app.core import site_build as sb
-    legacy = {h: _levels(10.0 * int(h)) for h in HZ.STORED_HORIZONS}
-    results = {"forecast_date": "2026-01-03",
-               "observed": {"Ohio": [["2025-12-27", 5.0],
-                                     ["2026-01-03", 6.0]]},
-               "models": {"pf": {"Ohio": legacy},
-                          "analogue": {"Ohio": legacy}}}
-    fans = sb._fans_from_results(results, {})
+def test_the_sites_fans_place_a_files_weeks_by_their_dates(monkeypatch):
+    """A file names its target weeks: the first after the forecast date is
+    canonical "0", the fourth "3"."""
+    from app.core import scoring, site_build as sb
+    monkeypatch.setattr(scoring, "load_truth", lambda: ({}, {}))
+    weeks = ["2026-01-10", "2026-01-17", "2026-01-24", "2026-01-31"]
+    filed = {"OH": {w: _levels(10.0 * k) for k, w in enumerate(weeks, 1)}}
+    fans = sb._fans_from_files(
+        {"pf": filed, "analogue": filed},
+        {"Ohio": [["2025-12-27", 5.0], ["2026-01-03", 6.0]]}, "2026-01-03")
     q = fans["Ohio"]["q"]
     assert sorted(q) == list(HZ.HORIZONS)
-    # one week ahead (stored "1") is canonical "0"; four weeks ahead kept
     assert q["0"]["0.5"] == pytest.approx(10.5)
     assert q["3"]["0.5"] == pytest.approx(40.5)
     assert fans["Ohio"]["an"] == {"0": 10.5, "1": 20.5, "2": 30.5, "3": 40.5}

@@ -328,12 +328,10 @@ JS = r"""
     }
     document.querySelectorAll('[data-tally]').forEach(function(x){
       x.hidden = x.getAttribute('data-tally') !== model; });
-    // same sentence the server rendered, so a toggle click cannot quietly
-    // restate the coverage the page loaded with
-    var lab = document.getElementById('maplabel');
-    if (lab) lab.textContent = OL.labels[model] + ' · ' + OL.coverage +
-      ' jurisdictions forecast, ' + (OL.mapped != null ? OL.mapped : OL.coverage) +
-      ' drawn · ' + OL.source.label;
+    // the sentence the server rendered, with this model's counts
+    var lab = document.getElementById('maplabel'), n = OL.counts[model];
+    if (lab) lab.textContent = OL.labels[model] + ' · ' + n.forecast +
+      ' jurisdictions forecast, ' + n.drawn + ' drawn · ' + OL.source.label;
   }
   if (mt) mt.addEventListener('click', function(e){
     var b = e.target.closest('button'); if(!b) return;
@@ -343,7 +341,8 @@ JS = r"""
   });
 
   // ---- the forecast fan -------------------------------------------------
-  var F = D.fans, NAMES = Object.keys(F).sort();
+  var F = D.fans, NAMES = Object.keys(F).sort(),
+      ASOF = D.outlook.source.asof;
   var sel = document.getElementById('fsel');
   var lock = document.getElementById('flock'), lockRange = null;
   NAMES.forEach(function(s){
@@ -361,16 +360,9 @@ JS = r"""
   function draw(name){
     var d = F[name]; if(!d) return;
     var obs = d.obs, last = obs[obs.length-1], hs = __HORIZONS__;
-    // the forecast x-axis: the settled dates when truth has arrived,
-    // otherwise the four weeks after the last observation
-    var fx = [last[0]];
-    if (d.settled && d.settled.length === 4){
-      d.settled.forEach(function(s){ fx.push(s[0]); });
-    } else {
-      var t = new Date(last[0]+'T00:00:00');
-      for (var k=0;k<4;k++){ t.setDate(t.getDate()+7);
-        fx.push(t.toISOString().slice(0,10)); }
-    }
+    // the forecast x-axis: the target weeks as built, counted from the
+    // forecast date, whatever week a location last reported
+    var fx = [last[0]].concat(D.outlook.targets);
     var med=[last[1]], lo8=[last[1]], hi8=[last[1]],
         lo5=[last[1]], hi5=[last[1]], an=[last[1]];
     hs.forEach(function(h){
@@ -382,9 +374,11 @@ JS = r"""
         line=css('--line'), card=css('--card'), gold=css('--gold');
     var T = [
       {x:obs.map(function(o){return o[0];}), y:obs.map(function(o){return o[1];}),
-       mode:'lines+markers', name:NARROW ? 'observed' : 'observed (as of '+last[0]+')',
+       mode:'lines+markers', name:NARROW ? 'observed' : 'observed (as of '+ASOF+')',
        line:{color:ink,width:2}, marker:{size:5},
-       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>observed</extra>'},
+       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>observed</extra>'}];
+    // a location only the Groundhog's file holds has its line alone
+    if (hs.some(function(h){ return d.q[h]; })) T.push(
       {x:fx, y:hi8, mode:'lines', line:{width:0}, showlegend:false,
        hoverinfo:'skip'},
       {x:fx, y:lo8, mode:'lines', fill:'tonexty', fillcolor:rgba(acc,.16),
@@ -395,8 +389,7 @@ JS = r"""
        line:{width:0}, name:NARROW ? '50%' : '50% interval', hoverinfo:'skip'},
       {x:fx, y:med, mode:'lines+markers', name:NARROW ? (FANNAME === 'Oracle SIHRS' ? 'Oracle' : 'SIHRS') + ' median' : FANNAME+' median',
        line:{color:acc,width:2.5}, marker:{size:6},
-       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>'+FANNAME+' median</extra>'}
-    ];
+       hovertemplate:'%{x|%b %e, %Y}<br>%{y:,.0f}<extra>'+FANNAME+' median</extra>'});
     // The Groundhog's median is drawn when the source stored it: it is
     // the other submission, on the same axes (the legend toggles it).
     if (d.an) T.push({x:fx, y:an, mode:'lines',
@@ -424,9 +417,9 @@ JS = r"""
       yaxis:{gridcolor:line, zeroline:false, rangemode:'tozero',
              tickformat:',d',
              title:{text:'weekly admissions', font:{size:fs*.85}}},
-      shapes:[{type:'line', x0:last[0], x1:last[0], yref:'paper', y0:0, y1:1,
+      shapes:[{type:'line', x0:ASOF, x1:ASOF, yref:'paper', y0:0, y1:1,
                line:{color:mut,width:1,dash:'dash'}}],
-      annotations:[{x:last[0], yref:'paper', y:1, text:'forecast date',
+      annotations:[{x:ASOF, yref:'paper', y:1, text:'forecast date',
                     showarrow:false, xanchor:'right', yanchor:'top',
                     font:{size:fs*.8,color:mut}}]
     };
@@ -439,7 +432,7 @@ JS = r"""
       modeBarButtonsToRemove:['select2d','lasso2d'],
       toImageButtonOptions:{scale:2,
         filename:'flubnf_'+name.replace(/[^A-Za-z0-9]+/g,'_')+'_'+
-                 (D.outlook.source.asof||'')}};
+                 ASOF}};
     if (NARROW) cfg.displayModeBar = false;
     var PL = window.FluCharts || Plotly;
     PL.react('fan', T, lay, cfg)
@@ -1018,33 +1011,40 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
     # (site_build: the member when the run or week carries the Oracle step)
     fan_name = "Oracle SIHRS" if fan_mech["oracle"] else SIHRS_FILTER
 
+    def unmapped(m):
+        """The forecast jurisdictions the Albers map cannot draw."""
+        names = ol["counts"][m]["unmapped"]
+        if not names:
+            return ""
+        one = len(names) == 1
+        return (f" {_e(' and '.join(names))} {'is' if one else 'are'} "
+                f"forecast but {'has' if one else 'have'} no shape on this "
+                "projection; use the location picker below to see "
+                f"{'its' if one else 'their'} forecast.")
+
     # one sentence per model; the model toggle shows its own
     tally_html = "".join(
         f'<span data-tally="{_e(m)}"'
         f'{"" if m == ol["default_model"] else " hidden"}>'
         "Most likely category this week: " + ", ".join(
             f"{n} {_e(k.replace('_', ' '))}" for k, n in tally.items())
-        + ".</span>" for m, tally in ol["modal_tallies"].items() if tally)
-    tally_line = ""
-
-    # name the forecast jurisdictions the Albers map cannot draw
-    unmapped = ol.get("unmapped") or []
-    if unmapped:
-        tally_line += (" " + " and ".join(unmapped) +
-                       (" is" if len(unmapped) == 1 else " are") +
-                       " forecast but ha" +
-                       ("s" if len(unmapped) == 1 else "ve") +
-                       " no shape on this projection; use the location "
-                       "picker below to see " +
-                       ("its" if len(unmapped) == 1 else "their") +
-                       " forecast.")
+        + "." + unmapped(m) + "</span>"
+        for m, tally in ol["modal_tallies"].items() if tally)
+    count = ol["counts"][ol["default_model"]]
 
     if src["kind"] == "run":
         # the run's own label is on this line too (src["label"], below)
         live = src.get("mode", "realtime") == "realtime"
-        prov = (f'run {_e(src["run_id"])} &middot; '
+        by = src["written_by"] if src.get("whole") else []
+        prov = ("the file NAU sent, as the hub holds it"
+                + (f" &middot; run {_e(by[0])}" if len(by) == 1 else
+                   f" &middot; put together from {len(by)} runs" if by
+                   else "") if src["sent"] else
+                f'run {_e(src["run_id"])} &middot; '
                 + ("live weekly forecast" if live else
-                   "vintage run, made later on the data of its week"))
+                   "vintage run, made later on the data of its week")
+                + " &middot; the file this run wrote; not yet matched to a "
+                "hub file")
         badge = (("this week" if live and not src.get("pinned") else "week of")
                  + f' &middot; <b>{_e(src["asof"])}</b>')
     else:
@@ -1052,6 +1052,13 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
                 f'{_e(src.get("observations", "as archived"))} '
                 f'&middot; {_e(src["season"])} {_e(src["origin"])}')
         badge = f'week of <b>{_e(src["asof"])}</b>'
+
+    beside = (", from the same forecast week, with the Groundhog's median "
+              "as a dashed line"
+              if any("an" in f for f in payload["fans"].values()) else "")
+    left_out = (" A location or a week that a model's file leaves out is not "
+                "drawn for that model."
+                if src.get("left_out") else "")
 
     # the sentence matches the overlay: all four, some, or none settled
     counts = [len(f.get("settled") or []) for f in payload["fans"].values()]
@@ -1063,8 +1070,10 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
         settled_line = ("No target week has settled yet, so no fan carries a "
                         "settled overlay.")
     elif lo == hi:
-        settled_line = (f"{lo} of the four target weeks have settled; the "
-                        "overlay stops where truth does.")
+        settled_line = (("One" if lo == 1 else "Two" if lo == 2 else "Three")
+                        + " of the four target weeks "
+                        + ("has" if lo == 1 else "have")
+                        + " settled; the overlay stops where truth does.")
     else:
         settled_line = (f"Between {lo} and {hi} of the four target weeks have "
                         "settled, depending on the location; the overlay is "
@@ -1192,9 +1201,9 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
       <div class="legend">{legend}</div>
     </div>
     <p class="asof" id="maplabel" style="margin:.6rem 0 0">{_e(ol["labels"][ol["default_model"]])}
-     &middot; {ol["coverage"]} jurisdictions forecast, {ol.get("mapped", ol["coverage"])} drawn
+     &middot; {count["forecast"]} jurisdictions forecast, {count["drawn"]} drawn
      &middot; {_e(src["label"])}</p>
-    <p class="sub" style="margin:.5rem 0 0;font-size:.88rem">{tally_html}{_e(tally_line)}
+    <p class="sub" style="margin:.5rem 0 0;font-size:.88rem">{tally_html}
     Each state is coloured by its most likely change category and shaded by
     how likely that category is; tap or hover for the full distribution.</p>
   </div>
@@ -1204,11 +1213,10 @@ def render_page(payload: dict, map_svg: str, methods_html: str,
   <section>
     <div class="kick">Probabilistic forecast</div>
     <p class="sub">The observed weeks behind the forecast date, then the
-    {fan_name}'s next four as a median with 50% and 80% intervals,
-    from the same forecast week, with the Groundhog's median as a dashed
-    line (the legend toggles any line).
-    Each CDC submission carries its model at 23 quantile levels for every
-    jurisdiction, every week. {settled_line}</p>
+    {fan_name}'s next four as a median with 50% and 80% intervals{beside}
+    (the legend toggles any line).{left_out}
+    A CDC submission carries 23 quantile levels for each location and week
+    in it. {settled_line}</p>
     <div class="card">
       <div class="fpick">
         <button id="fprev" aria-label="previous location">&#9664;</button>

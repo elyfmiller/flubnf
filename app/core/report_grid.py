@@ -84,6 +84,35 @@ def model_fan(qd: dict, times: list) -> dict | None:
     return {"times": list(times), "q": rows}
 
 
+def file_fans(rows, f2k: dict) -> dict:
+    """A hub file's rows (dicts of text) as location key -> target date ->
+    {level: value}: the admissions quantiles. A location with a value that
+    is no number is left out whole. `f2k`: {location code: its key}."""
+    by, bad = {}, set()
+    for r in rows:
+        if (r.get("output_type") != "quantile"
+                or r.get("target") != "wk inc flu hosp"):
+            continue
+        k = f2k.get(str(r.get("location")))
+        if not k:
+            continue
+        try:
+            level, v = float(r["output_type_id"]), float(r["value"])
+        except (TypeError, ValueError):
+            bad.add(k)
+            continue
+        by.setdefault(k, {}).setdefault(
+            str(r["target_end_date"]), {})[str(level)] = v
+    return {k: q for k, q in by.items() if k not in bad}
+
+
+def location_keys() -> dict:
+    """{location code: its key in file_fans}: "US" or the abbreviation."""
+    from flubnf.settings import load_locations
+    locs = load_locations()
+    return dict(zip(locs.location.astype(str), locs.abbreviation))
+
+
 def submitted_fans(folder) -> dict:
     """This run's files: the CSVs it wrote, beside its report
     (submission/<hub id>[-suffix]/, in the workroot and the archive alike,
@@ -106,9 +135,7 @@ def submitted_fans(folder) -> dict:
     if not dirs and not own:
         return {}
     try:
-        from flubnf.settings import load_locations
-        locs = load_locations()
-        f2k = dict(zip(locs.location.astype(str), locs.abbreviation))
+        f2k = location_keys()
     except Exception:
         return {}
     out = {}
@@ -122,26 +149,11 @@ def submitted_fans(folder) -> dict:
                        key=lambda f: f.stat().st_mtime)
         if not files:
             continue
-        by, bad = {}, set()
         try:
             with open(files[-1], newline="", encoding="utf-8") as fh:
-                for r in csv.DictReader(fh):
-                    if (r.get("output_type") != "quantile"
-                            or r.get("target") != "wk inc flu hosp"):
-                        continue
-                    k = f2k.get(str(r.get("location")))
-                    if not k:
-                        continue
-                    try:
-                        level, v = float(r["output_type_id"]), float(r["value"])
-                    except (TypeError, ValueError):
-                        bad.add(k)
-                        continue
-                    by.setdefault(k, {}).setdefault(
-                        str(r["target_end_date"]), {})[str(level)] = v
+                out[m] = file_fans(csv.DictReader(fh), f2k)
         except (OSError, KeyError, ValueError):
             continue
-        out[m] = {k: q for k, q in by.items() if k not in bad}
     return out
 
 

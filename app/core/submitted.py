@@ -149,6 +149,48 @@ def rank(asof, run_id, model_dir: str | None = None) -> int | None:
     return int(rid in ((files.get(_base(model_dir)) or {}).get("runs") or []))
 
 
+def behind(asof) -> bool:
+    """Whether the clone's origin/main holds other files for an as-of
+    date's round than the record does: fetched since, or the record could
+    not be made. Read with git, no network; an OSError when it cannot be."""
+    rnd = round_of(asof)
+    _commit, held = hub_files()
+    e = (read().get("rounds") or {}).get(rnd)
+    files = (e.get("files") if isinstance(e, dict) else None) or {}
+    return {mid: blob for (r, mid), (_path, blob) in held.items()
+            if r == rnd} != {mid: f.get("blob") for mid, f in files.items()}
+
+
+def forecasts(asof, timeout: float = 60) -> dict:
+    """What the hub's own files say for an as-of date's round, {model:
+    report_grid.file_fans' forecasts}: read from the clone's git by the ids
+    the record holds, no network. An OSError when one cannot be read, {}
+    with none in the record."""
+    import csv
+
+    from app.core.knobs import MEMBERS
+    from app.core.report_grid import file_fans, location_keys
+    from app.core.submit import hub_model_id
+    files = (week(asof) or {}).get("files") or {}
+    blobs = {m: files[hub_model_id(m)]["blob"] for m in MEMBERS
+             if hub_model_id(m) in files}
+    if not blobs:
+        return {}
+    raw = _contents(list(blobs.values()), timeout)
+    keys, out = location_keys(), {}
+    for m, blob in blobs.items():
+        if blob not in raw:
+            raise OSError(f"the hub clone does not hold {hub_model_id(m)}'s "
+                          "file; press Update data")
+        try:
+            out[m] = file_fans(csv.DictReader(io.StringIO(
+                raw[blob].decode("utf-8-sig"))), keys)
+        except (KeyError, ValueError) as e:
+            raise OSError(f"{hub_model_id(m)}'s file on the hub cannot be "
+                          f"read ({e})") from e
+    return out
+
+
 def matched(asof) -> list:
     """Every run that matches a file the hub holds for an as-of date's
     round, those that match every file first; [] for none."""
