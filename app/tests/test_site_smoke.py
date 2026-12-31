@@ -984,6 +984,28 @@ def test_a_newer_week_with_no_results_stops_the_build(stored, tmp_path):
     assert sb._named_run_source(A)[0] == A
 
 
+def test_a_cleared_ledger_does_not_bring_back_an_older_week(
+        stored, tmp_path):
+    """Clear ledger leaves a failed run's folder and its close record."""
+    from app.core.runs import CLOSE_RECORD
+    stored(A)
+    w = tmp_path / "workroots" / C
+    w.mkdir()
+    (w / CLOSE_RECORD).write_text(json.dumps({
+        "run_id": C, "status": "failed", "outcome": {},
+        "spec": json.dumps({"forecast_date": "2098-01-11"})}))
+    with pytest.raises(sb.BuildError, match="2098-01-11.*status is failed"):
+        sb._newest_run_source()
+
+
+def test_a_ledger_that_cannot_be_read_stops_the_build(stored, tmp_path):
+    """It says which week is the newest: never the one before in silence."""
+    stored(A)
+    (tmp_path / "ledger.sqlite").write_text("not a ledger")
+    with pytest.raises(sb.BuildError, match="newest week is not known"):
+        sb._newest_run_source()
+
+
 def test_a_folder_that_is_no_runs_is_not_read(stored):
     stored(A), stored(A + " copy"), stored("notarun", "2098-02-01")
     assert sb._newest_run_source()[0] == A
@@ -1075,11 +1097,13 @@ def test_the_page_names_the_run_it_shows(site):
             bibliography=sb.harvest_bibliography(),
             bngl=sb.harvest_bngl())).values())
     now = text()
-    assert "this week · 2098-01-04" in now
+    assert "week of 2098-01-04" in now
+    # the page stays up long after its week
+    assert "this week" not in now.lower()
     assert "Data through Jan 4, 2098" in now
     assert f"run {A} · live weekly forecast" in now
-    assert "week of · 2098-01-04" in text(pinned=True)
+    assert "week of 2098-01-04" in text(pinned=True)
     old = text(pinned=True, mode="vintage",
                label="Data through Jan 4, 2098 · settings changed")
-    assert "week of · 2098-01-04" in old and "settings changed" in old
+    assert "week of 2098-01-04" in old and "settings changed" in old
     assert f"run {A} · vintage run, made later on the data of its week" in old

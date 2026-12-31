@@ -1,13 +1,15 @@
 """The public site generator, run against this machine's REAL state.
 
 No fabricated season (a fixture would test the fixture); the module skips
-cleanly without retrospectives, as in CI. Pinned: members' figures are
+cleanly without retrospectives, as in CI, and without a hub clone named by
+FLUBNF_TEST_HUB (the suite reads none: conftest.py). Pinned: members' figures are
 computed from on-disk forecasts and rendered into the HTML; no retired
 blend is printed; nothing loads remotely except Google Fonts; no
 unresolved placeholder outside the BNGL listing's {{TOKENS}}.
 """
 import functools
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -28,23 +30,41 @@ REAL_ROOTS = tuple((origin, REAL_STATE / Path(root).relative_to(sb.APP_STATE))
                    for origin, root in sb.ROOT_ORDER)
 
 
+#: the hub clone the seasons are scored against
+TEST_HUB = Path(os.environ.get("FLUBNF_TEST_HUB") or "/nonexistent")
+
+
 def _have_state() -> bool:
-    """Real retrospectives AND a usable truth source (without truth a season
+    """Real retrospectives AND the settled truth (without truth a season
     builds an empty table)."""
     try:
-        from app.core.scoring import load_truth
-        if not sb.discover_seasons(roots=REAL_ROOTS):
-            return False
-        load_truth()
-        return True
+        return ((TEST_HUB / "target-data/target-hospital-admissions.csv")
+                .is_file()
+                and bool(sb.discover_seasons(roots=REAL_ROOTS)))
     except Exception:
         return False
 
 
 pytestmark = pytest.mark.skipif(
     not _have_state(),
-    reason="no retrospective seasons or no settled truth on this machine "
-           "(CI runs with FLUBNF_HUB=/nonexistent and no app/state)")
+    reason="no retrospective seasons on this machine, or no hub clone named "
+           "by FLUBNF_TEST_HUB (CI has neither)")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _the_named_hub():
+    """The build reads the clone FLUBNF_TEST_HUB names."""
+    from app.core import data, playback, scoring
+    from flubnf import settings
+    with pytest.MonkeyPatch.context() as mp:
+        for mod in (settings, data, scoring, playback):
+            mp.setattr(mod, "HUB", TEST_HUB)
+        for mod in (settings, data):
+            mp.setattr(mod, "ARCHIVE",
+                       TEST_HUB / "auxiliary-data/target-data-archive")
+            mp.setattr(mod, "LOCATIONS",
+                       TEST_HUB / "auxiliary-data/locations.csv")
+        yield
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -72,7 +92,11 @@ def _roots_shadowed(tmp_path_factory):
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     out = tmp_path_factory.mktemp("site")
-    res = sb.build(out_dir=out)
+    try:
+        res = sb.build(out_dir=out)
+    except sb.BuildError:       # nothing sent yet for the newest week
+        season = max(sb.discover_seasons())
+        res = sb.build(out_dir=out, pin=(season, ""))
     html = (out / sb.PAGE_NAME).read_text(encoding="utf-8")
     payload = json.loads((out / sb.PAYLOAD_NAME).read_text(encoding="utf-8"))
     return res, out, html, payload
@@ -326,8 +350,11 @@ def test_no_unresolved_placeholders(built):
     body = html.replace(pre.group(0), "")
 
     for bad in ("{{", "{%", "{#", "TODO", "FIXME", "Lorem ipsum",
-                "PLACEHOLDER", "undefined"):
+                "PLACEHOLDER"):
         assert bad not in body, bad
+    # a word of the page's scripts, never of its text
+    assert "undefined" not in re.sub(r"<script\b.*?</script>", "", body,
+                                     flags=re.S)
     for bad in (">None<", ">nan<", ">NaN<", ">null<", "0.0%</td>"):
         assert bad not in body, bad
     # the BNGL tokens survive where they belong, and are explained
@@ -341,8 +368,9 @@ def test_methods_is_the_consoles_own_page_diagrams_included(built):
     src = (REPO / "app" / "ui" / "templates" / "methods.html").read_text()
     for heading in re.findall(r"<h2>([^<{]+)</h2>", src):
         heading = heading.strip()
-        if heading == "Measured performance":
-            continue          # deliberately dropped; the site computes it
+        if heading in ("Measured performance", "Model settings"):
+            continue          # the site computes the one and has no Forecast
+                              # tab for the other
         assert heading in html, heading
     assert html.count("<svg") >= 4, "the console's diagrams did not render"
     from app.ui.server import VERSIONS
@@ -363,7 +391,8 @@ def test_outlook_is_a_real_national_map_with_a_working_toggle(built):
     something."""
     res, out, html, payload = built
     ol = payload["outlook"]
-    assert ol["coverage"] >= sb.MIN_OUTLOOK_LOCATIONS
+    count = ol["counts"][ol["default_model"]]
+    assert count["forecast"] >= sb.MIN_OUTLOOK_LOCATIONS
     assert ol["default_model"] in ol["models"]
     assert 'id="usmap"' in html and "data-fips=" in html
 
@@ -372,9 +401,9 @@ def test_outlook_is_a_real_national_map_with_a_working_toggle(built):
     for model in ol["models"]:
         assert f'data-m="{model}"' in html
         assert set(ol["fills"][model]) == drawn
-    assert ol["mapped"] == len(drawn & set(ol["hover"]))
-    assert ol["mapped"] <= ol["coverage"]
-    for name in ol["unmapped"]:
+    assert count["drawn"] == len(drawn & set(ol["hover"]))
+    assert count["drawn"] <= count["forecast"]
+    for name in count["unmapped"]:
         assert name in html, name
         assert name in payload["fans"], name
 
@@ -390,7 +419,7 @@ def test_outlook_is_a_real_national_map_with_a_working_toggle(built):
         if fips in drawn:
             assert f'data-fips="{fips}"' in html, fips
 
-    assert sum(ol["modal_tally"].values()) == ol["coverage"]
+    assert sum(ol["modal_tally"].values()) == count["forecast"]
 
 
 def test_fans_cover_every_location_and_carry_settled_only_where_true(built):

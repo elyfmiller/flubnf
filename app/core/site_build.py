@@ -594,10 +594,20 @@ def _own_data(spec) -> bool:
 
 def _ledger_rows() -> dict:
     """{run id: {"spec", "status", "outcome"}} from the runs' ledger, read
-    only (a build never makes or changes one); {} when there is none."""
+    only (a build never makes or changes one), and from the close record of
+    a run Clear ledger took out of it; {} when there is neither. A ledger
+    that cannot be read stops the build: it says which week is the newest."""
+    from app.core.runs import is_run_id, read_close_record
+    roots = APP_STATE / "workroots"
+    closed = {d.name: read_close_record(d) for d in (
+        roots.iterdir() if roots.is_dir() else ()) if is_run_id(d.name)}
+    out = {rid: {"spec": r.get("spec") or "",
+                 "status": str(r.get("status") or ""),
+                 "outcome": r.get("outcome") or ""}
+           for rid, r in closed.items() if r}
     db = APP_STATE / "ledger.sqlite"
     if not db.is_file():
-        return {}
+        return out
     try:
         con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
         try:
@@ -605,10 +615,13 @@ def _ledger_rows() -> dict:
                               "outcome_json FROM runs").fetchall()
         finally:
             con.close()
-    except (sqlite3.Error, OSError):
-        return {}
-    return {str(r[0]): {"spec": r[1] or "", "status": str(r[2] or ""),
-                        "outcome": r[3] or ""} for r in got}
+    except (sqlite3.Error, OSError) as e:
+        raise BuildError(f"the list of runs ({db}) cannot be read ({e}), so "
+                         "the newest week is not known. Close anything that "
+                         "has it open, then build again.") from e
+    return {**out, **{
+        str(r[0]): {"spec": r[1] or "", "status": str(r[2] or ""),
+                    "outcome": r[3] or ""} for r in got}}
 
 
 def _unfit(folder: Path, results: dict) -> tuple:
@@ -863,6 +876,13 @@ def _cards_from_files(filed: dict, runs: list, wrote: dict,
                 out.setdefault(m, {})[c["fips"]] = got
             else:
                 missing.add(c["name"])
+    if missing and not any((r[1].get("grid") or {}).get("panels")
+                           for r in runs):
+        raise BuildError(
+            f"the report stored with run {runs[0][0]} holds no counts (an "
+            "older version of FluBNF wrote it), so the map cannot say how "
+            "the forecast compares with them. Make the forecast for the "
+            f"week of {asof} again, then build again.")
     if missing:
         raise BuildError(
             f"no stored run of the week of {asof} has a count for "
@@ -888,11 +908,11 @@ def _observations(filed: dict, runs: list, wrote: dict) -> dict:
     return out
 
 
-def _left_out(filed: dict) -> bool:
-    """Whether a file leaves out a location or a week of the four."""
+def _left_out(filed: dict, asof: str) -> bool:
+    """Whether a file leaves out a location or a target week."""
     n = len(_locations_frame())
-    return any(len(by) < n or any(len(w) < len(HORIZONS)
-                                  for w in by.values())
+    return any(len(by) < n or any(t not in w for w in by.values()
+                                  for t in target_weeks(asof))
                for by in filed.values())
 
 
@@ -986,7 +1006,7 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
                   "season": None, "pinned": bool(run),
                   **_run_words(rid, asof, results,
                                writers if sent else None, whole),
-                  "sent": sent, "left_out": sent and _left_out(filed),
+                  "sent": sent, "left_out": sent and _left_out(filed, asof),
                   # the stored runs that wrote the files, and whether they
                   # wrote all of them
                   "written_by": sorted(w[0] for w in writers),
@@ -998,6 +1018,17 @@ def build_outlook(seasons: dict, pin: tuple | None = None,
                                else PF_LABEL_FILTER)}
         fans = _fans_from_files(
             filed, _observations(filed, runs, wrote), asof)
+        names = dict(zip(*(_locations_frame()[c] for c in (
+            "abbreviation", "location_name"))))
+        bare = sorted({names[k] for by in filed.values() for k, w in by.items()
+                       if k in names and names[k] not in fans
+                       and {*w} & {*target_weeks(asof)}})
+        if bare:
+            raise BuildError(
+                "no stored run has the counts before the forecast date of "
+                f"{', '.join(bare)}, so there is no chart to draw. Make a "
+                f"forecast for the week of {asof} with every location in it, "
+                "then build again.")
     else:
         if not seasons:
             raise BuildError(
@@ -1130,7 +1161,8 @@ def _fans_from_payload(payload: dict, observed: dict | None = None) -> dict:
 
     OBSERVED = the vintage as of the forecast date (what it saw); SETTLED =
     the payload's truth for the four target weeks, only those that have
-    arrived (none for a live week: no overlay, no legend entry).
+    arrived (none for a live week: no overlay, no legend entry). A season
+    of the Groundhog alone has its line.
     """
     asof = payload["asof"]
     truth = payload.get("truth") or {}
@@ -1141,12 +1173,12 @@ def _fans_from_payload(payload: dict, observed: dict | None = None) -> dict:
                 + timedelta(days=7 * (h + 1))).date().isoformat()
                for h in (0, 1, 2, 3)]
     out = {}
-    for name in sorted(pf):
+    for name in sorted({*pf, *an}):
         obs = [[d, v] for d, v in (observed.get(name) or [])
                if d <= asof and v is not None]
         by_date = {d: v for d, v in (truth.get(name) or []) if v is not None}
         settled = [[d, by_date[d]] for d in targets if d in by_date]
-        e = _fan_entry(obs, settled, pf.get(name), an.get(name))
+        e = _fan_entry(obs, settled, pf.get(name), an.get(name), alone=True)
         if e:
             out[name] = e
     return out
