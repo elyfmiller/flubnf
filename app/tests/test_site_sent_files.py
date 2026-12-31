@@ -61,7 +61,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(submitted, "behind", lambda asof: False)
 
     def store(rid=A, asof=ASOF, places=tuple(KEY), late=(), files=None,
-              knobs={"oracle.w": 0.25}, last=103.0, left_out=None, **said):
+              knobs={"oracle.w": 0.25}, last=103.0, left_out=None,
+              unseen=(), panels=True, **said):
         w = tmp_path / "workroots" / rid
         seen = {n: [[d, last if d == ASOF else 100.0 + k]
                     for k, d in enumerate(BACK)
@@ -77,11 +78,12 @@ def world(tmp_path, monkeypatch):
             "grid": {"asof": asof, "times": WEEKS, "panels": [
                 {"key": KEY[n], "name": n, "observed": seen[n],
                  **({"left_out": left_out} if left_out else {}),
-                 "models": {}} for n in places]}}))
+                 "models": {}} for n in places if panels]}}))
         (w / "results.json").write_text(json.dumps({
             "models": {m: {n: own for n in places} for m in IDS},
             hz.CONVENTION_KEY: hz.CANONICAL, "forecast_date": asof,
-            "observed": seen, **said, "spec": json.dumps({
+            "observed": {n: v for n, v in seen.items() if n not in unseen},
+            **said, "spec": json.dumps({
                 "engine": "all", "forecast_date": asof,
                 "locations": list(places), "extra": {
                     "mode": "realtime",
@@ -299,6 +301,64 @@ def test_a_location_sent_is_never_dropped_in_silence(world):
     assert "Texas" in sb.build_outlook({})["fans"]
 
 
+def test_a_location_with_no_history_stops_the_build(world):
+    """It had a card and a place in the counts, and no chart."""
+    world(unseen=("Texas",)), world.send(pf=_file(Ohio=300., Texas=5.))
+    with pytest.raises(sb.BuildError, match="counts before .* of Texas"):
+        sb.build_outlook({})
+    world(B)
+    assert "Texas" in sb.build_outlook({})["fans"]
+
+
+def test_a_replay_week_of_the_groundhog_alone_has_its_charts():
+    """A season with no filter in it counted its jurisdictions and drew
+    nothing."""
+    q = {str(h): _q(10.) for h in range(4)}
+    seen = {n: [["2098-01-04", 7.]] for n in ("Ohio", "Texas")}
+    fans = sb._fans_from_payload({"asof": ASOF, "truth": seen, "models": {
+        "analogue": {"Ohio": q}, "pf": {"Texas": q}}})
+    assert sorted(fans) == ["Ohio", "Texas"]
+    assert fans["Ohio"]["q"] == {} and len(fans["Ohio"]["an"]) == 4
+    assert len(fans["Texas"]["q"]) == 4 and "an" not in fans["Texas"]
+
+
+def test_the_sentence_over_the_chart_names_the_model_it_draws(world):
+    world()
+    world.send([A], pf=_file(Ohio=300.),
+               analogue=_file(Ohio=200., Texas=5.))
+    ol = sb.build_outlook({})
+    both = _text(ol)
+    assert "then the Oracle SIHRS's next four as a median with 50% and" in both
+    assert "2 jurisdictions, across both models" in both
+    for f in ol["fans"].values():
+        f["q"] = {}
+    alone = _text(ol)
+    assert "then the Groundhog's next four as a median (the" in alone
+    assert "80% intervals" not in alone.split("Probabilistic forecast")[1][:400]
+
+
+def test_a_report_from_before_the_counts_says_so(world):
+    world(files={"pf": _file(Ohio=300.)}, panels=False)
+    with pytest.raises(sb.BuildError, match="an older version of FluBNF"):
+        sb.build_outlook({}, run=A)
+
+
+def test_a_week_left_out_is_one_of_the_four_target_weeks(world):
+    """A file with the week of the forecast date and three after it has four
+    dates, and leaves the last target week out."""
+    world()
+    every = {n.replace(" ", "_"): 50. for n in sb._locations_frame()
+             .location_name if n in KEY}
+    pf = _file(**every)
+    assert set(pf) == set(KEY.values())
+    whole = {k: pf["OH"] for k in sb._locations_frame().abbreviation}
+    assert sb._left_out({"pf": whole}, ASOF) is False
+    late = {ASOF: _q(1.), **{w: _q(1.) for w in WEEKS[:3]}}
+    assert sb._left_out({"pf": dict(whole, OH=late)}, ASOF) is True
+    del whole["TX"]
+    assert sb._left_out({"pf": whole}, ASOF) is True
+
+
 def test_a_file_that_starts_a_week_later_has_a_fan_and_no_card(world):
     world()
     pf = _file(Ohio=300., Texas=5.)
@@ -364,19 +424,21 @@ def test_a_late_location_keeps_its_target_weeks(world, tmp_path):
         "Groundhog median", f"observed (as of {ASOF})"]
 
 
+def _text(ol):
+    said = re.sub(r"<(script|style)\b.*?</\1>", " ", _page(ol), flags=re.S)
+    said = re.sub(r"<[^>]+>", " ", said).replace("&middot;", "·")
+    return html.unescape(" ".join(said.split()))
+
+
 def test_the_page_says_whose_file_it_draws(world):
-    def text(ol):
-        said = re.sub(r"<(script|style)\b.*?</\1>", " ", _page(ol), flags=re.S)
-        said = re.sub(r"<[^>]+>", " ", said).replace("&middot;", "·")
-        return html.unescape(" ".join(said.split()))
     world(files={"pf": _file(Ohio=300., Puerto_Rico=5.)})
-    named = text(sb.build_outlook({}, run=A))
+    named = _text(sb.build_outlook({}, run=A))
     assert "the file this run wrote; not yet matched to a hub file" in named
     assert "file leaves out" not in named
     assert "Groundhog's median as a dashed line" not in named
     world.send([A], pf=_file(Ohio=300., Puerto_Rico=5.),
                analogue=_file(2, Ohio=80.))
-    sent = text(sb.build_outlook({}))
+    sent = _text(sb.build_outlook({}))
     assert "the file NAU sent, as the hub holds it" in sent
     # no stored run wrote the Groundhog's: none is named for the files
     assert A not in sent and "put together" not in sent
@@ -384,10 +446,15 @@ def test_the_page_says_whose_file_it_draws(world):
     assert "a model's file leaves out is not drawn for that model" in sent
     assert "Groundhog's median as a dashed line" in sent
     assert "2 jurisdictions forecast, 1 drawn" in sent
+    assert "Most likely category, week ending Jan 11, 2098: " in sent
+    assert "week of 2098-01-04" in sent and "this week" not in sent.lower()
     assert "Puerto Rico is forecast but has no shape" in sent
     assert "every jurisdiction, every week" not in sent
     # the Groundhog's by another run, then all of it by the first
     world(B, files={"analogue": _file(Ohio=80.)})
-    assert "put together from 2 runs" in text(sb.build_outlook({}))
+    assert "put together from 2 runs" in _text(sb.build_outlook({}))
     world.send([A], pf=_file(Ohio=300.))
-    assert f"holds it · run {A}" in text(sb.build_outlook({}))
+    assert f"holds it · run {A} · 1 jurisdiction " in _text(
+        sb.build_outlook({}))
+    world.send([A], pf=_file(Ohio=300., US=9000.))
+    assert "1 jurisdiction and the nation" in _text(sb.build_outlook({}))

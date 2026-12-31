@@ -51,8 +51,9 @@ is what would move the published page.
    - `--check`, exit non-zero if any computed score disagrees with the
      console. Worth using before you commit.
    - `--run <run id>`, show this run on the home map. Without it the map is
-     the newest week any real-time run was made for, and what it shows is
-     what was sent for that week: the hub's own copies of the files, as
+     the newest week any run on FluSight's data was made for, a research
+     run's too, and what it shows is what was sent for that week: the hub's
+     own copies of the files, as
      Update data last read them. A file can be put together from several
      runs or leave locations and weeks out, and the map, its counts and the
      fan then hold what the file holds. Each forecast is compared with the
@@ -65,7 +66,9 @@ is what would move the published page.
      run was sent, so the build stops until Update data has read one or
      `--run` names the run. A run named so is shown from the files it wrote,
      whole, and the page says "the file this run wrote; not yet matched to a
-     hub file". Once the hub holds the week's files, only a run that wrote
+     hub file". A run that was made to try something and never sent counts
+     here until it is deleted on Storage. Once the hub holds the week's
+     files, only a run that wrote
      every one of them can be named, so an older week whose files were put
      together from several runs cannot be shown. A file sent again after
      Update data last read the hub stops the build too, until it has.
@@ -82,7 +85,7 @@ is what would move the published page.
      photogenic: in July the newest week is a quiet summer map, and picking
      a January peak because it looks better is cherry-picking. The override
      exists so that choice, when you make it, is recorded in the payload as
-     `outlook.source.pinned`.
+     `outlook.source.pinned` (`--run` is recorded there too).
    - `--out`, write somewhere other than `site/`.
 
 3. **Review.** Open `site/index.html`, which works from disk with no server
@@ -105,7 +108,7 @@ Lab members do not push; the site would change only when you push.
 
 | On the page | Read from |
 | --- | --- |
-| Outlook map, per-model cards | your files on the hub for the newest week a real-time run covering ≥40 jurisdictions was made for (read from the hub clone's git, no network), or the files of the run `--run` names; with no stored run, the newest stored retrospective week |
+| Outlook map, per-model cards | your files on the hub for the newest week a real-time run covering ≥40 jurisdictions was made for (read from the hub clone's git, no network), or the files of the run `--run` names; with no run made at all, the newest stored retrospective week |
 | Forecast fans | the same files, or the same week's playback payload |
 | Observations before the forecast date | the run's `results.json`, or the vintage archived on the forecast date |
 | Settled overlays | the hub's target file, for the target weeks that have landed |
