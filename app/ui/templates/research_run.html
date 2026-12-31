@@ -22,6 +22,8 @@
  {{ tips.alert("info", "On the public engine, the default, the two-strain member is skipped: it runs on the private engine only (FLUBNF_ENGINE=private).", id="rr-2s") }}
  {% endif %}
  <form method="post" action="/run" class="md-form">
+  {# no hub folder: a past week that ships with FluBNF, as model.html's #}
+  {% if example_weeks is defined and example_weeks %}<input type="hidden" name="mode" value="vintage">{% endif %}
   <div class="md-fields">
    <div class="md-field">
     <label for="rr-date">Forecast date</label>
