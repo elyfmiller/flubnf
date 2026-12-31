@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -1052,7 +1053,6 @@ def test_a_build_reads_the_ledger_and_never_makes_one(stored, tmp_path):
 
 
 def test_the_label_says_the_year_in_that_year_too(stored):
-    from datetime import date
     y = date.today().year
     assert sb._run_words(A, f"{y}-06-06", {})["label"].startswith(
         f"Data through Jun 6, {y} ·")
@@ -1134,3 +1134,58 @@ def test_the_page_names_the_run_it_shows(site):
                label="Data through Jan 4, 2098 · settings changed")
     assert "week of 2098-01-04" in old and "settings changed" in old
     assert f"run {A} · vintage run, made later on the data of its week" in old
+
+
+@pytest.mark.parametrize("today,made,later,early", [
+    ("2024-01-10", "2024-01-09", [], True),       # under way
+    ("2024-06-15", None, [], True),               # its last day, no record
+    ("2024-09-01", "2024-01-09", ["2024-01-13"], True),
+    ("2024-09-01", "2024-06-05", [], False),      # nothing came after it
+    ("2024-09-01", "2024-07-01", ["2024-06-08"], False),  # shipped later
+    ("2024-09-01", None, ["2024-01-13"], False)])
+def test_a_replay_that_ends_before_its_season(uneven, tmp_path, monkeypatch,
+                                              today, made, later, early):
+    """Every week there was is replayed and the record says done: it is
+    named with its last week, and in no pooled figure."""
+    (tmp, truth, n2f), seasons, *_ = uneven
+    _world(monkeypatch, tmp, truth, n2f)
+    root = tmp_path / "s"
+    weeks = _tree(root, "2023-24", truth, n2f, True)
+    if made:
+        retro.write_meta(root, {**retro.read_meta(root), "finished_utc": (
+            datetime.fromisoformat(made + "T12:00:00+00:00").timestamp())})
+    monkeypatch.setattr(sb, "_today", lambda: date.fromisoformat(today))
+    monkeypatch.setattr(retro, "season_vintages", lambda s: weeks + later)
+    only = {"2022-23": seasons["2022-23"], "2023-24": {
+        "root": root, "origin": "lab run", "weeks": weeks}}
+    p = sb.build_payload(only)
+    s = p["seasons"][1]
+    assert not s["short"] and s["ends_early"] is early
+    assert not p["seasons"][0]["ends_early"]
+    assert ("pf" in p["pooled"]) is not early
+    assert ("2023-24" in p["pooled"]["analogue"]["seasons"]) is not early
+    # nor is it held to the figure published for the whole season
+    assert bool(p["consistency"]) is not early
+    assert p["unchecked"] == ([{"season": "2023-24", "why": (
+        f"replayed to {weeks[-1]} only")}] if early else [])
+    table = site_page._season_table(p)
+    names = [r[0] for r in _rows(table)]
+    assert (f"2023-24, to {weeks[-1]}" in names) is early
+    assert ("2023-24" in names) is not early
+    assert (f"2023-24: the replay ends at {weeks[-1]}, before the season "
+            "does, so no bottom row counts it." in table) is early
+    assert "not complete" not in table
+
+
+def test_a_stopped_replay_of_a_season_under_way_says_it_once(
+        uneven, tmp_path, monkeypatch):
+    (tmp, truth, n2f), *_ = uneven
+    _world(monkeypatch, tmp, truth, n2f)
+    weeks = _tree(tmp_path / "s", "2023-24", truth, n2f, True,
+                  status="stopped")
+    monkeypatch.setattr(sb, "_today", lambda: date(2024, 1, 10))
+    p = sb.build_payload({"2023-24": {
+        "root": tmp_path / "s", "origin": "lab run", "weeks": weeks}})
+    table = site_page._season_table(p)
+    assert _rows(table)[0][0] == "2023-24, replay not complete"
+    assert "before the season does" not in table and not p["pooled"]

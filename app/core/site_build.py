@@ -410,6 +410,34 @@ def replay_length(info: dict) -> tuple:
     return total, (meta.get("status") or "done") != "done" or stored < total
 
 
+def _today() -> date:
+    return date.today()
+
+
+def ends_early(season: str, info: dict) -> bool:
+    """Whether a replay ends before its season does: the season is still
+    under way, or was when the replay finished and has had weeks since. Its
+    run record says it is done all the same (its total_weeks are the weeks
+    there were). A replay made after the season is never held to weeks that
+    came to the hub archive later."""
+    from app.core import retro
+    if not info["weeks"]:
+        return False
+    try:
+        end = date.fromisoformat(retro.season_bounds(season)[1])
+    except ValueError:                   # not a season's name
+        return False
+    if _today() <= end:
+        return True
+    try:
+        made = datetime.fromtimestamp(float(retro.read_meta(
+            Path(info["root"])).get("finished_utc")), timezone.utc).date()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return False                     # a tree that says no time
+    return made <= end and any(
+        w > info["weeks"][-1] for w in retro.season_vintages(season))
+
+
 def score_season(season: str, info: dict, truth, n2f,
                  bases_cache: dict | None = None) -> dict:
     """One season, week by week, from its stored playback payloads.
@@ -453,6 +481,7 @@ def score_season(season: str, info: dict, truth, n2f,
         "weeks": len(info["weeks"]),
         "season_weeks": total,
         "short": short,
+        "ends_early": ends_early(season, info),
         "first_week": info["weeks"][0] if info["weeks"] else None,
         "last_week": info["weeks"][-1] if info["weeks"] else None,
         # of the model the row's cells and ensemble are on (_as_published)
@@ -1514,15 +1543,20 @@ def reference_for(placement: dict, label: str) -> dict:
     return {s: {"app_rel": v} for s, v in FILTER_RESEAL_REL.items()}
 
 
+def _part(s: dict) -> bool:
+    """Whether a scored season is only part of one."""
+    return bool(s.get("short") or s.get("ends_early"))
+
+
 def pool(scored: list) -> dict:
     """{model of ours: its score pooled over the seasons that scored it},
     with those seasons, the weeks and cells, and the ensemble's score on the
-    same cells (`beside`). A season whose replay is short is in no pooled
-    figure."""
+    same cells (`beside`). A season whose replay is short, or ends before
+    the season does, is in no pooled figure."""
     out: dict = {}
     for m in MODEL_ORDER:
         had = [s for s in scored if _rel(s["_totals"].get(m)) is not None
-               and not s.get("short")]
+               and not _part(s)]
         if not had:
             continue
         t: dict = {}
@@ -1548,6 +1582,8 @@ def unchecked(scored: list, placement_of) -> list:
             why = (f"{s['weeks']} of {s['season_weeks']} weeks replayed"
                    if s["weeks"] < s["season_weeks"] else
                    "replay not finished")
+        elif s.get("ends_early"):
+            why = f"replayed to {s['last_week']} only"
         elif (placement_of(s).get(s["season"]) or {}).get("app_rel") is None:
             why = "no published figure"
         else:
@@ -1575,7 +1611,7 @@ def cross_check(scored: list, placement: dict,
         rel = (s["models"].get("pf") or {}).get("rel")
         app = (placement.get(s["season"]) or {}).get("app_rel")
         # part of a season is not the figure published for all of it
-        if rel is None or app is None or s.get("short"):
+        if rel is None or app is None or _part(s):
             continue
         out.append({"what": f"{s['season']} {label} relWIS",
                     "computed": rel, "app": app,
