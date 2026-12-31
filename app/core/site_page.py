@@ -654,6 +654,8 @@ def _season_table(payload: dict) -> str:
             f'<tr><td>{_e(_season_name(payload, s))}</td>'
             + _score_td(pf.get("rel")) + _score_td(gh.get("rel"))
             + tail(s["models"].get("FluSight-ensemble"),
+                   # the weeks of a season under way are not known yet
+                   done if s.get("ends_early") else
                    f"{done} of {of}" if of else "", cells))
     # a pooled row per model: the two need not cover the same seasons, and
     # each has the ensemble on its own cells beside it
@@ -688,6 +690,10 @@ def _season_table(payload: dict) -> str:
     if part:
         note += (f" {' and '.join(part)}: the replay is not complete, so no "
                  "bottom row counts it.")
+    for s in seasons:
+        if s.get("ends_early") and not s.get("short"):
+            note += (f" {s['season']}: the replay ends at {s['last_week']}, "
+                     "before the season does, so no bottom row counts it.")
     note += " " + relwis.PUBLISHED_CONVENTION_NOTE + PARA
     if has_official:
         note += ("The comparator is the hub's own combination of every "
@@ -793,9 +799,11 @@ _MEMBER_STYLE = {"pf": ("--accent", "solid"), "analogue": ("--gold", "dash"),
 def _season_name(payload: dict, s: dict) -> str:
     """A season as the tables name it: beside it, what its replay stored as
     the mechanistic model where the seasons differ (site_build.pf_label),
-    and that its replay is not complete where it is short."""
+    and that its replay is not complete where it is short, or its last week
+    where it ends before the season does."""
     from app.core.site_build import PF_LABEL_MIXED
-    part = ", replay not complete" if s.get("short") else ""
+    part = (", replay not complete" if s.get("short") else
+            f', to {s["last_week"]}' if s.get("ends_early") else "")
     if payload.get("pf_label") == PF_LABEL_MIXED and s.get("pf_label"):
         return f'{s["season"]}{part} ({s["pf_label"]})'
     return s["season"] + part
@@ -829,7 +837,9 @@ def _cum_charts(payload: dict) -> str:
     boxes = "".join(
         f'<div><h3>{_e(_season_name(payload, s))}</h3><div class="cumchart" '
         f'data-cum="{_e(s["season"])}" role="img" aria-label="Cumulative '
-        f'relWIS through the {_e(s["season"])} season"></div></div>'
+        f'relWIS through the {_e(s["season"])} season'
+        + (f', to {_e(s["last_week"])}' if s.get("ends_early") else "")
+        + '"></div></div>'
         for s in seasons)
     return (f'<div class="cumlegend">{legend}</div>'
             f'<div class="cumgrid" id="cumgrid" data-members='
