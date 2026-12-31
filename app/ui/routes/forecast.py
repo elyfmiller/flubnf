@@ -190,7 +190,8 @@ def _run_estimate(form: dict, all_locs: list, panel, anchor: str,
 
 # === Forecast (/forecast) -> forecast.html ===
 @router.get("/forecast", response_class=HTMLResponse)
-def forecast_page(request: Request, source: str = "", tab: str = ""):
+def forecast_page(request: Request, source: str = "", tab: str = "",
+                  settings: str = ""):
     # a custom dataset as the data source: opt-in per page (app/ui/datasets_ui.py).
     # tab=own opens the dataset last opened (source.pick), or with none
     # stored the way to the upload box; a dataset that cannot be opened
@@ -222,8 +223,10 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
                            "runs will cover all 53 locations.")
     # the default run is the full hub submission: "all" is the 53, the 52
     # jurisdictions AND US national (US stays ticked with it, so a custom
-    # pick starts with US in; the user unticks it to leave it out). After a
-    # restart the last form's non-date fields come back from
+    # pick starts with US in; the user unticks it to leave it out). The
+    # form opens on this install's FluSight preset (app/core/preset), or
+    # with settings=last on the newest run's settings; without a preset,
+    # after a restart, the last form's non-date fields come back from
     # app/state/last_form.json (forecast_aids), dated the newest week
     from app.ui import forecast_aids as _fa
     # the live run, read once before the ledger: the Running card and the
@@ -231,25 +234,24 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
     # this page is built (its card's poll reloads the page)
     running = _status.get("running") or ""
     _fa.restore_last_form(_last_form, _default_forecast_date)
-    # the defaults under the remembered form: a refusal before the first
-    # run remembers only its reason, and the page still needs every field
-    form = {"forecast_date": _default_forecast_date(),
-            "locations": ["all"],
-            "engine": "all",
-            "weeks_to_drop": 0, "weeks_to_nowcast": 0,
-            "replicates": 3, "members": 2, "season_start": "",
-            **_last_form}
+    form = _fa.opening_form(
+        _last_form, _default_forecast_date,
+        last_run=(_fa.last_run_values(Ledger().rows(1, hub_only=True))
+                  if settings == "last" else None))
     # a refusal over the model settings opens the panel on this page only;
     # a later visit shows it as the user left it. The Oracle step a refused
     # run had off is shown off once, for the retry: a later visit has it on
     _last_form.pop("ms_refused", None)
+    _last_form.pop("ms_lead", None)
     _last_form.pop("oracle", None)
+    _fa.forget_typed(_last_form)
     # the fans draw the newest run, its settings modified or not (badged)
     # and whatever its week; Home and Output keep to the newest real-time one
     rid, res = shared._latest_results(newest=True)
     # data panel: latest-vintage series for the selected locations (visible
     # before any run); seeded with US national, the panel's default
     import json as _json
+    from app.core import preset
     from app.core import us_national as _usn
     sel = [US_CHOICE] + [l for l in form["locations"]
                          if l != "all" and not _usn.is_us(l)]
@@ -396,6 +398,10 @@ def forecast_page(request: Request, source: str = "", tab: str = ""):
             _shown_engine(form, pf_state), dataset=False,
             fits=pf_state != "absent", step=form.get("oracle") or "on",
             bank=_fa.panel_value(knob_panel, "groundhog.aux")),
+        "preset_damaged": preset.damaged(),
+        "preset_from": preset.origin(),
+        # the page asked for the last run's settings: its link goes back
+        "on_last_run": settings == "last" and preset.read() is not None,
         "us_choice": US_CHOICE, "us_checked": us_checked,
         "official_json": _script_json(official),
         "knob_panel": knob_panel,
@@ -1617,6 +1623,43 @@ def _kept_settings(prev: dict, kraw: dict, sent, engine: str,
     return knobs, fields
 
 
+def _keep_form(kraw: dict, sent, forecast_date: str, **fields) -> None:
+    """The Forecast form as posted, into its memory (state._last_form):
+    `fields` by name, the settings `kraw` posted, and what the form held
+    but could not post (_kept_settings). `forecast_date` "": the last date
+    stays."""
+    from app.ui import forecast_aids as _fa
+    engine, oracle = fields["engine"], fields.pop("oracle")
+    kept, kept_fields = _kept_settings(
+        _fa.opening_form(_last_form, _default_forecast_date), kraw, sent,
+        engine, oracle)
+    _last_form.update({
+        **({"forecast_date": forecast_date} if forecast_date else {}),
+        **fields,
+        "knobs": {**kept, **{k: v for k, v in kraw.items()
+                             if isinstance(v, str)}},
+        "ms_refused": False,
+        "oracle": "none" if str(oracle or "") == "none" else "on",
+        **kept_fields})
+
+
+def _keep_choices(gap_fields, forecast_date: str) -> None:
+    """The Data issues choices of a posted form, into its memory, keyed by
+    their week: from a form that carried the box for that week. Off the
+    newest week (its fieldset disabled) and on a model page it posts
+    nothing, and the choices stay."""
+    try:
+        newest = state.data_mod.newest_week()
+    except Exception:
+        return
+    if (isinstance(gap_fields, dict) and "_sha" in gap_fields
+            and newest and forecast_date == newest):
+        _last_form["data_choices"] = {
+            newest: {k: v for k, v in gap_fields.items()
+                     if not k.startswith("_") and isinstance(v, str)
+                     and v}}
+
+
 def _spec_mode(d: dict) -> str:
     extra = d.get("extra") if isinstance(d.get("extra"), dict) else {}
     m = str(extra.get("mode") or "realtime")
@@ -1636,9 +1679,10 @@ def _report_v2_retired() -> tuple:
 RUN_ORIGINS = ("quick", "research", "rerun")
 
 
-def _settings_refused(request: Request, e: Exception,
-                      own: bool = True) -> RedirectResponse:
-    """A run refused over its model settings: the Forecast tab's panel
+def _settings_refused(request: Request, e: Exception, own: bool = True,
+                      said: str = "Not run") -> RedirectResponse:
+    """A run refused over its model settings (`said`: what did not happen,
+    "Not saved" for a preset): the Forecast tab's panel
     opens on it and says why under its head (ms_refused, one-shot), so
     the tab gets no second notice; a page without the panel (a model
     page's form) gets the one line, in the panel's words. A run the
@@ -1647,10 +1691,89 @@ def _settings_refused(request: Request, e: Exception,
     from urllib.parse import urlsplit
     if own:
         _last_form["ms_refused"] = str(e) or True
+        _last_form["ms_lead"] = f"{said}."
     back = _back(request, "/forecast")
     if not own or urlsplit(back.headers["location"]).path != "/forecast":
-        _flash(f"Not run: {_refusal_words(str(e))}", "warn")
+        _flash(f"{said}: {_refusal_words(str(e))}", "warn")
     return back
+
+
+@router.post("/forecast/preset")
+def save_preset(request: Request, forecast_date: str = Form(""),
+                locations: list = Form([]), weeks_to_drop: str = Form("0"),
+                replicates: str = Form("3"), engine: str = Form("all"),
+                particles: str = Form("10000"), season_start: str = Form(""),
+                drop_same_day: int = Form(0),
+                oracle: str | None = Form(None),
+                knob_fields: dict = Depends(_knob_form),
+                submit_modified: str = Form(""),
+                modified_reason: str = Form(""),
+                gap_fields: dict = Depends(_gap_form)):
+    """The Forecast form as it stands, saved as this install's FluSight
+    preset (app/core/preset.save): its locations and model settings, for
+    both models. The settings are read and refused as POST /run reads them;
+    the date, the season start, the file names and the week's data choices
+    are no part of it and stay on the page. A form that is refused comes
+    back as typed. No stored run or archive changes."""
+    from app.core import preset
+    from app.ui import forecast_aids as _fa
+    forecast_date, _typed, _d, season_start = _form_anchor(forecast_date,
+                                                           season_start)
+    places = _form_locations(locations)
+    drop = _int_field(drop_same_day)
+    try:
+        kraw = _knob_raw(knob_fields, "")
+    except ValueError as e:                  # KnobError is a ValueError
+        return _settings_refused(request, e, said="Not saved")
+    step = _form_step(oracle, engine)
+    _keep_form(kraw, getattr(knob_fields, "sent", None),
+               forecast_date if _d else "", locations=places,
+               engine=engine if engine in ENGINES else "all", oracle=step,
+               weeks_to_drop=weeks_to_drop, replicates=replicates,
+               season_start=season_start, particles=particles,
+               drop_same_day=drop,
+               submit_modified=_str_field(submit_modified).lower() in (
+                   "1", "on", "true", "yes"),
+               modified_reason=_str_field(modified_reason).strip())
+    _keep_choices(gap_fields, forecast_date)
+    why = ("A FluSight preset is for both models: tick the two."
+           if engine != "all" else
+           "A FluSight preset has the Oracle donor step on: tick it."
+           if str(step or "") == "none" else
+           "Pick at least one location." if not places else "")
+    if why:
+        _flash(f"Not saved. {why}", "warn")
+        return _back(request, "/forecast")
+    try:
+        changed = _knobs.resolve(
+            kraw, "all", scope="forecast",
+            forecast_date=forecast_date if _d else None,
+            legacy={"particles": particles, "replicates": replicates,
+                    "weeks_to_drop": weeks_to_drop,
+                    "drop_same_day": bool(drop)})
+        changed = {k: v for k, v in changed.items() if k in preset.keys()}
+        preset.save(changed, places)
+    except ValueError as e:                  # KnobError is a ValueError
+        return _settings_refused(request, e, said="Not saved")
+    except OSError as e:
+        _flash("The FluSight preset could not be saved.", "error",
+               detail=f"{type(e).__name__}: {e}")
+        return _back(request, "/forecast")
+    # what the preset leaves out is for the run about to start: shown once
+    # more, as after a refusal
+    once = {k: _last_form[k] for k in ("season_start", "submit_modified",
+                                       "modified_reason")}
+    _fa.forget_typed(_last_form)
+    _last_form.update(once)
+    n = len(changed)
+    _flash("FluSight preset saved: the form opens on it from now on.", "ok",
+           detail=(f"{n} setting{'s' if n != 1 else ''} off "
+                   f"{'their' if n != 1 else 'its'} default"
+                   f"{'s' if n != 1 else ''}" if n
+                   else "Every setting at its default")
+           + ". Runs already made are not changed: for this week's files to "
+             "be on it, run it.")
+    return RedirectResponse("/forecast?tab=hub", status_code=303)
 
 
 def _form_anchor(forecast_date, season_start) -> tuple:
@@ -1752,28 +1875,19 @@ def run_models(request: Request,
     from app.ui import forecast_aids as _fa
     if own:
         oracle = _form_step(oracle, engine)
-        kept, kept_fields = _kept_settings(
-            _last_form, kraw, getattr(knob_fields, "sent", None), engine,
-            oracle)
         # the form as posted, kept BEFORE the date and data refusals
         # below: a refused date keeps the other choices (it used to take
         # the form back to the last run's); a date that is not one leaves
         # the last date
-        _last_form.update({**({"forecast_date": forecast_date} if _d else {}),
-                           "locations": _form_locations(locations),
-                           "engine": engine, "weeks_to_drop": weeks_to_drop,
-                           "weeks_to_nowcast": weeks_to_nowcast,
-                           "replicates": replicates, "members": members,
-                           "season_start": season_start,
-                           "particles": particles,
-                           "drop_same_day": _int_field(drop_same_day),
-                           "knobs": {**kept, **{k: v for k, v in kraw.items()
-                                                if isinstance(v, str)}},
-                           "submit_modified": override,
-                           "modified_reason": reason, "ms_refused": False,
-                           "oracle": ("none" if str(oracle or "") == "none"
-                                      else "on"),
-                           **kept_fields})
+        _keep_form(kraw, getattr(knob_fields, "sent", None),
+                   forecast_date if _d else "",
+                   locations=_form_locations(locations), engine=engine,
+                   oracle=oracle, weeks_to_drop=weeks_to_drop,
+                   weeks_to_nowcast=weeks_to_nowcast,
+                   replicates=replicates, members=members,
+                   season_start=season_start, particles=particles,
+                   drop_same_day=_int_field(drop_same_day),
+                   submit_modified=override, modified_reason=reason)
         # kept across a restart (its non-date fields; display memory only)
         _fa.save_last_form(_last_form)
     # after the form is kept, so the reopened app has these settings
@@ -1785,16 +1899,9 @@ def run_models(request: Request,
         newest = state.data_mod.newest_week()
     except Exception:
         newest = None
-    # the Data issues choices come back on the form, keyed by their week,
-    # from a form that carried the box for that week: off the newest week
-    # (its fieldset disabled) and on a model page it posts nothing, and the
-    # choices stay
-    if (own and isinstance(gap_fields, dict) and "_sha" in gap_fields
-            and newest and forecast_date == newest):
-        _last_form["data_choices"] = {
-            newest: {k: v for k, v in gap_fields.items()
-                     if not k.startswith("_") and isinstance(v, str)
-                     and v}}
+    # the Data issues choices come back on the form
+    if own:
+        _keep_choices(gap_fields, forecast_date)
     # the particle filter's runs need its engine: refused up front, where
     # they used to run the Groundhog alone and end "ok" with no file (Both
     # runs the Groundhog alone without it, and the form says so)
@@ -2036,13 +2143,14 @@ def run_models(request: Request,
             # the override and its reason, and the Oracle step turned off,
             # are this run's alone (a fresh decision each time, as a
             # re-run's): the form after it starts unticked and blank, with
-            # the step on. A refusal above keeps them for the retry (the
-            # step for the next page only); a run the form did not post
-            # leaves the form's own
+            # the step on, and with a FluSight preset opens on that. A
+            # refusal above keeps them for the retry (the step for the next
+            # page only); a run the form did not post leaves the form's own
             if own:
                 _last_form["submit_modified"] = False
                 _last_form["modified_reason"] = ""
                 _last_form.pop("oracle", None)
+                _fa.forget_typed(_last_form)
         else:
             _flash(f"Not run: '{engine}' is not an available engine.",
                    "warn")

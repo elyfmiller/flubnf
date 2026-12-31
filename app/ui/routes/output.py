@@ -862,7 +862,8 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
     (the ledger's (created_utc, rowid) for runs that share a start
     second), "submitted" (the submitted record's rank of the run for that
     model's hub file, app/core/submitted; None while the hub holds no file
-    for the round), "settings_modified" (the run was made with modified
+    for the round), "preset" (whether the run was on the FluSight preset:
+    app/core/preset.marked), "settings_modified" (the run was made with modified
     model settings: runs.is_modified of its spec, an archive folder's
     record by archive_record.modified_of)}; research
     runs, one-model runs (never the date's forecast: the archive step
@@ -871,6 +872,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
     Storage). Files an archive folder holds count too when their run's
     workroot is gone. Own-data runs: [{"run_id", "res", "wr"}]."""
     from app.core import archive_record as _ar
+    from app.core import preset as _preset
     from app.core import submitted as _sub
     from app.core.runs import is_modified, is_research
     listed = _registered_model_ids() | _modified_model_ids()
@@ -890,6 +892,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
         row = _row_of(ledger, wr)
         seen.add(wr.name)
         changed = is_modified(res.get("spec", ""))
+        ours = _preset.marked(res)
         for p in sorted(wr.glob("submission/*/*.csv")):
             if p.parent.name not in listed or not asof:
                 continue
@@ -901,6 +904,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                           "realtime": _ar.realtime_of(res.get("spec", "")),
                           "submitted": _sub.rank(asof, wr.name,
                                                  p.parent.name),
+                          "preset": ours,
                           "settings_modified": changed,
                           "row": row, "spec": res.get("spec", ""),
                           "wr": wr})
@@ -913,6 +917,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
         res = _read_json(d / "results.json") or {}
         row = ledger.row(rid) if (ledger and rid) else None
         changed = _ar.modified_of(d)
+        ours = _preset.marked(res)
         for p in sorted(d.glob("submission/*/*.csv")):
             if p.parent.name not in listed:
                 continue
@@ -927,6 +932,7 @@ def _hub_candidates(app_state: Path, ledger) -> tuple:
                           "full": _ar.full_of(d, rec),
                           "realtime": _ar.realtime_of(res.get("spec", "")),
                           "submitted": _sub.rank(date, rid, p.parent.name),
+                          "preset": ours,
                           "settings_modified": changed,
                           "row": row, "spec": res.get("spec", ""), "wr": d})
     _set_order(cands, app_state)
@@ -973,6 +979,7 @@ def _week_runs() -> dict:
     weeks reaches their reports through this. The submitted record
     weighs first, as in the archive (app/core/submitted)."""
     from app.core import archive_record as _ar
+    from app.core import preset as _preset
     from app.core import submitted as _sub
     from app.core.runs import APP_STATE, Ledger, is_research
     archived = set(_archive_dates())
@@ -1000,6 +1007,7 @@ def _week_runs() -> dict:
             "hub_names": _ar.files_hub_named(wr),
             "members": _ar.members_of(wr),
             "submitted": _sub.rank(asof, wr.name),
+            "preset": _preset.marked(res),
             "wr": wr, "spec": spec})
     _set_order([c for cs in by.values() for c in cs], APP_STATE)
     return {asof: (c["wr"], c["spec"])

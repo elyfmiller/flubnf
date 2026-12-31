@@ -373,8 +373,10 @@
    {% include "_model_settings.html" %}
    {# the Run row: held at the foot of the column while the open Model
       settings panel scrolls (forecast.css); beside it, how the form stands
-      against the last run (the script below; display only) #}
-   {% set lr = (aids.last_run if (aids is defined and aids and not dataset) else none) %}
+      against the FluSight preset, or against the last run on an install
+      with none (the script below; display only) #}
+   {% set lr = ((aids.preset or aids.last_run) if (aids is defined and aids and not dataset) else none) %}
+   {% set lr_name = lr and (lr.name or (("run " ~ lr.run) if lr.run else "last run")) %}
    <div class="fc-runrow">
     <button class="gold" id="fc-run"{% if dataset %} aria-describedby="fc-runwhy"{% endif %} data-guard="console-run">Run models</button>
     {# why Run is off on a dataset (a week no model can forecast, or a
@@ -382,8 +384,9 @@
        live region kept on the page, empty when there is nothing to say,
        that describes the button #}
     {% if dataset %}<p class="fc-runwhy" id="fc-runwhy" role="status"></p>{% endif %}
-    {# the badge names the run it compares with (its short id) #}
-    {% if lr %}<span id="fc-vslast" class="fc-vslast" aria-live="polite">{{ tips.badge("ok", ("Same as run " ~ lr.run) if lr.run else "Same as last run", id="fc-vs-last") }}</span>{% endif %}
+    {# the badge names what it compares with: the preset, or the run by
+       its short id #}
+    {% if lr %}<span id="fc-vslast" class="fc-vslast" aria-live="polite">{{ tips.badge("ok", "Same as " ~ lr_name, id="fc-vs-last") }}</span>{% endif %}
     {# how long the run takes here: the models, the locations and the
        cost model's span (routes/forecast.run_words), redone on every
        change by static/forecast_form.js. Display only #}
@@ -400,11 +403,33 @@
     {% set ar = (aids.archived_round if (aids is defined and aids and not dataset) else none) %}
     {% if not dataset %}<div id="fc-digest" class="fc-est fc-digest"{% if ar and ar.digest %} data-ref="{{ ar.digest }}" data-ref-name="round {{ ar.round }}'s run {{ ar.run }}"{% endif %} hidden>{{ tips.meta([("", "", "")]) }}</div>{% endif %}
    </div>
+   {# Model settings' "Save as FluSight preset" presses this one: the form's
+      submit buttons are read in page order, and Enter in a field must
+      press Run models #}
+   {% if not dataset and has_hub_names() %}<button hidden id="fc-preset-save" formaction="/forecast/preset" formnovalidate>Save as FluSight preset</button>
+   <script>
+    // asked first: it replaces what the form opens on
+    (function () {
+      var ask = document.getElementById('ms-save');
+      if (!ask) return;
+      ask.addEventListener('click', function () {
+        var press = function () { document.getElementById('fc-preset-save').click(); };
+        if (!window.FluBNFConfirm) return press();
+        var now = document.getElementById('fc-vs-last');
+        now = {{ (aids is defined and aids and aids.preset is not none) | tojson }} && now ? now.textContent.trim() + '. ' : '';
+        window.FluBNFConfirm({
+          title: 'Save as FluSight preset?',
+          msg: now + 'The Forecast form opens on these locations and settings from now on. Runs already made are not changed.',
+          okLabel: 'Save preset', okClass: 'gold', onOk: press});
+      });
+    })();
+   </script>{% endif %}
   </form>
   {% if lr %}
   <script>
-   // the form against the latest run (the forecast date aside): the
-   // model, the location pick, each model setting the run was given and,
+   // the form against the FluSight preset, or on an install with none the
+   // latest run (the forecast date aside): the
+   // model, the location pick, each model setting it holds and,
    // after a modified run, its file names (the override box);
    // the first two that differ named in the badge, then how many more,
    // in quiet words (a difference is not a fault).
@@ -439,8 +464,9 @@
        if (us && us.checked) v.push('US');
        return v.join('|');
      }
-     // the run compared with, by its short id (forecast_aids.last_run_values)
-     var NAME = LAST.run ? 'run ' + LAST.run : 'last run';
+     // what it is compared with, by name (forecast_aids.preset_values, or
+     // last_run_values' short run id)
+     var NAME = {{ lr_name | tojson }};
      function check() {
        var diff = [];
        var m = document.getElementById('model-pick');
@@ -455,6 +481,11 @@
          var v = el.value === '' ? (el.getAttribute('data-default') || '') : el.value;
          if (!same(v, LAST.knobs[k])) diff.push(labelOf(el));
        });
+       // a season start typed for this run is not in the preset; the panel
+       // fills in the default and marks it so (model_settings.js data-auto)
+       var start = LAST.name && form.querySelector('[data-knob="run.season_start"]');
+       if (start && !start.disabled && !start.closest('[hidden]') && start.value
+           && start.value !== start.getAttribute('data-auto')) diff.push(labelOf(start));
        // a modified last run: how its files were named against the box,
        // while the form is modified too (the box shows only then)
        var tick = form.querySelector('input[name=submit_modified]');

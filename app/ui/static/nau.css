@@ -1186,8 +1186,9 @@ footer.buildline{text-align:center;padding:.6rem 0 1rem}
 /* the Model settings panel (templates/_model_settings.html): one fold
    per stage, its fields in a bare fieldset (its badges and fixed list:
    static/tabs/forecast.css) */
-.ms-head{display:flex;align-items:center;gap:.3rem;margin:.6rem 0 .2rem}
-.ms-head button{margin-top:0}
+.ms-head{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;
+  margin:.6rem 0 .2rem}
+.ms-head button{margin-top:0;white-space:nowrap}
 .ms-group{border:1px solid var(--line);border-radius:10px;
   padding:.45rem .8rem;min-width:0}
 .ms-group > summary{font-size:.92rem}

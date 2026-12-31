@@ -125,8 +125,8 @@
 {% else %}
 {# the page's explainer: what the files are and the rules they follow #}
 {% set about %}<strong class="uk-tt-title">Submission files</strong>
-<span class="uk-tt-line">Your forecasts, newest data first, as the hub's CSV files, each checked against the hub's rules before it is written.</span>
-<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, the newest complete; never a one-model run. {{ tips.term("modified", "Modified settings") }} write files named &lt;model&gt;{{ "-modified, not a hub name" if hub_ids.entered else "_mod" }}.</span>
+<span class="uk-tt-line">Your forecasts, newest first, as the hub's CSV files, each checked against the hub's rules.</span>
+<span class="uk-tt-line">Each model's file for a date comes from one run: the one the hub's file matches, then the round's own week, all 53 locations, complete, on your FluSight preset, the newest; never a one-model run. {{ tips.term("modified", "Modified settings") }} write files named &lt;model&gt;{{ "-modified, not a hub name" if hub_ids.entered else "_mod" }}.</span>
 <span class="uk-tt-line">The hub takes files from Sunday to Wednesday before the {{ tips.term("reference-date", "reference date") }}, until 11 PM Eastern. FluBNF only writes them; you upload them yourself.</span>
 {% endset %}
 {{ tips.heading("Output", "out-files", about, level=1, rich=True, tip_label="the submission files", cls="out-title") }}

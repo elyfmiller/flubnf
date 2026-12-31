@@ -215,7 +215,8 @@ def _gained(old, new) -> tuple:
     """(`new` without the fields its record gained since `old` was written,
     their names): since 2026-12-30 the settings table in a run's spec
     (knobs.complete_record), which results.json holds as text, and
-    knobs.json's own "oracle". A field both hold is compared."""
+    knobs.json's own "oracle"; since 2026-12-31 results.json's "on_preset"
+    (preset.mark). A field both hold is compared."""
     names = []
     if not (isinstance(old, dict) and isinstance(new, dict)):
         return new, names
@@ -223,6 +224,9 @@ def _gained(old, new) -> tuple:
     if "oracle" in new and "oracle" not in old and "digest" in new:
         names.append("oracle")
         del new["oracle"]
+    if "on_preset" in new and "on_preset" not in old:
+        names.append("on_preset")
+        del new["on_preset"]
     try:
         was, now = json.loads(old["spec"]), json.loads(new["spec"])
         if ("settings_table" in now["extra"]

@@ -709,6 +709,9 @@ def _run_all(spec: RunSpec) -> None:
         if _name_workroot(workroot, f"all:{run_id}"):
             # Stop pressed while starting: end as stopped, nothing fitted
             raise pf_engine.RunStopped("stopped before fitting")
+        # on the FluSight preset or not, by the preset it starts under
+        from app.core import preset as _preset
+        _on_preset = _preset.mark(spec)
         # a run with modified model settings records them beside its files
         # (knobs.json; none for a shipped run, whose files are unchanged)
         _knobs_mod = _knobs.modified(spec)
@@ -1518,8 +1521,11 @@ def _run_all(spec: RunSpec) -> None:
             "research": _research,
             # bank as stream@digest8, or "none"; full record in oracle.json
             "oracle": outcome.get("oracle"),
-            # modified model settings only (a shipped results.json is unchanged)
+            # modified model settings only
             **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
+            # whether it is on the FluSight preset; no key on an install
+            # with none
+            **_on_preset,
             "observed": obs,
             # the weeks of it each member left out of its fit (no key when
             # none was)
@@ -1688,8 +1694,9 @@ def _archive_run(workroot: Path, forecast_date: str,
     submitted record, app/core/submitted; weighed once the hub holds a
     file for the round); it wrote a file; it is real-time (not a backtest
     of the week); it covers the whole hub set; it is complete; its files
-    are for more models; its files carry the hub names where the later
-    run's do not (keep_reason, read from the run's own folder). The files
+    are for more models; it ran on the FluSight preset (app/core/preset,
+    weighed while the hub holds no file for the round); its files carry
+    the hub names where the later run's do not (keep_reason, read from the run's own folder). The files
     are its submission files and its exports, which are all that a run on
     an install with no hub names writes. Otherwise nothing is
     copied, the run's files stay in its own folder, and the answer is
@@ -1719,12 +1726,15 @@ def _archive_run(workroot: Path, forecast_date: str,
             os.replace(old, arch)   # the parked previous archive comes back
     # None: a run that wrote no file is held to neither name, and never
     # replaces an archive that holds files
+    from app.core import preset as _preset
     from app.core import submitted as _sub
     keep = _ar.keep_reason(arch, complete, full, realtime,
                            hub_names=_ar.files_hub_named(workroot),
                            members=_ar.members_of(workroot),
                            submitted=_sub.rank(forecast_date,
-                                               Path(workroot).name))
+                                               Path(workroot).name),
+                           preset=_preset.marked(
+                               _ar._read(Path(workroot) / "results.json")))
     if keep:
         return f"kept: {keep}"
     build.mkdir(parents=True)
