@@ -998,11 +998,27 @@ def test_a_cleared_ledger_does_not_bring_back_an_older_week(
         sb._newest_run_source()
 
 
+def test_a_first_run_that_failed_stops_the_build(stored, tmp_path):
+    """With no stored run a replay stands in, unless a run was tried."""
+    from app.core.runs import CLOSE_RECORD
+    w = tmp_path / "workroots" / A
+    assert sb._newest_run_source() == (None, None, None)
+    w.mkdir(parents=True)
+    (w / CLOSE_RECORD).write_text(json.dumps({
+        "run_id": A, "status": "failed", "outcome": {},
+        "spec": json.dumps({"forecast_date": "2098-01-04"})}))
+    with pytest.raises(sb.BuildError, match="2098-01-04.*status is failed"):
+        sb._newest_run_source()
+
+
 def test_a_run_folder_with_no_record_at_all_stops_the_build(
         stored, tmp_path):
-    """Its week may be the newest: only a run stored since then says no."""
+    """Its week may be the newest: only a run stored since then says no,
+    and none does where no run is stored."""
+    (tmp_path / "workroots" / A).mkdir(parents=True)
+    with pytest.raises(sb.BuildError, match=f"which week {A} was made for"):
+        sb._newest_run_source()
     stored(B)
-    (tmp_path / "workroots" / A).mkdir()
     assert sb._newest_run_source()[0] == B
     (tmp_path / "workroots" / C).mkdir()
     with pytest.raises(sb.BuildError, match=f"which week {C} was made for"):

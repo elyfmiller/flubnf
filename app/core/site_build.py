@@ -699,26 +699,28 @@ def _newest_run_source() -> tuple:
         asof = _run_asof(results)
         if asof and not _own_data(results.get("spec", "")):
             stored.append((asof, d, results))
-    if not stored:
-        return None, None, None
-    week = max(asof for asof, _d, _r in stored)
-    fit, left = [], []
     have = {d.name for _asof, d, _r in stored}
     rows = _ledger_rows()
     lost = sorted(d.name for d in roots.iterdir()
-                  if d.is_dir() and is_run_id(d.name) and d.name > max(have)
+                  if d.is_dir() and is_run_id(d.name)
+                  and d.name > max(have, default="")
                   and d.name not in rows
                   and not (d / "results.json").is_file())
     if lost:
         raise BuildError(
             f"nothing says which week {', '.join(lost)} was made for, and "
             "no stored run is newer: it has no results and is on no list of "
-            "runs. Delete it on Storage, or name a run with --run.")
+            "runs. Delete it on Storage; until then only a build that names "
+            "a run (--run) or a replay (--season) goes on.")
+    week = max((asof for asof, _d, _r in stored), default="")
+    fit, left = [], []
     newer = {rid: (_day_of(_spec_dict(row["spec"]).get("forecast_date")), row)
              for rid, row in rows.items()
              if rid not in have and (roots / rid).is_dir()
              and not _own_data(row["spec"])}
     newer = {rid: v for rid, v in newer.items() if v[0] > week}
+    if not stored and not newer:
+        return None, None, None
     if newer:
         week = max(asof for asof, _row in newer.values())
         left = [f"{rid} (no stored results; its status is "

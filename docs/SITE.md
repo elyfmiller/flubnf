@@ -108,7 +108,7 @@ Lab members do not push; the site would change only when you push.
 
 | On the page | Read from |
 | --- | --- |
-| Outlook map, per-model cards | your files on the hub for the newest week a real-time run covering ≥40 jurisdictions was made for (read from the hub clone's git, no network), or the files of the run `--run` names; with no stored run, the newest stored retrospective week |
+| Outlook map, per-model cards | your files on the hub for the newest week a real-time run covering ≥40 jurisdictions was made for (read from the hub clone's git, no network), or the files of the run `--run` names; with no run made at all, the newest stored retrospective week |
 | Forecast fans | the same files, or the same week's playback payload |
 | Observations before the forecast date | the run's `results.json`, or the vintage archived on the forecast date |
 | Settled overlays | the hub's target file, for the target weeks that have landed |
