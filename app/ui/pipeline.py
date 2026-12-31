@@ -709,6 +709,9 @@ def _run_all(spec: RunSpec) -> None:
         if _name_workroot(workroot, f"all:{run_id}"):
             # Stop pressed while starting: end as stopped, nothing fitted
             raise pf_engine.RunStopped("stopped before fitting")
+        # on the FluSight preset or not, by the preset it starts under
+        from app.core import preset as _preset
+        _on_preset = _preset.mark(spec)
         # a run with modified model settings records them beside its files
         # (knobs.json; none for a shipped run, whose files are unchanged)
         _knobs_mod = _knobs.modified(spec)
@@ -1520,6 +1523,8 @@ def _run_all(spec: RunSpec) -> None:
             "oracle": outcome.get("oracle"),
             # modified model settings only (a shipped results.json is unchanged)
             **({"knobs": outcome["knobs"]} if "knobs" in outcome else {}),
+            # no key on an install with no FluSight preset
+            **_on_preset,
             "observed": obs,
             # the weeks of it each member left out of its fit (no key when
             # none was)
@@ -1689,9 +1694,8 @@ def _archive_run(workroot: Path, forecast_date: str,
     file for the round); it wrote a file; it is real-time (not a backtest
     of the week); it covers the whole hub set; it is complete; its files
     are for more models; it ran on the FluSight preset (app/core/preset,
-    weighed while the hub holds no file for the round); its files carry the
-    hub names where the later
-    run's do not (keep_reason, read from the run's own folder). The files
+    weighed while the hub holds no file for the round); its files carry
+    the hub names where the later run's do not (keep_reason, read from the run's own folder). The files
     are its submission files and its exports, which are all that a run on
     an install with no hub names writes. Otherwise nothing is
     copied, the run's files stay in its own folder, and the answer is
@@ -1728,9 +1732,8 @@ def _archive_run(workroot: Path, forecast_date: str,
                            members=_ar.members_of(workroot),
                            submitted=_sub.rank(forecast_date,
                                                Path(workroot).name),
-                           preset=_preset.matches(
-                               (_ar._read(Path(workroot) / "results.json")
-                                or {}).get("spec", "")))
+                           preset=_preset.marked(
+                               _ar._read(Path(workroot) / "results.json")))
     if keep:
         return f"kept: {keep}"
     build.mkdir(parents=True)
@@ -1757,81 +1760,6 @@ def _archive_run(workroot: Path, forecast_date: str,
     return str(arch)
 
 
-def _archive_cand(rid: str, asof: str, ledger) -> dict | None:
-    """A stored run as archive_record weighs it, for the archive of the
-    week `asof`; None for one that is never archived: its folder is gone,
-    a dataset's or a research run, one model alone, another week's."""
-    import json as _json
-    from app.core import archive_record as _ar
-    from app.core import preset as _preset
-    from app.core import submitted as _sub
-    from app.core.runs import (APP_STATE, is_research, read_close_record,
-                               run_row)
-    wr = APP_STATE / "workroots" / rid
-    res = _ar._read(wr / "results.json") or {}
-    spec = res.get("spec", "")
-    if (not spec or res.get("dataset") or res.get("research")
-            or is_research(spec) or _ar.one_model(spec)
-            or str(res.get("forecast_date") or "") != asof):
-        return None
-    # the run's row, else its close record once Clear ledger removed the
-    # row; with neither, complete once both files are there, as Output
-    # counts it: never incomplete for want of a record
-    row = run_row(rid, ledger) if ledger else read_close_record(wr)
-    try:
-        outcome = _json.loads((row or {}).get("outcome") or "{}")
-    except (ValueError, TypeError):
-        outcome = {}
-    outcome = outcome if isinstance(outcome, dict) else {}
-    if row is None:
-        from app.core.submit import MODEL_ABBR, hub_model_id
-        complete = ({hub_model_id(k) for k in MODEL_ABBR}
-                    <= _ar.members_of(wr))
-    else:
-        complete = _ar.run_complete(outcome, spec, wr,
-                                    status=str(row.get("status") or ""))
-    return {"run_id": rid, "wr": wr, "submitted": _sub.rank(asof, rid),
-            "preset": _preset.matches(spec),
-            "had_error": "archive_error" in outcome,
-            "complete": complete,
-            "full": _ar.full_of(wr), "realtime": _ar.realtime_of(spec),
-            "hub_names": _ar.files_hub_named(wr),
-            "members": _ar.members_of(wr)}
-
-
-def _settle(asof: str, cands: list, ledger, why: str) -> str:
-    """The week's archive put on the run that stands among `cands`
-    (archive_record.held_after), where the rule lets it replace the one
-    there; the run's ledger row records the answer. The line that says so
-    (`why` this run), "" for no change."""
-    from app.core import archive_record as _ar
-    from app.core.runs import APP_STATE
-    held = _ar.held_of(APP_STATE / "archive" / asof)
-    best = _ar.held_after(cands)
-    old = str((held or {}).get("run_id") or "")
-    if best is None or best["run_id"] == old:
-        return ""
-    try:
-        got = _archive_run(best["wr"], asof, complete=best["complete"],
-                           realtime=best["realtime"])
-    except Exception as e:
-        return f"archive {asof} not changed: {_step_reason(e)[:200]}"
-    if got.startswith("kept"):
-        return ""
-    if ledger is not None:
-        try:
-            ledger.update_outcome(best["run_id"], {
-                "archived": got,
-                **({"archive_error": ""} if best["had_error"] else {})})
-        except Exception:
-            pass
-    was = ("it had no folder" if held is None else
-           f"it held {old}" if old else "it held a run with no record")
-    if old and not (APP_STATE / "workroots" / old).is_dir():
-        was += ", whose files were kept only there"
-    return f"archive {asof} now holds {best['run_id']}, {why} ({was})"
-
-
 def archive_submitted() -> list:
     """Put each week's archive on the run the hub's own files match, where
     the submitted record (app/core/submitted) ranks a stored run above the
@@ -1845,9 +1773,11 @@ def archive_submitted() -> list:
     when that run's files were only there, now gone) or that the week had
     no folder. Update data calls it once the record is made, never while a
     console run is on."""
+    import json as _json
     from app.core import archive_record as _ar
     from app.core import submitted as _sub
-    from app.core.runs import APP_STATE, Ledger
+    from app.core.runs import (APP_STATE, Ledger, is_research,
+                               read_close_record, run_row)
     rounds = _sub.read().get("rounds") or {}
     try:
         ledger = Ledger()
@@ -1860,39 +1790,65 @@ def archive_submitted() -> list:
             continue
         held = _ar.held_of(APP_STATE / "archive" / asof)
         floor = (held or {}).get("submitted") or 0
-        cands = [c for c in (_archive_cand(rid, asof, ledger)
-                             for rid in _sub.matched(asof))
-                 if c and c["submitted"] and c["submitted"] > floor]
-        notes.append(_settle(asof, cands, ledger,
-                             "the run the hub's files match"))
-    return [n for n in notes if n]
-
-
-def archive_preset() -> list:
-    """Put the newest week's archive on the run that stands for it under a
-    preset just saved (app/core/preset.governs): a run made on those
-    settings before they were saved is the week's from then on, as Output
-    lists its files. Real-time runs that wrote a weekly report only, as at
-    a run's end. One line per week whose archive changed. Saving a preset
-    calls it, never while a console run is on."""
-    from app.core import archive_record as _ar
-    from app.core import preset as _preset
-    from app.core.runs import Ledger
-    from app.ui.shared import _workroot_results
-    try:
-        ledger = Ledger()
-    except Exception:
-        ledger = None
-    by: dict = {}
-    for f in _workroot_results():
-        res = _ar._read(f) or {}
-        asof = str(res.get("forecast_date") or "")
-        if not _preset.governs(asof) or not (f.parent / "report.html"
-                                             ).is_file():
+        cands = []
+        for rid in _sub.matched(asof):
+            wr = APP_STATE / "workroots" / rid
+            res = _ar._read(wr / "results.json") or {}
+            spec = res.get("spec", "")
+            r = _sub.rank(asof, rid)
+            if (not r or r <= floor or not spec or res.get("dataset")
+                    or res.get("research") or is_research(spec)
+                    or _ar.one_model(spec)
+                    or str(res.get("forecast_date") or "") != asof):
+                continue
+            # the run's row, else its close record once Clear ledger
+            # removed the row; with neither, complete once both files are
+            # there, as Output counts it: never incomplete for want of a
+            # record
+            row = run_row(rid, ledger) if ledger else read_close_record(wr)
+            try:
+                outcome = _json.loads((row or {}).get("outcome") or "{}")
+            except (ValueError, TypeError):
+                outcome = {}
+            outcome = outcome if isinstance(outcome, dict) else {}
+            if row is None:
+                from app.core.submit import MODEL_ABBR, hub_model_id
+                complete = ({hub_model_id(k) for k in MODEL_ABBR}
+                            <= _ar.members_of(wr))
+            else:
+                complete = _ar.run_complete(
+                    outcome, spec, wr, status=str(row.get("status") or ""))
+            cands.append({
+                "run_id": rid, "wr": wr, "submitted": r,
+                "had_error": "archive_error" in outcome,
+                "complete": complete,
+                "full": _ar.full_of(wr), "realtime": _ar.realtime_of(spec),
+                "hub_names": _ar.files_hub_named(wr),
+                "members": _ar.members_of(wr)})
+        best = _ar.held_after(cands)
+        if best is None:
             continue
-        c = _archive_cand(f.parent.name, asof, ledger)
-        if c and c["realtime"]:
-            by.setdefault(asof, []).append(c)
-    return [n for n in (_settle(asof, by[asof], ledger,
-                                "the run on your FluSight preset")
-                        for asof in sorted(by)) if n]
+        try:
+            got = _archive_run(best["wr"], asof, complete=best["complete"],
+                               realtime=best["realtime"])
+        except Exception as e:
+            notes.append(f"archive {asof} not changed: "
+                         f"{_step_reason(e)[:200]}")
+            continue
+        if got.startswith("kept"):
+            continue
+        if ledger is not None:
+            try:
+                ledger.update_outcome(best["run_id"], {
+                    "archived": got,
+                    **({"archive_error": ""} if best["had_error"] else {})})
+            except Exception:
+                pass
+        old = str((held or {}).get("run_id") or "")
+        was = ("it had no folder" if held is None else
+               f"it held {old}" if old else "it held a run with no record")
+        if old and not (APP_STATE / "workroots" / old).is_dir():
+            was += ", whose files were kept only there"
+        notes.append(f"archive {asof} now holds {best['run_id']}, the run "
+                     f"the hub's files match ({was})")
+    return notes

@@ -13,9 +13,11 @@ install sends to FluSight, kept beside its hub names, on Gate S's console.
     alone, or the filter without the Oracle step, is refused;
   * the badge compares with the preset, and one link opens the form on the
     last run's settings;
-  * while the hub holds no file for the round, a run on the preset stands
-    for the week over a later run on other settings, whatever the names
-    of their files; completeness and scope come first.
+  * a run records at its start whether it is on the preset. While the hub
+    holds no file for the round, one that is stands for the week over a
+    later run on other settings, whatever the names of their files;
+    completeness and scope come first. A preset saved later changes
+    neither a run nor an archive.
 """
 import calendar
 import itertools
@@ -54,16 +56,12 @@ DEC27 = {"groundhog.trend_sd": 0.2, "oracle.narrow": 0.7,
 SUMMARY = 'id="ms-state" aria-live="polite">{} changed'
 
 
-def _at(monkeypatch, day: str) -> None:
-    """The preset's clock at noon UTC of a day."""
-    monkeypatch.setattr(PR, "_clock", lambda: calendar.timegm(
-        time.strptime(f"{day} 12:00", "%Y-%m-%d %H:%M")))
-
-
 @pytest.fixture(autouse=True)
 def _the_week(monkeypatch):
-    """The Wednesday the week's data is published."""
-    _at(monkeypatch, "2026-11-25")
+    """The preset's clock at noon UTC of the Wednesday the week's data is
+    published."""
+    monkeypatch.setattr(PR, "_clock", lambda: calendar.timegm(
+        time.strptime("2026-11-25 12:00", "%Y-%m-%d %H:%M")))
 
 
 @pytest.fixture
@@ -141,11 +139,57 @@ def test_a_saved_preset_is_never_replaced_at_a_start(nau):
 
 def test_the_first_start_records_it(nau, monkeypatch):
     """The console's own start-up thread writes the record."""
+    import threading
+    from app.ui import server, versions
     PR.path().unlink()
-    import inspect
-    from app.ui import server
-    assert "preset.ensure()" in inspect.getsource(
-        server._start_background_warm)
+    monkeypatch.setattr(versions, "_warm_versions", lambda *a, **k: None)
+    ran = []
+
+    class Now:
+        def __init__(self, target=None, **_k):
+            self.target = target
+
+        def start(self):
+            ran.append(self.target)
+    monkeypatch.setattr(threading, "Thread", Now)
+    server._start_background_warm()
+    assert ran and not PR.path().exists()
+    try:
+        ran[0]()
+    except Exception:       # what the thread warms after the two records
+        pass
+    assert json.loads(PR.path().read_text())["from"] == PR.STORED
+
+
+@pytest.mark.parametrize("knobs, reads", [
+    ({"oracle.w": 0.4, "output.tail_cap": 10}, ("0.4", "10")),
+    ({"oracle.w": "0.4", "output.tail_cap": "10.0"}, ("0.4", "10")),
+    # a newer setting is at its default, and one long gone is passed over
+    ({"no.such": "1"}, ("0.5", "0")),
+    ({"oracle.w": None}, None), ({"oracle.w": [0.4]}, None),
+    ({"oracle.w": "seven"}, None), ({"oracle.w": 7}, None)])
+def test_a_record_edited_by_hand(nau, knobs, reads):
+    """A number reads as the panel writes it; a value that is none of a
+    setting's is a record that cannot be read, never the default."""
+    PR.path().write_text(json.dumps(
+        {"v": 1, "locations": ["all"], "knobs": knobs}), encoding="utf-8")
+    p = PR.read()
+    assert PR.damaged() is (reads is None)
+    if reads is None:
+        assert p is None
+    else:
+        assert (p["knobs"]["oracle.w"], p["knobs"]["output.tail_cap"]
+                ) == reads
+        # no day and no source on it: the page says neither
+        assert PR.origin() == ("", "") and _page()
+
+
+def test_the_panel_says_where_the_preset_came_from(nau):
+    assert "recorded on 2026-11-25 because this install holds" in _page()
+    PR.save({"oracle.w": "0.4"}, ["all"])
+    html = _page()
+    assert "was saved on 2026-11-25" in html
+    assert "December 27, 2026" not in html
 
 
 # ----------------------------------------------------- what the form opens on
@@ -289,6 +333,61 @@ def test_what_no_week_is_sent_from_is_not_saved(nau, change, why):
         assert _shown(_page())[field] == value
 
 
+def test_the_button_asks_first_and_posts_the_form(nau):
+    """The panel's button starts nothing by itself: it asks, then presses
+    the form's own, which is after Run models, so that Enter in a field
+    still runs."""
+    html = _page()
+    a, b = html.index('id="fc-run"'), html.index('id="fc-preset-save"')
+    assert a < b < html.index("</form>", b)
+    assert 'formaction="/forecast/preset" formnovalidate' in html[b:b + 90]
+    button = html[html.index('id="ms-save"') - 40:][:80]
+    assert 'type="button"' in button and "onclick" not in button
+    assert "title: 'Save as FluSight preset?'" in html
+    assert "Runs already made are not changed." in html
+
+
+def test_what_is_for_this_run_alone_outlasts_a_save(nau, monkeypatch):
+    """The season start and the file names' box are no part of a preset:
+    the page after a save shows them once more, as typed."""
+    body = {**_shown(_page()), "season_start": ["2026-09-01"],
+            "submit_modified": ["1"], "modified_reason": ["a reason"]}
+    _save(body)
+    got = _shown(_page())
+    assert got["season_start"] == ["2026-09-01"]
+    assert got["modified_reason"] == ["a reason"]
+    assert _shown(_page())["season_start"] == [""]
+    assert "season_start" not in PR.path().read_text()
+    # and the week's data choices, as after a run
+    from app.ui.routes import forecast as F
+    monkeypatch.setattr(F.state.data_mod, "newest_week", lambda *a: WEEK)
+    _save({**_shown(_page()), "forecast_date": [WEEK], "gap._sha": ["x"],
+           "gap.56": ["omit"]})
+    assert ui_state._last_form["data_choices"] == {WEEK: {"56": "omit"}}
+
+
+def test_a_save_changes_no_run_and_no_archive(nau):
+    """Whatever the settings saved: those of the run kept out, or of none."""
+    first = _stored_run("20261124T100000-aaaaaa", _spec(**DEC27),
+                        K.MODIFIED_SUFFIX, on=True)
+    second = _stored_run("20261124T110000-bbbbbb", _spec(**WEEKLY_KNOBS),
+                         K.MODIFIED_SUFFIX, on=False)
+    _archive(first)
+    assert _archive(second).startswith("kept")
+
+    def bytes_of():
+        return {str(p): p.read_bytes() for p in runs.APP_STATE.rglob("*")
+                if p.is_file() and p != PR.path()
+                and "archive" in p.parts or p.name == "results.json"}
+    before = bytes_of()
+    assert before
+    for w in ("0.25", "0.33"):
+        _save({**_browser_form(_saved_form(), locations=["all"]),
+               "knob.oracle.w": [w]})
+        assert PR.read()["knobs"]["oracle.w"] == w
+        assert bytes_of() == before and _listed() == {first.name}
+
+
 def test_a_folder_that_cannot_be_written_is_said(nau, monkeypatch):
     def no(*_a, **_k):
         raise OSError("read-only")
@@ -307,6 +406,8 @@ def test_the_badge_compares_with_the_preset(nau):
     aids = FA.page_aids([], None, [], "US (national)", WEEK)
     assert aids["preset"]["knobs"]["oracle.w"] == "0.25"
     assert aids["preset"]["oracle"] == "on"
+    # a season start typed for one run is a difference too
+    assert "var start = LAST.name && form.querySelector(" in html
 
 
 def test_one_link_opens_the_last_runs_settings(nau):
@@ -326,6 +427,23 @@ def test_one_link_opens_the_last_runs_settings(nau):
             assert got[name] == [v], key
     # for that page only
     _assert_opens_on_dec27(_page())
+
+
+def test_the_last_run_had_the_oracle_step_off(nau):
+    """Its settings open the form with the step off too, and what a
+    refused run typed comes before them."""
+    spec = json.loads(_spec(**DEC27))
+    spec["extra"]["oracle"] = "none"
+    _load_ledger(runs.APP_STATE, [{**_rows()[0], "run_id": "20261124T10-x",
+                                   "spec_json": json.dumps(spec)}])
+    assert "/forecast?tab=hub&amp;settings=last" in _page()
+    link = "/forecast?tab=hub&settings=last"
+    assert _shown(_page(link))["oracle"] == ["none"]
+    assert _shown(_page())["oracle"] == ["on"]
+    ui_state._last_form.update(engine="all", oracle="on",
+                               knobs={"oracle.w": "0.31"})
+    got = _shown(_page(link))
+    assert got["knob.oracle.w"] == ["0.31"] and got["oracle"] == ["on"]
 
 
 # ------------------------------------------------- which run is the week's
@@ -353,43 +471,77 @@ def test_matches_reads_the_runs_own_record(nau):
     got = json.loads(_spec(**DEC27))
     got["extra"]["knobs"].update(extra)
     assert PR.matches(got)
-    # no week, nothing to weigh
-    for bad in ("", "{", None, "[]", json.dumps({"engine": "all"})):
-        assert PR.matches(bad) is None
+    # one model alone, or the filter without its step, is not the preset
+    for key, v in (("engine", "pf"), ("engine", "analogue")):
+        assert PR.matches({**json.loads(_spec(**DEC27)), key: v}) is False
+    off = json.loads(_spec(**DEC27))
+    off["extra"]["oracle"] = "none"
+    assert PR.matches(off) is False
+    # nor is a season start typed for the run, a week dropped, or no spec
+    for change in ({"season_start": "2026-09-01"}, {"weeks_to_drop": 1}):
+        assert PR.matches({**json.loads(_spec(**DEC27)), **change}) is False
+    for bad in ("", "{", None, "[]"):
+        assert PR.matches(bad) is False
 
 
 def test_matches_says_nothing_without_a_preset(console):  # noqa: F811
     assert PR.matches(_spec(**DEC27)) is None
+    assert PR.mark(_spec(**DEC27)) == {}
 
 
-@pytest.mark.parametrize("saved, held", [
-    ("2026-11-25", True), ("2026-12-01", True), ("2026-12-02", False)])
-def test_a_week_is_held_to_the_preset_of_its_own_days(nau, monkeypatch,
-                                                      saved, held):
-    """The next week's data is out on Wednesday 2 December: a preset saved
-    from then on says nothing about the week before."""
-    PR.path().unlink()
-    _at(monkeypatch, saved)
-    assert PR.governs(WEEK) is held
-    PR.save(DEC27, ["all"])
-    assert PR.matches(_spec(**DEC27)) is (True if held else None)
-
-
-def test_a_later_preset_leaves_the_weeks_behind_it(nau, monkeypatch):
-    _at(monkeypatch, "2026-12-09")
+def test_a_replaced_preset_stays_on_file(nau):
     PR.save(WEEKLY_KNOBS, ["all"])
-    assert PR.matches(_spec(**DEC27)) and not PR.matches(
-        _spec(**WEEKLY_KNOBS))
-    later = json.loads(_spec(**WEEKLY_KNOBS))
-    later["forecast_date"] = "2026-12-05"
-    assert PR.matches(later)
-    # each one it replaced stays on file; the same one again is no change
+    assert not PR.matches(_spec(**DEC27))
+    assert PR.matches(_spec(**WEEKLY_KNOBS))
     before = PR.path().read_bytes()
-    PR.save(WEEKLY_KNOBS, ["all"])
+    PR.save(WEEKLY_KNOBS, ["all"])          # the same one is no change
     assert PR.path().read_bytes() == before
-    rec = json.loads(before)
-    assert [r["from"] for r in rec["earlier"]] == [PR.STORED]
-    assert rec["earlier"][0]["knobs"]["groundhog.trend_sd"] == "0.2"
+    PR.save({"oracle.w": "0.4"}, ["all"])   # another, the same day
+    rec = json.loads(PR.path().read_text())
+    assert [r["from"] for r in rec["earlier"]] == [PR.SAVED, PR.STORED]
+    assert rec["earlier"][1]["knobs"]["groundhog.trend_sd"] == "0.2"
+
+
+def _run(monkeypatch, spec: str, during=None) -> dict:
+    """What the pipeline writes in results.json for a spec, with the
+    filter's engine absent and a Groundhog that fits nothing."""
+    from app.core.engines import analogue
+    from app.ui import pipeline as P
+    monkeypatch.setattr(P, "_sleep_guard", lambda: None)
+    monkeypatch.setattr(P, "_pf_engine_state", lambda *a, **k: "absent")
+    folder = runs.APP_STATE / "workroots"
+    folder.mkdir(parents=True, exist_ok=True)
+    had = {p.name for p in folder.iterdir()}
+
+    def fits(_spec, *_a, **_k):
+        if during:
+            during()
+        return {}
+    monkeypatch.setattr(analogue, "run", fits)
+    P._run_all(runs.RunSpec(**json.loads(spec)))
+    new = [p for p in folder.iterdir() if p.name not in had
+           and (p / "results.json").is_file()]
+    assert len(new) == 1
+    return json.loads((new[0] / "results.json").read_text())
+
+
+@pytest.mark.parametrize("knobs, on", [(DEC27, True), ({}, False)])
+def test_a_run_records_the_preset_it_started_under(nau, monkeypatch, knobs,
+                                                   on):
+    """And a preset saved while it runs does not change the answer."""
+    got = _run(monkeypatch, _spec(**knobs),
+               during=lambda: PR.save({} if on else DEC27, ["all"]))
+    assert got["on_preset"] is on
+    assert (PR.read()["knobs"]["oracle.w"] == "0.5") is on
+
+
+def test_a_run_with_no_preset_records_nothing(console, monkeypatch):  # noqa: F811
+    assert "on_preset" not in _run(monkeypatch, _spec(**DEC27))
+
+    def broken(_spec):
+        raise RuntimeError("no label is worth a run")
+    monkeypatch.setattr(PR, "matches", broken)
+    assert "on_preset" not in _run(monkeypatch, _spec(**DEC27))
 
 
 def _c(i, **kw) -> dict:
@@ -410,7 +562,7 @@ def test_the_preset_comes_before_the_names_and_after_the_rest():
         assert AR.held_after([behind, stray]) is stray, worse
     why = AR.held_reason(ours, True, True, True, True, {"a", "b"}, None,
                          False)
-    assert "FluSight preset" in why and ours["run_id"] in why
+    assert "was not on your FluSight preset" in why and ours["run_id"] in why
 
 
 def test_the_preset_has_no_say_once_the_hub_holds_a_file():
@@ -423,9 +575,17 @@ def test_the_preset_has_no_say_once_the_hub_holds_a_file():
 
 
 def test_an_install_with_no_preset_ranks_as_before():
-    a, b = _c(1, preset=None, hub_names=False), _c(2, preset=None)
+    a, b = _c(1, preset=False, hub_names=False), _c(2, preset=False)
     assert AR.held_after([a, b]) is b
     assert AR.choose([a, b]) is b
+    del a["preset"], b["preset"]
+    assert AR.held_after([a, b]) is b and AR.choose([a, b]) is b
+    # a run from before the install had one counts as not on it
+    old = _c(1, preset=PR.marked({"spec": _spec(**DEC27)}))
+    assert AR.held_after([old, _c(2, preset=False)])["run_id"].endswith(
+        "2-x")
+    assert AR.held_after([_c(1), {**old, "run_id": "20980103T100002-x"}]
+                         )["run_id"].endswith("1-x")
 
 
 def test_the_order_the_runs_ran_in_never_decides():
@@ -445,15 +605,17 @@ def test_the_order_the_runs_ran_in_never_decides():
             assert AR.choose(folder) is AR.held_after(folder)
 
 
-def _stored_run(rid, spec, suffix=""):
-    """A finished run's folder and ledger row: both models' files."""
+def _stored_run(rid, spec, suffix="", on=None):
+    """A finished run's folder and ledger row: both models' files. `on`:
+    whether it was on the preset it started under."""
     wr = runs.APP_STATE / "workroots" / rid
     for m in HUB_IDS["models"].values():
         d = wr / "submission" / f"{HUB_IDS['team']}-{m}{suffix}"
         d.mkdir(parents=True)
         (d / f"2026-11-28-{d.name}.csv").write_text("location\n01\n")
     (wr / "results.json").write_text(json.dumps(
-        {"forecast_date": WEEK, "spec": spec}))
+        {"forecast_date": WEEK, "spec": spec,
+         **({} if on is None else {"on_preset": on})}))
     (wr / "report.html").write_text("report")
     _load_ledger(runs.APP_STATE, [
         {**_rows()[0], "run_id": rid, "spec_json": spec, "status": "ok",
@@ -474,48 +636,53 @@ def _held_run() -> str:
     return AR.read_record(runs.APP_STATE / "archive" / WEEK)["run_id"]
 
 
-def test_saving_settles_the_week_on_the_run_that_has_them(nau):
-    """Run first, saved after: the run on the settings just saved is the
-    week's, in the archive as on Output."""
-    from app.ui import pipeline as P
+def _listed() -> set:
+    """The runs whose files Output lists, one pick per model's folder."""
     from app.ui.routes import output as O
-    first = _stored_run("20261124T100000-aaaaaa", _spec(**DEC27),
-                        K.MODIFIED_SUFFIX)
-    second = _stored_run("20261124T110000-bbbbbb", _spec(**WEEKLY_KNOBS),
-                         K.MODIFIED_SUFFIX)
-    _archive(first)
-    assert _archive(second).startswith("kept")
-
-    def listed():
-        cands, _ = O._hub_candidates(runs.APP_STATE, runs.Ledger())
-        return {AR.choose([c for c in cands if c["dir"] == d])["run_id"]
-                for d in {c["dir"] for c in cands}}
-    assert listed() == {first.name} == {_held_run()}
-    body = _browser_form(_saved_form(), locations=["all"])
-    _save(body)
-    assert PR.matches(_spec(**WEEKLY_KNOBS))
-    assert listed() == {second.name} == {_held_run()}
-    assert second.name in ui_state._status["flash_detail"]
-    # nothing more to settle
-    assert P.archive_preset() == []
+    cands, _ = O._hub_candidates(runs.APP_STATE, runs.Ledger())
+    return {AR.choose([c for c in cands if c["dir"] == d])["run_id"]
+            for d in {c["dir"] for c in cands}}
 
 
-def test_no_preset_is_saved_while_a_run_writes(nau):
-    before = PR.path().read_bytes()
-    body = {**_shown(_page()), "knob.oracle.w": ["0.4"]}
-    ui_state._status["running"] = "starting"
-    _save(body)
-    ui_state._status["running"] = None
-    assert PR.path().read_bytes() == before
-    assert "a run is in progress" in ui_state._status["flash"]
+def test_a_week_with_no_archive_stands_by_the_preset_run(nau):
+    """Output's Archived weeks, for a week no folder holds."""
+    from app.ui.routes import output as O
+    ours = _stored_run("20261124T100000-aaaaaa", _spec(**DEC27),
+                       K.MODIFIED_SUFFIX, on=True)
+    _stored_run("20261124T110000-bbbbbb", _spec(), on=False)
+    assert O._week_runs()[WEEK][0].name == ours.name
+
+
+def test_the_hubs_own_files_come_before_the_preset(nau):
+    """The run sent was not on the preset: once the hub holds its files,
+    the archive and Output go to it."""
+    from app.core import submitted as SUB
+    from app.ui import pipeline as P
+    ours = _stored_run("20261124T100000-aaaaaa", _spec(**DEC27),
+                       K.MODIFIED_SUFFIX, on=True)
+    sent = _stored_run("20261124T110000-bbbbbb", _spec(**WEEKLY_KNOBS),
+                       K.MODIFIED_SUFFIX, on=False)
+    _archive(ours)
+    assert _archive(sent).startswith("kept") and _listed() == {ours.name}
+    rnd = {"asof": WEEK, "runs": [sent.name], "files": {
+        f"{HUB_IDS['team']}-{m}": {"runs": [sent.name]}
+        for m in HUB_IDS["models"].values()}}
+    SUB.record_path().write_text(json.dumps(
+        {"version": SUB.VERSION, "rounds": {"2026-11-28": rnd}}))
+    assert SUB.rank(WEEK, sent.name) == 2
+    notes = P.archive_submitted()
+    assert len(notes) == 1 and sent.name in notes[0]
+    assert _held_run() == sent.name and _listed() == {sent.name}
+    # and the preset's own run does not take it back
+    assert _archive(ours).startswith("kept")
 
 
 def test_the_archive_keeps_the_preset_run(nau):
     """The archive step on real folders: the week's preset run stays when
     a student's default run, under the hub names, follows it."""
     ours = _stored_run("20261124T100000-aaaaaa", _spec(**DEC27),
-                       K.MODIFIED_SUFFIX)
-    stray = _stored_run("20261124T110000-bbbbbb", _spec())
+                       K.MODIFIED_SUFFIX, on=True)
+    stray = _stored_run("20261124T110000-bbbbbb", _spec(), on=False)
     assert not _archive(ours).startswith("kept")
     got = _archive(stray)
     assert got.startswith("kept") and "FluSight preset" in got

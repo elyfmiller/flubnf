@@ -144,7 +144,8 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    locations and model settings, for both models), whatever was run last;
    the line beside Run models says when the form differs from it. To send
    other settings, set the form and press Save as FluSight preset in Model
-   settings. Real-time runs read the live file only when its newest
+   settings before the run: a run made before the save does not count as
+   on the preset. Real-time runs read the live file only when its newest
    week equals the as-of; otherwise they use a dated vintage.
 5. Output tab: open the weekly report and scroll to "All locations": every
    location's two forecasts beside last season's same weeks, with flags on
@@ -204,7 +205,7 @@ The 2026-27 season is the Oracle SIHRS model's first prospective test.
    whole: no location dropped or missing a horizon, and the Oracle SIHRS
    file holds every location asked for); its files are for more models;
    while the hub holds no file for the round, it ran on the FluSight
-   preset, the last one saved while the week was the newest; its files
+   preset as it stood when the run started; its files
    carry the hub names where the later run's carry the
    `-modified` ones. The archive holds one run's files;
    Output picks each model's file by the same order, judging each file

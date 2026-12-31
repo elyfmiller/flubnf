@@ -69,6 +69,7 @@ One line per module. "Imports" names the app/ui modules a module imports at top 
 | GET | `/forecast` | `routes/forecast.py` | `forecast_page` (`?tab=own`, `?source=<dataset>`: `datasets_ui.forecast_page`) | `forecast.html` | nav |
 | POST | `/run/dataset` | `datasets_ui.py` | `run_dataset` | redirect | `forecast.html` `#fcform` with a dataset |
 | POST | `/run` | `routes/forecast.py` | `run_models` (only the Forecast form's own post writes the remembered form; the others post `origin`, one of `RUN_ORIGINS`; any other origin is refused) | redirect | `forecast.html` `#fcform`, `model.html` form, `research_run.html` |
+| POST | `/forecast/preset` | `routes/forecast.py` | `save_preset` (the form's locations and model settings into `core/preset.py`; no run, archive or ledger row changes) | redirect | `_model_settings.html` "Save as FluSight preset" |
 | POST | `/run/stop` | `routes/forecast.py` | `run_stop` | redirect | `forecast.html` form, `base.html` guard modal |
 | GET | `/api/progress` | `routes/forecast.py` | `api_progress` | | `forecast.html` progress poll |
 | GET | `/api/series` | `routes/forecast.py` | `api_series` (`source=<dataset>`: `datasets_ui.api_series`) | | `forecast.html`, `model.html` charts |

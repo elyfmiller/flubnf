@@ -38,9 +38,9 @@ the first of these that differs:
   4. it is complete (run_complete, file_complete);
   5. its files are for more models (members_of; weighed only when one
      run's models include the other's);
-  6. it ran on this install's FluSight preset, the settings it sends
-     (app/core/preset; not weighed on an install with none, nor once the
-     hub holds a file for the round);
+  6. it ran on the FluSight preset of its day, the settings the install
+     sends (app/core/preset.marked, as the run recorded when it started;
+     not weighed once the hub holds a file for the round);
   7. its files carry the hub names, where the later run's carry the
      -modified names or, as exports, FluBNF's own (hub_named_of).
 
@@ -349,8 +349,7 @@ def choose(candidates):
     Each candidate is a dict with "run_id", "complete", "full" and
     "realtime", and may carry "order" (_newest_last), "submitted"
     (submitted.rank for its folder; None or absent: the record is silent)
-    and "preset" (preset.matches; None or absent: there is none). None for
-    none."""
+    and "preset" (preset.marked). None for none."""
     cands = sorted(candidates or [], key=_newest_last)
     if not cands:
         return None
@@ -372,14 +371,14 @@ def held_after(candidates):
     takes, with "hub_names" too, files_hub_named of its folder (None: a
     run that wrote no file), and may carry "members", members_of its
     folder, "submitted", submitted.rank of the whole run, and "preset",
-    preset.matches of its spec. The answer does not depend on the order the
-    runs ran in. None for none."""
+    preset.marked of its results.json. The answer does not depend on the
+    order the runs ran in. None for none."""
     held = None
     for c in sorted(candidates or [], key=_newest_last):
         if not held_reason(held, c.get("complete", True),
                            c.get("full", True), c.get("realtime", True),
                            c.get("hub_names", True), c.get("members"),
-                           c.get("submitted"), c.get("preset")):
+                           c.get("submitted"), bool(c.get("preset"))):
             held = c
     return held
 
@@ -409,12 +408,12 @@ def held_of(d: Path) -> dict | None:
         return None
     rec = read_record(d) or {}
     rid = str(rec.get("run_id") or "")
-    spec = (_read(d / "results.json") or {}).get("spec", "")
+    res = _read(d / "results.json") or {}
     return {"run_id": rid,
             "complete": rec.get("complete", True),
             "full": full_of(d, rec),
-            "realtime": realtime_of(spec),
-            "preset": _preset.matches(spec),
+            "realtime": realtime_of(res.get("spec", "")),
+            "preset": _preset.marked(res),
             "hub_names": hub_named_of(d),
             "members": members_of(d),
             "submitted": _sub.rank(d.name, rid)}
@@ -423,7 +422,7 @@ def held_of(d: Path) -> dict | None:
 def keep_reason(d: Path, complete: bool, full: bool = True,
                 realtime: bool = True, hub_names: bool | None = True,
                 members=None, submitted: int | None = None,
-                preset: bool | None = None) -> str:
+                preset: bool = False) -> str:
     """Why a new run must NOT replace the archive in `d` ("" when it may):
     held_reason for the run the folder holds (held_of)."""
     return held_reason(held_of(d), complete, full, realtime, hub_names,
@@ -433,7 +432,7 @@ def keep_reason(d: Path, complete: bool, full: bool = True,
 def held_reason(held: dict | None, complete: bool, full: bool = True,
                 realtime: bool = True, hub_names: bool | None = True,
                 members=None, submitted: int | None = None,
-                preset: bool | None = None) -> str:
+                preset: bool = False) -> str:
     """Why a new run must NOT replace the `held` one (a held_after
     candidate; None for none, which any run replaces): the rule in the
     module docstring, item by item. The first item on which the two runs
@@ -443,9 +442,8 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
     both given; `hub_names` is files_hub_named of the new run's
     folder (None: it wrote no file); `members` its members_of, not weighed
     when either side's is not given or neither run's models include the
-    other's; `preset` its preset.matches, weighed only when both runs' are
-    given and the hub holds no file for the round (no rank). "" when it
-    may."""
+    other's; `preset` its preset.marked, weighed only while the hub
+    holds no file for the round (no rank). "" when it may."""
     if not held:
         return ""
     rid = held.get("run_id") or ""
@@ -484,13 +482,11 @@ def held_reason(held: dict | None, complete: bool, full: bool = True,
                     "kept the earlier run, which did" + tail)
         if mine > theirs:
             return ""
-    had = held.get("preset")
     if (submitted is None and held.get("submitted") is None
-            and preset is not None and had is not None
-            and bool(preset) != bool(had)):
+            and preset != bool(held.get("preset"))):
         return "" if preset else (
-            "this run is not on your FluSight preset, so the archive kept "
-            "the earlier run that is" + tail)
+            "this run was not on your FluSight preset, so the archive kept "
+            "the earlier run that was" + tail)
     if hub_names is False and held_names is True:
         return ("this run's files do not carry the hub names, so the "
                 "archive kept the earlier run whose files do" + tail)

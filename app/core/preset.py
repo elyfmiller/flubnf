@@ -9,6 +9,8 @@ install's hub names (install_ids.py):
      "from": "stored files" or "saved", "since": <UTC>,
      "earlier": [the ones it replaced, the newest first]}
 
+"earlier" is a record only: nothing reads it back.
+
 "knobs" holds every setting, at its default or not (keys()), so a default
 that moves in a later version shows on the form as a change and never moves
 what is sent.
@@ -21,18 +23,18 @@ settings and says so. An install whose record is not written yet reads as
 it will be. A record that is there is never replaced at a start, nor one
 that cannot be read (damaged).
 
-A run on the preset (matches) stands for its week over one on other
-settings while the hub holds no file for the round
-(archive_record.held_reason). The preset meant is the week's own, the last
-one saved while the week was the newest (_of_week): a preset saved since
-never changes which run stands for a week behind it.
+A run records, as it starts, whether it is on the preset (matches): MARK in
+its results.json, on an install with one. While the hub holds no file for
+the round, a run that says it was stands for its week over one that does
+not (archive_record.held_reason). The answer is the run's own for good: a
+preset saved later changes nothing about the runs already made.
 """
 from __future__ import annotations
 
 import json
 import os
+import threading
 import time
-from datetime import date, timedelta
 from pathlib import Path
 
 from app.core import knobs as K
@@ -40,6 +42,9 @@ from app.core import knobs as K
 NAME = "flusight_preset.json"
 #: where a record came from
 STORED, SAVED = "stored files", "saved"
+#: a run's own answer in its results.json: true or false, and no key for a
+#: run made on an install with no preset
+MARK = "on_preset"
 
 #: the settings changed from their defaults in run 20261227T110558-c53ec2
 #: (round 2026-12-26): what the install that wrote files under
@@ -81,10 +86,15 @@ def _values(rec) -> dict | None:
         return None
     known = keys()
     try:
-        # a setting newer than the record is at its default
-        table = _table(K.parse({k: v for k, v in rec["knobs"].items()
-                                if k in known and isinstance(v, str)}))
-    except (K.KnobError, ValueError):
+        # a setting newer than the record is at its default; a value
+        # edited in as a number or true/false reads as the panel writes it
+        given = {k: v for k, v in rec["knobs"].items() if k in known}
+        if not all(isinstance(v, (str, int, float)) for v in given.values()):
+            return None
+        table = _table(K.parse({
+            k: v if isinstance(v, str) else K._raw(K.BY_KEY[k], v)
+            for k, v in given.items()}))
+    except (K.KnobError, ValueError, TypeError):
         return None
     return {"engine": "all",
             "locations": [str(x) for x in rec["locations"]] or ["all"],
@@ -104,84 +114,32 @@ def _first() -> dict | None:
     return {"engine": "all", "locations": ["all"], "knobs": _table(FIRST)}
 
 
-#: the last record read: (its path, times and size) -> what it holds. The
-#: pages that rank an install's runs ask once a run
-_READ: dict = {}
-
 #: the clock a record is dated by (a test sets its own)
 _clock = time.time
+#: one save at a time in this process
+_LOCK = threading.Lock()
 
 
-def _day(rec=None) -> str:
-    """The day (UTC) a record is from; today's with none given."""
-    if rec is None:
-        return time.strftime("%Y-%m-%d", time.gmtime(_clock()))
-    return str(rec.get("since") or "")[:10]
-
-
-def _records() -> list:
-    """[(the day it is from, its values)], the newest first: the preset and
-    the ones it replaced. Empty for an install with none, or with a record
-    that cannot be read."""
-    p = path()
+def _stored() -> dict | None:
+    """The record as written; None for none, or one that cannot be read."""
     try:
-        st = p.stat()
-    except OSError:
-        first = _first()
-        return [(_day(), first)] if first else []
-    key = (p, st.st_mtime_ns, st.st_size)
-    if key not in _READ:
-        try:
-            got = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            got = None
-        out = []
-        if _values(got) is not None:
-            old = got.get("earlier")
-            out = [(_day(r), _values(r))
-                   for r in [got, *(old if isinstance(old, list) else [])]
-                   if _values(r) is not None]
-        _READ.clear()
-        _READ[key] = out
-    return _READ[key]
-
-
-def _copy(values: dict) -> dict:
-    return {"engine": values["engine"],
-            "locations": list(values["locations"]),
-            "knobs": dict(values["knobs"])}
+        got = json.loads(path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return got if _values(got) is not None else None
 
 
 def read() -> dict | None:
     """{"engine", "locations", "knobs"} of this install's preset; None for
     an install with none, or one that cannot be read."""
-    got = _records()
-    return _copy(got[0][1]) if got else None
+    return _values(_stored()) if path().exists() else _first()
 
 
-def _until(asof) -> str:
-    """The day a week's data stops being the newest: the hub publishes a
-    week's on the Wednesday after it, and the next week's seven days on.
-    "" for no date."""
-    try:
-        return (date.fromisoformat(str(asof)[:10])
-                + timedelta(days=11)).isoformat()
-    except ValueError:
-        return ""
-
-
-def governs(asof) -> bool:
-    """Whether a preset saved now is the one for a week: while no later
-    week has data."""
-    return _day() < _until(asof)
-
-
-def _of_week(asof) -> dict | None:
-    """The preset a week's runs are held to: the last one saved while that
-    week was the newest, or before it. A preset saved later says nothing
-    about the weeks already behind it."""
-    end = _until(asof)
-    return next((v for day, v in _records() if day < end), None)
+def origin() -> tuple:
+    """(STORED or SAVED, the day as YYYY-MM-DD) of the record, for the
+    form's words; ("", "") without one."""
+    got = _stored() or {}
+    return str(got.get("from") or ""), str(got.get("since") or "")[:10]
 
 
 def damaged() -> bool:
@@ -190,13 +148,10 @@ def damaged() -> bool:
 
 
 def _write(rec: dict, whence: str) -> None:
-    p = path()
-    try:
-        old = json.loads(p.read_text(encoding="utf-8"))
-        old = [{k: v for k, v in old.items() if k not in ("v", "earlier")},
-               *(old.get("earlier") or [])] if _values(old) else []
-    except (OSError, ValueError):
-        old = []
+    p, was = path(), _stored()
+    old = was.get("earlier") if was else None
+    old = ([{k: v for k, v in was.items() if k not in ("v", "earlier")},
+            *(old if isinstance(old, list) else [])] if was else [])
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f"{NAME}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -227,22 +182,23 @@ def save(changed, locations) -> dict:
                        for k, v in dict(changed).items() if k in kept})
     new = {"engine": "all", "locations": list(locations or ["all"]),
            "knobs": _table(changed)}
-    if new != ensure():
-        _write(new, SAVED)
+    with _LOCK:
+        if new != ensure():
+            _write(new, SAVED)
     return read()
 
 
 def matches(spec) -> bool | None:
-    """Whether a run (its RunSpec, dict or JSON) ran on this install's
-    preset for its week (_of_week): both models with the Oracle step, and
-    every setting that changes a model at the preset's value. An added
-    output row and a week's own decisions do not count. None when there is
-    no preset for the week."""
+    """Whether a run (its RunSpec, dict or JSON) is on this install's
+    preset as it stands: both models with the Oracle step, and every
+    setting that changes a model at the preset's value. An added output
+    row, the locations and a state's own choice in Data issues do not
+    count. None when there is no preset."""
     import dataclasses
     from app.core.oracle import wanted
     from app.core.runs import RunSpec, _spec_dict
     d = _spec_dict(spec)
-    p = _of_week(d.get("forecast_date"))
+    p = read()
     if p is None:
         return None
     if str(d.get("engine") or "all") != p["engine"] \
@@ -266,3 +222,19 @@ def matches(spec) -> bool | None:
     except (K.KnobError, ValueError, TypeError, KeyError):
         return False
     return True
+
+
+def mark(spec) -> dict:
+    """What a run starting now adds to its results.json: {MARK: bool}, or
+    {} on an install with no preset. Never raises: a run is not stopped by
+    its label."""
+    try:
+        got = matches(spec)
+    except Exception:
+        return {}
+    return {} if got is None else {MARK: got}
+
+
+def marked(results) -> bool:
+    """Whether a run's results.json says it was on the preset."""
+    return isinstance(results, dict) and results.get(MARK) is True

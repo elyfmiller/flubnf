@@ -718,7 +718,7 @@
     so.title.textContent=o.title||'Are you sure?';
     so.msg.textContent=o.msg||'';
     so.hint.textContent=o.hint||'';
-    so.ok.className='danger';
+    so.ok.className=o.okClass||'danger';
     so.ok.textContent=o.okLabel||'Delete permanently';
     so.choice.hidden=true;so.confirmRow.hidden=false;
     so.ret=document.activeElement;

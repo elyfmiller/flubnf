@@ -406,7 +406,24 @@
    {# Model settings' "Save as FluSight preset" presses this one: the form's
       submit buttons are read in page order, and Enter in a field must
       press Run models #}
-   {% if not dataset and has_hub_names() %}<button hidden id="fc-preset-save" formaction="/forecast/preset" formnovalidate>Save as FluSight preset</button>{% endif %}
+   {% if not dataset and has_hub_names() %}<button hidden id="fc-preset-save" formaction="/forecast/preset" formnovalidate>Save as FluSight preset</button>
+   <script>
+    // asked first: it replaces what the form opens on
+    (function () {
+      var ask = document.getElementById('ms-save');
+      if (!ask) return;
+      ask.addEventListener('click', function () {
+        var press = function () { document.getElementById('fc-preset-save').click(); };
+        if (!window.FluBNFConfirm) return press();
+        var now = document.getElementById('fc-vs-last');
+        now = {{ (aids is defined and aids and aids.preset is not none) | tojson }} && now ? now.textContent.trim() + '. ' : '';
+        window.FluBNFConfirm({
+          title: 'Save as FluSight preset?',
+          msg: now + 'The Forecast form opens on these locations and settings from now on. Runs already made are not changed.',
+          okLabel: 'Save preset', okClass: 'gold', onOk: press});
+      });
+    })();
+   </script>{% endif %}
   </form>
   {% if lr %}
   <script>
@@ -464,6 +481,11 @@
          var v = el.value === '' ? (el.getAttribute('data-default') || '') : el.value;
          if (!same(v, LAST.knobs[k])) diff.push(labelOf(el));
        });
+       // a season start typed for this run is not in the preset; the panel
+       // fills in the default and marks it so (model_settings.js data-auto)
+       var start = LAST.name && form.querySelector('[data-knob="run.season_start"]');
+       if (start && !start.disabled && !start.closest('[hidden]') && start.value
+           && start.value !== start.getAttribute('data-auto')) diff.push(labelOf(start));
        // a modified last run: how its files were named against the box,
        // while the form is modified too (the box shows only then)
        var tick = form.querySelector('input[name=submit_modified]');
