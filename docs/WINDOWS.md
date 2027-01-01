@@ -50,10 +50,13 @@ The first open also puts FluBNF where Windows finds it, since the folder
 sits in hidden AppData: a Start menu entry named FluBNF (press the Windows
 key and type `FluBNF`; right-click it to pin it to the taskbar or to
 Start) and, once per Windows account, the same shortcut on the Desktop.
-A deleted Desktop shortcut is not made again. Both run `FluBNF.bat` in
+A deleted Desktop shortcut is not made again. Both open FluBNF in
 this folder; open FluBNF from a second clone, or after moving this one,
 and the Start menu entry follows it. `scripts\windows\shortcuts.ps1`
 makes them, and `set FLUBNF_SHORTCUTS=off` before launching skips it.
+
+Use them, not `FluBNF.bat`, when a run may be going: they ask the open
+console first (see [While a run is going](#while-a-run-is-going)).
 
 The first double-click also installs the particle-filter engine, public
 PyBNF, in 2 to 5 minutes: there is no file to save and nothing to choose.
@@ -311,6 +314,29 @@ how it was installed.
 To skip both updates for one open, for example while trying another build,
 open Command Prompt in the FluBNF folder and run
 `set FLUBNF_UPDATE=off`, then `FluBNF.bat`, in that window.
+
+### While a run is going
+
+Opening FluBNF again from the Start menu, the Desktop or a taskbar pin
+while the open console has a run going changes nothing under that run: no
+update, no dependency refresh, no engine or Perl install. The window says
+`FluBNF is open with a run going: nothing is updated or installed on this
+open`, a message says what is running, and the open console is left as it
+is. The next open with no run going does all of it.
+
+Shortcuts made before FluBNF could ask open `FluBNF.bat` instead. They are
+made again on the first open with no run going after the update, when they
+are still named FluBNF; delete a renamed Desktop shortcut, or unpin a
+renamed pin, and make it again from the Start menu entry.
+
+- **`FluBNF.bat` opened by itself** still updates the code, because it
+  updates itself before it can ask; the rest waits. The run goes on,
+  loading what it has not loaded yet from the new build, and its page names
+  the build the folder moved to.
+- **A forecast started with `flubnf` in Command Prompt**, and a run in a
+  second copy of FluBNF, are not seen.
+- **`could not check whether FluBNF is open with a run going`** means
+  `.venv` could not answer, and the open went on as usual.
 
 ### "not the production build"
 

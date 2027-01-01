@@ -48,7 +48,8 @@ def test_a_normal_open_costs_two_file_tests_not_a_powershell():
     lines = hook.split("\r\n")
     call = next(i for i, ln in enumerate(lines) if ln.startswith("powershell"))
     skip = next(i for i, ln in enumerate(lines)
-                if ln == 'if /I "%SHORTCUTFOR%"=="%CD%" goto :shortcutsdone')
+                if ln == 'if /I "%SHORTCUTFOR%"=="%CD%\\scripts\\windows" '
+                         'goto :shortcutsdone')
     assert skip < call
     assert ('if not exist "%APPDATA%\\Microsoft\\Windows\\Start Menu\\'
             'Programs\\FluBNF.lnk" goto :shortcutsmake') in lines
@@ -66,11 +67,15 @@ def test_the_hook_leaves_the_self_updates_bytes_alone():
 # --------------------------------------------------------- shortcuts.ps1
 def test_the_shortcut_runs_this_folders_launcher_through_cmd():
     """cmd.exe, not the .bat, so Windows offers Pin to taskbar; the inner
-    quotes keep a profile path with a space in one piece."""
+    quotes keep a profile path with a space in one piece. It opens
+    open_flubnf.bat, which asks about a run before FluBNF.bat's update, and
+    FluBNF.bat where there is none (a copy put back to an older build)."""
     assert 'Join-Path ([Environment]::SystemDirectory) "cmd.exe"' in PS1
     assert "$lnk.TargetPath = $Cmd" in PS1
-    assert "$lnk.Arguments = '/c \"\"' + $Bat + '\"\"'" in PS1
-    assert '$Bat = Join-Path $Repo "FluBNF.bat"' in PS1
+    assert ("$lnk.Arguments = '/c \"cd /d \"' + $Repo + '\"&if exist ' + $Open + "
+            "' (' + $Open + ') else .\\FluBNF.bat\"'") in PS1
+    assert '$Open = "scripts\\windows\\open_flubnf.bat"' in PS1
+    assert (REPO / "scripts" / "windows" / "open_flubnf.bat").is_file()
     assert '$lnk.IconLocation = $Icon + ",0"' in PS1
 
 
@@ -91,6 +96,9 @@ def test_cmd_writes_the_record_it_reads_so_an_accented_path_matches():
                         'Programs\\FluBNF.lnk" cd >"%LOCALAPPDATA%\\FluBNF\\'
                         'start-menu.txt"')
     assert call < write
+    # the folder of the file the shortcut opens: a record from before
+    # open_flubnf.bat names the clone's, so those shortcuts are made again
+    assert lines[write - 1:write + 2:2] == ["pushd scripts\\windows", "popd"]
     assert "start-menu.txt" not in PS1.split("#>", 1)[1].replace(
         "# start-menu.txt", "")
 
@@ -129,12 +137,13 @@ def test_it_parses():
 
 
 # ------------------------------------------------------ on Windows, for real
-def _run(tmp_path: Path) -> subprocess.CompletedProcess:
+def _run(tmp_path: Path, repo: Path = REPO) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-         str(REPO / "scripts" / "windows" / "shortcuts.ps1"),
+         str(repo / "scripts" / "windows" / "shortcuts.ps1"),
          "-StartMenu", str(tmp_path / "Start Menu" / "Programs"),
          "-Desktop", str(tmp_path / "Desktop"),
+         "-Taskbar", str(tmp_path / "TaskBar"),
          "-RecordDir", str(tmp_path / "FluBNF")],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
 
@@ -164,7 +173,8 @@ def test_a_first_run_puts_it_in_the_start_menu_and_on_the_desktop(tmp_path):
     start = tmp_path / "Start Menu" / "Programs" / "FluBNF.lnk"
     lnk = _read_lnk(start)
     assert lnk["target"].lower().endswith("\\cmd.exe"), lnk
-    assert str(REPO / "FluBNF.bat").lower() in lnk["args"].lower(), lnk
+    assert str(REPO).lower() in lnk["args"].lower(), lnk
+    assert "open_flubnf.bat" in lnk["args"], lnk
     assert _same(lnk["cwd"], REPO), lnk
     assert "flubnf.ico" in lnk["icon"].lower(), lnk
     assert (tmp_path / "Desktop" / "FluBNF.lnk").is_file()
@@ -181,6 +191,91 @@ def test_a_deleted_desktop_shortcut_stays_deleted(tmp_path):
     assert (tmp_path / "Start Menu" / "Programs" / "FluBNF.lnk").is_file()
     assert not (tmp_path / "Desktop" / "FluBNF.lnk").exists()
     assert "Desktop" not in r.stdout
+
+
+def _clone(folder: Path, opens: bool = True) -> Path:
+    """A folder with shortcuts.ps1 and a FluBNF.bat that says it ran."""
+    win = folder / "scripts" / "windows"
+    win.mkdir(parents=True)
+    for name in ("shortcuts.ps1", "FluBNF.ico") + ("open_flubnf.bat",) * opens:
+        shutil.copy(REPO / "scripts" / "windows" / name, win / name)
+    (folder / "FluBNF.bat").write_bytes(
+        b'@echo off\r\necho RAN "%~dp0" FLUBNF_UPDATE=[%FLUBNF_UPDATE%]\r\n')
+    return folder
+
+
+def _click(path: Path) -> subprocess.CompletedProcess:
+    """The shortcut's own command line, from another folder."""
+    lnk = _read_lnk(path)
+    return subprocess.run(f'"{lnk["target"]}" {lnk["args"]}',
+                          cwd=os.environ.get("SystemRoot", r"C:\Windows"),
+                          stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, timeout=60)
+
+
+@windows_only
+@pytest.mark.parametrize("opens", [True, False], ids=["now", "older-build"])
+def test_the_shortcut_opens_flubnf_from_an_awkward_folder(tmp_path, opens):
+    """Also once the copy is put back to a build with no open_flubnf.bat:
+    a shortcut to a missing file is a window that closes at once."""
+    repo = _clone(tmp_path / "Jane & Joe (Lab)" / "flubnf")
+    assert _run(tmp_path, repo).returncode == 0
+    if not opens:
+        (repo / "scripts" / "windows" / "open_flubnf.bat").unlink()
+    r = _click(tmp_path / "Start Menu" / "Programs" / "FluBNF.lnk")
+    assert r.returncode == 0, r.stdout + r.stderr
+    said = r.stdout.strip()
+    assert said.startswith('RAN "') and said.endswith('" FLUBNF_UPDATE=[]'), (
+        r.stdout + r.stderr)
+    assert _same(said.split('"')[1], repo), said
+
+
+@windows_only
+def test_a_taskbar_pin_follows_only_the_folder_it_opens(tmp_path):
+    """A pin is Windows' own copy of the shortcut: one from before
+    open_flubnf.bat would go on updating the code under a run."""
+    here, other = (_clone(tmp_path / n / "flubnf") for n in ("here", "other"))
+    pin = tmp_path / "TaskBar" / "FluBNF.lnk"
+    pin.parent.mkdir()
+    ps = ("$l=(New-Object -ComObject WScript.Shell).CreateShortcut("
+          f"'{pin}'); $l.TargetPath='{os.environ['COMSPEC']}'; "
+          f"$l.Arguments='/c \"\"{here}\\FluBNF.bat\"\"'; "
+          f"$l.WorkingDirectory='{here}'; $l.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-Command", "-"], input=ps,
+                   text=True, check=True, timeout=60, capture_output=True)
+    was = _read_lnk(pin)
+    assert "FluBNF.bat" in was["args"], was
+    assert _run(tmp_path, other).returncode == 0
+    assert _read_lnk(pin) == was
+    assert _run(tmp_path, here).returncode == 0
+    assert "open_flubnf.bat" in _read_lnk(pin)["args"]
+    assert 'RAN "' in _click(pin).stdout
+
+
+@windows_only
+def test_a_desktop_that_refuses_costs_only_its_own_shortcut(tmp_path):
+    """Windows' ransomware protection can keep programs off the Desktop."""
+    (tmp_path / "Desktop" / "FluBNF.lnk").mkdir(parents=True)
+    pin = tmp_path / "TaskBar" / "FluBNF.lnk"
+    pin.parent.mkdir()
+    assert _run(tmp_path).returncode == 0
+    shutil.copy(tmp_path / "Start Menu" / "Programs" / "FluBNF.lnk", pin)
+    old = pin.read_bytes().replace("open_flubnf".encode("utf-16-le"),
+                                   "was_flubnf0".encode("utf-16-le"))
+    pin.write_bytes(old)
+    assert "was_flubnf0" in _read_lnk(pin)["args"]
+    r = _run(tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "FluBNF is in the Start menu" in r.stdout
+    assert "could not add" not in r.stdout
+    assert r.stdout.count("could not make the FluBNF shortcut on the Desktop") == 1
+    assert "open_flubnf.bat" in _read_lnk(pin)["args"]
+
+
+@windows_only
+def test_no_pin_is_made(tmp_path):
+    assert _run(tmp_path).returncode == 0
+    assert not (tmp_path / "TaskBar").exists()
 
 
 @windows_only
