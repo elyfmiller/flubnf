@@ -115,6 +115,12 @@ rem tracked edits, or none of those. Commands are printed with this folder
 rem in them, one per line: they are pasted into another window (the console
 rem holds this one), Command Prompt or PowerShell, and PowerShell 5.1 has
 rem no &&.
+rem While a run goes, no edit is set aside and no merge tried again.
+set "RUNMORE="
+set "RUNGOING="
+set "RUNUNSURE="
+call :arungoes
+if defined RUNGOING goto :synced
 set "DIRTY="
 for /f %%s in ('git status --porcelain -uno 2^>nul') do set "DIRTY=1"
 set "AHEAD=0"
@@ -180,6 +186,24 @@ echo       git -C "%CD%" fetch origin
 echo       git -C "%CD%" reset --hard origin/%BRANCH%
 
 :deps
+rem A run going in the console already open here loads its code, packages,
+rem engine and Perl as it goes, so until it ends nothing below updates,
+rem installs or moves any of them: the start at the end then finds the run,
+rem says which, and leaves it alone. Asked again before each slow step, since
+rem a run can start while one goes on. Twin of FluBNF.command's a_run_goes.
+rem The code itself is updated above, on line 65, before this can ask: the
+rem Start menu and Desktop shortcuts ask first (scripts\windows\
+rem open_flubnf.bat); this file opened by itself cannot. RUNMORE: the line
+rem that is printed says "nothing more" wherever this open may already have
+rem updated something.
+set "RUNMORE= more"
+if /I "%FLUBNF_UPDATE%"=="off" set "RUNMORE="
+if "%CAME%"=="0" set "RUNMORE="
+set "RUNGOING="
+set "RUNUNSURE="
+call :arungoes
+if defined RUNGOING goto :synced
+set "RUNMORE= more"
 rem Line 42 goes on without a word when git is missing, and it is one of
 rem the frozen lines. A clone made with GitHub Desktop, whose own git is not
 rem on PATH, then stayed on its clone-day console with nothing on screen.
@@ -282,6 +306,7 @@ if errorlevel 1 (
 ) else (
   copy /y pyproject.toml ".venv\pyproject.stamp" >nul 2>&1
 )
+:synced
 if not exist ".venv\Scripts\flubnf.exe" goto :fail
 
 :data
@@ -303,6 +328,9 @@ set "HUBDIR=%LOCALAPPDATA%\FluBNF\FluSight-forecast-hub"
 rem Test for DATA (the file settings.py reads), not .git: a --sparse clone
 rem holds only the repository root.
 if exist "%HUBDIR%\auxiliary-data\locations.csv" goto :launch
+rem setup.ps1 refreshes .venv too, so it is not offered while a run goes.
+call :arungoes
+if defined RUNGOING goto :launch
 
 echo.
 echo The FluSight data files are not on this machine yet, so the console will
@@ -339,6 +367,9 @@ rem setup.ps1 rewrote .flubnf.env.cmd: re-read it.
 if exist ".flubnf.env.cmd" call ".flubnf.env.cmd"
 
 :launch
+rem A run going fits with this engine: straight to the start.
+call :arungoes
+if defined RUNGOING goto :startconsole
 rem ===== the particle filter engine =========================================
 rem Twin of FluBNF.command's engine block. Two engines (docs\ENGINE.md).
 rem Public PyBNF is the default: :publicengine, below the console's start,
@@ -509,6 +540,8 @@ rem Extract here with Windows' tar (since 10 1803) into LOCALAPPDATA (Controlled
 rem Folder Access protects Documents); the pf.py gates below then see a copy.
 if not defined ARCHIVE goto :archivedone
 if exist "%PYBNFDIR%\.git" goto :archivedone
+call :arungoes
+if defined RUNGOING goto :startconsole
 where tar >nul 2>&1
 if errorlevel 1 goto :archivedone
 if exist "%PYBNFDIR%\pybnf\pf.py" goto :archivestale
@@ -633,6 +666,8 @@ rem Perl before the install, while whoever opened this is more likely to be
 rem watching: the install takes minutes, and Perl's permission prompt wants
 rem a click. setup.ps1 cannot ask here (-NoPrompt).
 call :perlblock
+call :arungoes
+if defined RUNGOING goto :startconsole
 if exist "%PYBNFDIR%\.git" goto :enginevenv
 if exist "%PYBNFDIR%\pybnf\pf.py" goto :enginevenv
 rem Only the bundle clone needs git: an archive unpacks with Windows' tar.
@@ -947,19 +982,26 @@ rem scripts\windows\shortcuts.ps1 puts FluBNF in the Start menu (type FluBNF
 rem in the Windows search box; right-click to pin it) and, once per account,
 rem on the Desktop. It runs only when the Start menu shortcut is missing or
 rem opens another folder, so a normal open costs two file tests.
-rem FLUBNF_SHORTCUTS=off skips it.
+rem FLUBNF_SHORTCUTS=off skips it, and a run going leaves it to the next open.
+rem The shortcuts open scripts\windows\open_flubnf.bat, and the record names
+rem that file's folder: one that names this folder is from before they did,
+rem so they are made again, once.
+call :arungoes
+if defined RUNGOING goto :shortcutsdone
 if /I "%FLUBNF_SHORTCUTS%"=="off" goto :shortcutsdone
 set "SHORTCUTFOR="
 if exist "%LOCALAPPDATA%\FluBNF\start-menu.txt" set /p SHORTCUTFOR=<"%LOCALAPPDATA%\FluBNF\start-menu.txt"
 if not exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\FluBNF.lnk" goto :shortcutsmake
-if /I "%SHORTCUTFOR%"=="%CD%" goto :shortcutsdone
+if /I "%SHORTCUTFOR%"=="%CD%\scripts\windows" goto :shortcutsdone
 :shortcutsmake
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%CD%\scripts\windows\shortcuts.ps1" <nul
 rem The record is written here, by cmd, so it reads back in the code page
 rem cmd uses (an accented profile name would never match one PowerShell wrote).
+pushd scripts\windows
 if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\FluBNF.lnk" cd >"%LOCALAPPDATA%\FluBNF\start-menu.txt"
+popd
 :shortcutsdone
-echo FluBNF console starting - a window (or browser tab) will open. Ctrl-C here to stop.
+if not defined RUNGOING echo FluBNF console starting - a window (or browser tab) will open. Ctrl-C here to stop.
 ".venv\Scripts\flubnf" app
 set STATUS=%errorlevel%
 if "%STATUS%"=="0" exit /b 0
@@ -996,6 +1038,8 @@ rem lines name setup.ps1 -Engine private, the one step that switches.
 rem Perl first, while whoever opened this is watching: BNG2.pl needs it on
 rem either route.
 call :perlblock
+call :arungoes
+if defined RUNGOING goto :startconsole
 rem The private engine, the fallback, counts as ready when its venv's
 rem python and the checkout's pf.py are there. :publicnolock and
 rem :publicfailed read this to name the switch; nothing here takes it.
@@ -1175,6 +1219,26 @@ echo Press any key to close.
 pause >nul
 exit /b 1
 
+:arungoes
+rem Sets RUNGOING while the console already open here has a run going. Its
+rem run marker (app\ui\run_marker.py) is looked for first, so an open with no
+rem run costs one file test; .venv's Python then says whether the marker is
+rem live. A check that fails counts as no run: a marker left by a crash must
+rem never keep a broken .venv from its repair.
+if defined RUNGOING goto :eof
+if not exist "app\state\run_marker.*.json" goto :eof
+if not exist ".venv\Scripts\python.exe" goto :eof
+".venv\Scripts\python.exe" -c "import sys; from pathlib import Path; from flubnf.cli import _console_busy; sys.exit(0 if _console_busy(Path('app/state/app.pid')) else 3)" <nul >nul 2>&1
+if "%ERRORLEVEL%"=="0" goto :arungoesyes
+if "%ERRORLEVEL%"=="3" goto :eof
+if not defined RUNUNSURE echo   could not check whether FluBNF is open with a run going
+set "RUNUNSURE=1"
+goto :eof
+:arungoesyes
+set "RUNGOING=1"
+echo   FluBNF is open with a run going: nothing%RUNMORE% is updated or installed on this open
+goto :eof
+
 :recordengine
 rem A verified engine is written back where the record says otherwise.
 rem setup.ps1 records its default before any engine exists, and flubnf
@@ -1254,7 +1318,10 @@ rem No Windows Perl here, so FluBNF installs its own: conda-forge's repack of
 rem Strawberry Perl, unpacked under %LOCALAPPDATA%. No administrator, no
 rem installer and no question, so it is tried on every open until it works
 rem (a network that was down, a full disk). winget's Strawberry Perl, a
-rem machine-wide install that needs an administrator, is the fallback.
+rem machine-wide install that needs an administrator, is the fallback. Not
+rem while a run goes: :perlown clears the folder a fit may be running from.
+call :arungoes
+if defined RUNGOING goto :eof
 call :perlown
 if not errorlevel 1 goto :perlownpath
 rem Offered once, in a record of its own. engine-attempt.txt also stamps an

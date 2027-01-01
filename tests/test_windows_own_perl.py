@@ -54,7 +54,9 @@ def pc(tmp_path_factory):
 def _open(folder: Path, local: Path) -> tuple[subprocess.CompletedProcess, float]:
     """FluBNF.bat's Perl block, called as an open calls it."""
     bat = (REPO / "FluBNF.bat").read_bytes().replace(b"\r\n", b"\n").decode("ascii")
-    sub = bat[bat.index("\n:perlblock\n") + 1:]
+    # with :arungoes, which the block asks before it installs
+    sub = (bat[bat.index("\n:arungoes\n") + 1:bat.index("\n:recordengine\n") + 1]
+           + bat[bat.index("\n:perlblock\n") + 1:])
     text = ("@echo off\nsetlocal\ncall :perlblock\n"
             "echo PATH=[%PATH%]\necho PERL5LIB=[%PERL5LIB%]\necho REACHED\n"
             "exit /b 0\n\n" + sub)

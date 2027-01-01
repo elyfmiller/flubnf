@@ -77,6 +77,13 @@ def _after_label(text: str, name: str, until: str | None = None) -> str:
     return rest if until is None else rest.split(until, 1)[0]
 
 
+def _run_check() -> str:
+    """:arungoes, which the blocks call before they change anything: every
+    slice run with cmd.exe carries it (tests/test_windows_launcher_busy.py
+    tests what it does)."""
+    return ":arungoes" + _after_label(BAT, "arungoes", "\r\n:recordengine\r\n") + "\r\n"
+
+
 # ------------------------------------------------ the bytes an update resumes at
 def test_the_lines_an_update_resumes_after_never_change():
     head = BAT_BYTES[:FROZEN_END]
@@ -1050,7 +1057,7 @@ SWITCH_LINES = [
 def test_a_public_failure_names_the_fallback_and_never_takes_it():
     block = "\r\n".join(_public_block())
     probe = _code(_public_block())
-    i = probe.index("call :perlblock")
+    i = probe.index("if defined RUNGOING goto :startconsole")
     assert probe[i + 1:i + 3] == [
         'set "PRIVATEREADY="',
         'if exist "%PRIVATEPY%" if exist "%PYBNFDIR%\\pybnf\\pf.py" '
@@ -1144,7 +1151,7 @@ def test_the_public_route_keeps_no_attempt_record_and_always_starts_the_console(
             == "goto :startconsole", label
     own = {ln[1:] for ln in block if ln.startswith(":")}
     shared = {"startconsole", "enginevenv", "enginevcruntime", "eof",
-              "perlblock"}
+              "perlblock", "arungoes"}
     for ln in _code(block):
         for target in re.findall(r"(?:goto|call) :(\w+)", ln):
             assert target in own | shared, ln
@@ -1243,7 +1250,8 @@ def _run_update(tmp_path: Path, clone: Path) -> subprocess.CompletedProcess:
     start = BAT.index("rem Stay current (lab-share mode).")
     end = re.search(r"^:deps\r?$", BAT, re.MULTILINE).start()
     text = ("@echo off\nsetlocal\n" + BAT[start:end]
-            + ":deps\necho REACHED-DEPS\nexit /b 0\n")
+            + ":deps\necho REACHED-DEPS\nexit /b 0\n"
+            + ":synced\necho REACHED-SYNCED\nexit /b 0\n" + _run_check())
     return _cmd(tmp_path / "update-block.bat", text, clone)
 
 
@@ -1358,7 +1366,7 @@ def _engine_file_block() -> str:
     stop = BAT.find("\r\n\r\n", sub)
     return ("@echo off\nsetlocal\n" + BAT[start:end] + ":archivedone\n"
             "echo ARCHIVE=[%ARCHIVE%] BUNDLE=[%BUNDLE%] ENGINEOK=[%ENGINEOK%]\n"
-            "echo REACHED\nexit /b 0\n\n"
+            "echo REACHED\nexit /b 0\n\n" + _run_check()
             + (BAT[sub:] if stop < 0 else BAT[sub:stop + 2]))
 
 
@@ -1645,7 +1653,8 @@ def _moved_block() -> str:
     return ("@echo off\nsetlocal\n" + BAT[start:end]
             + ":firstrun\necho REACHED-FIRSTRUN\nexit /b 0\n"
             + ":sync\necho REACHED-SYNC\nexit /b 0\n"
-            + ":fail\necho REACHED-FAIL\nexit /b 1\n")
+            + ":synced\necho REACHED-SYNCED\nexit /b 0\n"
+            + ":fail\necho REACHED-FAIL\nexit /b 1\n" + _run_check())
 
 
 @windows_only
@@ -1778,7 +1787,7 @@ def _perl_slice() -> str:
             'perl.exe -e "exit($^O eq q(MSWin32) ? 0 : 1)" <nul >nul 2>&1 '
             "&& echo WINDOWS-PERL-ON-PATH\n"
             "echo PATH=[%PATH%]\necho PERL5LIB=[%PERL5LIB%]\necho REACHED\n"
-            "exit /b 0\n\n" + BAT[sub:])
+            "exit /b 0\n\n" + _run_check() + BAT[sub:])
 
 
 def _run_perl(pc: SimpleNamespace, **env) -> subprocess.CompletedProcess:
@@ -2699,7 +2708,7 @@ def _run_public(pc: SimpleNamespace, **env) -> subprocess.CompletedProcess:
     start = BAT.index("\r\n:publicengine\r\n") + 2
     end = BAT.index("\r\n:failvenv\r\n") + 2
     text = ("@echo off\nsetlocal\ngoto :publicengine\n" + BAT[start:end]
-            + ":perlblock\ngoto :eof\n"
+            + ":perlblock\ngoto :eof\n" + _run_check()
             + ":startconsole\necho REACHED-CONSOLE\nexit /b 0\n"
             + ":enginevenv\necho REACHED-VENV [%ENGINEVENV%] [%ENGINEPY%]"
             + " [%PUBLICROUTE%] [%PUBLICSTALE%]\nexit /b 0\n"
